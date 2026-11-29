@@ -265,24 +265,60 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       return place.put(block("table", hiding), merge({ ...values, containerPadding: cssSides(around), ...id }, hiddenOf("table", node)));
     }
     case "Form": {
+      const FORM_ALIGN: Record<string, string> = { start: "left", center: "center", end: "right" };
       const fields = ((node.props?.fields as Array<Record<string, unknown>>) ?? []).map((f) => ({
         name: f.name,
-        type: f.type ?? "text",
+        type: f.type === "phone" ? "tel" : (f.type ?? "text"),
         label: f.label ?? "",
         ...(f.placeholder !== undefined ? { placeholder_text: f.placeholder } : {}),
         ...(f.required !== undefined ? { required: f.required } : {}),
-        ...(f.showLabel !== undefined ? { showLabel: f.showLabel } : {}),
-        ...(f.options !== undefined ? { options: f.options } : {}),
+        show_label: f.showLabel !== false,
+        ...(Array.isArray(f.options) ? { options: f.options.join("\n") } : f.options !== undefined ? { options: f.options } : {}),
         ...(f.value !== undefined ? { value: f.value } : {}),
       }));
-      const actionVal = node.props?.action;
-      const action = typeof actionVal === "string" ? actionVal : (actionVal as any)?.href ?? "";
-      place.sayLeftOut("form", node, path, ["props.action", "props.method", "props.fields", "props.buttonText"]);
+      const { href, target } = node.props?.action ? linkParts(node.props.action as LinkValue) : { href: "", target: undefined };
+      const method = node.props?.method === "POST" ? "POST" : "GET";
+      const fs = (node.props?.fieldStyle as Record<string, any> | undefined) ?? {};
+      const ls = (node.props?.labelStyle as Record<string, any> | undefined) ?? {};
+      const bs = (node.props?.buttonStyle as Record<string, any> | undefined) ?? {};
+      const bHover = (bs.hover as Record<string, any> | undefined) ?? {};
+      const buttonColors: Values = {};
+      if (bs.color !== undefined) buttonColors.color = bs.color;
+      if (bs.backgroundColor !== undefined) buttonColors.backgroundColor = bs.backgroundColor;
+      if (bHover.color !== undefined) buttonColors.hoverColor = bHover.color;
+      if (bHover.backgroundColor !== undefined) buttonColors.hoverBackgroundColor = bHover.backgroundColor;
+
+      place.sayLeftOut("form", node, path, [
+        "props.action", "props.method", "props.fields", "props.buttonText",
+        "props.fieldStyle", "props.labelStyle", "props.buttonStyle",
+        "style.width", "style.gap", "style.alignSelf",
+      ]);
+
       const values: Values = {
-        action,
-        method: node.props?.method ?? "GET",
+        action: { url: href, method, ...(target ? { target } : {}) },
         fields,
         buttonText: node.props?.buttonText ?? "Submit",
+        ...(own.style.width !== undefined ? { formWidth: { autoWidth: false, width: length(own.style.width) } } : {}),
+        ...(own.style.gap !== undefined ? { fieldDistance: length(own.style.gap) } : {}),
+        ...(own.style.alignSelf !== undefined && FORM_ALIGN[String(own.style.alignSelf)] ? { formAlign: FORM_ALIGN[String(own.style.alignSelf)] } : {}),
+        ...(fs.backgroundColor !== undefined ? { fieldBackgroundColor: fs.backgroundColor } : {}),
+        ...(fs.border !== undefined ? { fieldBorder: builderBorder(fs.border) } : {}),
+        ...(fs.borderRadius !== undefined ? { fieldBorderRadius: encode("radius", fs.borderRadius) } : {}),
+        ...(fs.padding !== undefined ? { fieldPadding: cssSides(fs.padding) } : {}),
+        ...(fs.color !== undefined ? { fieldColor: fs.color } : {}),
+        ...(fs.fontSize !== undefined ? { fieldFontSize: encode("length", fs.fontSize) } : {}),
+        ...(fs.fontFamily !== undefined ? { fieldFontFamily: builderFont(String(fs.fontFamily)) } : {}),
+        ...(ls.color !== undefined ? { labelColor: ls.color } : {}),
+        ...(ls.fontSize !== undefined ? { labelFontSize: encode("length", ls.fontSize) } : {}),
+        ...(ls.fontWeight !== undefined ? { labelFontWeight: ls.fontWeight } : {}),
+        ...(ls.fontFamily !== undefined ? { labelFontFamily: builderFont(String(ls.fontFamily)) } : {}),
+        ...(Object.keys(buttonColors).length ? { buttonColors } : {}),
+        ...(bs.fontSize !== undefined ? { buttonFontSize: encode("length", bs.fontSize) } : {}),
+        ...(bs.fontWeight !== undefined ? { buttonFontWeight: bs.fontWeight } : {}),
+        ...(bs.padding !== undefined ? { buttonPadding: cssSides(bs.padding) } : {}),
+        ...(bs.border !== undefined ? { buttonBorder: builderBorder(bs.border) } : {}),
+        ...(bs.borderRadius !== undefined ? { buttonBorderRadius: encode("radius", bs.borderRadius) } : {}),
+        ...(bs.alignSelf !== undefined && FORM_ALIGN[String(bs.alignSelf)] ? { buttonAlign: FORM_ALIGN[String(bs.alignSelf)] } : {}),
         containerPadding: cssSides(around),
         ...id,
       };

@@ -16,9 +16,8 @@ const meta: Meta<Args> = {
 };
 export default meta;
 
-export const ContactForm = () =>
-  browsed(
-    <Page title="Contact Us" style={{ backgroundColor: "#F7F8FA", padding: [40, 20] }}>
+export const ContactForm = browsed(
+  <Page title="Contact Us" style={{ backgroundColor: "#F7F8FA", padding: [40, 20] }}>
       <Section style={{ maxWidth: 560, backgroundColor: "#FFFFFF", padding: [36, 40], borderRadius: 8, border: "1px solid #E5E7EB", gap: 20 }}>
         <Heading level={2} style={{ fontSize: 24, fontWeight: 700, color: "#111827" }}>
           Get in touch
@@ -66,9 +65,8 @@ export const ContactForm = () =>
     </Page>
   );
 
-export const SubscribeForm = () =>
-  browsed(
-    <Page title="Subscribe" style={{ backgroundColor: "#0F172A", padding: [60, 20] }}>
+export const SubscribeForm = browsed(
+  <Page title="Subscribe" style={{ backgroundColor: "#0F172A", padding: [60, 20] }}>
       <Section style={{ maxWidth: 480, backgroundColor: "#1E293B", padding: [32, 36], borderRadius: 12, gap: 16 }}>
         <Heading level={3} style={{ fontSize: 20, fontWeight: 600, color: "#F8FAFC" }}>
           Stay updated

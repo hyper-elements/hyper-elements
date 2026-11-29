@@ -353,6 +353,16 @@ function readNode(input: unknown, path: string, parent: ComponentDefinition | nu
   const props = readProps(input.props, definition, `${path}.props`, id, d, context.root, context);
   if (props) node.props = props;
 
+  if (
+    definition.type === "Form" &&
+    context.mode === "authored" &&
+    (props?.method ?? "GET") === "GET" &&
+    Array.isArray(props?.fields) &&
+    props.fields.some((f) => isObject(f) && f.type === "password")
+  ) {
+    d.warning("form/password-get", 'A password field on a GET form puts the password in the URL: set method="POST"', `${path}.props.method`, id);
+  }
+
   // The theme merged into the node's style, as if the author had written it: then read as an authored style is.
   let themedInput = input.style;
   let origins: Map<string, string> | undefined;

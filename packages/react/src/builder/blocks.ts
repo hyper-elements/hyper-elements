@@ -233,26 +233,112 @@ function html(values: Values, context: Context): Node[] {
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
+const FORM_FIELD_TYPES = new Set(["text", "textarea", "email", "dropdown", "checkbox", "hidden", "password", "phone"]);
+
 function form(values: Values, context: Context): Node[] {
   const hidden = readHidden("form", "Form", values, context.say);
+  const actionObj = typeof values.action === "string" ? { url: values.action } : obj(values.action);
+  const rawUrl = str(actionObj.url) ?? str(actionObj.href) ?? "";
+  if (!rawUrl) {
+    context.say("a form with no action URL in the builder: left out");
+    return [];
+  }
+  const target = str(actionObj.target);
+  const action: Json = target === "_blank" ? { href: rawUrl, target: "_blank" } : rawUrl;
+  const method = (str(actionObj.method) ?? str(values.method))?.toUpperCase() === "POST" ? "POST" : "GET";
+
   const rawFields = Array.isArray(values.fields) ? values.fields : [];
-  const fields = rawFields.map((f: any) => ({
-    name: str(f.name) ?? "",
-    type: str(f.type) ?? "text",
-    label: str(f.label) ?? "",
-    ...(f.placeholder_text !== undefined ? { placeholder: str(f.placeholder_text) } : f.placeholder !== undefined ? { placeholder: str(f.placeholder) } : {}),
-    ...(f.required !== undefined ? { required: Boolean(f.required) } : {}),
-    ...(f.showLabel !== undefined ? { showLabel: Boolean(f.showLabel) } : {}),
-    ...(Array.isArray(f.options) ? { options: f.options.map(str) } : {}),
-    ...(f.value !== undefined ? { value: str(f.value) } : {}),
-  }));
-  const action = str(values.action) ?? "";
-  const method = str(values.method) === "POST" ? "POST" : "GET";
+  const fields: Json[] = [];
+  for (const item of rawFields) {
+    if (!item || typeof item !== "object") continue;
+    const f = item as Values;
+    const rawType = str(f.type) ?? "text";
+    let type = rawType === "tel" ? "phone" : rawType;
+    if (!FORM_FIELD_TYPES.has(type)) {
+      context.say(`its form field type "${rawType}" isn't one Elements' Form takes: mapped to "text"`);
+      type = "text";
+    }
+    const name = str(f.name) ?? "field";
+    const showLabel = f.show_label !== undefined ? Boolean(f.show_label) : f.showLabel !== undefined ? Boolean(f.showLabel) : undefined;
+    const placeholder = str(f.placeholder_text) ?? str(f.placeholder);
+    const options =
+      typeof f.options === "string"
+        ? f.options.split(/\r?\n/).map((o) => o.trim()).filter(Boolean)
+        : Array.isArray(f.options)
+          ? f.options.map(str).filter((o): o is string => Boolean(o))
+          : undefined;
+    fields.push(
+      defined({
+        name,
+        type,
+        label: str(f.label) ?? "",
+        placeholder,
+        required: f.required !== undefined ? Boolean(f.required) : undefined,
+        showLabel,
+        options: options?.length ? options : undefined,
+        value: str(f.value),
+      })
+    );
+  }
+
+  const fieldStyle = defined({
+    backgroundColor: unless(color(values.fieldBackgroundColor), FormDefaults.fieldBackgroundColor),
+    border: unless(readBorder(values.fieldBorder), readBorder(FormDefaults.fieldBorder)),
+    borderRadius: values.fieldBorderRadius !== undefined ? unless(radiusOf(values.fieldBorderRadius, context.say), radiusOf(FormDefaults.fieldBorderRadius, context.say)) : undefined,
+    padding: unless(sides(values.fieldPadding), sides(FormDefaults.fieldPadding)),
+    color: unless(color(values.fieldColor), FormDefaults.fieldColor),
+    fontSize: unless(px(values.fieldFontSize), px(FormDefaults.fieldFontSize)),
+    fontFamily: font(values.fieldFontFamily),
+    ...(obj(hidden.props.fieldStyle) as Values),
+  });
+
+  const labelStyle = defined({
+    color: unless(color(values.labelColor), FormDefaults.labelColor),
+    fontSize: unless(px(values.labelFontSize), px(FormDefaults.labelFontSize)),
+    fontWeight: unless(fontWeight(values.labelFontWeight), FormDefaults.labelFontWeight),
+    fontFamily: font(values.labelFontFamily),
+    ...(obj(hidden.props.labelStyle) as Values),
+  });
+
+  const bColors = obj(values.buttonColors);
+  const bHover = defined({
+    color: unless(color(bColors.hoverColor), FormDefaults.buttonColors.hoverColor),
+    backgroundColor: unless(color(bColors.hoverBackgroundColor), FormDefaults.buttonColors.hoverBackgroundColor),
+  });
+  const buttonStyle = defined({
+    color: unless(color(bColors.color), FormDefaults.buttonColors.color),
+    backgroundColor: unless(color(bColors.backgroundColor), FormDefaults.buttonColors.backgroundColor),
+    fontSize: unless(px(values.buttonFontSize), px(FormDefaults.buttonFontSize)),
+    fontWeight: unless(fontWeight(values.buttonFontWeight), FormDefaults.buttonFontWeight),
+    padding: unless(sides(values.buttonPadding), sides(FormDefaults.buttonPadding)),
+    border: readBorder(values.buttonBorder),
+    borderRadius: values.buttonBorderRadius !== undefined ? unless(radiusOf(values.buttonBorderRadius, context.say), radiusOf(FormDefaults.buttonBorderRadius, context.say)) : undefined,
+    alignSelf: unless(alignOf(values.buttonAlign), alignOf(FormDefaults.buttonAlign)),
+    hover: Object.keys(bHover).length ? bHover : undefined,
+    ...(obj(hidden.props.buttonStyle) as Values),
+  });
+
+  const style = defined({
+    width: sizeOf(values.formWidth) ?? (typeof values.formWidth === "string" && values.formWidth !== "100%" ? px(values.formWidth) ?? values.formWidth : undefined),
+    gap: unless(px(values.fieldDistance), 16),
+    alignSelf: unless(alignOf(values.formAlign), alignOf(FormDefaults.formAlign)),
+    ...hidden.style,
+  });
+
   const buttonText = str(values.buttonText) ?? "Submit";
   const node = make("Form", {
     id: givenId(values),
-    props: { action, method, fields, buttonText, ...hidden.props },
-    style: hidden.style,
+    props: defined({
+      ...hidden.props,
+      action,
+      method,
+      fields,
+      buttonText,
+      fieldStyle: Object.keys(fieldStyle).length ? fieldStyle : undefined,
+      labelStyle: Object.keys(labelStyle).length ? labelStyle : undefined,
+      buttonStyle: Object.keys(buttonStyle).length ? buttonStyle : undefined,
+    }),
+    style,
     mobile: hidden.mobile,
   });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];

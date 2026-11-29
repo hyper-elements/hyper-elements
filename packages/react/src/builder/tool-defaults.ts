@@ -290,12 +290,55 @@ export const VideoDefaults: Record<string, any> = {
 };
 
 export const FormDefaults: Record<string, any> = {
-  action: "",
-  method: "GET",
+  formAlign: "center",
+  formWidth: {
+    autoWidth: true,
+    width: "100%"
+  },
+  fieldDistance: "10px",
+  action: {
+    url: "",
+    method: "GET",
+    target: "_self"
+  },
   fields: [
-    { name: "name", label: "Name", type: "text", required: false, showLabel: true, placeholder_text: "" },
-    { name: "email", label: "Email", type: "email", required: true, showLabel: true, placeholder_text: "" },
+    { name: "name", label: "Name", type: "text", required: false, show_label: true, placeholder_text: "" },
+    { name: "email", label: "Email", type: "email", required: true, show_label: true, placeholder_text: "" }
   ],
+  fieldBackgroundColor: "#FFFFFF",
+  fieldBorder: {
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "#CCCCCC",
+    borderLeftWidth: "1px",
+    borderLeftStyle: "solid",
+    borderLeftColor: "#CCCCCC",
+    borderRightWidth: "1px",
+    borderRightStyle: "solid",
+    borderRightColor: "#CCCCCC",
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: "#CCCCCC"
+  },
+  fieldBorderRadius: "4px",
+  fieldPadding: "10px",
+  fieldColor: "#000000",
+  fieldFontSize: "14px",
+  labelColor: "#444444",
+  labelFontSize: "14px",
+  labelFontWeight: 400,
   buttonText: "Submit",
-  containerPadding: "10px",
+  buttonColors: {
+    color: "#FFFFFF",
+    backgroundColor: "#3AAEE0",
+    hoverColor: "#FFFFFF",
+    hoverBackgroundColor: "#2B93C0"
+  },
+  buttonFontSize: "14px",
+  buttonFontWeight: 600,
+  buttonPadding: "10px 20px",
+  buttonBorder: {},
+  buttonBorderRadius: "4px",
+  buttonAlign: "left",
+  containerPadding: "10px"
 };

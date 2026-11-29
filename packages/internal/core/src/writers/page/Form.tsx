@@ -4,6 +4,45 @@ import { linkParts, type LinkValue } from "../../kinds";
 import type { Component } from "./context";
 import { stackOf } from "./layout";
 
+const DEFAULT_FIELD_STYLE: Style = {
+  boxSizing: "border-box",
+  width: "100%",
+  padding: { top: 10, right: 10, bottom: 10, left: 10 },
+  border: {
+    top: { width: 1, style: "solid", color: "#cccccc" },
+    right: { width: 1, style: "solid", color: "#cccccc" },
+    bottom: { width: 1, style: "solid", color: "#cccccc" },
+    left: { width: 1, style: "solid", color: "#cccccc" },
+  },
+  borderRadius: 4,
+  backgroundColor: "#ffffff",
+  color: "#000000",
+  fontSize: 14,
+};
+
+const DEFAULT_LABEL_STYLE: Style = {
+  color: "#444444",
+  fontSize: 14,
+};
+
+const DEFAULT_BUTTON_STYLE: Style = {
+  backgroundColor: "#3aaee0",
+  color: "#ffffff",
+  fontSize: 14,
+  fontWeight: 600,
+  padding: { top: 10, right: 20, bottom: 10, left: 20 },
+  border: "none",
+  borderRadius: 4,
+  cursor: "pointer",
+};
+
+const BUTTON_ALIGN: Record<string, string> = {
+  start: "flex-start",
+  center: "center",
+  end: "flex-end",
+  stretch: "stretch",
+};
+
 export const Form: Component = ({ node, placement, classes }) => {
   const { props, style } = node;
   const actionVal = props.action as LinkValue | undefined;
@@ -15,7 +54,8 @@ export const Form: Component = ({ node, placement, classes }) => {
   const fieldStyle = (props.fieldStyle as Style) ?? {};
   const labelStyle = (props.labelStyle as Style) ?? {};
   const buttonStyleObj = (props.buttonStyle as Record<string, unknown>) ?? {};
-  const { hover: buttonHover, ...buttonStyleRest } = buttonStyleObj;
+  const { hover: buttonHover, alignSelf: rawButtonAlign, ...buttonStyleRest } = buttonStyleObj;
+  const buttonAlign = typeof rawButtonAlign === "string" ? BUTTON_ALIGN[rawButtonAlign] ?? rawButtonAlign : buttonStyleRest.width ? undefined : "flex-start";
 
   const boxedFormStyle: Style = {
     boxSizing: "border-box",
@@ -24,7 +64,10 @@ export const Form: Component = ({ node, placement, classes }) => {
     gap: style.gap,
   };
 
-  const renderField = (field: Record<string, unknown>, index: number) => {
+  const resolvedFieldStyle: Style[] = [DEFAULT_FIELD_STYLE, fieldStyle];
+  const resolvedLabelStyle: Style[] = [DEFAULT_LABEL_STYLE, labelStyle];
+
+  const renderField = (field: Record<string, unknown>) => {
     const type = (field.type as string) ?? "text";
     const name = String(field.name ?? "");
     const label = field.label !== undefined ? String(field.label) : "";
@@ -33,54 +76,50 @@ export const Form: Component = ({ node, placement, classes }) => {
     const showLabel = field.showLabel !== false;
     const value = field.value !== undefined ? String(field.value) : undefined;
     const options = Array.isArray(field.options) ? (field.options as string[]) : [];
-    const fieldId = node.id ? `${node.id}-${name}` : undefined;
 
     if (type === "hidden") {
       return <input type="hidden" name={name} value={value} />;
     }
 
     if (type === "checkbox") {
-      const isChecked = value === "true" || value === "checked" || field.value === true;
+      if (options.length > 0) {
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {showLabel && label ? <span style={resolvedLabelStyle}>{label}</span> : null}
+            {options.map((opt) => (
+              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input type="checkbox" name={name} value={opt} required={required} checked={opt === value} />
+                <span style={resolvedLabelStyle}>{opt}</span>
+              </label>
+            ))}
+          </div>
+        );
+      }
+      const isChecked = field.checked === true || value === "true" || value === "checked";
       return (
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <input
             type="checkbox"
             name={name}
-            id={fieldId}
+            value={value && value !== "true" ? value : undefined}
             required={required}
             checked={isChecked}
-            style={fieldStyle}
           />
-          {showLabel && label ? (
-            <label for={fieldId} style={labelStyle}>
-              {label}
-            </label>
-          ) : null}
-        </div>
+          {showLabel && label ? <span style={resolvedLabelStyle}>{label}</span> : null}
+        </label>
       );
     }
 
     let inputElement: Html;
     if (type === "textarea") {
       inputElement = (
-        <textarea
-          name={name}
-          id={fieldId}
-          placeholder={placeholder}
-          required={required}
-          style={[{ boxSizing: "border-box", width: "100%" }, fieldStyle]}
-        >
+        <textarea name={name} placeholder={placeholder} required={required} style={resolvedFieldStyle}>
           {value ?? ""}
         </textarea>
       );
     } else if (type === "dropdown") {
       inputElement = (
-        <select
-          name={name}
-          id={fieldId}
-          required={required}
-          style={[{ boxSizing: "border-box", width: "100%" }, fieldStyle]}
-        >
+        <select name={name} required={required} style={resolvedFieldStyle}>
           {placeholder ? (
             <option value="" disabled selected={!value}>
               {placeholder}
@@ -99,25 +138,24 @@ export const Form: Component = ({ node, placement, classes }) => {
         <input
           type={inputType}
           name={name}
-          id={fieldId}
           placeholder={placeholder}
           required={required}
           value={value}
-          style={[{ boxSizing: "border-box", width: "100%" }, fieldStyle]}
+          style={resolvedFieldStyle}
         />
       );
     }
 
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {showLabel && label ? (
-          <label for={fieldId} style={labelStyle}>
-            {label}
-          </label>
-        ) : null}
-        {inputElement}
-      </div>
-    );
+    if (showLabel && label) {
+      return (
+        <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={resolvedLabelStyle}>{label}</span>
+          {inputElement}
+        </label>
+      );
+    }
+
+    return <div>{inputElement}</div>;
   };
 
   return (
@@ -133,7 +171,7 @@ export const Form: Component = ({ node, placement, classes }) => {
       {fields.map(renderField)}
       <button
         type="submit"
-        style={[{ alignSelf: "flex-start", cursor: "pointer" }, buttonStyleRest as Style]}
+        style={[DEFAULT_BUTTON_STYLE, { alignSelf: buttonAlign }, buttonStyleRest as Style]}
         hover={buttonHover as Style}
       >
         {buttonText}

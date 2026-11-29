@@ -4,7 +4,7 @@
  * canvases and shapes follow in their own steps.
  */
 import { defineComponent, prop, type ComponentDefinition, type CompositeEditor, type SupportByTarget } from "./define";
-import { attributes, asset, boolean, border, breakpoints, color, enumOf, fit, fontFamily, fontWeight, insets, length, line, link, list, number, object, radius, text, video } from "./kinds";
+import { attributes, asset, boolean, border, breakpoints, color, enumOf, fit, fontFamily, fontWeight, insets, length, line, link, list, number, object, radius, text, video, type BorderInput, type FontFamilyInput, type FontWeightInput, type InsetsInput, type Kind, type LengthInput, type RadiusInput } from "./kinds";
 import type { Json } from "./model";
 import { blockOverflow, boxStyle, css, inheritedTextStyle, layoutStyle, pick, placementStyle, textStyle } from "./styles";
 import { Menu, Social } from "./composites";
@@ -546,6 +546,49 @@ export const Html = defineComponent({
 });
 
 export const FormFieldTypes = ["text", "textarea", "email", "dropdown", "checkbox", "hidden", "password", "phone"] as const;
+export type FormFieldType = (typeof FormFieldTypes)[number];
+
+export interface FormFieldInput {
+  name: string;
+  type?: FormFieldType;
+  label?: string;
+  placeholder?: string;
+  required?: boolean;
+  showLabel?: boolean;
+  options?: string[];
+  value?: string;
+  checked?: boolean;
+}
+
+export interface FormFieldStyleInput {
+  backgroundColor?: string;
+  border?: BorderInput;
+  borderRadius?: RadiusInput;
+  padding?: InsetsInput;
+  color?: string;
+  fontSize?: LengthInput<"px">;
+  fontFamily?: FontFamilyInput;
+}
+
+export interface FormLabelStyleInput {
+  color?: string;
+  fontSize?: LengthInput<"px">;
+  fontWeight?: FontWeightInput;
+  fontFamily?: FontFamilyInput;
+}
+
+export interface FormButtonStyleInput {
+  backgroundColor?: string;
+  color?: string;
+  fontSize?: LengthInput<"px">;
+  fontWeight?: FontWeightInput;
+  padding?: InsetsInput;
+  border?: BorderInput;
+  borderRadius?: RadiusInput;
+  width?: LengthInput<"px" | "%">;
+  alignSelf?: "start" | "center" | "end" | "stretch";
+  hover?: { color?: string; backgroundColor?: string };
+}
 
 export const formField = object({
   name: { kind: text({ maxLength: 100 }), required: true },
@@ -556,7 +599,14 @@ export const formField = object({
   showLabel: { kind: boolean(), default: true },
   options: { kind: list(text({ maxLength: 200 })) },
   value: { kind: text({ maxLength: 500 }) },
-});
+  checked: { kind: boolean() },
+}) as unknown as Kind<FormFieldInput, { [key: string]: Json }>;
+
+const formFieldsKind = Object.freeze({
+  ...list(formField),
+  name: "items",
+  accepts: 'a list of fields, each { name, type? ("text"|"textarea"|"email"|"dropdown"|"checkbox"|"hidden"|"password"|"phone"), label?, placeholder?, required?, showLabel?, options?, value?, checked? }',
+}) as Kind<FormFieldInput[], Json>;
 
 export const formFieldStyle = object({
   backgroundColor: { kind: color() },
@@ -566,14 +616,14 @@ export const formFieldStyle = object({
   color: { kind: color() },
   fontSize: { kind: length(["px"], { min: 1 }) },
   fontFamily: { kind: fontFamily() },
-});
+}) as unknown as Kind<FormFieldStyleInput, { [key: string]: Json }>;
 
 export const formLabelStyle = object({
   color: { kind: color() },
   fontSize: { kind: length(["px"], { min: 1 }) },
   fontWeight: { kind: fontWeight() },
   fontFamily: { kind: fontFamily() },
-});
+}) as unknown as Kind<FormLabelStyleInput, { [key: string]: Json }>;
 
 export const formButtonHoverStyle = object({
   color: { kind: color() },
@@ -588,20 +638,22 @@ export const formButtonStyle = object({
   padding: { kind: insets() },
   border: { kind: border() },
   borderRadius: { kind: radius() },
+  width: { kind: length(["px", "%"]) },
+  alignSelf: { kind: enumOf(["start", "center", "end", "stretch"]) },
   hover: { kind: formButtonHoverStyle },
-});
+}) as unknown as Kind<FormButtonStyleInput, { [key: string]: Json }>;
 
 export const Form = defineComponent({
   type: "Form",
   label: "Form",
-  description: "An interactive form for a Page: fields, labels and a submit button.",
+  description: "An interactive form for a Page: fields, labels and a submit button. Writes only the HTML markup; the page's server handles what's submitted.",
   categories: ["block"],
   roots: ["Page"],
   targets: { web: {} },
   props: {
     action: prop(link(), { support: WRITTEN, label: "Action", required: true, description: "Where the form submits to (a URL or { href, target })." }),
     method: prop(enumOf(["GET", "POST"]), { support: WRITTEN, label: "Method", default: "GET", description: "HTTP method used to submit the form." }),
-    fields: prop(list(formField), { support: WRITTEN, label: "Fields", default: [], description: "Form fields (inputs, textareas, selects, checkboxes)." }),
+    fields: prop(formFieldsKind, { support: WRITTEN, label: "Fields", default: [], description: "Form fields (text, textarea, email, dropdown, checkbox, hidden, password, phone)." }),
     buttonText: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Button text", default: "Submit", description: "Label of the submit button." }),
     fieldStyle: prop(formFieldStyle, { support: WRITTEN, label: "Field style", description: "Styles for form input fields." }),
     labelStyle: prop(formLabelStyle, { support: WRITTEN, label: "Label style", description: "Styles for field labels." }),

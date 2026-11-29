@@ -31,7 +31,6 @@ What a property takes, where it says *kind*:
 - *asset*: an image URL (http, https or a data:image URI), or { src, width, height }
 - *line*: "1px solid #ccc" or { width, style, color }
 - *video*: a YouTube or Vimeo video's https link
-- *list*: a list of an object of name, type, label, placeholder, required, showLabel, options, value
 
 ## Roots
 
@@ -612,18 +611,18 @@ Props:
 
 ### Form
 
-An interactive form for a Page: fields, labels and a submit button.
+An interactive form for a Page: fields, labels and a submit button. Writes only the HTML markup; the page's server handles what's submitted.
 
 Holds: nothing. Only in a Page.
 
 Props:
 - `action`: *link* (required). Where the form submits to (a URL or { href, target }).
 - `method`: one of "GET", "POST" (default `"GET"`). HTTP method used to submit the form.
-- `fields`: *list* (default `[]`). Form fields (inputs, textareas, selects, checkboxes).
+- `fields`: a list of fields, each { name, type? ("text"|"textarea"|"email"|"dropdown"|"checkbox"|"hidden"|"password"|"phone"), label?, placeholder?, required?, showLabel?, options?, value?, checked? } (default `[]`). Form fields (text, textarea, email, dropdown, checkbox, hidden, password, phone).
 - `buttonText`: text (default `"Submit"`). Label of the submit button.
 - `fieldStyle`: an object of backgroundColor, border, borderRadius, padding, color, fontSize, fontFamily. Styles for form input fields.
 - `labelStyle`: an object of color, fontSize, fontWeight, fontFamily. Styles for field labels.
-- `buttonStyle`: an object of backgroundColor, color, fontSize, fontWeight, padding, border, borderRadius, hover. Styles for the submit button.
+- `buttonStyle`: an object of backgroundColor, color, fontSize, fontWeight, padding, border, borderRadius, width, alignSelf, hover. Styles for the submit button.
 
 `style`:
 - `width`: a length (a number of px, %) (Size)
