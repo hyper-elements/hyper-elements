@@ -55,6 +55,7 @@ export const HIDDEN: Readonly<Record<string, readonly Hidden[]>> = {
     { path: "style.border", key: "tableBorder", prefixed: "the builder's table border is around every cell; a Table's is around the table" },
     ...own("style.width", "style.maxWidth", "style.borderCollapse", "style.rowBorder"),
   ],
+  form: own("style.maxWidth"),
 };
 
 /** What every content item has in the builder. */
@@ -93,6 +94,12 @@ export const BUILDER_KEYS: Readonly<Record<string, readonly string[]>> = {
     "contentFontFamily", "contentBackgroundColor", "contentFontWeight", "contentFontSize", "contentColor", "contentTextAlign", "contentVerticalAlign", "contentLineHeight", "contentLetterSpacing", "contentPadding",
     "enableFooter", "repeatFooterOnEachPage", "footerFontFamily", "footerBackgroundColor", "footerFontWeight", "footerFontSize", "footerColor", "footerTextAlign", "footerVerticalAlign", "footerPadding",
   ],
+  form: [
+    ...CONTENT, "action", "method", "fields", "buttonText", "formAlign", "formWidth", "fieldDistance",
+    "fieldBackgroundColor", "fieldBorder", "fieldBorderRadius", "fieldPadding", "fieldColor", "fieldFontSize", "fieldFontFamily",
+    "labelColor", "labelFontSize", "labelFontWeight", "labelFontFamily",
+    "buttonColors", "buttonFontSize", "buttonFontWeight", "buttonPadding", "buttonBorder", "buttonBorderRadius", "buttonAlign",
+  ],
 };
 
 /** The phone values the builder has (in `_override.mobile`), by tool. */
@@ -111,4 +118,5 @@ export const BUILDER_PHONE_KEYS: Readonly<Record<string, readonly string[]>> = {
   html: ["containerPadding", "hideMobile"],
   page_break: ["hideMobile"],
   table: ["containerPadding", "hideMobile"],
+  form: ["containerPadding", "hideMobile"],
 };

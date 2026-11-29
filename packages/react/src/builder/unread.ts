@@ -43,6 +43,16 @@ const READ: Record<string, { values: string[]; phone: string[] }> = {
     ],
     phone: ["containerPadding", "hideMobile"],
   },
+  form: {
+    values: [
+      "action", "method", "fields", "buttonText", "formAlign", "formWidth", "fieldDistance",
+      "fieldBackgroundColor", "fieldBorder", "fieldBorderRadius", "fieldPadding", "fieldColor", "fieldFontSize", "fieldFontFamily",
+      "labelColor", "labelFontSize", "labelFontWeight", "labelFontFamily",
+      "buttonColors", "buttonFontSize", "buttonFontWeight", "buttonPadding", "buttonBorder", "buttonBorderRadius", "buttonAlign",
+      "containerPadding",
+    ],
+    phone: ["containerPadding", "hideMobile"],
+  },
 };
 
 /** The builder's defaults for a frame (a tool's are merged in before it's read). */
