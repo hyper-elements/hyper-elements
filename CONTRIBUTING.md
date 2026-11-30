@@ -59,6 +59,12 @@ pnpm test
 # Run tests with coverage
 pnpm test:coverage
 
+# Run tests for a single package (faster on low-memory / WSL2 machines)
+pnpm --filter @hyper-elements/react test
+
+# Build packages with limited concurrency (prevents resource exhaustion on constrained environments)
+pnpm -r --workspace-concurrency=2 build
+
 # Run tests in watch mode (from packages/react)
 cd packages/react && pnpm test -- --watch
 ```
