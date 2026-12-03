@@ -173,6 +173,49 @@ describe("a preview file in Chromium", () => {
 });
 
 describe("what a preview lists, and when it's incomplete", () => {
+  it.each([false, true])("ignores fonts used only by display:none text in Yahoo on Mac (dark: %s)", async (dark) => {
+    const body = '<p style="font-family:Arial,sans-serif">Sample</p>';
+    const missing = "Unavailable Preheader Test Font";
+    const span = `<span style="font-family:${missing},Arial">Inbox preview</span>`;
+    const read = async (before: string) => {
+      const { previews } = await renderInEmailClients(`<!doctype html><html><body>${before}${body}</body></html>`, {
+        emailClients: ["yahoo"], computers: ["mac"], fonts: "inline", dark,
+      });
+      const preview = previews.find((p) => p.dark === dark)!;
+      const { page, ready, findings } = await open(preview.filename, preview.html);
+      try {
+        return { ready, missing: findings.missing, fonts: findings.fonts };
+      } finally {
+        await page.close();
+      }
+    };
+    const control = await read("");
+    expect(control.ready).toBe("ok");
+    // Same missing family in visible and hidden text: its warning must survive.
+    const hidden = `<div style="display:none">${span}</div>`;
+    const visible = await read(hidden + span);
+    expect(visible.ready).toBe("incomplete");
+    expect(visible.missing).toContainEqual({ kind: "font", family: missing });
+    // The preheader inherits Yahoo's default font. A nested run can name another font of its own.
+    expect(await read('<div style="display:none">Inbox preview</div>' + hidden)).toEqual(control);
+  });
+
+  it.each([
+    ["input value", "", '<input value="Visible label" style="font-family:MissingGeometryFont">'],
+    ["quotation marks", "", '<q style="font-family:MissingGeometryFont"><span style="font-family:Arial">Quote</span></q>'],
+    ["first letter", "<style>p::first-letter{font-family:MissingGeometryFont}</style>", "<p>Message</p>"],
+  ])("keeps a missing Yahoo font used by the %s", async (_label, head, content) => {
+    const html = `<!doctype html><html><head>${head}</head><body style="font-family:Arial"><div style="display:none;font-family:MissingGeometryFont">Hidden</div>${content}</body></html>`;
+    const { previews } = await renderInEmailClients(html, { emailClients: ["yahoo"], computers: ["mac"], fonts: "inline" });
+    const { page, ready, findings } = await open(previews[0]!.filename, previews[0]!.html);
+    try {
+      expect(ready).toBe("incomplete");
+      expect(findings.missing).toContainEqual({ kind: "font", family: "MissingGeometryFont" });
+    } finally {
+      await page.close();
+    }
+  });
+
   it("draws offline with the fonts inlined, and says so when the fonts it loads by URL can't load", async () => {
     const inline = await renderInEmailClients(email, { emailClients: ["outlook", "outlook-com"], fonts: "inline" });
     for (const preview of inline.previews) {

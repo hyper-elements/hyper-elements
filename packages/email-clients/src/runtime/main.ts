@@ -18,6 +18,7 @@
 import type { PreviewConfig } from "../preview-config";
 import { scriptJson } from "../shell";
 import { clipped, type Finding } from "./findings";
+import { hiddenOnlyFonts } from "./hidden-fonts";
 import { frame, grow, loadFaces, missingAuthorFonts, settleImages, until, webFontFamilies, withCss, withoutFaces } from "./frames";
 import { markPaths } from "./marks";
 import { loadModels, type Client } from "./models";
@@ -118,8 +119,10 @@ async function main(): Promise<void> {
     // After the client's step: classic Outlook's rules write the one font Outlook draws each run in.
     // The email's web fonts as written: a client that removed their rules leaves the families in its stacks.
     const system = models.checkSystemFonts(docs[0]!, { loaded: [...loaded, ...standInsMissing], standIns, webFonts: webFontFamilies(docs[1]!, standIns) });
-    findings.missing = [...standInsMissing.map((family) => ({ kind: "font" as const, family })), ...system.missing, ...author.map((a) => ({ kind: "author-font" as const, ...a })), ...images!.map((src) => ({ kind: "image" as const, src }))];
-    findings.fonts = system.fonts;
+    const hidden = hiddenOnlyFonts(docs[0]!);
+    const keepFont = ({ family }: { family: string }) => !hidden.has(family.toLowerCase());
+    findings.missing = [...standInsMissing.map((family) => ({ kind: "font" as const, family })), ...system.missing.filter(keepFont), ...author.map((a) => ({ kind: "author-font" as const, ...a })), ...images!.map((src) => ({ kind: "image" as const, src }))];
+    findings.fonts = system.fonts.filter(keepFont);
     const types = new Map(config.blocks.entries.map((entry) => [entry.path, entry.type]));
     findings.diagnostics.push(...models.findings(model, { shown: docs[0]!, baseline: docs[1]!, report, types, dark: config.dark }));
     if (processed.cut !== null && (config.client === "gmail" || config.client === "gmail-app" || config.client === "gmail-app-other")) findings.diagnostics.push(clipped(config.client, processed.cut, processed.size ?? 0, config.blocks.entries));
