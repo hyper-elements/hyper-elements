@@ -69,7 +69,7 @@ function button(values: Values, context: Context): Node[] {
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
   if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`);
-  tagged(rich.html, "its label", context.say);
+  tagged(rich.html, "its label", context.note ?? context.say);
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
   const node = make("Button", { id: givenId(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false) });
@@ -156,8 +156,11 @@ function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
   const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
-  if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set");
-  for (const item of items) tagged(item.text, "a menu item's text", context.say);
+  // An item with no link is "#"; a menu with no items leaves nothing out, and is noted.
+  const noLink = "a menu item with no link in the builder: it's \"#\" until one is set";
+  if (items.some((item) => item.empty)) context.say(noLink);
+  else if (!items.length) (context.note ?? context.say)(noLink);
+  for (const item of items) tagged(item.text, "a menu item's text", context.note ?? context.say);
   const size = px(values.fontSize ?? "14px");
   const style = defined({
     color: unless(color(values.linkColor), defaults.color),

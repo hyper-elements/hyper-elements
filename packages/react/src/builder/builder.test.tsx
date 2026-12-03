@@ -326,6 +326,8 @@ describe("toDesign", () => {
       null, "video", [], { tool: "video", values: [], htmlHash: "0" }, { tool: "video", values: {} }, { ...intact, values: {} }, { ...intact, tool: "video" },
       asVideo({ videoId: "76979871" }), asVideo({ type: "tiktok", videoId: "76979871" }), asVideo({ type: "vimeo", videoId: "" }), asVideo({ url: "" }), asVideo({ url: "https://a.test/launch.mp4" }),
       items([1, 2]), items([{ link: item("").link }]), items([item("x".repeat(201))]),
+      // An item's link the reader can't read (it would be "#"), a hidden property that doesn't parse.
+      items([{ ...item("Pricing"), link: false }]), items([item("Pricing", "")]), { ...intact, values: { ...intact.values, lineHeight: "tall" } },
     ]) {
       const odd = saved();
       blocks(odd)[2].values._drawnFrom = given;
@@ -349,6 +351,21 @@ describe("toDesign", () => {
     const quiet = saved();
     blocks(quiet)[2].values._drawnFrom = items([item("x".repeat(201)), { key: "2", text: "No link" }]);
     expect(fromDesign(quiet, { displayMode: "document" }).report).toEqual(["rows[0].columns[0].contents[2]: its _drawnFrom isn't one toDesign() writes: read as an Html block"]);
+    // An email service's tag in a menu item's words is read as it is, and noted, as in the builder's own menu block.
+    const tagged = toDesign(<Document><Menu items={[{ text: "<%name%>", href: "https://a.test" }]} /></Document>).design;
+    const taggedBack = fromDesign(JSON.parse(JSON.stringify(tagged)), { displayMode: "document" });
+    expect(taggedBack.code).toContain(`<Menu items={[{ text: "<%name%>", href: "https://a.test" }]} />`);
+    expect(taggedBack.report).toEqual([expect.stringMatching(/^rows\[0\]\.columns\[0\]\.contents\[0\]: a menu item's text has an email service's tag/)]);
+    // So is a Menu with no items, noted as the builder's own menu block is.
+    const empty = fromDesign(JSON.parse(JSON.stringify(toDesign(<Document><Menu items={[]} /></Document>).design)), { displayMode: "document" });
+    expect(empty.code).toContain("<Menu items={[]} />");
+    expect(empty.report).toEqual([`rows[0].columns[0].contents[0]: a menu item with no link in the builder: it's "#" until one is set`]);
+    // What an editor user sets on the block itself (an anchor) isn't what it carries: it's read back as before, and said.
+    const anchored = saved();
+    blocks(anchored)[1].values.anchor = "tour";
+    const anchoredBack = fromDesign(anchored, { displayMode: "document" });
+    expect(anchoredBack.code).toContain(`<Video src="https://vimeo.com/76979871"`);
+    expect(anchoredBack.report).toEqual(["rows[0].columns[0].contents[1]: its anchor isn't read: links to it go nowhere"]);
     // A hand-edited block's phone values that aren't an object don't stop the read.
     const nulled = saved();
     blocks(nulled)[1].values._override = null;

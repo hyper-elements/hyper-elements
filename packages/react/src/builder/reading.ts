@@ -25,6 +25,8 @@ export interface Context {
   safe(html: string): string;
   document: boolean;
   say(message: string): void;
+  /** What's said of a value read as it is (an email service's tag in words): nothing is left out. Said, without it. */
+  note?(message: string): void;
 }
 
 export const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };

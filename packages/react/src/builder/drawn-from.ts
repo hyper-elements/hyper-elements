@@ -48,7 +48,8 @@ export type ReadTool = (tool: string, values: Values, context: Context) => Node[
  * An HTML block read back as the Menu or Video it's drawn from, by its tool's reader: from the values it carries and
  * its own (its spacing, id and hiding as the builder holds them now), while its markup is the one toDesign() drew. As
  * it went or not at all: none, and said, where the markup was edited, or what it carries isn't what toDesign() writes
- * (a value the reader can't read, or one the template's check would leave out); the block is read as an Html block then.
+ * (values the reader has anything to say of, or one the template's check would leave out); the block is read as an
+ * Html block then.
  */
 export function readDrawnFrom(values: Values, context: Context, read: ReadTool): Node[] | undefined {
   const given = values[DRAWN_FROM];
@@ -61,6 +62,16 @@ export function readDrawnFrom(values: Values, context: Context, read: ReadTool):
   }
   if (typeof values.html !== "string" || markupHash(values.html) !== htmlHash) {
     context.say(`its markup, drawn for a ${DRAWN[tool]}, was edited: read as an Html block`);
+    return undefined;
+  }
+  // The reader leaves nothing out of the values toDesign() writes: of carried values it says it leaves something out of
+  // (a menu item's link it can't read, a hidden property that doesn't parse), the markup is what went. What it only
+  // notes (an email service's tag in a menu item's words) doesn't count, nor do the block's own settings (an anchor an
+  // editor user gave it): read alone, the carried values don't hold those.
+  const carried: string[] = [];
+  read(tool, toolsOwn(own as Values), { ...context, say: (message) => carried.push(message), note: () => {} });
+  if (carried.length) {
+    notWritten();
     return undefined;
   }
   const block = Object.fromEntries(Object.entries(values).filter(([key]) => CONTENT.includes(key)));
