@@ -43,12 +43,12 @@ export const faceWeights = (weight: Face["weight"]): number[] => {
 };
 
 /** A family's `weights`, as the builder takes them: 400, 700, those its faces cover and those its blocks are at, in order. */
-export const fontWeights = (faces: Face[], used: number[] = []): number[] =>
+export const fontWeights = (faces: Face[], used: Iterable<number> = []): number[] =>
   [...new Set([...BUILDER_WEIGHTS, ...faces.flatMap((face) => faceWeights(face.weight)), ...used])].sort((a, b) => a - b);
 
 /** The weights the blocks in each family are at, the body's among them, by the family's label. One with none is at 400. */
-function weightsUsed(design: Design, families: Set<string>): Map<string, number[]> {
-  const used = new Map<string, number[]>();
+function weightsUsed(design: Design, families: Set<string>): Map<string, Set<number>> {
+  const used = new Map<string, Set<number>>();
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) return value.forEach(walk);
     if (!value || typeof value !== "object") return;
@@ -56,7 +56,7 @@ function weightsUsed(design: Design, families: Set<string>): Map<string, number[
     for (const [key, held] of Object.entries(values)) {
       const label = isFontKey(key) ? (held as { label?: unknown } | null)?.label : undefined;
       const weight = values[weightKey(key)];
-      if (typeof label === "string" && families.has(label) && typeof weight === "number") used.set(label, [...(used.get(label) ?? []), weight]);
+      if (typeof label === "string" && families.has(label) && typeof weight === "number") used.set(label, (used.get(label) ?? new Set<number>()).add(weight));
       walk(held);
     }
   };
