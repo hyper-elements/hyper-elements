@@ -171,9 +171,9 @@ describe("toDesign", () => {
     expect(said(<Document margin={0.496}><Text>a</Text></Document>)).toEqual([`root: the page (A4 portrait, margin 0.5px): ${asItIs("96px")}`]);
   });
 
-  it("says the builder draws and exports a Document's header and footer only on plans with headers and footers", () => {
+  it("says the builder draws a Document's header and footer, and puts them in its PDF, only on plans with headers and footers", () => {
     const said = (root: Parameters<typeof toDesign>[0]) => toDesign(root).report;
-    const plans = "the builder draws and exports a document's header and footer only on plans with headers and footers";
+    const plans = "the builder draws a document's header and footer, and puts them in its PDF, only on plans with headers and footers";
     // margin={96}: A4 portrait, the page the same on every plan, so the header and footer are all it says.
     expect(said(<Document margin={96}><PageHeader><Text>Acme Ltd</Text></PageHeader><Text>Body</Text><PageFooter><Text>Paid within 30 days</Text></PageFooter></Document>)).toEqual([`root: its header and footer: ${plans}`]);
     expect(said(<Document margin={96}><PageHeader><Text>Acme Ltd</Text></PageHeader><Text>Body</Text></Document>)).toEqual([`root: its header: ${plans}`]);

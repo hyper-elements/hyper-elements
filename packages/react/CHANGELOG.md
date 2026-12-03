@@ -12,8 +12,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   of the page's shorter side wide and 250px at most (198px on A4). Plans without page format controls draw the page A4
   portrait, with a 96px margin unless its margin is 0. A `Document` that sets no margin has 48px, so it gets this line
   too.
-- A `Document`'s `PageHeader` and `PageFooter`: the builder draws and exports them only on plans with headers and
-  footers.
+- A `Document`'s `PageHeader` and `PageFooter`: the builder draws them, and puts them in its PDF, only on plans with
+  headers and footers.
 
 The builder design `toDesign()` writes is the same as before; only `report` has the new lines.
 
