@@ -23,7 +23,7 @@ import { builderBorder, builderFont, cssPx, cssSides, writtenPx, type Values } f
 export interface Raised {
   /** The template as the builder's parts, each with its hidden properties in its values. */
   body: Body | null;
-  /** What the builder can't hold as it is: one line each, with where. */
+  /** What the builder can't hold as it is, and what it changes when it loads the design: one line each, with where. */
   report: string[];
 }
 
