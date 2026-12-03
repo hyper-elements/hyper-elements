@@ -84,7 +84,8 @@ export function withWebFonts(design: Design): Design {
     if (!value || typeof value !== "object") return value;
     const copy = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, k)]));
     const font = isFontKey(key) ? fonts.get(String((value as { label?: unknown }).label)) : undefined;
-    return font ? { ...copy, ...font } : copy;
+    // Each font its own list, so editing one in place doesn't edit the family's others.
+    return font ? { ...copy, ...font, weights: [...font.weights] } : copy;
   };
   return walk(design) as Design;
 }

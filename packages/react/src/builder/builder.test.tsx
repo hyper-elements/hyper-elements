@@ -227,6 +227,9 @@ describe("toDesign", () => {
     const back = fromDesign(design);
     expect(back.report).toEqual([]);
     expect(back.code).toBe(fromDesign(without).code);
+    // Each font its own list: editing one in place leaves the others.
+    text.values.fontFamily.weights?.push(800);
+    expect(heading.values.fontFamily.weights).toEqual([300, 400, 500, 600, 700]);
   });
 
   it("keeps the 400 and 700 the builder offers without a list, so a font whose faces have neither offers no fewer", () => {
