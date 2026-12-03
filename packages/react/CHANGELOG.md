@@ -6,6 +6,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ### toDesign(): `report` says what the builder changes when it loads a design
 
+The lines describe editor 1.521.0 and later; earlier editors draw a `Document`'s page differently.
+
 - An `Email` wider than 900px: the builder makes it 900px wide.
 - A `Document`'s page, where the builder doesn't draw it as it is: the line says what plans with page format controls
   draw and what other plans change it to, which a save there keeps for every plan. The builder has one margin for every
