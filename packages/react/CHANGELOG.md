@@ -106,11 +106,16 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 ### Fixed
 
 - **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
-  but no list of weights, so the builder's font weight field offered only 400 and 700, and selecting a block at
-  another weight (a `Text` at 600) saved it at 400. `toDesign()` now lists on each of those fonts the weights its
-  faces have and its blocks are at, with the 400 and 700 the builder offered before, as plain numbers the builder
-  names ("Semi Bold"). `fromDesign()` reads a design the same with the list or without it. A system font such as
-  Arial has no stylesheet, and the builder offers it 400 and 700 whatever its design says.
+  but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
+  the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,
+  saved it at 400. `toDesign()` now lists on each of those fonts the weights its faces have and its blocks are at,
+  with the 400 and 700 the builder offered before, as plain numbers the builder names ("Semi Bold"): the field offers
+  them, and a selected block keeps its weight. A Table's header, content and footer fonts get the list too, which the
+  builder reads from 1.547.0 on. Before, it offers a table 400 and 700 whatever its fonts list, and selecting the
+  table puts its header and footer at 700 and its content at 400. `fromDesign()` reads a design the same with the
+  list or without it. A font that isn't in the root's `fonts`, a system font such as Arial or an `Inter` the page
+  loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says (and from 1.547.0 the
+  block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow

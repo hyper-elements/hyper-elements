@@ -203,8 +203,8 @@ describe("toDesign", () => {
   });
 
   it("lists on each web font the weights its faces have and its blocks are at, as the builder offers them", () => {
-    // The builder offers a web font's own weights only from its `weights`, and puts a selected block at a weight the
-    // list hasn't got back to 400: the faces' 300 and 600, and a Button's 500 that no face has.
+    // The builder offers a web font's own weights only from its `weights`, and before its 1.547.0 put a selected block
+    // at a weight the list hasn't got back to 400: the faces' 300 and 600, and a Button's 500 that no face has.
     const faces = [
       { family: "Geist", src: "https://fonts.example/geist-300.woff2", weight: 300 },
       { family: "Geist", src: "https://fonts.example/geist-600.woff2", weight: 600 },
@@ -913,7 +913,9 @@ describe("a Table", () => {
     const [held] = tables(design);
     expect(decodeURIComponent(held.values.contentFontFamily.url)).toContain("src:url(https://fonts.example/geist.woff2)");
     for (const part of ["header", "content", "footer"]) expect(held.values[`${part}FontFamily`].weights).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900]);
-    // Each part's weight counts for its own font: the header's 600 though the only face is 400.
+    // Each part's weight counts in its own font's list: the header's 600 though the only face is 400. This checks what's
+    // written. The builder reads a table part's list from its 1.547.0 on; before, it offers a table 400 and 700 whatever
+    // the list, and selecting the table puts the header and footer at 700 and the content at 400.
     const [plain] = tables(
       toDesign(
         <Document fonts={[{ ...face, weight: 400 }]}>

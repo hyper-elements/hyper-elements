@@ -57,6 +57,7 @@ describe("forTheEditor", () => {
   });
 
   it("takes a font's stack and weights from a table, where it's only a table's", async () => {
+    // The live editor is the latest builder, which reads a table part's list from its 1.547.0 on.
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
     const table = createElement(Table, { style: { fontFamily: "Geist, Arial, sans-serif", fontWeight: 600 } }, createElement(TableRow, null, createElement(TableCell, null, "Words")));
     const document = createElement(Document, { fonts: [{ family: "Geist", src: "https://fonts.example/geist-400.woff2", weight: 400 }] }, table);

@@ -1,9 +1,11 @@
 /**
  * The builder loads a web font from the URL of a stylesheet, given on each font a design names; a template has font
  * files. So each family's @font-face rules are written as a stylesheet, in a data URI. The builder offers a web font's
- * own weights only from a `weights` list on it (400 and 700 without one), and puts a selected block at a weight it
- * doesn't offer back to 400, so each font also lists the weights its faces have and its blocks are at, with 400 and
- * 700. Reading a design, a root's fonts come back from its hidden property, not from these.
+ * own weights only from a `weights` list on it (without one, 400, 700 and from its 1.547.0 the block's own weight), and
+ * before 1.547.0 put a selected block at a weight it doesn't offer back to 400, so each font also lists the weights its
+ * faces have and its blocks are at, with 400 and 700. A Table's header, content and footer fonts get the list too,
+ * which the builder reads from 1.547.0 on; before, it offers a table 400 and 700 whatever its fonts list. Reading a
+ * design, a root's fonts come back from its hidden property, not from these.
  */
 import type { Design } from "./design";
 
