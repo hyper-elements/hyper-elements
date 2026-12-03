@@ -150,6 +150,31 @@ describe("what's hidden on a device in a Section: the space around what shows th
     expect(spacing(<Email><Section style={{ padding: 48 }}><Column style={{ padding: 8 }}><Text hidden={{ mobile: true }}>A</Text><Text>B</Text></Column></Section></Email>)).toEqual([{ row: "0px", blocks: ["56px 56px 0px", "0px 56px 56px / 56px"] }]);
     // With something after it: its bottom padding below what shows in it, then the Section's gap.
     expect(spacing(<Email><Section style={{ gap: 16 }}><Column style={{ padding: 8 }}><Text hidden={{ mobile: true }}>A</Text><Text>B</Text></Column><Text>C</Text></Section></Email>)).toEqual([{ row: "0px", blocks: ["8px 8px 0px", "0px 8px 8px / 8px", "16px 0px 0px"] }]);
+    // A plain Column holding only an empty one, first: on phones the Section's top padding and the gap are above the Row,
+    // not on its run's row as well (64px, as Elements draws it, not 112px).
+    for (const [Root, name] of [[Email, "Email"], [Page, "Page"]] as const) {
+      const holding = (style: Record<string, unknown>) => spacing(<Root><Section style={style}><Column><Column /></Column><Row><Text>L</Text><Text>R</Text></Row><Text hidden={{ mobile: true }}>Last</Text></Section></Root>);
+      expect(holding({ padding: [48, 0], gap: 16 }), name).toEqual([
+        { row: "48px 0px 0px / 0px", blocks: [] },
+        { row: "16px 0px 0px 0px / 64px 0px 48px", blocks: ["0px", "0px"] },
+        { row: "0px", blocks: ["16px 0px 48px"] },
+      ]);
+      // With a phone padding of its own and nothing hidden, the same: 32px and the gap above the Row there, not both.
+      expect(spacing(<Root><Section style={{ padding: [48, 0], gap: 16, mobile: { padding: [32, 0] } }}><Column><Column /></Column><Row><Text>L</Text><Text>R</Text></Row></Section></Root>), name).toEqual([
+        { row: "48px 0px 0px / 0px", blocks: [] },
+        { row: "16px 0px 48px 0px / 48px 0px 32px", blocks: ["0px", "0px"] },
+      ]);
+      // The Column's own phone padding stays its space there: 8px above and below it, then the gap.
+      expect(spacing(<Root><Section style={{ gap: 16 }}><Column style={{ mobile: { padding: [8, 0] } }}><Column /></Column><Row><Text>L</Text><Text>R</Text></Row></Section></Root>), name).toEqual([
+        { row: "0px", blocks: [] },
+        { row: "16px 0px 0px 0px / 32px 0px 0px", blocks: ["0px", "0px"] },
+      ]);
+      // In the root's content too.
+      expect(spacing(<Root><Column style={{ mobile: { padding: [8, 0] } }}><Column /></Column><Row><Text>L</Text><Text>R</Text></Row></Root>), name).toEqual([
+        { row: "0px", blocks: [] },
+        { row: "0px 0px 0px 0px / 16px 0px 0px", blocks: ["0px", "0px"] },
+      ]);
+    }
     // An empty Column in it shows as its padding, with a gap after it: on phones, B is 20px and a gap below it.
     expect(spacing(<Email><Section><Column style={{ gap: 16 }}><Column style={{ padding: 10 }} /><Text hidden={{ mobile: true }}>A</Text><Text>B</Text></Column></Section></Email>)).toEqual([{ row: "0px", blocks: ["20px 0px 0px", "16px 0px 0px / 36px 0px 0px"] }]);
     // Its own phone padding is its space there.

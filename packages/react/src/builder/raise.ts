@@ -177,6 +177,9 @@ export function raise(element: React.ReactElement): Raised {
     const empty = !contents.length;
     const made = put(rowWith([1], { padding: empty ? cssSides({ ...pad, left: 0, right: 0 }) : "0px", ...sectionHiding, ...band }, [columnWith({ padding: "0px" }, contents)]), bandHidden);
     made.run = true;
+    // Children that draw nothing (a plain Column holding only an empty one): its row holds the run's space, which no
+    // child draws (`path` ""), given so spacing it on each device takes it off there and gives it to what shows.
+    if (empty && blocks.length) made.given = { path: "", top: pad.top, bottom: pad.bottom };
     return made;
   };
 
