@@ -8,10 +8,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 - An `Email` wider than 900px: the builder makes it 900px wide.
 - A `Document`'s page, where the builder doesn't draw it as it is: the line says what plans with page format controls
-  draw and what other plans draw. The builder has one margin for every side, the widest, and draws it at most a quarter
-  of the page's shorter side wide and 250px at most (198px on A4). Plans without page format controls draw the page A4
-  portrait, with a 96px margin unless its margin is 0. A `Document` that sets no margin has 48px, so it gets this line
-  too.
+  draw and what other plans change it to, which a save there keeps for every plan. The builder has one margin for every
+  side, the widest, and draws it at most a quarter of the page's shorter side wide and 250px at most (198px on A4).
+  Plans without page format controls change the page to A4 portrait, with a 96px margin unless its margin is 0. A
+  `Document` that sets no margin has 48px, so it gets this line too.
 - A `Document`'s `PageHeader` and `PageFooter`: the builder draws them, and puts them in its PDF, only on plans with
   headers and footers.
 

@@ -130,7 +130,7 @@ describe("toDesign", () => {
 
   it("says how the builder draws a Document's page with and without page format controls, where either isn't as the template has it", () => {
     const said = (root: Parameters<typeof toDesign>[0]) => toDesign(root).report;
-    const asItIs = (other: string) => `the builder draws it as it is on plans with page format controls, and as A4 portrait, margin ${other} on other plans`;
+    const asItIs = (other: string) => `the builder draws it as it is on plans with page format controls, and changes it to A4 portrait, margin ${other} on other plans, which a save there keeps for every plan`;
     // A Document's own margin, 48px, is not the builder's A4 margin, 96px.
     expect(said(<Document><Text>a</Text></Document>)).toEqual([`root: the page (A4 portrait, margin 48px): ${asItIs("96px")}`]);
     expect(said(<Document size="Letter" orientation="landscape"><Text>a</Text></Document>)).toEqual([`root: the page (Letter landscape, margin 48px): ${asItIs("96px")}`]);
@@ -138,17 +138,17 @@ describe("toDesign", () => {
     expect(said(<Document orientation="landscape" margin={96}><Text>a</Text></Document>)).toEqual([`root: the page (A4 landscape, margin 96px): ${asItIs("96px")}`]);
     // One margin for every side, the widest, on every plan: only the plan's page differs.
     expect(said(<Document margin={[10, 20, 30, 40]}><Text>a</Text></Document>)).toEqual([
-      "root: the page (A4 portrait, margin 10px 20px 30px 40px): the builder draws it as A4 portrait, margin 40px on plans with page format controls (one margin for every side: the widest), and as A4 portrait, margin 96px on other plans",
+      "root: the page (A4 portrait, margin 10px 20px 30px 40px): the builder draws it as A4 portrait, margin 40px on plans with page format controls (one margin for every side: the widest), and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
     ]);
     expect(said(<Document margin={[0, 0, 0, 96]}><Text>a</Text></Document>)).toEqual([
       "root: the page (A4 portrait, margin 0px 0px 0px 96px): the builder draws it as A4 portrait, margin 96px on every plan (one margin for every side: the widest)",
     ]);
     // At most a quarter of the page's shorter side in whole px, and 250px.
     expect(said(<Document margin={200}><Text>a</Text></Document>)).toEqual([
-      "root: the page (A4 portrait, margin 200px): the builder draws it as A4 portrait, margin 198px on plans with page format controls (198px at most on A4), and as A4 portrait, margin 96px on other plans",
+      "root: the page (A4 portrait, margin 200px): the builder draws it as A4 portrait, margin 198px on plans with page format controls (198px at most on A4), and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
     ]);
     expect(said(<Document margin={[10, 10, 10, 300]}><Text>a</Text></Document>)).toEqual([
-      "root: the page (A4 portrait, margin 10px 10px 10px 300px): the builder draws it as A4 portrait, margin 198px on plans with page format controls (one margin for every side: the widest; 198px at most on A4), and as A4 portrait, margin 96px on other plans",
+      "root: the page (A4 portrait, margin 10px 10px 10px 300px): the builder draws it as A4 portrait, margin 198px on plans with page format controls (one margin for every side: the widest; 198px at most on A4), and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
     ]);
     const most = (size: string, orientation: string, margin: number) => said(<Document size={size as "A4"} orientation={orientation as "portrait"} margin={margin}><Text>a</Text></Document>)[0];
     expect(most("A5", "landscape", 150)).toContain("as A5 landscape, margin 139px on plans with page format controls (139px at most on A5)");

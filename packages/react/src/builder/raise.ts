@@ -37,8 +37,8 @@ const DOCUMENT_MARGIN: Sides = { top: 48, right: 48, bottom: 48, left: 48 };
 /**
  * How the builder draws a Document's page, where that isn't as the template has it. It has one margin for every side,
  * the widest as written (design.ts), which it reads in whole px and draws at most a quarter of the page's shorter side
- * wide, and 250px at most. A plan without page format controls draws the page A4 portrait with the builder's A4 margin,
- * or with none where the margin is 0.
+ * wide, and 250px at most. A plan without page format controls changes the page to A4 portrait with the builder's A4
+ * margin, or with none where the margin is 0, and a save there keeps it.
  */
 function pageAsDrawn(props: Node["props"]): string | undefined {
   const size = (props?.size as string | undefined) ?? "A4";
@@ -53,15 +53,17 @@ function pageAsDrawn(props: Node["props"]): string | undefined {
   const even = read.every((side) => side === widest);
   const said = `root: the page (${size} ${orientation}, margin ${cssSides(sides)}): the builder draws it as`;
   const other = `A4 portrait, margin ${cssPx(plain)}`;
+  // Without page format controls the builder changes the design itself, so a save there keeps that page on every plan.
+  const changed = `changes it to ${other} on other plans, which a save there keeps for every plan`;
   // With page format controls: as the template has it where its sides are the same and no wider than the page allows.
   if (even && widest <= most) {
     if (size === "A4" && orientation === "portrait" && widest === plain) return undefined;
-    return `${said} it is on plans with page format controls, and as ${other} on other plans`;
+    return `${said} it is on plans with page format controls, and ${changed}`;
   }
   const why = ` (${[...(even ? [] : ["one margin for every side: the widest"]), ...(widest > most ? [`${cssPx(most)} at most on ${size}`] : [])].join("; ")})`;
   const drawn = `${size} ${orientation}, margin ${cssPx(margin)}`;
   if (drawn === other) return `${said} ${drawn} on every plan${why}`;
-  return `${said} ${drawn} on plans with page format controls${why}, and as ${other} on other plans`;
+  return `${said} ${drawn} on plans with page format controls${why}, and ${changed}`;
 }
 
 /** What shows a box's edges: where these are set, space around it can't move inside it. */
