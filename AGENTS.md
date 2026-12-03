@@ -29,6 +29,20 @@ pnpm --filter @hyper-elements/website generate            # Re-render the websit
 
 Local development uses the Node version in `.nvmrc`; CI runs Node 20.
 
+## Pull requests
+
+The rules are in `CONTRIBUTING.md`, under "Pull Requests", and the code is held to its "Code Standards". In short:
+
+- One change per PR, and one template per PR.
+- A new element, prop, output or package, or a change to the API or the builder design, needs an issue that a
+  maintainer agreed to before the code.
+- A fix comes with a test that fails without it. Run `pnpm build && pnpm test`, and for a template the commands in
+  `CONTRIBUTING.md`.
+- Regenerate generated files instead of editing them. A change users will notice gets an entry under "Unreleased" in
+  the package's `CHANGELOG.md` (core's in `packages/react/CHANGELOG.md`).
+- Write the description under the headings of `.github/PULL_REQUEST_TEMPLATE.md` (What and why, Kind, How I checked
+  it, Checklist), and fill them in. `gh pr create --body` doesn't add the template for you.
+
 ## Layout
 
 `packages/` holds what's published to npm. `packages/internal/` holds workspace packages that never are: they're bundled
