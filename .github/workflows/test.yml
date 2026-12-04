@@ -470,6 +470,55 @@ jobs:
       - name: Codemod tests
         run: pnpm --filter @hyper-elements/migrate test
 
+  # The templates folder (templates/) isn't a package, so the jobs above don't run it: its typecheck, then its tests,
+  # which check and render every template's example and designs in every sample brand against the packages built here,
+  # and typecheck and render the copies the website hands out. Release runs the same tests after a merge.
+  templates:
+    name: Templates typecheck and tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.7.0
+
+      - name: Authenticate npm registry
+        run: echo "//registry.npmjs.org/:_authToken=${{ secrets.TEST_NPM_TOKEN }}" > ~/.npmrc
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Templates typecheck
+        run: pnpm typecheck:templates
+
+      - name: Templates tests
+        run: pnpm --filter ./templates test
+
   storybook:
     name: Storybook smoke and visual drift
     # Playwright 1.60 has no Chromium for ubuntu-latest's Ubuntu 26.04 image.
