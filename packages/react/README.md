@@ -396,7 +396,7 @@ For markup no element says, `<Html html="…" />` writes it as it is, in an emai
 ```tsx
 import { fromDesign, toDesign } from "@hyper-elements/react/builder";
 
-const { design, report } = toDesign(<Receipt />); // report: what the builder can't hold as it is, one line each
+const { design, report } = toDesign(<Receipt />); // report: what the builder can't hold as it is, and what it changes when it loads the design, one line each
 // …the builder design is edited in the builder, and saved…
 const { element, code, report: read } = fromDesign(saved, { displayMode: "email" }); // "web" a Page, "document" a Document
 ```
