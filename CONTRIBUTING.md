@@ -193,8 +193,10 @@ fails CI. `AGENTS.md` explains the architecture behind them.
   component, prop types, validation and docs are made from its definition, so none is written by hand.
 - **Core writes the HTML,** in `packages/internal/core/src/writers/`. Don't add `@unlayer/exporters` back: CI fails
   if a bundle imports it.
-- **Published packages have no dependencies.** React and react-dom are peers. The PDF and image engines are optional
-  peers, each imported by one adapter file and only from its own entry (`/pdf`, `/image`).
+- **`@hyper-elements/react` and `@hyper-elements/lint` have no dependencies.** React and react-dom are Elements'
+  peers, and lint's only peer is Elements. The PDF and image engines are optional peers, each imported by one adapter
+  file and only from its own entry (`/pdf`, `/image`). The CLI, `@hyper-elements/email-clients` and
+  `@hyper-elements/migrate` have dependencies of their own.
 - **Packages use each other only as documented:**
   - `/builder` imports only its own files, the main entry's and React (`imports.test.ts`).
   - `@hyper-elements/email-clients` uses only core's public API: the plugin API and `render()`.
