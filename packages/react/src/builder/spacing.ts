@@ -222,7 +222,7 @@ function space(found: (Holder | undefined)[], stack: Stack, { at, childrenOf }: 
     if (hiddenOn(stack.hidden, device) || !(hides(items, device) || (device === "mobile" && phonesDiffer))) continue;
     for (const holder of holders) gets.get(holder)![device] = { top: 0, bottom: 0 };
     // In order: space that goes above what shows next, space that goes below what showed last, and what shows.
-    type Entry = { space: number; below: boolean } | { holder: Holder };
+    type Entry = { space: number; below: boolean; end?: boolean } | { holder: Holder };
     const entries: Entry[] = [];
     const walk = (desktopPad: Sides, phonePad: Sides | undefined, desktopGap: number, phoneGap: number | undefined, list: Item[]) => {
       const pad = device === "mobile" && phonePad ? phonePad : desktopPad;
@@ -237,7 +237,7 @@ function space(found: (Holder | undefined)[], stack: Stack, { at, childrenOf }: 
         if (item.kind === "stack") walk(item.pad, item.phonePad, item.gap, item.phoneGap, item.items);
       }
       // Below what showed last in it; where nothing in it shows, above what shows next.
-      entries.push({ space: pad.bottom, below: shows(list, device) });
+      entries.push({ space: pad.bottom, below: shows(list, device), end: true });
     };
     walk(stack.pad, stack.phonePad, stack.gap, stack.phoneGap, items);
     let waiting = 0;
@@ -253,9 +253,15 @@ function space(found: (Holder | undefined)[], stack: Stack, { at, childrenOf }: 
       } else waiting += entry.space;
     }
     if (last) gets.get(last)![device].bottom += waiting;
-    // Nothing in it shows there: something else holds its padding there, its top above and its bottom below.
+    // Nothing in it shows there: something else holds its padding there, its top above and its bottom below. Its
+    // bottom is every bottom padding that ends it (a plain Column's last in it too), as a design read back has them.
     else {
-      const bottom = (device === "mobile" && stack.phonePad ? stack.phonePad : stack.pad).bottom;
+      let bottom = 0;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const entry = entries[i];
+        if ("holder" in entry || !entry.end) break;
+        bottom += entry.space;
+      }
       left[device] = { top: waiting - bottom, bottom };
     }
   }

@@ -205,10 +205,11 @@ describe("what's hidden on a device in a Section: the space around what shows th
 
   it("spaces a Row's Column on each device, its padding its column's", () => {
     expect(spacing(<Email><Row><Column style={{ gap: 16, padding: 8 }}><Text hidden={{ mobile: true }}>A</Text><Text>B</Text></Column><Text>Side</Text></Row></Email>)).toEqual([{ row: "0px 0px 0px 0px", blocks: ["0px", "16px 0px 0px / 0px", "0px"] }]);
-    // Nothing in it shows on phones but a plain Column's padding: its column holds that there.
+    // Nothing in it shows on phones but a plain Column's padding: its column holds that there, each top padding above
+    // and each bottom padding below (36px in all).
     const columns = designOf(<Email><Row><Column style={{ padding: 8 }}><Column style={{ padding: 10 }}><Text hidden={{ mobile: true }}>A</Text></Column></Column><Text>Side</Text></Row></Email>).body.rows[0].columns;
     expect(columns[0].values.padding).toBe("8px");
-    expect(columns[0].values._override?.mobile?.padding).toBe("28px 8px 8px");
+    expect(columns[0].values._override?.mobile?.padding).toBe("18px 8px");
   });
 
   it("keeps a plain Column's spacing between the lines drawn around it", () => {
@@ -266,9 +267,10 @@ describe("what's hidden on a device in a Section: the space around what shows th
 
   it("keeps the root's space on phones where all it holds there is hidden: a row of its own holds it, on phones only", () => {
     const rows = designOf(<Email><Column style={{ padding: 10 }}><Row hidden={{ mobile: true }}><Text>L</Text><Text>R</Text></Row></Column></Email>).body.rows;
+    // The plain Column's top padding above, its bottom padding below.
     expect(rows.map((row: any) => [row.values.padding, row.values._override])).toEqual([
       ["10px 0px 10px 0px", { mobile: { hideMobile: true } }],
-      ["20px 0px 0px", { desktop: { hideDesktop: true } }],
+      ["10px 0px", { desktop: { hideDesktop: true } }],
     ]);
   });
 
