@@ -256,6 +256,22 @@ describe("what a preview lists, and when it's incomplete", () => {
     }
   });
 
+  it("checks a font a media query on the height shows once the preview is at the email's full height", async () => {
+    // Both previews open shorter than 1000px, then grow to this email's 1,400px, and the rule shows the line.
+    const html = '<!doctype html><html><head><style>@media(min-height:1000px){.tall{display:block!important}}</style></head><body style="font-family:Arial;margin:0"><div class="tall" style="display:none;font-family:Georgia">Tall only</div><div style="height:1400px">Body</div></body></html>';
+    const { previews } = await renderInEmailClients(html, { emailClients: ["apple-mail"], fonts: "inline" });
+    expect(previews.map((p) => p.variant)).toEqual(["desktop", "phone"]);
+    for (const preview of previews) {
+      const { page, findings } = await open(preview.filename, preview.html);
+      try {
+        expect(await page.frameLocator("#frames iframe:not([hidden])").getByText("Tall only").isVisible()).toBe(true);
+        expect([...findings.fonts, ...findings.missing].map((f) => f.family)).toContain("Georgia");
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   it("draws offline with the fonts inlined, and says so when the fonts it loads by URL can't load", async () => {
     const inline = await renderInEmailClients(email, { emailClients: ["outlook", "outlook-com"], fonts: "inline" });
     for (const preview of inline.previews) {

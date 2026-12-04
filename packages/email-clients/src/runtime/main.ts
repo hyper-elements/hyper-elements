@@ -119,15 +119,20 @@ async function main(): Promise<void> {
     // After the client's step: classic Outlook's rules write the one font Outlook draws each run in.
     // The email's web fonts as written: a client that removed their rules leaves the families in its stacks.
     const system = models.checkSystemFonts(docs[0]!, { loaded: [...loaded, ...standInsMissing], standIns, webFonts: webFontFamilies(docs[1]!, standIns) });
-    // Let classic Outlook's Word model decide which runs it draws.
-    const hidden = model !== "outlook" && (system.missing.length || system.fonts.length) ? hiddenOnlyFonts(docs[0]!) : new Set<string>();
-    const keepFont = ({ family }: { family: string }) => !hidden.has(family.toLowerCase());
-    findings.missing = [...standInsMissing.map((family) => ({ kind: "font" as const, family })), ...system.missing.filter(keepFont), ...author.map((a) => ({ kind: "author-font" as const, ...a })), ...images!.map((src) => ({ kind: "image" as const, src }))];
-    findings.fonts = system.fonts.filter(keepFont);
+    const listFonts = (keep: (font: { family: string }) => boolean) => {
+      findings.missing = [...standInsMissing.map((family) => ({ kind: "font" as const, family })), ...system.missing.filter(keep), ...author.map((a) => ({ kind: "author-font" as const, ...a })), ...images!.map((src) => ({ kind: "image" as const, src }))];
+      findings.fonts = system.fonts.filter(keep);
+    };
+    // Every font the models found, until the hidden text is read below: a preview that fails on the way keeps them all.
+    listFonts(() => true);
     const types = new Map(config.blocks.entries.map((entry) => [entry.path, entry.type]));
     findings.diagnostics.push(...models.findings(model, { shown: docs[0]!, baseline: docs[1]!, report, types, dark: config.dark }));
     if (processed.cut !== null && (config.client === "gmail" || config.client === "gmail-app" || config.client === "gmail-app-other")) findings.diagnostics.push(clipped(config.client, processed.cut, processed.size ?? 0, config.blocks.entries));
     grow(shown);
+    // Hidden text is read at the email's full height, as the preview shows it: a media query on the height can show it.
+    // Let classic Outlook's Word model decide which runs it draws.
+    const hidden = model !== "outlook" && (system.missing.length || system.fonts.length) ? hiddenOnlyFonts(docs[0]!) : new Set<string>();
+    listFonts(({ family }) => !hidden.has(family.toLowerCase()));
     baseline.hidden = true;
     findings.ready = findings.missing.length || performance.now() > deadline ? "incomplete" : "ok";
   } catch (error) {
