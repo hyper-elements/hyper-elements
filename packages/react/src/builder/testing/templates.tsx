@@ -1,7 +1,7 @@
 /**
  * Templates the builder adapter's tests take to the builder and back: every component the builder takes, in every
- * root, with what its tools have no field for. `sample`, `everyTool` and `invoice` are the templates the real
- * builder saved designs of (__fixtures__/designs/*.saved-in-builder.json).
+ * root, with what its tools have no field for. `sample`, `everyTool`, `invoice` and `menuAndVideos` are the templates
+ * the real builder saved designs of (__fixtures__/designs/*.saved-in-builder*.json).
  */
 import React from "react";
 import {
@@ -134,6 +134,22 @@ export const invoice = (
     <PageFooter>
       <Text>Thank you</Text>
     </PageFooter>
+  </Document>
+);
+
+/** A Document's Menu and Videos, which go to the builder as HTML blocks, and come back as themselves. */
+export const menuAndVideos = (
+  <Document>
+    <Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }, { text: "Docs", href: "https://a.test/docs" }]} />
+    <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" />
+    <Video src="https://vimeo.com/76979871" title="Tour" />
+    <Column style={{ alignItems: "end" }}>
+      <Video id="launch" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Aligned" style={{ width: 300 }} />
+    </Column>
+    <Row>
+      <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="In a row" />
+      <Menu items={[{ text: "Blog", href: "https://a.test/blog" }]} />
+    </Row>
   </Document>
 );
 
