@@ -105,12 +105,13 @@ and each builder tool's default values are in `packages/react/src/builder/tool-d
 
 | What you're sending | What to do first |
 |---------------------|------------------|
-| A template | Open the PR. One template per PR. |
+| A template | Open the PR. |
 | A bug fix, a docs fix or another small change | Open the PR, and link the issue if there is one. |
 | A new element, prop, output or package, or a change to the API or to the builder design | Open an issue and agree on the shape with a maintainer before you write the code. Say why a custom element (`defineElement()`) or an `Html` block won't do. |
 
-Templates are the fast lane, since they don't change the library. Bigger changes need more thought, so expect more
-than one round of review.
+Templates are the fast lane, since they don't change the library. A PR for each template merges soonest: one that's
+ready doesn't wait on one that needs changes. Bigger changes need more thought, so expect more than one round of
+review.
 
 ### What Every PR Needs
 

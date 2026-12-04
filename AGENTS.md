@@ -33,7 +33,7 @@ Local development uses the Node version in `.nvmrc`; CI runs Node 20.
 
 The rules are in `CONTRIBUTING.md`, under "Pull Requests", and the code is held to its "Code Standards". In short:
 
-- One template per PR.
+- A PR for each template merges soonest: one that's ready doesn't wait on one that needs changes.
 - A new element, prop, output or package, or a change to the API or the builder design, needs an issue that a
   maintainer agreed to before the code.
 - A fix comes with a test that fails without it. Run `pnpm build && pnpm test`, and for a template the commands in
