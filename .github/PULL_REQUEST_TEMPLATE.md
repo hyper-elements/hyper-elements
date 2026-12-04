@@ -18,7 +18,6 @@
 
 ## Checklist
 
-- [ ] One change (one template per PR)
 - [ ] `pnpm build` and `pnpm test` pass (for a template, the commands in CONTRIBUTING.md)
 - [ ] Tests cover the change
 - [ ] Generated files are regenerated, not edited by hand

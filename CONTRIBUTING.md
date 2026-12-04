@@ -114,7 +114,6 @@ than one round of review.
 
 ### What Every PR Needs
 
-- **One change.** Put unrelated changes in separate PRs.
 - **A description:** what changed, why, and how you checked it. Add a screenshot for anything you can see.
 - **Tests.** A fix comes with a test that fails without it, and new behavior with tests of its own.
 - **Passing checks:** `pnpm build && pnpm test`.
