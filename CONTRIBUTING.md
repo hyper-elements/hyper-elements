@@ -99,30 +99,147 @@ The published package has no dependencies of its own: React and react-dom are pe
 package (`packages/internal/core`) is bundled into it. The HTML is written in this repository (`packages/internal/core/src/writers`),
 and each builder tool's default values are in `packages/react/src/builder/tool-defaults.ts`.
 
-## Pull Request Guidelines
+## Pull Requests
 
-- Keep PRs focused — one feature or fix per PR
-- Add tests for new elements or behavior changes
-- Ensure `pnpm build && pnpm test` passes
-- The CI pipeline checks:
-  - TypeScript compilation
-  - Unit tests
-  - Bundle size budgets (set in `.github/workflows/test.yml`)
-  - Next.js integration test (Server Components)
+### Before You Start
 
-### Versioning
+| What you're sending | What to do first |
+|---------------------|------------------|
+| A template | Open the PR. One template per PR. |
+| A bug fix, a docs fix or another small change | Open the PR, and link the issue if there is one. |
+| A new element, prop, output or package, or a change to the API or to the builder design | Open an issue and agree on the shape with a maintainer before you write the code. Say why a custom element (`defineElement()`) or an `Html` block won't do. |
 
-Version bumps are automatic on merge to `main`. To control the bump type, add a label to your PR:
+Templates are the fast lane, since they don't change the library. Bigger changes need more thought, so expect more
+than one round of review.
 
-- `release:patch` (default) — bug fixes
-- `release:minor` — new features
-- `release:major` — breaking changes
+### What Every PR Needs
 
-## Code Style
+- **One change.** Put unrelated changes in separate PRs.
+- **A description:** what changed, why, and how you checked it. Add a screenshot for anything you can see.
+- **Tests.** A fix comes with a test that fails without it, and new behavior with tests of its own.
+- **Passing checks:** `pnpm build && pnpm test`.
+- **Generated files regenerated, never edited by hand:** `packages/react/GUIDE.md`, `packages/react/REFERENCE.md`,
+  `skills/hyper-elements/SKILL.md` and `templates/README.md`. `AGENTS.md` lists the commands.
+- **A changelog entry** under "Unreleased" in the package's `CHANGELOG.md`, for a change users will notice. A change
+  to core goes in `packages/react/CHANGELOG.md`; `packages/migrate` has none.
+- **Nothing extra:** no reformatting, lockfile or CI changes the PR doesn't need. If you raise a bundle budget or
+  rewrite a test baseline, say why in the description.
 
-- TypeScript strict mode
-- Follow existing naming conventions: `name.ts`, `name.test.ts`, stories in `*.stories.tsx`
-- Keep `packages/internal/core` framework-agnostic — no React imports (the writers' JSX writes strings)
+### Templates
+
+A template is a folder, `templates/<emails|pages|documents|images>/<name>/`, with a `template.tsx` and a `designs/`
+folder of two or more designs made from it. `templates/README.md` and the templates already there show the shape.
+
+- Export `<name>(brand)`, in camel case, which makes the template from a brand, and make the default export that
+  template in a sample brand. Take every color, font, logo and link domain from the brand.
+- Lock what stays the same. Make what changes a field, with limits.
+- Build it from elements, not `Html` blocks.
+- Don't read today's date, and leave years out of dates, so a design reads the same in any year.
+- Put your GitHub username in `meta.author` to be credited.
+- Make it look finished, something you would send as it is.
+
+Then run these. The last one draws every design in every sample brand, side by side in
+`templates/.preview/index.html`: look at each one.
+
+```bash
+pnpm build
+pnpm --filter ./templates typecheck
+pnpm --filter ./templates test
+pnpm --filter ./templates readme
+pnpm --filter ./templates preview <emails|pages|documents|images>/<name>
+```
+
+A PDF template shows there as print HTML. To see its PDFs, run this from `templates/`:
+
+```bash
+node ../packages/cli/dist/bin.js render documents/<name>/designs --out .preview/pdf
+```
+
+Leave `apps/website/` out of the PR. We update the website's gallery after merging.
+
+### New Elements and Other Bigger Changes
+
+Once the issue is agreed, follow "Adding a component" in `packages/internal/core/README.md`. A new element needs:
+
+- its definition in `packages/internal/core/src/components.ts` (one made of existing elements goes in
+  `composites.ts`, as `Menu` and `Social` do);
+- for one with markup of its own, a writer for each output it supports, and its plain text;
+- its support declared for every output, which `packages/internal/core/test/writers/support.test.ts` checks in the
+  HTML outputs (the PDF's and the image's tests are in `packages/react/test/pdf/` and `packages/react/test/image/`);
+- where the editor has a matching tool, a builder design that opens as that tool, written over the editor's own
+  defaults in `packages/react/src/builder/tool-defaults.ts`;
+- tests, stories and the regenerated docs.
+
+### How Review Works
+
+1. On a PR from a fork, CI waits until a maintainer approves the run.
+2. A maintainer reviews the PR, and approves it or asks for changes.
+3. A second person from the team reviews it, and it goes through QA. We comment on the PR when it reaches this step.
+4. A maintainer merges it and picks the release with a label: `release:patch` (the default) for fixes,
+   `release:minor` for new features, `release:major` for breaking changes.
+
+CI runs the type checks, the tests, the bundle budgets and the browser checks that `AGENTS.md` lists under "CI gates".
+
+## Code Standards
+
+What review holds every change to. Where a test already checks a rule, it's named, and a PR that breaks the rule
+fails CI. `AGENTS.md` explains the architecture behind them.
+
+### Architecture
+
+- **Core stays framework-neutral.** `packages/internal/core` imports no React, apart from the PDF and image adapters
+  (`src/pdf/react-pdf.tsx`, `src/image/satori.ts`). Its writers write strings, with the JSX in `src/writers/jsx.ts`.
+- **Elements come from their definitions** in `packages/internal/core/src/components.ts`. Each element's React
+  component, prop types, validation and docs are made from its definition, so none is written by hand.
+- **Core writes the HTML,** in `packages/internal/core/src/writers/`. Don't add `@unlayer/exporters` back: CI fails
+  if a bundle imports it.
+- **Published packages have no dependencies.** React and react-dom are peers. The PDF and image engines are optional
+  peers, each imported by one adapter file and only from its own entry (`/pdf`, `/image`).
+- **Packages use each other only as documented:**
+  - `/builder` imports only its own files, the main entry's and React (`imports.test.ts`).
+  - `@hyper-elements/email-clients` uses only core's public API: the plugin API and `render()`.
+  - `@hyper-elements/lint` imports nothing of Elements at run time, only its types. Diagnostic codes starting
+    `email/lint-` and `page/lint-` are lint's alone (`guards.test.tsx`).
+- **In the CLI,** designs run in child processes, and the parent (`src/run.ts`) alone writes files and stdout. Only
+  `src/preview/browser.ts` imports `playwright-core`.
+- **The website's playground runs the main, PDF, image, email-clients and lint entries in the browser,** so a
+  Node-only import added to one needs a stand-in in `apps/website/playground/sandbox/shims/`.
+
+### Rendering
+
+- **A render is deterministic.** The same input gives the same output. A render reads no date or random number, and
+  nothing carries over to the next render (`render-isolation.test.tsx`).
+- **It runs anywhere.** No browser API in the main entry or `/builder` (`node-import.test.ts`), no code evaluated from
+  strings (the CSP gates), and no `import.meta` or computed `require` in the built entries (`node-exit.test.ts`).
+- **A user's values can't add markup.** Markup in a name, a link, an image's text or a language adds no element or
+  attribute, in every root, Outlook's conditional comments included (`hostile-input.test.tsx`).
+- **Nothing is dropped silently.** Every style and prop declares how each output shows it, and either changes the
+  output or gives a diagnostic (`support.test.ts`).
+- **A problem a user can hit is a diagnostic:** a stable code (`area/name`), a message that says what's wrong, where
+  it is, and a fix where there is one.
+- **Existing designs render as before.** A change meant to change the output rewrites the compatibility baseline on
+  purpose (`UPDATE_COMPAT=1`), and the PR says why (`cross-format-compatibility.test.tsx`).
+- **The builder design matches the editor.** `toDesign()` writes over the editor's own defaults (`tool-defaults.ts`)
+  and lists every hidden property in `manifest.ts`. `fromDesign()` reads back what it wrote, and its `report` says
+  what it can't.
+
+### Code
+
+- TypeScript in strict mode. The public types are a contract, checked by `types.test-d.tsx` (`pnpm typecheck`).
+- Files are `name.ts`, with tests beside them as `name.test.ts(x)` and stories in `*.stories.tsx`.
+- New props follow the API's conventions: styles go in `style`, a number is px, phone styles go in its `mobile` block
+  and hover styles in its `hover` block, and there are no margins (space comes from the parent's `gap`).
+- The bundle budgets in `.github/workflows/test.yml` are raised only on purpose, with what grew.
+
+### Where to Start
+
+| To add | Start with |
+|--------|------------|
+| An element | "Adding a component" in `packages/internal/core/README.md` |
+| A template | "Templates", under "Pull Requests" above |
+| A lint rule | `packages/lint/src/rules.ts`, the registry `/docs/lint` is written from. A rule needs a design it fires on and a near miss it doesn't. |
+| An email client check | `packages/email-clients/src/checks.ts`, held to caniemail's tables by `test/caniemail.test.ts` |
+| A change to the migration tool | `packages/migrate`, and "Review bar for the migration tool" in `AGENTS.md` |
 
 ## Questions?
 
