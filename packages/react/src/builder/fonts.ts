@@ -5,8 +5,8 @@
  * before 1.547.0 put a selected block at a weight it doesn't offer back to 400, so each font also lists the weights its
  * faces have and its blocks are at, with 400 and 700. A Table's header, content and footer fonts get the list too,
  * which the builder reads from 1.547.0 on. Before, it reads a table's three weight fields from a `fontFamily` the table
- * tool has no field for, so a table gets one too (see tableFont). Reading a design, a root's fonts come back from its
- * hidden property, not from these.
+ * tool has no field for, so a table gets one too (see tableFont). A block names a root's font in any case, as CSS
+ * matches family names. Reading a design, a root's fonts come back from its hidden property, not from these.
  */
 import type { Design } from "./design";
 
@@ -18,6 +18,9 @@ const FONT_KEY = /^(fontFamily|(header|content|footer)FontFamily)$/;
 
 /** Whether a design's key holds a font: `fontFamily`, `headerFontFamily`, `contentFontFamily` or `footerFontFamily`. */
 export const isFontKey = (key: string | undefined): key is string => key !== undefined && FONT_KEY.test(key);
+
+/** A family's name as fonts match: ignoring case, as CSS does, so `geist` names a root's Geist. */
+export const familyKey = (name: unknown) => String(name).toLowerCase();
 
 /** The key of the weight that goes with a font: `fontWeight` with `fontFamily`, `headerFontWeight` with `headerFontFamily`. */
 const weightKey = (fontKey: string) => fontKey.replace(/Family$/, "Weight");
@@ -49,7 +52,7 @@ export const faceWeights = (weight: Face["weight"]): number[] => {
 export const fontWeights = (faces: Face[], used: Iterable<number> = []): number[] =>
   [...new Set([...BUILDER_WEIGHTS, ...faces.flatMap((face) => faceWeights(face.weight)), ...used])].sort((a, b) => a - b);
 
-/** The weights the blocks in each family are at, the body's among them, by the family's label. One with none is at 400. */
+/** The weights the blocks in each family are at, the body's among them, by its familyKey. One with none is at 400. */
 function weightsUsed(design: Design, families: Set<string>): Map<string, Set<number>> {
   const used = new Map<string, Set<number>>();
   const walk = (value: unknown): void => {
@@ -58,8 +61,9 @@ function weightsUsed(design: Design, families: Set<string>): Map<string, Set<num
     const values = value as Record<string, unknown>;
     for (const [key, held] of Object.entries(values)) {
       const label = isFontKey(key) ? (held as { label?: unknown } | null)?.label : undefined;
+      const name = typeof label === "string" ? familyKey(label) : "";
       const weight = values[weightKey(key)];
-      if (typeof label === "string" && families.has(label) && typeof weight === "number") used.set(label, (used.get(label) ?? new Set<number>()).add(weight));
+      if (families.has(name) && typeof weight === "number") used.set(name, (used.get(name) ?? new Set<number>()).add(weight));
       walk(held);
     }
   };
@@ -89,19 +93,19 @@ function tableFont(values: Record<string, unknown>): object | undefined {
 export function withWebFonts(design: Design): Design {
   const faces = (design.body.values as { fonts?: Face[] }).fonts;
   if (!faces?.length) return design;
-  const families = new Set(faces.map(({ family }) => family));
+  const families = new Set(faces.map(({ family }) => familyKey(family)));
   const used = weightsUsed(design, families);
   const fonts = new Map(
-    [...families].map((family) => {
-      const own = faces.filter((face) => face.family === family);
-      return [family, { url: fontStylesheet(family, own), weights: fontWeights(own, used.get(family)) }];
+    [...families].map((name) => {
+      const own = faces.filter((face) => familyKey(face.family) === name);
+      return [name, { url: fontStylesheet(own[0].family, own), weights: fontWeights(own, used.get(name)) }];
     })
   );
   const walk = (value: unknown, key?: string): unknown => {
     if (Array.isArray(value)) return value.map((item) => walk(item));
     if (!value || typeof value !== "object") return value;
     const copy = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, k)]));
-    const font = isFontKey(key) ? fonts.get(String((value as { label?: unknown }).label)) : undefined;
+    const font = isFontKey(key) ? fonts.get(familyKey((value as { label?: unknown }).label)) : undefined;
     // Each font its own list, so editing one in place doesn't edit the family's others.
     if (font) return { ...copy, ...font, weights: [...font.weights] };
     const own = TABLE_FONT_KEYS.some((part) => part in copy) && !("fontFamily" in copy) && tableFont(copy);

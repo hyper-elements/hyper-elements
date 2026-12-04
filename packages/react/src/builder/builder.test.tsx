@@ -202,6 +202,30 @@ describe("toDesign", () => {
     expect(fromDesign(other).report.join("\n")).toContain("Lora: web fonts the builder loads from a stylesheet");
   });
 
+  it("matches a root's font in a stack in any case, and keeps an apostrophe in its name, as CSS does", () => {
+    // A block in `GEIST`, or in "Brother's Hand" quoted, got no stylesheet: the builder showed and exported it in Arial.
+    const faces = [
+      { family: "Geist", src: "https://fonts.example/geist-400.woff2", weight: 400 },
+      { family: "Brother's Hand", src: "https://fonts.example/brothers-hand.woff2", weight: 400 },
+    ];
+    const { design } = toDesign(
+      <Email fonts={faces}>
+        <Text style={{ fontFamily: "GEIST, Arial, sans-serif", fontWeight: 600 }}>Words</Text>
+        <Text style={{ fontFamily: '"Brother\'s Hand", Arial, sans-serif' }}>More</Text>
+      </Email>
+    );
+    const [geist, hand] = blocks(design).map((block) => block.values.fontFamily as { label: string; url?: string; weights?: number[] });
+    // Labelled as the stack names it, with the root's Geist stylesheet, and the block's 600 in its list.
+    expect(geist).toMatchObject({ label: "GEIST", weights: [400, 600, 700] });
+    expect(decodeURIComponent(geist.url ?? "")).toContain("font-family:'Geist'");
+    expect(hand).toMatchObject({ label: "Brother's Hand", weights: [400, 700] });
+    expect(decodeURIComponent(hand.url ?? "")).toContain("font-family:'Brother\\'s Hand'");
+    // Read back as the root's fonts, not as web fonts it leaves out.
+    const back = fromDesign(design);
+    expect(back.report).toEqual([]);
+    expect(back.code).toContain("brothers-hand.woff2");
+  });
+
   it("lists on each web font the weights its faces have and its blocks are at, as the builder offers them", () => {
     // The builder offers a web font's own weights only from its `weights`, and before its 1.547.0 put a selected block
     // at a weight the list hasn't got back to 400: the faces' 300 and 600, and a Button's 500 that no face has.

@@ -117,6 +117,11 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
   an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
   (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
+- **A root's font named in another case, or with an apostrophe, in the builder.** `toDesign()` gave a font from the
+  root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
+  Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next
+  font, unless another block named it exactly. It now matches the name ignoring case, as CSS does, and keeps the
+  apostrophe; `fromDesign()` reads such a font back as the root's, not as a web font it leaves out.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow

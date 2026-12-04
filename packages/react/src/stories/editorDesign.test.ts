@@ -64,4 +64,20 @@ describe("forTheEditor", () => {
     const { fonts } = await forTheEditor(document, toDesign(document).design, "https://stories.example/");
     expect(fonts.customFonts.map(({ label, value, weights }) => [label, value, weights])).toEqual([["Geist", "Geist, Arial, sans-serif", [400, 600, 700]]]);
   });
+
+  it("takes a font's stack and weights from a block that names it in another case", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const email = createElement(Email, { fonts: [{ family: "Geist", src: "https://fonts.example/geist-400.woff2", weight: 400 }] }, createElement(Text, { style: { fontFamily: "geist, Arial, sans-serif", fontWeight: 600 } }, "Words"));
+    const { fonts } = await forTheEditor(email, toDesign(email).design, "https://stories.example/");
+    expect(fonts.customFonts.map(({ label, value, weights }) => [label, value, weights])).toEqual([["Geist", "geist, Arial, sans-serif", [400, 600, 700]]]);
+  });
+
+  it("gives the font picker one family for faces whose names differ only in case, as toDesign() gives them one stylesheet", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const faces = [{ family: "Geist", src: "https://fonts.example/geist-400.woff2", weight: 400 }, { family: "geist", src: "https://fonts.example/geist-600.woff2", weight: 600 }];
+    const email = createElement(Email, { fonts: faces }, createElement(Text, { style: { fontFamily: "Geist, Arial, sans-serif" } }, "Words"));
+    const { fonts } = await forTheEditor(email, toDesign(email).design, "https://stories.example/");
+    expect(fonts.customFonts.map(({ label, weights }) => [label, weights])).toEqual([["Geist", [400, 600, 700]]]);
+    expect(decodeURIComponent(fonts.customFonts[0].url ?? "")).toContain("geist-600.woff2");
+  });
 });
