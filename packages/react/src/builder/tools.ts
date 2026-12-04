@@ -269,16 +269,30 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       place.sayLeftOut("table", node, path, TABLE_FIELDS);
       return place.put(block("table", hiding), merge({ ...values, containerPadding: cssSides(around), ...id }, hiddenOf("table", node)));
     }
-    default:
+    default: {
       // A plain stack (a Column without a box of its own) is its blocks, in the same column.
-      if ((node.type === "Column" || node.type === "Section") && !Object.keys(node.style ?? {}).some((key) => !["padding", "gap", "alignItems", ...TEXT_STYLES].includes(key)) && !node.hidden) {
-        // Its phone padding and gap are held where its padding and gap are, on phones (spacing.ts), but its padding's sides.
-        const phone = Object.keys(node.mobile ?? {}).flatMap((key) => (key === "gap" ? [] : key !== "padding" ? [key] : phoneSidesDiffer(node) ? ["padding at its sides"] : []));
+      const plain = (node.type === "Column" || node.type === "Section") && !Object.keys(node.style ?? {}).some((key) => !["padding", "gap", "alignItems", ...TEXT_STYLES].includes(key));
+      // Its phone padding and gap are held where its padding and gap are, on phones (spacing.ts), but its padding's sides.
+      const phone = plain ? Object.keys(node.mobile ?? {}).flatMap((key) => (key === "gap" ? [] : key !== "padding" ? [key] : phoneSidesDiffer(node) ? ["padding at its sides"] : [])) : [];
+      // A hidden Column as fromDesign() writes one around a hidden block's own space (a padding and a gap, blocks only in
+      // it) is its blocks, each hidden where it is: their padding holds its space, which goes with them. Any other hidden
+      // one (an id, an alignment, a text style, a phone value, a Column in it) is an HTML block, which holds it all.
+      if (plain && (!node.hidden || (node.type === "Column" && wrapsBlocks(node)))) {
         if (phone.length) place.report.push(`${path}: the builder has no phone values for a plain ${node.type} (${phone.join(", ")}): left out`);
-        return place.stack(node, path, around);
+        const blocks = place.stack(node, path, around);
+        if (node.hidden) for (const made of blocks) made.hiding = { hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
+        return blocks;
       }
       return place.locked(node, path, `a ${node.type} isn't a tool of the builder's`, around);
+    }
   }
+}
+
+/** Only a padding and a gap, and blocks in it (no Column or Section): nothing a stack of its blocks can lose. */
+function wrapsBlocks(node: Node): boolean {
+  const inside = (node.children ?? []).filter((child): child is Node => typeof child !== "string");
+  const values = !node.id && !Object.keys(node.mobile ?? {}).length && Object.keys(node.style ?? {}).every((key) => key === "padding" || key === "gap");
+  return values && inside.length > 0 && !inside.some((child) => child.type === "Column" || child.type === "Section");
 }
 
 /** The tool each block is, for its id's class (`u_content_text`). */
