@@ -226,6 +226,20 @@ describe("toDesign", () => {
     expect(back.code).toContain("brothers-hand.woff2");
   });
 
+  it("reads back a root's font with an apostrophe, which the body holds as the builder's exporters quote it", () => {
+    const faces = [{ family: "Brother's Hand", src: "https://fonts.example/brothers-hand.woff2", weight: 400 }];
+    const { design } = toDesign(
+      <Email fonts={faces} style={{ fontFamily: '"Brother\'s Hand", Arial, sans-serif' }}>
+        <Text>Words</Text>
+      </Email>
+    );
+    // As the exporters quote it, which isn't a stack Elements takes: fromDesign() used to leave the root's font out.
+    expect(design.body.values.fontFamily).toMatchObject({ value: "'Brother\\'s Hand', Arial, sans-serif" });
+    const back = fromDesign(JSON.parse(JSON.stringify(design)));
+    expect(back.report).toEqual([]);
+    expect(back.code).toMatch(/<Email [^\n]*style=\{\{ fontFamily: "\\"Brother's Hand\\", Arial, sans-serif" \}\}/);
+  });
+
   it("lists on each web font the weights its faces have and its blocks are at, as the builder offers them", () => {
     // The builder offers a web font's own weights only from its `weights`, and before its 1.547.0 put a selected block
     // at a weight the list hasn't got back to 400: the faces' 300 and 600, and a Button's 500 that no face has.

@@ -121,7 +121,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
   Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next
   font, unless another block named it exactly. It now matches the name ignoring case, as CSS does, and keeps the
-  apostrophe; `fromDesign()` reads such a font back as the root's, not as a web font it leaves out.
+  apostrophe; `fromDesign()` reads such a font back as the root's, not as a web font it leaves out, and no longer
+  leaves out a root's own stack with an apostrophe (`style={{ fontFamily: "\"Brother's Hand\", Arial" }}`).
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow

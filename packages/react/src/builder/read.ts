@@ -5,7 +5,7 @@
  */
 import type { Child, Json, Node } from "@hyper-elements/core";
 import { BodyDefaults } from "./tool-defaults";
-import { color, fontWeight, font, px, serviceTag, type Sides, type Values } from "./read-values";
+import { bodyFont, color, fontWeight, px, serviceTag, type Sides, type Values } from "./read-values";
 import type { Context } from "./blocks";
 import { familyKey } from "./fonts";
 import { readHidden } from "./hide";
@@ -107,7 +107,7 @@ function rootOf(mode: DisplayMode, values: Values, say: (message: string) => voi
   const style = defined({
     backgroundColor: color(values.backgroundColor),
     color: typeof values.textColor === "string" && values.textColor && values.textColor.toLowerCase() !== "#000000" ? values.textColor : undefined,
-    fontFamily: font(values.fontFamily) !== "Arial, Helvetica, sans-serif" ? font(values.fontFamily) : undefined,
+    fontFamily: bodyFont(values.fontFamily) !== "Arial, Helvetica, sans-serif" ? bodyFont(values.fontFamily) : undefined,
     fontWeight: fontWeight(values.fontWeight) !== 400 ? fontWeight(values.fontWeight) : undefined,
   });
   const node: Node = { type };
