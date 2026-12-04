@@ -25,6 +25,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `fromDesign()` reads a one-column row whose blocks include one hidden on a device, or one with a phone padding of its
   own, as a `Column` around them that holds the row's and the column's space. Before, it folded that space into the
   first and the last block, where a device that hid them, or their phone padding, dropped it.
+- A `Column` with `hidden` inside another `Column`, with only a `padding` and a `gap` and only blocks in it, is
+  written as its blocks, each hidden there. So a block hidden on a device comes back from `fromDesign()` and
+  `toDesign()` as its own tool. Before, that Column was an HTML block, which an editor user could move but not edit.
+  It still is when it has an `id`, an alignment, a text style or a phone value, or holds a `Column` or nothing.
 
 Every HTML block `toDesign()` writes (a Table the builder's table can't hold, a Layer, an Svg, your own
 `defineElement()`, and the blocks above) is now drawn closer to the way the design draws it, wherever it sits:
