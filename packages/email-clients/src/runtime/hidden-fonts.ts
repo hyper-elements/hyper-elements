@@ -18,7 +18,9 @@ export function hiddenOnlyFonts(doc: Document): Set<string> {
   const hidden = new Set<string>();
   const shown = new Set<string>();
   const displayNone = new WeakSet<Element>();
-  const view = doc.defaultView!;
+  const view = doc.defaultView;
+  if (!view || !doc.body) return hidden;
+  const range = doc.createRange();
   if (view.getComputedStyle(doc.documentElement).display === "none") displayNone.add(doc.documentElement);
 
   const elements = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
@@ -31,7 +33,14 @@ export function hiddenOnlyFonts(doc: Document): Set<string> {
       el.matches("input,textarea,select,button,img[alt],meter,progress,q,details") ||
       style.display.includes("list-item") || (style.content !== "none" && style.content !== "normal")
     );
-    if (drawsOwnText || [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) {
+    if (drawsOwnText || [...el.childNodes].some((node) => {
+      if (node.nodeType !== Node.TEXT_NODE) return false;
+      if (node.nodeValue?.trim()) return true;
+      if (isHidden) return false;
+      // Only count whitespace if the browser laid it out, including nonbreaking and preformatted spaces.
+      range.selectNodeContents(node);
+      return range.getClientRects().length > 0;
+    })) {
       (isHidden ? hidden : shown).add(style.fontFamily);
     }
   }
@@ -45,7 +54,7 @@ export function hiddenOnlyFonts(doc: Document): Set<string> {
 }
 
 /** CSSOM quotes names containing spaces or commas. Defer to the model if a CSS escape needs decoding. */
-function fontFamilies(stacks: Set<string>): Set<string> | undefined {
+export function fontFamilies(stacks: Set<string>): Set<string> | undefined {
   const families = new Set<string>();
   for (const stack of stacks) {
     if (stack.includes("\\")) return undefined;

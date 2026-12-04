@@ -176,7 +176,7 @@ describe("what a preview lists, and when it's incomplete", () => {
   it.each([false, true])("ignores fonts used only by display:none text in Yahoo on Mac (dark: %s)", async (dark) => {
     const body = '<p style="font-family:Arial,sans-serif">Sample</p>';
     const missing = "Unavailable Preheader Test Font";
-    const span = `<span style="font-family:${missing},Arial">Inbox preview</span>`;
+    const span = `<span style="display:block;font-family:${missing},Arial">Inbox preview</span>`;
     const read = async (before: string) => {
       const { previews } = await renderInEmailClients(`<!doctype html><html><body>${before}${body}</body></html>`, {
         emailClients: ["yahoo"], computers: ["mac"], fonts: "inline", dark,
@@ -198,12 +198,19 @@ describe("what a preview lists, and when it's incomplete", () => {
     expect(visible.missing).toContainEqual({ kind: "font", family: missing });
     // The preheader inherits Yahoo's default font. A nested run can name another font of its own.
     expect(await read('<div style="display:none">Inbox preview</div>' + hidden)).toEqual(control);
+    // Whitespace in an otherwise empty table cell collapses completely.
+    expect(await read(hidden + `<table><tr><td style="font-family:${missing}"> \n </td></tr></table>`)).toEqual(control);
   });
 
   it.each([
     ["input value", "", '<input value="Visible label" style="font-family:MissingGeometryFont">'],
     ["quotation marks", "", '<q style="font-family:MissingGeometryFont"><span style="font-family:Arial">Quote</span></q>'],
     ["first letter", "<style>p::first-letter{font-family:MissingGeometryFont}</style>", "<p>Message</p>"],
+    ["spacer cell", "", '<table><tr><td style="font-family:MissingGeometryFont">&nbsp;</td></tr></table>'],
+    ["inline space", "", 'A<span style="font-family:MissingGeometryFont"> </span>B'],
+    ["preformatted spaces", "", '<pre style="font-family:MissingGeometryFont">   </pre>'],
+    ["list marker", "", '<ol><li style="font-family:MissingGeometryFont"><span style="font-family:Arial">Item</span></li></ol>'],
+    ["alternate text", "", '<img alt="Logo" style="font-family:MissingGeometryFont">'],
   ])("keeps a missing Yahoo font used by the %s", async (_label, head, content) => {
     const html = `<!doctype html><html><head>${head}</head><body style="font-family:Arial"><div style="display:none;font-family:MissingGeometryFont">Hidden</div>${content}</body></html>`;
     const { previews } = await renderInEmailClients(html, { emailClients: ["yahoo"], computers: ["mac"], fonts: "inline" });
@@ -213,6 +220,39 @@ describe("what a preview lists, and when it's incomplete", () => {
       expect(findings.missing).toContainEqual({ kind: "font", family: "MissingGeometryFont" });
     } finally {
       await page.close();
+    }
+  });
+
+  it.each([
+    ["outlook", ""],
+    ["apple-mail", '<style>@import url("data:text/css,p%7Bcolor%3Ared%7D");</style>'],
+  ] as const)("keeps the model's font report for %s when hidden use is uncertain", async (client, head) => {
+    const html = `<!doctype html><html><head>${head}</head><body style="font-family:Arial"><div style="display:none;font-family:Georgia">Hidden</div><p>Body</p></body></html>`;
+    const { previews } = await renderInEmailClients(html, { emailClients: [client], fonts: "inline" });
+    const { page, findings } = await open(previews[0]!.filename, previews[0]!.html);
+    try {
+      // Georgia can be installed or missing on the machine opening the file.
+      expect([...findings.fonts, ...findings.missing].map((f) => f.family)).toContain("Georgia");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("checks a mobile-only font at each Apple Mail preview's own width", async () => {
+    const html = '<!doctype html><html><head><style>@media(max-width:600px){.narrow{display:block!important}}</style></head><body style="font-family:Arial"><div class="narrow" style="display:none;font-family:Georgia">Phone only</div><p>Body</p></body></html>';
+    const { previews } = await renderInEmailClients(html, { emailClients: ["apple-mail"], fonts: "inline" });
+    expect(previews.map((p) => p.variant)).toEqual(["desktop", "phone"]);
+    for (const preview of previews) {
+      const { page, findings } = await open(preview.filename, preview.html);
+      try {
+        const families = [...findings.fonts, ...findings.missing].map((f) => f.family);
+        expect(families.includes("Georgia")).toBe(preview.variant === "phone");
+        await page.setViewportSize({ width: 500, height: 720 });
+        const shown = page.frameLocator("#frames iframe:not([hidden])").getByText("Phone only");
+        expect(await shown.isVisible()).toBe(preview.variant === "phone");
+      } finally {
+        await page.close();
+      }
     }
   });
 

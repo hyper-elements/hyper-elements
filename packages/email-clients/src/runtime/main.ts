@@ -119,7 +119,8 @@ async function main(): Promise<void> {
     // After the client's step: classic Outlook's rules write the one font Outlook draws each run in.
     // The email's web fonts as written: a client that removed their rules leaves the families in its stacks.
     const system = models.checkSystemFonts(docs[0]!, { loaded: [...loaded, ...standInsMissing], standIns, webFonts: webFontFamilies(docs[1]!, standIns) });
-    const hidden = hiddenOnlyFonts(docs[0]!);
+    // Let classic Outlook's Word model decide which runs it draws.
+    const hidden = model !== "outlook" && (system.missing.length || system.fonts.length) ? hiddenOnlyFonts(docs[0]!) : new Set<string>();
     const keepFont = ({ family }: { family: string }) => !hidden.has(family.toLowerCase());
     findings.missing = [...standInsMissing.map((family) => ({ kind: "font" as const, family })), ...system.missing.filter(keepFont), ...author.map((a) => ({ kind: "author-font" as const, ...a })), ...images!.map((src) => ({ kind: "image" as const, src }))];
     findings.fonts = system.fonts.filter(keepFont);
