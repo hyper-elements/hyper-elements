@@ -4,8 +4,9 @@
  * own weights only from a `weights` list on it (without one, 400, 700 and from its 1.547.0 the block's own weight), and
  * before 1.547.0 put a selected block at a weight it doesn't offer back to 400, so each font also lists the weights its
  * faces have and its blocks are at, with 400 and 700. A Table's header, content and footer fonts get the list too,
- * which the builder reads from 1.547.0 on; before, it offers a table 400 and 700 whatever its fonts list. Reading a
- * design, a root's fonts come back from its hidden property, not from these.
+ * which the builder reads from 1.547.0 on. Before, it reads a table's three weight fields from a `fontFamily` the table
+ * tool has no field for, so a table gets one too (see tableFont). Reading a design, a root's fonts come back from its
+ * hidden property, not from these.
  */
 import type { Design } from "./design";
 
@@ -66,6 +67,21 @@ function weightsUsed(design: Design, families: Set<string>): Map<string, Set<num
   return used;
 }
 
+/** A table's fonts, the content's first. */
+const TABLE_FONT_KEYS = ["contentFontFamily", "headerFontFamily", "footerFontFamily"];
+
+/**
+ * A table's own `fontFamily`, which draws nothing in any builder: before 1.547.0 the builder reads the table's header,
+ * content and footer weight fields from it. So it's the table's first web font (one with `weights`, which only a root's
+ * fonts have) with every part's weights, and selecting the table puts none of the three back to 400 or 700. A table
+ * with no web font gets none, as a text block in one gets no list.
+ */
+function tableFont(values: Record<string, unknown>): object | undefined {
+  const web = TABLE_FONT_KEYS.map((key) => values[key]).filter((font): font is { weights: number[] } => !!(font as { weights?: unknown } | undefined)?.weights);
+  const parts = TABLE_FONT_KEYS.map((key) => values[weightKey(key)]).filter(Number.isFinite) as number[];
+  return web[0] && { ...web[0], weights: fontWeights([], [...web.flatMap((font) => font.weights), ...parts]) };
+}
+
 /**
  * A design with each font the root's `fonts` has carrying its stylesheet (`url`) and its `weights`. A design with no
  * fonts comes back as it was.
@@ -87,7 +103,9 @@ export function withWebFonts(design: Design): Design {
     const copy = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, k)]));
     const font = isFontKey(key) ? fonts.get(String((value as { label?: unknown }).label)) : undefined;
     // Each font its own list, so editing one in place doesn't edit the family's others.
-    return font ? { ...copy, ...font, weights: [...font.weights] } : copy;
+    if (font) return { ...copy, ...font, weights: [...font.weights] };
+    const own = TABLE_FONT_KEYS.some((part) => part in copy) && !("fontFamily" in copy) && tableFont(copy);
+    return own ? { ...copy, fontFamily: own } : copy;
   };
   return walk(design) as Design;
 }

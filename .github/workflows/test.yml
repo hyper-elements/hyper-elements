@@ -171,14 +171,14 @@ jobs:
       # have it, its words read at the page's line height, and a row below a footer row said (1,927 bytes measured).
       # 521,700 bytes for templates and the builder's table together (521,210 measured); 522,500 bytes for a block map of
       # every root, in the writers it shares (844 bytes more, 522,115 measured).
-      # 524,000 bytes for each web font's `weights`, so the builder keeps a block's weight when it's selected
-      # (1,616 bytes more, 523,731 measured).
+      # 524,800 bytes for each web font's `weights`, and a table's own font with its parts' weights, so the builder keeps
+      # a block's weight when it's selected (2,343 bytes more, 524,458 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=524000
+          MAX_SIZE=524800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

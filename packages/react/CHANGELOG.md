@@ -111,11 +111,12 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   saved it at 400. `toDesign()` now lists on each of those fonts the weights its faces have and its blocks are at,
   with the 400 and 700 the builder offered before, as plain numbers the builder names ("Semi Bold"): the field offers
   them, and a selected block keeps its weight. A Table's header, content and footer fonts get the list too, which the
-  builder reads from 1.547.0 on. Before, it offers a table 400 and 700 whatever its fonts list, and selecting the
-  table puts its header and footer at 700 and its content at 400. `fromDesign()` reads a design the same with the
-  list or without it. A font that isn't in the root's `fonts`, a system font such as Arial or an `Inter` the page
-  loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says (and from 1.547.0 the
-  block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
+  builder reads from 1.547.0 on. Before, it reads a table's weight fields from a font of the table's own, so a table
+  in a web font also gets its first web font as its `fontFamily`, with every part's weights: it draws nothing, and
+  selecting the table no longer puts its header and footer at 700 and its content at 400. `fromDesign()` reads a
+  design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
+  an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
+  (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow

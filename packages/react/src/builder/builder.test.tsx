@@ -913,9 +913,8 @@ describe("a Table", () => {
     const [held] = tables(design);
     expect(decodeURIComponent(held.values.contentFontFamily.url)).toContain("src:url(https://fonts.example/geist.woff2)");
     for (const part of ["header", "content", "footer"]) expect(held.values[`${part}FontFamily`].weights).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900]);
-    // Each part's weight counts in its own font's list: the header's 600 though the only face is 400. This checks what's
-    // written. The builder reads a table part's list from its 1.547.0 on; before, it offers a table 400 and 700 whatever
-    // the list, and selecting the table puts the header and footer at 700 and the content at 400.
+    // Each part's weight counts in its own font's list: the header's 600 though the only face is 400. The builder reads
+    // a part's list from its 1.547.0 on; the table's own font, which builders before read, is checked below.
     const [plain] = tables(
       toDesign(
         <Document fonts={[{ ...face, weight: 400 }]}>
@@ -932,6 +931,39 @@ describe("a Table", () => {
     const other = JSON.parse(JSON.stringify(design));
     tables(other)[0].values.headerFontFamily = { label: "Lora", value: "Lora, serif", url: "https://fonts.example/lora.css" };
     expect(fromDesign(other, { displayMode: "document" }).report.join("\n")).toContain("Lora: web fonts the builder loads from a stylesheet");
+  });
+
+  it("gives a table its first web font as its own fontFamily, with every part's weights, which builders before 1.547.0 read", () => {
+    // Before 1.547.0 the builder reads a table's header, content and footer weight fields from its `fontFamily`, which
+    // the table tool has no field for and draws nothing with, and puts a part at a weight its list hasn't got back to
+    // 400 or 700 when the table is selected.
+    const faces = [
+      { family: "Geist", src: "https://fonts.example/geist-300.woff2", weight: 300 },
+      { family: "Lora", src: "https://fonts.example/lora-500.woff2", weight: 500 },
+      { family: "Lora", src: "https://fonts.example/lora-800.woff2", weight: 800 },
+    ];
+    const rows = (
+      <>
+        <TableRow header style={{ fontFamily: "Lora, serif", fontWeight: 500 }}><TableCell>Item</TableCell></TableRow>
+        <TableRow><TableCell>Words</TableCell></TableRow>
+        <TableRow footer style={{ fontFamily: "Arial, sans-serif", fontWeight: 600 }}><TableCell>Total</TableCell></TableRow>
+      </>
+    );
+    const { design } = toDesign(<Email fonts={faces}><Table style={{ fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 }}>{rows}</Table></Email>);
+    const [held] = tables(design);
+    // The content's Geist, with the header's Lora list (its 800, which no part is at, too) and the footer's 600 in Arial,
+    // which has no list.
+    expect(held.values.fontFamily).toEqual({ ...held.values.contentFontFamily, weights: [300, 400, 500, 600, 700, 800] });
+    expect(held.values.fontFamily.weights).not.toBe(held.values.contentFontFamily.weights);
+    // A table in no web font gets none, as a text block in one gets no list.
+    const [plain] = tables(toDesign(<Email fonts={faces}><Table style={{ fontFamily: "Arial, sans-serif" }}><TableRow><TableCell>Words</TableCell></TableRow></Table></Email>).design);
+    expect(plain.values.fontFamily).toBeUndefined();
+    // fromDesign() reads the table the same with it or without it, and doesn't say it's left out.
+    const back = fromDesign(JSON.parse(JSON.stringify(design)));
+    expect(back.report.join("\n")).not.toContain("fontFamily");
+    const without = JSON.parse(JSON.stringify(design));
+    delete tables(without)[0].values.fontFamily;
+    expect(back.code).toBe(fromDesign(without).code);
   });
 
   it("comes back from the builder as the Table it was", () => {
