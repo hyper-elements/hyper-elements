@@ -4,8 +4,12 @@ Each release records the models package it was tested with.
 
 ## Unreleased
 
-- The Yahoo Mail for Mac preview now ignores a missing system font used only by a hidden inbox preheader.
-  If visible text or a visible spacer also uses that font, the preview keeps the warning.
+- **A system font the preview can trace only to hidden text is no longer in its `missing` or `fonts`**, in every client
+  but classic Outlook, whose Word model still says which font each run draws in. A hidden inbox preheader made Yahoo
+  Mail for Mac's preview `incomplete` on a machine without Helvetica Neue, though the email drew right. Text counts as
+  hidden when it's `display:none` once the email is at its full height. A font that visible text, a spacer, a list
+  marker or a field also uses is still listed, as is a web font that didn't load or a missing stand-in. Where the
+  preview can't tell (a stylesheet with a pseudo-element or an `@import`, for one), it lists the font as before.
 - **A Page, a Document or a Canvas is still refused by `renderInEmailClients()`** (`email-clients/not-an-email`) now that
   core gives every root a block map: it reads the root from the map's first entry, where it went by there being no
   map. An earlier 0.5.x of this package with the core that maps every root would preview such a design as an email
