@@ -65,6 +65,12 @@ const everyHidden = [
       <Menu items={[{ text: "A", href: "https://a.test" }]} style={{ lineHeight: 2, textTransform: "uppercase" }} />
       <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" thumbnail="https://x.test/thumb.png" title="Launch" style={{ width: 500, maxWidth: 400 }} />
       <Html html="<b>Sale</b>" text="Sale" />
+      {/* A table in a web font gets a font of its own (see tableFont). */}
+      <Table style={{ fontFamily: "Inter, sans-serif" }}>
+        <TableRow>
+          <TableCell>Cell</TableCell>
+        </TableRow>
+      </Table>
     </Section>
     <Row style={{ borderRadius: 8, width: 500, minWidth: 300, maxWidth: 560, height: 200, overflow: "hidden", justifyContent: "center", flexWrap: "wrap" }}>
       <Column style={{ justifyContent: "end", minWidth: 100, maxWidth: 400, height: 100, overflow: "hidden" }} hidden={{ desktop: true }}>

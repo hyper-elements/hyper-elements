@@ -66,6 +66,13 @@ export function fontWeight(value: unknown): number | undefined {
 export const font = (value: unknown): string | undefined =>
   typeof value === "string" ? value || undefined : value && typeof value === "object" && typeof (value as { value?: unknown }).value === "string" ? (value as { value: string }).value || undefined : undefined;
 
+/**
+ * The body's font, as a stack Elements takes: toDesign() writes it as the builder's exporters quote a family, in ' with
+ * an apostrophe in it escaped (`'Brother\'s Hand', Arial`), which isn't one, so such a family goes back in " quotes.
+ */
+export const bodyFont = (value: unknown): string | undefined =>
+  font(value)?.replace(/'((?:[^'\\]|\\.)*)'/g, (quoted, name: string) => (name.includes("\\'") ? `"${name.replace(/\\'/g, "'")}"` : quoted));
+
 /** Letter spacing in px: legacy's em of the font size, or px. */
 export function letterSpacing(value: unknown, fontSize: number | undefined): number | undefined {
   if (typeof value === "number") return value;
