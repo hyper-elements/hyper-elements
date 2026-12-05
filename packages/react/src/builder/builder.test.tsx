@@ -281,6 +281,30 @@ describe("toDesign", () => {
     for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily]) expect(font).toMatchObject({ weights: [400, 600, 700] });
   });
 
+  it("lists the body's own weight on its font, which no face or block has, so Body settings don't put it back to 400", () => {
+    const { design } = toDesign(
+      <Email fonts={[{ family: "Geist", src: "https://fonts.example/geist-600.woff2", weight: 600 }]} style={{ fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 }}>
+        <Text style={{ fontWeight: 600 }}>Words</Text>
+      </Email>
+    );
+    // Only the body is at 300: the face is 600, and so is the block.
+    expect(design.body.values.fontWeight).toBe(300);
+    expect(blocks(design)[0].values.fontWeight).toBe(600);
+    for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily]) expect(font).toMatchObject({ weights: [300, 400, 600, 700] });
+  });
+
+  it("lists the weights of a Document's header and footer blocks on their font, as the page's blocks' are", () => {
+    const { design } = toDesign(
+      <Document fonts={[{ family: "Geist", src: "https://fonts.example/geist-600.woff2", weight: 600 }]} style={{ fontFamily: "Geist, Arial, sans-serif" }}>
+        <PageHeader><Text style={{ fontWeight: 300 }}>Acme</Text></PageHeader>
+        <Text>Words</Text>
+        <PageFooter><Text style={{ fontWeight: 800 }}>Thanks</Text></PageFooter>
+      </Document>
+    );
+    // Only the header is at 300 and the footer at 800.
+    for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily]) expect(font).toMatchObject({ weights: [300, 400, 600, 700, 800] });
+  });
+
   it("takes each hundred in a variable font's range, and a face's weight only where a block can be at it", () => {
     expect(faceWeights([150, 850])).toEqual([200, 300, 400, 500, 600, 700, 800]);
     expect(faceWeights("100 900")).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900]);
