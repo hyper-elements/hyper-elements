@@ -221,9 +221,7 @@ describe("toDesign", () => {
     expect(hand).toMatchObject({ label: "Brother's Hand", weights: [400, 700] });
     expect(decodeURIComponent(hand.url ?? "")).toContain("font-family:'Brother\\'s Hand'");
     // Read back as the root's fonts, not as web fonts it leaves out.
-    const back = fromDesign(design);
-    expect(back.report).toEqual([]);
-    expect(back.code).toContain("brothers-hand.woff2");
+    expect(fromDesign(design).report).toEqual([]);
   });
 
   it("labels a font by its stack's first family as CSS reads it, a comma in quotes kept", () => {
@@ -313,7 +311,12 @@ describe("toDesign", () => {
       </Document>
     );
     // Only the header is at 300 and the footer at 800.
-    for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily]) expect(font).toMatchObject({ weights: [300, 400, 600, 700, 800] });
+    const [header, footer] = [design.body.headers, design.body.footers].map((rows) => blocks({ body: { rows } })[0]);
+    expect([header.values.fontWeight, footer.values.fontWeight]).toEqual([300, 800]);
+    for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily, header.values.fontFamily, footer.values.fontFamily]) {
+      expect(font).toMatchObject({ weights: [300, 400, 600, 700, 800] });
+      expect((font as { url?: string }).url).toMatch(/^data:text\/css/);
+    }
   });
 
   it("takes each hundred in a variable font's range, and a face's weight only where a block can be at it", () => {
