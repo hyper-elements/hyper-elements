@@ -47,8 +47,11 @@ export const cssLineHeight = (value: Json) => (typeof value === "number" ? `${ro
  */
 export const fieldLineHeight = (ratio: number) => `${Math.ceil(ratio * 100 - 1e-9)}%`;
 
+/** A stack's first family, unquoted: a quoted one ends at its closing quote (`"Foo, Bar"` is `Foo, Bar`), where fontStack splits at every comma. */
+const firstFamily = (stack: string): string => /^\s*(["'])(.*?)\1/.exec(stack)?.[2] ?? fontStack(stack)[0] ?? "";
+
 /** A font stack as the builder's `{ label, value }`: its first family the label, unquoted, an apostrophe in it kept. */
-export const builderFont = (stack: string) => ({ label: fontStack(stack)[0] ?? "", value: stack });
+export const builderFont = (stack: string) => ({ label: firstFamily(stack), value: stack });
 
 /** A link as the builder's: in the same window where the template gives no target, where the builder's own default is a new one. */
 export const builderLink = (value: LinkValue) => {

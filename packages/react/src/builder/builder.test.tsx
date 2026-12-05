@@ -226,6 +226,17 @@ describe("toDesign", () => {
     expect(back.code).toContain("brothers-hand.woff2");
   });
 
+  it("labels a font by its stack's first family as CSS reads it, a comma in quotes kept", () => {
+    const { design } = toDesign(
+      <Email>
+        <Text style={{ fontFamily: '"Foo, Bar", Arial, sans-serif' }}>Words</Text>
+        <Text style={{ fontFamily: "'Brand Sans', Arial, sans-serif" }}>More</Text>
+      </Email>
+    );
+    // Not `"Foo`, a family split at its comma with a quote left on it.
+    expect(blocks(design).map((block) => (block.values.fontFamily as { label: string }).label)).toEqual(["Foo, Bar", "Brand Sans"]);
+  });
+
   it("reads back a root's font with an apostrophe, which the body holds as the builder's exporters quote it", () => {
     const faces = [{ family: "Brother's Hand", src: "https://fonts.example/brothers-hand.woff2", weight: 400 }];
     const { design } = toDesign(
