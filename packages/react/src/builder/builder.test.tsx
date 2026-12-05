@@ -995,7 +995,7 @@ describe("a Table", () => {
     expect(fromDesign(other, { displayMode: "document" }).report.join("\n")).toContain("Lora: web fonts the builder loads from a stylesheet");
   });
 
-  it("gives a table its first web font as its own fontFamily, with every part's weights, which builders before 1.547.0 read", () => {
+  it("gives a table its first web font's stylesheet and every part's weights, naming no font, as the fontFamily builders before 1.547.0 read", () => {
     // Before 1.547.0 the builder reads a table's header, content and footer weight fields from its `fontFamily`, which
     // the table tool has no field for and draws nothing with, and puts a part at a weight its list hasn't got back to
     // 400 or 700 when the table is selected.
@@ -1013,9 +1013,10 @@ describe("a Table", () => {
     );
     const { design } = toDesign(<Email fonts={faces}><Table style={{ fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 }}>{rows}</Table></Email>);
     const [held] = tables(design);
-    // The content's Geist, with the header's Lora list (its 800, which no part is at, too) and the footer's 600 in Arial,
-    // which has no list.
-    expect(held.values.fontFamily).toEqual({ ...held.values.contentFontFamily, weights: [300, 400, 500, 600, 700, 800] });
+    // The content's Geist stylesheet, with the header's Lora list (its 800, which no part is at, too) and the footer's 600
+    // in Arial, which has no list. No font named: the builder's text toolbar wrote a named one onto a cell's words when
+    // one word's font was changed (a Lora header turned Geist), and its export linked it.
+    expect(held.values.fontFamily).toEqual({ url: held.values.contentFontFamily.url, weights: [300, 400, 500, 600, 700, 800] });
     expect(held.values.fontFamily.weights).not.toBe(held.values.contentFontFamily.weights);
     // A table in no web font gets none, as a text block in one gets no list.
     const [plain] = tables(toDesign(<Email fonts={faces}><Table style={{ fontFamily: "Arial, sans-serif" }}><TableRow><TableCell>Words</TableCell></TableRow></Table></Email>).design);
@@ -1023,6 +1024,7 @@ describe("a Table", () => {
     // fromDesign() reads the table the same with it or without it, and doesn't say it's left out.
     const back = fromDesign(JSON.parse(JSON.stringify(design)));
     expect(back.report.join("\n")).not.toContain("fontFamily");
+    expect(back.report.join("\n")).not.toContain("web fonts");
     const without = JSON.parse(JSON.stringify(design));
     delete tables(without)[0].values.fontFamily;
     expect(back.code).toBe(fromDesign(without).code);

@@ -75,15 +75,17 @@ function weightsUsed(design: Design, families: Set<string>): Map<string, Set<num
 const TABLE_FONT_KEYS = ["contentFontFamily", "headerFontFamily", "footerFontFamily"];
 
 /**
- * A table's own `fontFamily`, which draws nothing in any builder: before 1.547.0 the builder reads the table's header,
- * content and footer weight fields from it. So it's the table's first web font (one with `weights`, which only a root's
- * fonts have) with every part's weights, and selecting the table puts none of the three back to 400 or 700. A table
- * with no web font gets none, as a text block in one gets no list.
+ * A table's own `fontFamily`: before 1.547.0 the builder reads the table's header, content and footer weight fields from
+ * it. That field takes a font's `weights` where the font has a `url`, so this is only those: the table's first web font's
+ * stylesheet (one with `weights`, which only a root's fonts have) and every part's weights, and selecting the table puts
+ * none of the three back to 400 or 700. It names no font (no `value` or `label`): the builder's text toolbar writes a
+ * table's named font onto a cell's words when one word's font is changed, and its export links it. A table with no web
+ * font gets none, as a text block in one gets no list.
  */
-function tableFont(values: Record<string, unknown>): object | undefined {
-  const web = TABLE_FONT_KEYS.map((key) => values[key]).filter((font): font is { weights: number[] } => !!(font as { weights?: unknown } | undefined)?.weights);
+function tableFont(values: Record<string, unknown>): { url: string; weights: number[] } | undefined {
+  const web = TABLE_FONT_KEYS.map((key) => values[key]).filter((font): font is { url: string; weights: number[] } => !!(font as { weights?: unknown } | undefined)?.weights);
   const parts = TABLE_FONT_KEYS.map((key) => values[weightKey(key)]).filter(Number.isFinite) as number[];
-  return web[0] && { ...web[0], weights: fontWeights([], [...web.flatMap((font) => font.weights), ...parts]) };
+  return web[0] && { url: web[0].url, weights: fontWeights([], [...web.flatMap((font) => font.weights), ...parts]) };
 }
 
 /**
