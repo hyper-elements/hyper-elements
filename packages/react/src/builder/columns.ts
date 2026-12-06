@@ -84,17 +84,19 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
   // The builder's row, part by part: a column of space where there's room (`space`, its place in `spaces`), each
   // child's column.
   const parts: Part[] = [...all.flatMap((_, i): Part[] => [...(spaces[i] ? [{ space: i }] : []), { child: i }]), ...(spaces[n] ? [{ space: n }] : [])];
-  const shareOf = (part: Part) =>
-    ("child" in part ? widths[part.child] + halvesOf(part.child).left + halvesOf(part.child).right : spaces[part.space] + (part.space === 0 ? rowPad.left : 0) + (part.space === n ? rowPad.right : 0));
+  // The Row's lines at its sides are its first and last columns' in the builder, inside them: theirs to share too.
+  const lineWidth = (line: unknown) => (drawsLine(line as BorderSide | undefined) ? (line as BorderSide).width : 0);
+  const shareOf = (part: Part, k: number) =>
+    ("child" in part ? widths[part.child] + halvesOf(part.child).left + halvesOf(part.child).right : spaces[part.space] + (part.space === 0 ? rowPad.left : 0) + (part.space === n ? rowPad.right : 0)) +
+    (k === 0 ? lineWidth(rowBorder.left) : 0) +
+    (k === parts.length - 1 ? lineWidth(rowBorder.right) : 0);
   // The builder's cells: whole shares, each at least 1.
-  const cells = parts.map((part) => Math.max(1, Math.round(shareOf(part))));
+  const cells = parts.map((part, k) => Math.max(1, Math.round(shareOf(part, k))));
   const cellsTotal = cells.reduce((sum, cell) => sum + cell, 0);
   // What the children leave free in the Row that no column of space takes (where a child's width isn't known): the
-  // builder's columns share it, each by its cells. The row is as wide as the Row with its sides' lines, which are its
-  // first and last columns' in the builder.
+  // builder's columns share it, each by its cells. The row is as wide as the Row with its sides' lines.
   const free = Math.max(0, (own.contentWidth ?? 0) - widths.reduce((sum, width) => sum + width, 0) - gap * Math.max(0, n - 1) - spaces.reduce((sum, share) => sum + share, 0));
-  const lineWidth = (line: unknown) => (drawsLine(line as BorderSide | undefined) ? (line as BorderSide).width : 0);
-  const rowWidth = parts.reduce((sum, part) => sum + shareOf(part), 0) + free + lineWidth(rowBorder.left) + lineWidth(rowBorder.right);
+  const rowWidth = parts.reduce((sum, part, k) => sum + shareOf(part, k), 0) + free;
   const columns = all.map(({ child, path: childPath }, i) => {
     const halves = halvesOf(i);
     const isColumn = child.type === "Column";

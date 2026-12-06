@@ -1187,8 +1187,9 @@ describe("a Table", () => {
       fills(design);
     });
 
-    it("leaves the Row's lines at its sides out of the room, as they're its first and last columns' in the builder", () => {
-      // A 100px line each side: the Row is 400px inside them, the table 100px of it, the room's column 100px.
+    it("counts the Row's lines at its sides in its first and last columns, which draw them inside", () => {
+      // A 100px line each side: the Row is 400px inside them, the table 100px of it, its column 200px with the line; the
+      // room's 100px column is 200px with the other.
       const { design, report } = toDesign(
         <Page width={600}>
           <Row stackOnMobile={false} style={{ border: "100px solid #000" }}>
@@ -1197,7 +1198,7 @@ describe("a Table", () => {
           </Row>
         </Page>
       );
-      expect(design.body.rows[0].cells).toEqual([100, 200, 100]);
+      expect(design.body.rows[0].cells).toEqual([200, 200, 200]);
       fills(design);
       expect(report.filter((line) => line.includes("phones"))).toEqual([]);
     });
