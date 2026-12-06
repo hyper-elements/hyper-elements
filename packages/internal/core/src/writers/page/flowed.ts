@@ -63,6 +63,9 @@ function sliced(style: Record<string, Json>, first: boolean, last: boolean): Rec
   return out;
 }
 
+/** A node and what it holds without their ids, which name what's drawn first: a table's header row on the pages it goes on to. */
+const unnamed = (node: ResolvedNode): ResolvedNode => ({ ...node, id: undefined, children: node.children.map((child) => (typeof child === "string" ? child : unnamed(child))) });
+
 /** The node a part shows: as written, or a copy of it with the part's blocks or lines; `page`, the numbers it was measured with. */
 function copy(part: PlannedPart, nodes: ReadonlyMap<string, ResolvedNode>, page: { number: number; total: number }, numbered?: Plan["numbered"]): ResolvedNode | undefined {
   const node = nodes.get(part.path);
@@ -74,6 +77,8 @@ function copy(part: PlannedPart, nodes: ReadonlyMap<string, ResolvedNode>, page:
   if (part.lines) return { ...base, flowed: { lines: part.lines, page: numbered?.[part.path] ?? page } };
   if (!part.children) return node;
   const children = part.children.map((child) => copy(child, nodes, page, numbered)).filter((child): child is ResolvedNode => child !== undefined);
+  // A table's header rows again on the pages it goes on to: drawn without their ids.
+  if (node.type === "Table" && !part.first) return { ...base, children: children.map((row) => (row.props.header ? unnamed(row) : row)) };
   if (node.type === "List" && children.length) {
     // An ordered list goes on numbering from its first item on this page.
     const index = node.children.filter((child): child is ResolvedNode => typeof child !== "string" && shown(child)).findIndex((item) => item.path === children[0].path);

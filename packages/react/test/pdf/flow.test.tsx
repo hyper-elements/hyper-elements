@@ -285,6 +285,30 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(pages[pages.length - 1].endsWith("Total: $70.00")).toBe(true);
   });
 
+  it("draws a table's header row again on each page of the print HTML, its ids on the first page only", async () => {
+    const design = (
+      <Document>
+        <Table>
+          <TableRow header id="items-head">
+            <TableCell id="item-col">Item</TableCell>
+          </TableRow>
+          {Array.from({ length: 70 }, (_, i) => (
+            <TableRow key={i}>
+              <TableCell>Row {i + 1}</TableCell>
+            </TableRow>
+          ))}
+        </Table>
+      </Document>
+    );
+    const { plan } = await paginate(design);
+    expect(plan.pages.length).toBeGreaterThan(1);
+    const { html } = await render(design, { plan });
+    expect(html.match(/<thead>/g)).toHaveLength(plan.pages.length);
+    // An id names one element: the header row and its cell as first drawn.
+    expect(html.match(/\bid="items-head"/g)).toHaveLength(1);
+    expect(html.match(/\bid="item-col"/g)).toHaveLength(1);
+  });
+
   it("doesn't leave a heading last on a page: it goes on with what follows it", async () => {
     // 41 lines of 18 points (738) leave 31.89 of 769.89: the heading's 22.5 fit, the text after it doesn't.
     const design = (
