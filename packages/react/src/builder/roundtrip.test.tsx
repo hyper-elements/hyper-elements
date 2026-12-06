@@ -132,6 +132,22 @@ describe("to the builder and back", () => {
     expect(changed((design) => (design.body.rows[0].values.backgroundColor = "#ff0000"))).toEqual(expect.arrayContaining([expect.stringContaining("behind")]));
   });
 
+  it("draws a Row whose children leave room as it went, wherever its justifyContent puts the room", () => {
+    const { Column, Email, Page, Row, Text } = primitives;
+    for (const Root of [Email, Page]) {
+      for (const justifyContent of [undefined, "center", "end", "space-between"] as const) {
+        expectRoundTrip(
+          <Root width={600}>
+            <Row style={{ gap: 20, padding: [0, 16], justifyContent }}>
+              <Column style={{ width: 160, backgroundColor: "#eeeeee" }}><Text>A</Text></Column>
+              <Column style={{ width: "25%" }}><Text>B</Text></Column>
+            </Row>
+          </Root>
+        );
+      }
+    }
+  });
+
   it("keeps the phone values the builder has fields for: a Divider's width in %, a Button's width and padding", () => {
     const template = (
       <primitives.Email>
