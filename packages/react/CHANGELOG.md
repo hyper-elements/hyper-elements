@@ -58,6 +58,21 @@ in a right-to-left design; of what's hidden on a device in a Section; and of a S
 phone padding or gap. It changes what `fromDesign()` reads from a one-column row with a block hidden on a device or a
 phone padding of its own. What Elements renders from a design is the same.
 
+### toDesign(): `report` says what the builder changes when it loads a design
+
+The lines describe editor 1.521.0 and later; earlier editors draw a `Document`'s page differently.
+
+- An `Email` wider than 900px: the builder makes it 900px wide.
+- A `Document`'s page, where the builder doesn't draw it as it is: the line says what plans with page format controls
+  draw and what other plans change it to, which a save there keeps for every plan. The builder has one margin for every
+  side, the widest, and draws it at most a quarter of the page's shorter side wide and 250px at most (198px on A4).
+  Plans without page format controls change the page to A4 portrait, with a 96px margin unless its margin is 0. A
+  `Document` that sets no margin has 48px, so it gets this line too.
+- A `Document`'s `PageHeader` and `PageFooter`: the builder draws them, and puts them in its PDF, only on plans with
+  headers and footers.
+
+The builder design `toDesign()` writes is the same as before; only `report` has the new lines.
+
 ### A block map for every root
 
 `render(design, { blockMap: true })` now returns `blocks` for a Page, a Document (its print HTML) and a Canvas (as HTML),

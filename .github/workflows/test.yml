@@ -172,20 +172,23 @@ jobs:
       # 511,000 for its columns' percentages as given, a header's or a footer's background shared only where all its rows
       # have it, its words read at the page's line height, and a row below a footer row said (1,927 bytes measured).
       # 521,700 bytes for templates and the builder's table together (521,210 measured); 522,500 bytes for a block map of
-      # every root, in the writers it shares (844 bytes more, 522,115 measured); 539,800 bytes for a Grid's hiding on
-      # each of its rows, a text or a button with part of it hidden on a device as an HTML block, its reason said, and an
-      # HTML block drawn as wide as its stack gives it (a Row's child filling its cell), placed by the stack's
-      # alignItems, in its root's direction, hidden where it is, and on a phone where its root is, filling its column
-      # there, in the writers it shares, and the space between a Section's rows and blocks on each device, around what
-      # shows there, with a Section's, a Row's and a plain Column's phone padding and gap (17,341 bytes more, 539,456
-      # measured); 540,600 bytes for a hidden plain Column of blocks in a Column written as its blocks, each hidden
-      # there, and space where nothing shows split at its top and bottom (540,394 measured).
+      # every root, in the writers it shares (844 bytes more, 522,115 measured); 524,800 bytes for saying what the builder
+      # changes when it loads a design: an email wider than 900px, a Document's page with and without page format controls,
+      # and its header and footer (2,285 bytes more, 524,400 measured). Then, for what's hidden on a device, raised from
+      # 522,500 bytes before those lines: 539,800 bytes for a Grid's hiding on each of its rows, a text or a button with
+      # part of it hidden on a device as an HTML block, its reason said, and an HTML block drawn as wide as its stack gives
+      # it (a Row's child filling its cell), placed by the stack's alignItems, in its root's direction, hidden where it is,
+      # and on a phone where its root is, filling its column there, in the writers it shares, and the space between a
+      # Section's rows and blocks on each device, around what shows there, with a Section's, a Row's and a plain Column's
+      # phone padding and gap (17,341 bytes more, 539,456 measured); 540,600 bytes for a hidden plain Column of blocks in a
+      # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
+      # measured); 543,000 bytes for the two together (542,764 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=540600
+          MAX_SIZE=543000
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -478,6 +481,55 @@ jobs:
 
       - name: Codemod tests
         run: pnpm --filter @hyper-elements/migrate test
+
+  # The templates folder (templates/) isn't a package, so the jobs above don't run it: its typecheck, then its tests,
+  # which check and render every template's example and designs in every sample brand against the packages built here,
+  # and typecheck and render the copies the website hands out. Release runs the same tests after a merge.
+  templates:
+    name: Templates typecheck and tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.7.0
+
+      - name: Authenticate npm registry
+        run: echo "//registry.npmjs.org/:_authToken=${{ secrets.TEST_NPM_TOKEN }}" > ~/.npmrc
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Templates typecheck
+        run: pnpm typecheck:templates
+
+      - name: Templates tests
+        run: pnpm --filter ./templates test
 
   storybook:
     name: Storybook smoke and visual drift
