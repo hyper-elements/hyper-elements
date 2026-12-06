@@ -3,12 +3,13 @@
  * defaults, design.ts), what the tool has no field for as hidden properties, its place's spacing in its
  * `containerPadding` and its place's alignment in its `textAlign`.
  */
+import { phoneSidesDiffer } from "./spacing";
 import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
-import { listJson, paragraphJson, runsHtml } from "./runs";
+import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
 import { intoMarkup } from "./paint";
-import { TABLE_FIELDS, tableValues } from "./table";
+import { builderTableNode, TABLE_FIELDS, tableValues } from "./table";
 import { withParagraphMargin } from "./text";
 import { builderBorder, builderFont, builderLink, cssLineHeight, cssPx, cssSides, encode, fieldLineHeight, type Values } from "./values";
 
@@ -42,7 +43,8 @@ const length = (value: Json | undefined) => (value === undefined ? undefined : t
 
 /** A text block with a box of its own: its padding is inside the box, apart from its place's spacing. */
 const TEXT_BOX = ["backgroundColor", "border", "borderRadius", "width", "maxWidth"];
-const holdsImage = (node: Node): boolean => (node.children ?? []).some((child) => typeof child !== "string" && (child.type === "Image" || holdsImage(child)));
+/** Why a text block with part of it hidden on a device is an HTML block (runs.ts, `hidesPart`). */
+const HIDDEN_PART = "part of a text hidden on phones or on desktops (words, a link, a list item) isn't something the builder's text holds";
 const boxed = (node: Node) => TEXT_BOX.some((key) => node.style?.[key] !== undefined);
 
 /** A block's text styles as the builder's fields, from its node as resolved (inherited ones too). */
@@ -78,8 +80,11 @@ function inheritedHidden(own: ResolvedNode): Record<string, Json> {
 
 const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign", "lineHeight", "letterSpacing"].flatMap((key) => [`style.${key}`, `mobile.${key}`]);
 
-/** The tool a block is in the builder, with `around` its space in its column (its stack's gap, padding). */
-export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place): Block | Block[] {
+/**
+ * The tool a block is in the builder, with `around` its space in its column (its stack's gap, padding). In a Row,
+ * `room` is how wide the builder draws inside its column, which is wider than Elements' where the Row has room free.
+ */
+export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
   const own = place.at(path);
   const id = meta(node.id, TOOLS[node.type]);
   const hiding = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined };
@@ -92,6 +97,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
     case "Text":
     case "List": {
       if (holdsImage(node)) return place.locked(node, path, "an Image in a run of text isn't something the builder's text holds", around);
+      if (hidesPart(node)) return place.locked(node, path, HIDDEN_PART, around);
       const box = boxed(node);
       const containerPadding = box ? around : add(padding(node), around);
       const tool = node.type === "Heading" ? "heading" : "paragraph";
@@ -118,6 +124,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       return place.put(block(tool, hiding), { ...rest, ...written });
     }
     case "Button": {
+      if (hidesPart(node)) return place.locked(node, path, "part of a button's label hidden on phones or on desktops isn't something the builder's button holds", around);
       const style = own.style;
       const { href, target } = linkParts(own.props.href as LinkValue);
       const color = own.text.color;
@@ -153,6 +160,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       const linked = node.type === "Link";
       const images = linked ? (node.children ?? []).filter((c): c is Node => typeof c !== "string") : [];
       if (linked && !images.some((child) => child.type === "Image")) {
+        if (hidesPart(node)) return place.locked(node, path, HIDDEN_PART, around);
         // A Link of words on its own: a text block holding it, placed where the Link sits.
         const holder: Node = { type: "Text", children: [node] };
         place.sayLeftOut("paragraph", { type: "Link", style: { ...node.style, color: undefined, textDecoration: undefined } as never, props: {} }, path, ["style.flex"]);
@@ -261,23 +269,41 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
     case "PageBreak":
       return place.put(block("page_break"));
     case "Table": {
-      const values = tableValues(node, path, place);
-      if (typeof values === "string") return place.locked(node, path, values, around);
-      place.sayLeftOut("table", node, path, TABLE_FIELDS);
-      return place.put(block("table", hiding), merge({ ...values, containerPadding: cssSides(around), ...id }, hiddenOf("table", node)));
+      const { node: table, note, drawn } = builderTableNode(node, path, place, parent, room);
+      // In a Row, alignItems places its columns up and down: the table sits at the start of its column, as Elements'.
+      const values = tableValues(table, path, place, parent.type === "Row" ? "left" : alignIn(parent));
+      // An HTML block fills its column on phones, as Elements' table fills the screen where the columns stack.
+      if (typeof values === "string") return place.locked(drawn, path, values, around);
+      place.sayLeftOut("table", table, path, TABLE_FIELDS);
+      if (note) place.report.push(`${path}: ${note}`);
+      return place.put(block("table", hiding), merge({ ...values, containerPadding: cssSides(around), ...id }, hiddenOf("table", table)));
     }
     default: {
       const tool = place.custom(node, path, around, hiding);
       if (tool) return tool;
       // A plain stack (a Column without a box of its own) is its blocks, in the same column.
-      if ((node.type === "Column" || node.type === "Section") && !Object.keys(node.style ?? {}).some((key) => !["padding", "gap", "alignItems", ...TEXT_STYLES].includes(key)) && !node.hidden) {
-        const phone = Object.keys(node.mobile ?? {});
+      const plain = (node.type === "Column" || node.type === "Section") && !Object.keys(node.style ?? {}).some((key) => !["padding", "gap", "alignItems", ...TEXT_STYLES].includes(key));
+      // Its phone padding and gap are held where its padding and gap are, on phones (spacing.ts), but its padding's sides.
+      const phone = plain ? Object.keys(node.mobile ?? {}).flatMap((key) => (key === "gap" ? [] : key !== "padding" ? [key] : phoneSidesDiffer(node) ? ["padding at its sides"] : [])) : [];
+      // A hidden Column as fromDesign() writes one around a hidden block's own space (a padding and a gap, blocks only in
+      // it) is its blocks, each hidden where it is: their padding holds its space, which goes with them. Any other hidden
+      // one (an id, an alignment, a text style, a phone value, a Column in it) is an HTML block, which holds it all.
+      if (plain && (!node.hidden || (node.type === "Column" && wrapsBlocks(node)))) {
         if (phone.length) place.report.push(`${path}: the builder has no phone values for a plain ${node.type} (${phone.join(", ")}): left out`);
-        return place.stack(node, path, around);
+        const blocks = place.stack(node, path, around);
+        if (node.hidden) for (const made of blocks) made.hiding = { hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
+        return blocks;
       }
       return place.locked(node, path, `a ${node.type} isn't a tool of the builder's`, around);
     }
   }
+}
+
+/** Only a padding and a gap, and blocks in it (no Column or Section): nothing a stack of its blocks can lose. */
+function wrapsBlocks(node: Node): boolean {
+  const inside = (node.children ?? []).filter((child): child is Node => typeof child !== "string");
+  const values = !node.id && !Object.keys(node.mobile ?? {}).length && Object.keys(node.style ?? {}).every((key) => key === "padding" || key === "gap");
+  return values && inside.length > 0 && !inside.some((child) => child.type === "Column" || child.type === "Section");
 }
 
 /** The tool each block is, for its id's class (`u_content_text`). */

@@ -140,14 +140,17 @@ jobs:
       # holds checked as its prop checks it (758 bytes more, 356,300 measured); 357,200 bytes with main's block map of
       # every root merged in, the page writer marking its blocks as the email writer does (829 bytes more, 357,129 measured);
       # 358,100 bytes for defineElement()'s roots, the formats an element is for (checked where it's defined, kept frozen,
-      # and a custom element's roots and its props' checkable as another root's; 887 bytes more, 358,016 measured).
+      # and a custom element's roots and its props' checkable as another root's; 887 bytes more, 358,016 measured);
+      # 360,100 bytes with main's #349 merged in (a design drawn as part of a wider one, the builder's HTML blocks, on
+      # a phone where that one is and filling its column there, and a Row's child in it drawn as its cell; 2,005 bytes
+      # more, 360,021 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=358100
+          MAX_SIZE=360100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -204,13 +207,16 @@ jobs:
       # more, 571,534 measured); 572,450 with main's block map of every root merged in, in the writers it shares (845 bytes
       # more, 572,379 measured); 573,600 for a tool offered in the display modes of its element's roots, an element that
       # goes only in a Canvas refused, and a block in a document drawn as a page's with its element's roots checked as a
-      # Document's (1,117 bytes more, 573,496 measured).
+      # Document's (1,117 bytes more, 573,496 measured); 606,400 with main's #358, #349 and #339 merged in, in the
+      # writers and readers it shares: what the builder changes when it loads a design said, what's hidden on a device
+      # kept and HTML blocks drawn as the design does, and a Table's lines, cells across columns, border, width and ids
+      # as the builder's table's (32,845 bytes more, 606,341 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=573600
+          MAX_SIZE=606400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -503,6 +509,55 @@ jobs:
 
       - name: Codemod tests
         run: pnpm --filter @hyper-elements/migrate test
+
+  # The templates folder (templates/) isn't a package, so the jobs above don't run it: its typecheck, then its tests,
+  # which check and render every template's example and designs in every sample brand against the packages built here,
+  # and typecheck and render the copies the website hands out. Release runs the same tests after a merge.
+  templates:
+    name: Templates typecheck and tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.7.0
+
+      - name: Authenticate npm registry
+        run: echo "//registry.npmjs.org/:_authToken=${{ secrets.TEST_NPM_TOKEN }}" > ~/.npmrc
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Templates typecheck
+        run: pnpm typecheck:templates
+
+      - name: Templates tests
+        run: pnpm --filter ./templates test
 
   storybook:
     name: Storybook smoke and visual drift
