@@ -545,6 +545,61 @@ describe("a Row whose children leave room", () => {
     expect(child.values._override.mobile.border).toEqual(builderBorderOf({ top: thick, right: line, left: line }));
   });
 
+  it("draws a bordered Row read back as it drew it, its lines on its columns, none around the stack on phones", () => {
+    for (const template of [
+      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: 300 }}><Text>A</Text></Column></Row></Email>,
+      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: "50%" }}><Text>A</Text></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Email>,
+      // A column's own border on phones, over the Row's lines there.
+      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: 300, mobile: { border: { top: { width: 3, style: "solid", color: "#ff0000" } } } }}><Text>A</Text></Column><Column><Text>B</Text></Column></Row></Email>,
+      // One that turns a line off on phones, and draws another.
+      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: "50%", mobile: { border: { top: "none", bottom: { width: 4, style: "solid", color: "#ff0000" } } } }}><Text>A</Text></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Email>,
+    ]) {
+      const first = toDesign(template);
+      const read = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode: "email" });
+      const second = toDesign(read.element);
+      expect(second.report).toEqual([]);
+      // What the builder draws on phones: its phone border merged into the desktop one, side by side.
+      const onPhones = (values: any) => (values._override?.mobile?.hideMobile ? "hidden" : { ...values.border, ...values._override?.mobile?.border });
+      const shape = (design: any) => design.body.rows.map((row: any) => ({ cells: row.cells, columns: row.columns.map((column: any) => ({ border: column.values.border, phone: onPhones(column.values) })) }));
+      expect(shape(second.design)).toEqual(shape(first.design));
+      expect(fromDesign(JSON.parse(JSON.stringify(second.design)), { displayMode: "email" }).code).toBe(read.code);
+    }
+    // A Row that turns its lines off on phones, its columns with no border there of their own: they draw none there.
+    const off = { width: 1, style: "none", color: "#000000" };
+    const { design, report } = toDesign(
+      <Email width={600}>
+        <Row style={{ border: { top: line, bottom: line }, mobile: { border: { top: off, bottom: off } } }}>
+          <Column style={{ width: "50%" }}><Text>A</Text></Column>
+          <Column style={{ width: "50%" }}><Text>B</Text></Column>
+        </Row>
+      </Email>
+    );
+    expect(report).toEqual([]);
+    expect(design.body.rows).toHaveLength(1);
+    for (const column of design.body.rows[0].columns) {
+      expect(column.values.border).toEqual(builderBorderOf({ top: line, bottom: line }));
+      expect(column.values._override.mobile.border).toMatchObject({ borderTopWidth: "0px", borderBottomWidth: "0px" });
+    }
+  });
+
+  it("keeps a Row's line in a row of its own, though it's off on phones, where a Column in it has its own line on that side", () => {
+    const off = { width: 1, style: "none", color: "#000000" };
+    const thick = { width: 4, style: "solid", color: "#ff0000" };
+    for (const own of [off, thick]) {
+      const { design } = toDesign(
+        <Email width={600}>
+          <Row style={{ border: { top: line }, mobile: { border: { top: off } } }}>
+            <Column style={{ border: { top: own } }}><Text>A</Text></Column>
+          </Row>
+        </Email>
+      );
+      const [above, row] = design.body.rows;
+      expect(above.columns[0].contents[0].type).toBe("divider");
+      expect(above.columns[0].contents[0].values.border).toEqual(builderBorderOf({ top: line }));
+      expect(row.columns[0].values.border).toMatchObject({ borderTopWidth: own === off ? "0px" : "4px", borderTopColor: own.color });
+    }
+  });
+
   it("adds no column where the children take the whole Row", () => {
     for (const template of [
       <Email width={600}><Row><Column><Text>B</Text></Column></Row></Email>,

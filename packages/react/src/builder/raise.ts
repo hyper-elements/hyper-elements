@@ -12,7 +12,7 @@
 import { pageBox, phoneWidth, prepareTemplate, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
-import { add, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
+import { add, boxRowOf, builderId, columnsDrawLines, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
 import { block, columnWith, rowWith, type Block, type Body, type BodyFields, type Row } from "./design";
 import { hiddenOf, leftOut, merge } from "./hide";
 import { lockedHtml, type Where } from "./locked";
@@ -248,7 +248,7 @@ export function raise(element: React.ReactElement): Raised {
     children.forEach(({ child, path }, i) => {
       const last = i === children.length - 1;
       const outer = (): Sides => ({ ...pad, top: out.length === 0 ? pad.top : gap, bottom: last ? pad.bottom : 0 });
-      const lines = child.type === "Row" || lineBox(child) ? linesOf(at(path).style.border) : undefined;
+      const lines = (child.type === "Row" && !columnsDrawLines(child)) || lineBox(child) ? linesOf(at(path).style.border) : undefined;
       if (lines && !(child.type === "Row" && unsized(child, path))) {
         flush(false);
         const o = outer();
@@ -414,7 +414,7 @@ function countRows(children: Child[]): number {
   let run = false;
   for (const { child } of children) {
     // A line above or below it is a row of its own.
-    const lines = child.type === "Row" || lineBox(child) ? linesOf(child.style?.border) : undefined;
+    const lines = (child.type === "Row" && !columnsDrawLines(child)) || lineBox(child) ? linesOf(child.style?.border) : undefined;
     count += (lines?.top ? 1 : 0) + (lines?.bottom ? 1 : 0);
     if (lineBox(child) && lines) {
       count++;

@@ -29,6 +29,20 @@ export const linesOf = (border: unknown): { top?: Json; bottom?: Json } | undefi
   const lines = border as Record<string, Json> | undefined;
   return lines && !lines.left && !lines.right && (lines.top || lines.bottom) ? { top: lines.top, bottom: lines.bottom } : undefined;
 };
+/**
+ * Whether a Row's lines above and below are its columns' in the builder (rowOf), not Divider rows of their own: where
+ * it stacks on phones and draws neither there (its mobile border turns each off), as a builder row read back is
+ * (rows.ts `stretched`). A Divider row would draw its line around the whole stack on phones too. Not where a Column in
+ * it has a line of its own on that side, which its column's border would draw instead of the Row's.
+ */
+export const columnsDrawLines = (node: Node): boolean => {
+  const lines = node.type === "Row" && node.props?.stackOnMobile !== false ? linesOf(node.style?.border) : undefined;
+  const phone = node.mobile?.border as Record<string, BorderSide | undefined> | undefined;
+  if (!lines || !phone || typeof phone !== "object") return false;
+  const sides = (["top", "bottom"] as const).filter((side) => lines[side] !== undefined);
+  const ownLine = (child: Node | string) => typeof child !== "string" && child.type === "Column" && sides.some((side) => (child.style?.border as Record<string, Json> | undefined)?.[side] !== undefined);
+  return sides.every((side) => drawsLine(lines[side] as BorderSide | undefined) && side in phone) && Object.values(phone).every((line) => !drawsLine(line)) && !(node.children ?? []).some(ownLine);
+};
 /** A builder row's hiding, from the node it's made of. */
 export const hiding = (node: Node) => ({ hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined });
 /** Only where a node is hidden, for the rows inside it: one shown everywhere leaves their own hiding as it is. */
@@ -54,14 +68,18 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
   const rowPad = add(padding(node), outer);
   const all = childrenOf(node, path);
   const n = all.length;
-  if (!arranged && node.mobile?.border !== undefined) place.report.push(`${path}: the builder's row has no border on phones: left out`);
+  // Its lines turned off on phones are its columns' there (columnsDrawLines); another phone border has no place.
+  const linesOnColumns = !arranged && columnsDrawLines(node);
+  if (!arranged && node.mobile?.border !== undefined && !linesOnColumns) place.report.push(`${path}: the builder's row has no border on phones: left out`);
   if (!arranged) sayLeftOut("row", node, path, ["style.padding", "mobile.padding", "style.gap", "mobile.gap", "style.backgroundColor", "style.border", "mobile.border", "style.alignItems", "props.stackOnMobile", ...TEXT_FOLDED]);
   if (!arranged && phoneSidesDiffer(node)) place.report.push(`${path}: the builder's row has no place for mobile.padding at its sides: left out`);
   // Its own padding on phones, at its top and bottom, is its row's there, with the space around it.
   const phonePad = phonePadOf(node);
   const phoneRow = phonePad && (phonePad.top !== padding(node).top || phonePad.bottom !== padding(node).bottom) ? `${cssPx(phonePad.top + outer.top)} 0px ${cssPx(phonePad.bottom + outer.bottom)} 0px` : undefined;
   const stacks = node.props?.stackOnMobile !== false;
-  const rowBorder = (!arranged && linesOf(own.style.border) ? undefined : (own.style.border as Record<string, Json> | undefined)) ?? {};
+  const rowBorder = (!arranged && !linesOnColumns && linesOf(own.style.border) ? undefined : (own.style.border as Record<string, Json> | undefined)) ?? {};
+  // The Row's lines on phones, where its columns draw them: turned off.
+  const rowPhoneLines = linesOnColumns ? definedLines({ top: rowBorder.top && (node.mobile!.border as Record<string, Json>).top, bottom: rowBorder.bottom && (node.mobile!.border as Record<string, Json>).bottom }) : {};
   // A Row's border is its columns' in the builder (below), which fill the row and move with its alignItems.
   if (!arranged && Object.keys(rowBorder).length) {
     const around = Math.max(outer.left, outer.right);
@@ -108,7 +126,7 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     const lines = definedLines({ top: rowBorder.top, bottom: rowBorder.bottom, ...(first ? { left: rowBorder.left } : {}), ...(last ? { right: rowBorder.right } : {}), ...ownLines });
     // Where the columns stack, the columns of space are hidden on phones: a side of the Row's border one drew is the
     // child's beside it there.
-    const phoneSides = stacks ? definedLines({ ...(i === 0 && spaces[0] ? { left: rowBorder.left } : {}), ...(i === n - 1 && spaces[n] ? { right: rowBorder.right } : {}) }) : {};
+    const phoneSides = stacks ? definedLines({ ...rowPhoneLines, ...(i === 0 && spaces[0] ? { left: rowBorder.left } : {}), ...(i === n - 1 && spaces[n] ? { right: rowBorder.right } : {}) }) : {};
     const phoneLines = Object.keys(phoneSides).length ? definedLines({ ...lines, ...phoneSides, ...ownLines }) : undefined;
     const columnPadding = isColumn ? add(padding(child), halves) : halves;
     // How wide the builder draws inside the column: its share of the row, less its padding and its sides' lines.

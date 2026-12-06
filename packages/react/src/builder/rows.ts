@@ -70,7 +70,22 @@ function fold(blocks: Node[], space: Sides): Node[] {
 /** A column's phone padding and border. */
 function phoneOf(columnValues: Values): Record<string, Json> {
   const phone = obj(obj(columnValues._override).mobile);
-  return defined({ padding: sides(phone.padding), border: phone.border === undefined ? undefined : readBorder(phone.border) });
+  return defined({ padding: sides(phone.padding), border: phone.border === undefined ? undefined : phoneBorder(obj(phone.border)) });
+}
+
+/**
+ * A column's border on phones, which the builder merges into the desktop one side by side: a side it sets with no width
+ * is "none" there, as it turns that side's line off (a line the column draws on desktop, or a row's it's given).
+ */
+function phoneBorder(raw: Values): Json | undefined {
+  const read = obj(readBorder(raw)) as Record<string, Json>;
+  const lines = Object.fromEntries(
+    ["top", "right", "bottom", "left"].flatMap((side) => {
+      const set = raw[`border${side[0].toUpperCase()}${side.slice(1)}Width`] !== undefined;
+      return read[side] !== undefined ? [[side, read[side]]] : set ? [[side, "none"]] : [];
+    })
+  );
+  return Object.keys(lines).length ? lines : undefined;
 }
 
 /** A column as a Column: its id, its share, its box and padding, its phone values and hiding. */
@@ -123,7 +138,8 @@ function stretched(columns: Node[], stacks: boolean): { style: Record<string, Js
     const kept = { ...rest, ...(out.backgroundColor === undefined && backgroundColor !== undefined ? { backgroundColor } : {}), ...(Object.keys(own).length ? { border: own } : {}) };
     if (Object.keys(kept).length) column.style = kept as Record<string, Json>;
     else delete column.style;
-    if (stacks && Object.keys(lines).length && !column.mobile?.border) column.mobile = { ...column.mobile, border: { ...own, ...lines } as Json };
+    // Its own phone border over them, as the builder merges it into the desktop one, side by side.
+    if (stacks && Object.keys(lines).length) column.mobile = { ...column.mobile, border: { ...own, ...lines, ...(column.mobile?.border as Record<string, Json> | undefined) } as Json };
   }
   if (!Object.keys(lines).length) return { style: out };
   return { style: { ...out, border: lines }, ...(stacks ? { mobile: { border: Object.fromEntries(Object.keys(lines).map((side) => [side, "none"])) } } : {}) };
