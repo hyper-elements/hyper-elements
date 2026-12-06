@@ -155,7 +155,8 @@ describe("toDesign with customTools", () => {
   });
 
   it("writes a Document's own element as its tool's block, which the builder draws in a document as in a page", () => {
-    const document = <Document><Footer /></Document>;
+    // At the builder's own margin, so its page isn't said (builder.test.tsx).
+    const document = <Document margin={96}><Footer /></Document>;
     const { design, report } = toDesign(document, { customTools: true });
     expect(blocks(design).map((content) => content.slug)).toEqual(["acme_legal_footer"]);
     expect(report).toEqual([]);
@@ -565,7 +566,7 @@ describe("fromDesign with elements", () => {
 
   it("writes and reads a Document's own element (its roots) as its tool's block in a document, and leaves it out where the design is read as another root", () => {
     const Line = defineElement({ type: "acme.InvoiceLine", label: "Invoice line", roots: ["Document"], props: { item: prop.text({ label: "Item", default: "Mug" }) }, render: (p) => <Text>{p.item}</Text> });
-    const { design, report } = toDesign(<Document><Line item="Cup" /></Document>, { customTools: true });
+    const { design, report } = toDesign(<Document margin={96}><Line item="Cup" /></Document>, { customTools: true });
     expect(report).toEqual([]);
     expect(blocks(design).map((content) => content.slug)).toEqual(["acme_invoice_line"]);
     const back = fromDesign(design, { displayMode: "document", elements: [Line] });
