@@ -2291,6 +2291,27 @@ describe("what the builder can't hold", () => {
     expect(lockedHtml(<Page dir="rtl">{text}</Page>)).toContain("text-align:right");
   });
 
+  it("draws an HTML block in the direction its place gives it, aligned as it is there", () => {
+    // In an ltr Row of an rtl Email: left to right, its words at the left, or at the right where the Row keeps them there.
+    const text = <Text>Hello <Span hidden={{ mobile: true }}>world</Span></Text>;
+    const words = (row: React.ReactElement) => String(blocks(toDesign(<Email dir="rtl">{row}</Email>).design)[0].values.html);
+    const ltr = words(
+      <Row dir="ltr">
+        {text}
+        <Text>Beside it</Text>
+      </Row>
+    );
+    expect(ltr).toMatch(/<div [^>]*dir="ltr"/);
+    expect(ltr).toMatch(/<p [^>]*text-align:left/);
+    const right = words(
+      <Row dir="ltr" style={{ textAlign: "right" }}>
+        {text}
+        <Text>Beside it</Text>
+      </Row>
+    );
+    expect(right).toMatch(/<p [^>]*text-align:right/);
+  });
+
   it("switches an HTML block in a column to phones where its root does, and fills its column there", () => {
     const text = <Text style={{ mobile: { fontSize: 30 } }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text>;
     const columns = <Row><Column>{text}</Column><Column><Text>Beside it</Text></Column></Row>;

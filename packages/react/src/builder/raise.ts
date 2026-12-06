@@ -185,12 +185,17 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     const up = path.replace(/\.children\[\d+\]$/, "");
     return up === path || up === "root" ? undefined : (resolved.get(up)?.props.dir ?? directionAt(up));
   };
-  /** The text styles a node inherits from its ancestors (its parent's, as resolved) that the root's don't give it. */
-  const inheritedText = (path: string): Record<string, Json> => {
+  /**
+   * The text styles a node inherits from its ancestors (its parent's, as resolved) that its root doesn't give it, drawn
+   * in `dir` where that's its place's direction, not its own: there, unless it aligns itself, the root starts its text on
+   * that side.
+   */
+  const inheritedText = (path: string, dir?: Json): Record<string, Json> => {
     const parent = parentOf(path);
     if (!parent) return {};
     const { lineHeightPx: _px, ...text } = parent.text;
-    return Object.fromEntries(Object.entries(text).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(resolvedRoot.text[key as keyof typeof text]))) as Record<string, Json>;
+    const given = dir === undefined || root.style?.textAlign !== undefined ? resolvedRoot.text : { ...resolvedRoot.text, textAlign: dir === "rtl" ? "right" : "left" };
+    return Object.fromEntries(Object.entries(text).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(given[key as keyof typeof text]))) as Record<string, Json>;
   };
   /** The text styles markup takes from around it that it wouldn't get in the builder: the body holds the root's color, font and weight, and nothing else takes a browser's defaults' place. */
   const textAround = (path: string): Record<string, Json> => {
@@ -242,7 +247,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);
       // Hidden where it is as the builder's block too, so the space around it goes with it (its markup hides it as well):
       // as laid out, where what a custom element renders is hidden too.
-      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
+      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path, direction), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,
