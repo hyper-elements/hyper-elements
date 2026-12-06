@@ -123,7 +123,7 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
   Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next
   font, unless another block named it exactly. It now matches the name ignoring case, as CSS does, and keeps an
-  apostrophe or a comma in a quoted name, so the builder shows the block in that font; `fromDesign()` reads such a
+  apostrophe in a quoted name, so the builder shows the block in that font; `fromDesign()` reads such a
   font back as the root's, not as a web font it leaves out, and no longer leaves out a root's own stack with an
   apostrophe (`style={{ fontFamily: "\"Brother's Hand\", Arial" }}`). The builder's HTML export still loses the font
   of a block whose stack is in double quotes, as `"Brother's Hand"` is, and the styles written after it, such as its
