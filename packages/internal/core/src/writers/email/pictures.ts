@@ -186,9 +186,9 @@ const BODY_COPY_WORDS = 30;
  * Each Canvas in an Email, and each Svg there not in a Canvas, cut out as a picture and put back as an Image of its file
  * (under `assets.baseUrl`; a name alone where there's no `assets`, as for validate()). The document's nodes are replaced
  * where they are; `paths` gives each Image its Canvas's place in the template. What the checks say of each is in
- * `diagnostics`, at its places in the template.
+ * `diagnostics`, at its places in the template. `named` names one by its place, as laid out, where it gives a name.
  */
-export function cutOutPictures(document: ElementsDocument, registry: Registry, paths: TemplatePaths, assets?: EmailAssetsOption, theme?: ElementsDocument["theme"]): { pictures: Picture[]; diagnostics: Diagnostic[] } {
+export function cutOutPictures(document: ElementsDocument, registry: Registry, paths: TemplatePaths, assets?: EmailAssetsOption, theme?: ElementsDocument["theme"], named?: (laidOut: string) => string | undefined): { pictures: Picture[]; diagnostics: Diagnostic[] } {
   const pictures: Picture[] = [];
   const diagnostics: Diagnostic[] = [];
   const root = document.root;
@@ -246,7 +246,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
 
     // Read as the template was: with its theme (what's left of it in the nodes is read against it), merged already.
     const cutOut: ElementsDocument = { root: canvas, ...(theme !== undefined ? { theme } : {}), merged: true };
-    const name = pictureName(cutOut, assets?.draw);
+    const name = named?.(at) ?? pictureName(cutOut, assets?.draw);
     // The cut-out's paths: its root is the Canvas (an Svg's is the Svg, its only child).
     const ownFonts = !svg && Array.isArray(node.props?.fonts) ? (node.props!.fonts as Json[]).length : 0;
     const inside = (path: string) => {

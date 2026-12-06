@@ -3,7 +3,7 @@
  * markup for it, in an HTML block of the builder's. It can be moved, duplicated or deleted there, not edited; it
  * comes back as an `Html` block.
  */
-import { pictureUrl, renderTemplate, type EmailAssetsOption, type Json, type Node } from "@hyper-elements/core";
+import { renderTemplate, type EmailAssetsOption, type Json, type Node } from "@hyper-elements/core";
 import { block, type Block } from "./design";
 import { withParagraphMargin } from "./text";
 import { cssSides } from "./values";
@@ -81,32 +81,19 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   const dir: Record<string, Json> = direction === "rtl" || direction === "ltr" ? { dir: direction } : {};
   const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
   const part = { ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}), ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}) };
-  const written = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part, ...(assets ? { assets } : {}) });
-  const { head } = written;
-  // Its pictures, drawn on their own here (without the template's fonts and language around them), link the files the
-  // whole template's render names: each the one cut out at its place in the node, at its size.
-  let { body } = written;
-  const drawnHere = written.pictures ?? [];
+  // Its pictures, drawn on their own here (without the template's fonts and language around them, so not always as
+  // they are there), named by their places: each links the file the whole template's render names at its place.
   const templates = new Map(pictures.map((picture) => [picture.laidOut.slice(place.length), picture]));
-  // As the HTML writes a URL: its & as &amp; (a baseUrl has no quote or angle bracket).
-  const inHtml = (url: string) => url.replace(/&/g, "&amp;");
-  const files = new Map<string, string>();
+  const pictureNames = (laidOut: string) => (laidOut.startsWith(at) ? templates.get(laidOut.slice(at.length))?.name : undefined);
+  const { head, body, pictures: drawnHere = [] } = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part, ...(assets ? { assets, pictureNames } : {}) });
+  // Each the template's at its place, at its size.
   for (const picture of drawnHere) {
     const template = picture.laidOut.startsWith(at) ? templates.get(picture.laidOut.slice(at.length)) : undefined;
     if (!template || template.width !== picture.width || template.height !== picture.height) {
       throw new Error(`[Elements] This block's picture at ${place}${picture.laidOut.slice(at.length)} isn't the template's there: it can't link the file render() returns`);
     }
-    const url = inHtml(pictureUrl(assets!.baseUrl, picture.name));
-    const file = inHtml(pictureUrl(assets!.baseUrl, template.name));
-    // Two pictures drawn as one here that the template draws as two would both link one of their files: said instead.
-    if (files.has(url) && files.get(url) !== file) {
-      throw new Error(`[Elements] This block's pictures at ${place}${picture.laidOut.slice(at.length)} and another are drawn alike here but not in the template: it can't link the files render() returns`);
-    }
-    files.set(url, file);
   }
   if (drawnHere.length !== pictures.length) throw new Error(`[Elements] This block's pictures (${drawnHere.length}) aren't the template's here (${pictures.length}): it can't link the files render() returns`);
-  // In one pass: a file put in isn't swapped again.
-  if (files.size) body = body.replace(new RegExp([...files.keys()].map((url) => url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g"), (url) => files.get(url)!);
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
   const filled = body.replace(/^<main( class="[^"]*")? style="/, '<main$1 style="width:100%;');

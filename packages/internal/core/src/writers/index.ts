@@ -133,7 +133,7 @@ export function prepareTemplate(input: unknown, options: ComponentsOption & Plug
   if (failed()) return done(null, output.target);
   if (root === "Email") {
     // Each Canvas (and Svg) is a picture: cut out, checked as the Canvas it is, an Image of its file in its place.
-    const cut = cutOutPictures(expanded.document, registry, expanded.paths, options.assets, checked.document.theme);
+    const cut = cutOutPictures(expanded.document, registry, expanded.paths, options.assets, checked.document.theme, options.pictureNames);
     pictures = cut.pictures;
     diagnostics.push(...cut.diagnostics);
     // (What a page says of fit is its preview's: the picture measures it.)

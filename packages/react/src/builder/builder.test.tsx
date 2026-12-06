@@ -279,11 +279,45 @@ describe("toDesign", () => {
       expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
     });
 
-    it("in a block drawn as HTML that draws two alike where the template doesn't, say so rather than link one file twice", () => {
-      // Two Canvases alike in the block drawn on its own, two files in the template's render: neither file is linked.
+    it("in a block drawn as HTML link each its own file where its Row keeps the Email's alignment in its own direction", async () => {
+      // An ltr Row that keeps the rtl Email's right alignment: one Canvas takes it, the other is left-aligned, two files.
+      const Cards = defineElement({
+        type: "acme.Cards",
+        label: "Cards",
+        props: {},
+        render: () => (
+          <Column>
+            <Canvas width={120} height={40} alt="Previous">
+              <Text>Previous</Text>
+            </Canvas>
+            <Canvas width={120} height={40} alt="Previous" style={{ textAlign: "left" }}>
+              <Text>Previous</Text>
+            </Canvas>
+          </Column>
+        ),
+      });
+      const email = (
+        <Email dir="rtl">
+          <Row dir="ltr" style={{ textAlign: "right" }}>
+            <Cards />
+            <Column>
+              <Text>Beside</Text>
+            </Column>
+          </Row>
+        </Email>
+      );
+      const { files } = await (await import("../primitives")).render(email, { assets });
+      expect(files!.length).toBe(2);
+      const html = blocks(toDesign(email, { assets }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+    });
+
+    it("in a block drawn as HTML link the template's file at each place, though drawn alike there", () => {
+      // Two Canvases alike in the block drawn on its own, two files in the template's render: each links its place's.
       const canvas = { type: "Canvas", props: { width: 120, height: 40 }, children: [{ type: "Text", children: ["Previous"] }] };
       const pictures = ["one-2x.png", "two-2x.png"].map((name, i) => ({ name, laidOut: `root.children[0].children[${i}]`, width: 120, height: 40 }));
-      expect(() => lockedHtml({ type: "Column", children: [canvas, canvas] }, 300, { type: "Email", children: [] }, undefined, ZERO, {}, { assets, at: "root.children[0]", pictures })).toThrow("drawn alike here but not in the template");
+      const { values } = lockedHtml({ type: "Column", children: [canvas, canvas] }, 300, { type: "Email", children: [] }, undefined, ZERO, {}, { assets, at: "root.children[0]", pictures });
+      expect([...String(values.html).matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`${assets.baseUrl}one-2x.png`, `${assets.baseUrl}two-2x.png`]);
     });
 
     it("in custom elements in a Grid link the files render() returns, each its own", async () => {

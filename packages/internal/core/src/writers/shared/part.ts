@@ -23,6 +23,11 @@ export interface PartOptions {
    * Page, where it is its cell, one that's a share of the Row is the Row's too.
    */
   cell?: { path: string; stacksOnPhones: boolean };
+  /**
+   * An Email's pictures in it named by their places there, as laid out: each the file the wider design's render names
+   * at its place, which its markup links whatever it draws here. One given no name is named by what it draws.
+   */
+  pictureNames?: (laidOut: string) => string | undefined;
 }
 
 /** What sizes a Row's child: what its Row gives it its cell by. */

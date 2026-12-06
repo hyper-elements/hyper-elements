@@ -49,6 +49,16 @@ describe("a Canvas in an Email", () => {
     expect(written.diagnostics).toEqual([]);
   });
 
+  it("takes the name a part drawn on its own gives its place (pictureNames), and its own where it gives none", () => {
+    // Three alike: the first two named by their places, each its own file; the third by what it draws.
+    const names: Record<string, string> = { "root.children[0]": "first-2x.png", "root.children[1]": "second-2x.png" };
+    const written = renderTemplate(email([card(), card(), card()]), { assets: assets(), pictureNames: (laidOut) => names[laidOut] });
+    const files = images(written.html).map((img) => img.getAttribute("src")!.replace("https://cdn.example.com/email/", ""));
+    expect(files.slice(0, 2)).toEqual(["first-2x.png", "second-2x.png"]);
+    expect(files[2]).toMatch(NAME);
+    expect(written.pictures!.map((p) => p.name)).toEqual(files);
+  });
+
   it("is drawn by finishRender as its own Canvas, with the text styles and fonts of where it is", async () => {
     const draw = drawer();
     const fonts = [{ family: "Inter", src: "https://fonts.example.com/inter.woff" }];
