@@ -112,9 +112,10 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   with the 400 and 700 the builder offered before, as plain numbers the builder names ("Semi Bold"): the field offers
   them, and a selected block keeps its weight. A Table's header, content and footer fonts get the list too, which the
   builder reads from 1.547.0 on. Before, it reads a table's weight fields from a font of the table's own, so a table
-  in a web font also gets a `fontFamily` with only its first web font's stylesheet and every part's weights: it names
-  no font, so it draws nothing and the builder's text toolbar and export leave it alone, and selecting the table no
-  longer puts its header and footer at 700 and its content at 400. `fromDesign()` reads a
+  in a web font also gets a `fontFamily` holding every part's weights and an empty stylesheet (the builder only
+  checks it has one; a copy of the font's own would make the design bigger): it names no font, so it draws
+  nothing and the builder's text toolbar and export leave it alone, and selecting the table no longer puts its header
+  and footer at 700 and its content at 400. `fromDesign()` reads a
   design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
   an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
   (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.

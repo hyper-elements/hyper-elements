@@ -71,21 +71,29 @@ function weightsUsed(design: Design, families: Set<string>): Map<string, Set<num
   return used;
 }
 
-/** A table's fonts, the content's first. */
+/** A table's header, content and footer fonts. */
 const TABLE_FONT_KEYS = ["contentFontFamily", "headerFontFamily", "footerFontFamily"];
 
 /**
+ * The `url` of a table's own font: a stylesheet with nothing in it. A builder before 1.547.0 only checks that this font
+ * has a url before it offers its `weights`, and nothing loads it: the builder loads and exports a font from its `value`,
+ * @unlayer/exporters' PDF from its `label` or `value`, and this font has neither. So a copy of the font's own stylesheet
+ * would only make the design bigger (a face given as a data URI is copied whole).
+ */
+const EMPTY_STYLESHEET = "data:text/css,";
+
+/**
  * A table's own `fontFamily`: before 1.547.0 the builder reads the table's header, content and footer weight fields from
- * it. That field takes a font's `weights` where the font has a `url`, so this is only those: the table's first web font's
- * stylesheet (one with `weights`, which only a root's fonts have) and every part's weights, and selecting the table puts
- * none of the three back to 400 or 700. It names no font (no `value` or `label`): the builder's text toolbar writes a
- * table's named font onto a cell's words when one word's font is changed, and its export links it. A table with no web
- * font gets none, as a text block in one gets no list.
+ * it. That field takes a font's `weights` where the font has a `url`, so this is only those: an empty stylesheet (see
+ * EMPTY_STYLESHEET) and every part's weights, and selecting the table puts none of the three back to 400 or 700. It
+ * names no font (no `value` or `label`): the builder's text toolbar writes a table's named font onto a cell's words when
+ * one word's font is changed, and its export links it. A table with no web font (one with `weights`, which only a root's
+ * fonts have) gets none, as a text block in one gets no list.
  */
 function tableFont(values: Record<string, unknown>): { url: string; weights: number[] } | undefined {
-  const web = TABLE_FONT_KEYS.map((key) => values[key]).filter((font): font is { url: string; weights: number[] } => !!(font as { weights?: unknown } | undefined)?.weights);
+  const web = TABLE_FONT_KEYS.map((key) => values[key]).filter((font): font is { weights: number[] } => !!(font as { weights?: unknown } | undefined)?.weights);
   const parts = TABLE_FONT_KEYS.map((key) => values[weightKey(key)]).filter(Number.isFinite) as number[];
-  return web[0] && { url: web[0].url, weights: fontWeights([], [...web.flatMap((font) => font.weights), ...parts]) };
+  return web.length ? { url: EMPTY_STYLESHEET, weights: fontWeights([], [...web.flatMap((font) => font.weights), ...parts]) } : undefined;
 }
 
 /**

@@ -1386,7 +1386,7 @@
            },
            "footerColor": "#1c1b19",
            "fontFamily": {
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "url": "data:text/css,",
             "weights": [
              200,
              300,
@@ -4533,7 +4533,7 @@
             "borderTopColor": "#dad6cd"
            },
            "fontFamily": {
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "url": "data:text/css,",
             "weights": [
              200,
              300,
