@@ -8,6 +8,7 @@ import type { Plan } from "../../plan";
 import type { ResolvedNode } from "../../resolve";
 import type { Html } from "../jsx";
 import type { Declarations } from "../shared/css";
+import type { PartOptions } from "../shared/part";
 
 export interface PageOptions {
   /**
@@ -36,7 +37,7 @@ export interface Props {
   rtl: boolean;
   /** Writes a child with what this node's layout adds to it. */
   render(child: ResolvedNode, placement: Declarations): Html;
-  options: PageOptions;
+  options: PageOptions & PartOptions;
 }
 
 /** A component's markup in this output, from its props. */
