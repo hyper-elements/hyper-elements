@@ -39,6 +39,11 @@ export interface Where {
    */
   cell?: { stacksOnPhones: boolean };
   /**
+   * The direction its place gives it where an ancestor of its sets one (an ltr Row in an rtl Email), as render() gives
+   * it there; its root's otherwise.
+   */
+  dir?: Json;
+  /**
    * In an Email, where its pictures' files are (render()'s `assets`); the node's place as laid out (`at`); and the
    * pictures the whole template's render cut out of it, at their places as laid out: its markup links their files.
    */
@@ -48,7 +53,7 @@ export interface Where {
 }
 
 /** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet. */
-function renderSubtree(node: Node, width: number, root: Node, components: unknown, inherited: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, assets, at: place = "", pictures = [] }: Where): string {
+function renderSubtree(node: Node, width: number, root: Node, components: unknown, inherited: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, dir: given, assets, at: place = "", pictures = [] }: Where): string {
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
@@ -70,8 +75,10 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // the block, so the block painting the body's over them would hide a Section's own. Nor its alignItems, which places
   // the root's own children only: the stack the block is in gives it its place (`alignItems`, above).
   const { backgroundColor: _, alignItems: _alignItems, ...rootStyle } = root.style ?? {};
-  // Its root's direction, which its text and its place in its stack run in (a Document's too: it's drawn as a Page).
-  const dir: Record<string, Json> = root.props?.dir === "rtl" || root.props?.dir === "ltr" ? { dir: root.props.dir } : {};
+  // The direction its place gives it (its root's, or an ancestor's of its), which its text, its place in its stack and
+  // its pictures run in, as in render() (a Document's too: it's drawn as a Page).
+  const direction = given ?? root.props?.dir;
+  const dir: Record<string, Json> = direction === "rtl" || direction === "ltr" ? { dir: direction } : {};
   const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
   const part = { ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}), ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}) };
   const written = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part, ...(assets ? { assets } : {}) });
@@ -89,7 +96,13 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
     if (!template || template.width !== picture.width || template.height !== picture.height) {
       throw new Error(`[Elements] This block's picture at ${place}${picture.laidOut.slice(at.length)} isn't the template's there: it can't link the file render() returns`);
     }
-    files.set(inHtml(pictureUrl(assets!.baseUrl, picture.name)), inHtml(pictureUrl(assets!.baseUrl, template.name)));
+    const url = inHtml(pictureUrl(assets!.baseUrl, picture.name));
+    const file = inHtml(pictureUrl(assets!.baseUrl, template.name));
+    // Two pictures drawn as one here that the template draws as two would both link one of their files: said instead.
+    if (files.has(url) && files.get(url) !== file) {
+      throw new Error(`[Elements] This block's pictures at ${place}${picture.laidOut.slice(at.length)} and another are drawn alike here but not in the template: it can't link the files render() returns`);
+    }
+    files.set(url, file);
   }
   if (drawnHere.length !== pictures.length) throw new Error(`[Elements] This block's pictures (${drawnHere.length}) aren't the template's here (${pictures.length}): it can't link the files render() returns`);
   // In one pass: a file put in isn't swapped again.

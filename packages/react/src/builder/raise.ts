@@ -180,6 +180,11 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
 
   /** A node's parent, as resolved. */
   const parentOf = (path: string) => resolved.get(path.replace(/\.children\[\d+\]$/, ""));
+  /** The direction its nearest ancestor below the root sets (a Row's `dir`), which its place gives it over the root's. */
+  const directionAt = (path: string): Json | undefined => {
+    const up = path.replace(/\.children\[\d+\]$/, "");
+    return up === path || up === "root" ? undefined : (resolved.get(up)?.props.dir ?? directionAt(up));
+  };
   /** The text styles a node inherits from its ancestors (its parent's, as resolved) that the root's don't give it. */
   const inheritedText = (path: string): Record<string, Json> => {
     const parent = parentOf(path);
@@ -221,12 +226,15 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
       // it, as in a Layer, is an Image of its file already.) By their places as laid out, as `path` is (in a Grid, its
       // cells' places, not the template's).
       const inside = (prepared.pictures ?? []).filter((picture) => !placed.has(picture.path) && (picture.laidOut === path || picture.laidOut.startsWith(`${path}.`) || picture.laidOut.startsWith(`${path}(`)));
+      // Its direction as render() gives it there: an ltr Row's in an rtl Email (its pictures named as render() names them).
+      const direction = directionAt(path);
       const where: Where = {
         theme: document.theme,
         scopes: enclosing.get(node),
         alignItems: across,
         phoneWidth: phoneWidth(resolvedRoot),
         ...(stacked ? {} : { cell: { stacksOnPhones: !sideBySide } }),
+        ...(direction !== undefined ? { dir: direction } : {}),
         ...(options.assets ? { assets: options.assets, at: path, pictures: inside } : {}),
       };
       const shareOfRow = typeof own.mobile?.maxWidth === "string" && own.mobile.maxWidth.trim().endsWith("%") && resolvedRoot.type !== "Email";

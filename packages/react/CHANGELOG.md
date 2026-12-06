@@ -47,8 +47,9 @@ Every HTML block `toDesign()` writes (a Table the builder's table can't hold, a 
   its own width and centered: a 320px Svg in a Section that starts what it holds was in the middle, and a Text half as
   wide as its Email or its Row was a quarter as wide. One case still differs: in a Page, a Row's child with a share of
   the Row as its `maxWidth`, which Elements keeps on phones and the HTML block doesn't.
-- It runs in its root's direction: in an Email or a Page with `dir="rtl"`, its text is aligned and ordered right to
-  left. Before, it was drawn left to right.
+- It runs in the direction its place gives it, as in Elements: its root's (in an Email or a Page with `dir="rtl"`, its
+  text is aligned and ordered right to left), or the nearest ancestor's that sets one (a Row with `dir="ltr"` in it).
+  Before, it was drawn left to right.
 - Where what it's drawn from is hidden on phones or desktops, the builder's block is hidden there too, with its own
   space; the Section's padding and gaps stay around what shows, as above. Before, only its markup was hidden, and its
   space showed.
