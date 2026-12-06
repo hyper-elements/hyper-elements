@@ -26,6 +26,8 @@ export interface Place {
   put<T extends { values: Values }>(made: T, values?: Values): T;
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
   locked(node: Node, path: string, why: string, around: Sides): Block;
+  /** A template's own element as its custom tool's block, where the design is written with them (custom.ts). */
+  custom(node: Node, path: string, around: Sides, hiding: { hideOnMobile?: boolean; hideOnDesktop?: boolean }): Block | undefined;
   stack(node: Node, path: string, around: Sides): Block[];
   /** The text styles a block takes from its parents that the root's don't give it. */
   textAround(path: string): Record<string, Json>;
@@ -277,6 +279,8 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       return place.put(block("table", hiding), merge({ ...values, containerPadding: cssSides(around), ...id }, hiddenOf("table", table)));
     }
     default: {
+      const tool = place.custom(node, path, around, hiding);
+      if (tool) return tool;
       // A plain stack (a Column without a box of its own) is its blocks, in the same column.
       const plain = (node.type === "Column" || node.type === "Section") && !Object.keys(node.style ?? {}).some((key) => !["padding", "gap", "alignItems", ...TEXT_STYLES].includes(key));
       // Its phone padding and gap are held where its padding and gap are, on phones (spacing.ts), but its padding's sides.
