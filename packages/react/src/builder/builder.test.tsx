@@ -1,7 +1,7 @@
 /** toDesign(): a template as the builder's design JSON, every block a tool where one shows it, and what it can't hold said. */
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { Button, Canvas, Column, component, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, Row, Span, Section, Svg, Table, TableCell, TableRow } from "../primitives";
+import { Button, Canvas, Column, component, Divider, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, Row, Span, Section, Svg, Table, TableCell, TableRow } from "../primitives";
 import { airbnb, stripe } from "../primitives/testing/codemod-examples";
 import { collectTemplate } from "../primitives/collect";
 import { withParagraphMargin } from "./text";
@@ -557,6 +557,39 @@ describe("a Row whose children leave room", () => {
       expect(toDesign(template).design.body.rows[0].columns.some(isSpace)).toBe(false);
     }
   });
+
+  it("fills its column with a child the Row sizes that isn't a Column, as Elements draws it in its cell, not at its width again", () => {
+    const first = (child: React.ReactElement, beside?: boolean) => {
+      const { design, report } = toDesign(
+        <Email width={600}>
+          <Row>
+            {child}
+            {beside ? <Text>Beside</Text> : null}
+          </Row>
+        </Email>
+      );
+      expect(report).toEqual([]);
+      return { cells: design.body.rows[0].cells, values: design.body.rows[0].columns[0].contents[0].values };
+    };
+    for (const beside of [false, true]) {
+      // 300px of the Row: its column, which the button fills, not half of it.
+      const button = first(<Button href="https://x.test" style={{ width: "50%" }}>Go</Button>, beside);
+      expect(button.cells).toEqual([300, 300]);
+      expect(button.values.size).toEqual({ autoWidth: false, width: "100%" });
+      const image = first(<Image src="https://x.test/a.png" alt="" style={{ width: 200 }} />, beside);
+      expect(image.cells).toEqual([200, 400]);
+      expect(image.values.src).toMatchObject({ autoWidth: false, maxWidth: "100%" });
+      expect(first(<Divider style={{ width: "50%" }} />, beside).values.width).toBe("100%");
+    }
+    // One the Row doesn't size keeps its own size: a Button as wide as its label.
+    expect(first(<Button href="https://x.test">Go</Button>, true).values.size).toEqual({ autoWidth: true, width: "100%" });
+    // Your own element is an HTML block of what it renders, which fills its cell as it's written: a flex it takes, no
+    // width it doesn't.
+    const Card = component({ type: "acme.Card", label: "Card", props: {}, render: () => <Text>A</Text> });
+    const card = toDesign(<Email width={600}><Row><Card style={{ flex: 1 }} /><Text>B</Text></Row></Email>);
+    expect(card.design.body.rows[0].cells).toEqual([300, 300]);
+    expect(card.design.body.rows[0].columns[0].contents[0].type).toBe("html");
+  });
 });
 
 /** A border as the builder's column has it: each side's width, style and color. */
@@ -1022,12 +1055,12 @@ describe("a Table", () => {
       expect(report, Root.name).toEqual([]);
       expect(toDesign(inRow(Root, {}, false)).report, Root.name).toEqual([]);
     }
-    // A Document's row doesn't narrow: its column is half of the row's own width, the table's max width that in px.
+    // A Document's row doesn't narrow: its column is half of the row's own width, which the table fills.
     for (const [row, half] of [[{}, 349], [{ width: 1000 }, 500]] as const) {
       const { design, report } = toDesign(inRow(Document, row));
       expect(withoutPage(report), JSON.stringify(row)).toEqual([]);
       expect(design.body.rows[0].cells, JSON.stringify(row)).toEqual([half, half]);
-      expect(tables(design)[0].values.maxWidth, JSON.stringify(row)).toBe(`${half}px`);
+      expect(tables(design)[0].values.maxWidth, JSON.stringify(row)).toBe("100%");
     }
   });
 

@@ -118,7 +118,11 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     const phonePadding = stacks && (n > 1 || spaced) ? add(ownPhone, { left: rowPad.left, right: rowPad.right, top: i > 0 ? phoneGap : 0 }) : isColumn ? (child.mobile?.padding as Sides | undefined) : undefined;
     if (isColumn && !arranged) sayLeftOut("column", child, childPath, ["style.padding", "mobile.padding", "style.backgroundColor", "style.border", "mobile.border", "style.borderRadius", "style.width", "style.flex", "style.gap", "style.alignItems", ...TEXT_FOLDED]);
     const columnOwn = isColumn ? at(childPath) : own;
-    const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(child, childPath, own, ZERO, place, room));
+    // A child the builder's tools draw reads it filling its cell; an HTML block draws it as it's written, in its cell
+    // (raise.ts `locked`), where your own element takes only the sizes it was given.
+    const filled = isColumn ? child : inCell(child);
+    const inItsCell: Place = { ...place, at: (at) => (at === childPath ? inCell(place.at(at)) : place.at(at)), locked: (node, at, why, around) => place.locked(node === filled ? child : node, at, why, around) };
+    const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(filled, childPath, own, ZERO, inItsCell, room));
     const element = columnWith(
       {
         padding: cssSides(columnPadding),
@@ -173,6 +177,19 @@ const spacer = (put: Writer["put"], lines: Record<string, Json> = {}) =>
   columnWith({ padding: "0px", ...(Object.keys(lines).length ? { border: builderBorder(lines as never) } : {}) }, [
     put(block("divider"), { border: builderBorder({ top: { width: 1, style: "solid", color: "transparent" } }), width: "100%", textAlign: "center", containerPadding: "0px" }),
   ]);
+
+/**
+ * A Row's child that isn't a Column as its column holds it, in the template and as laid out. Its column is as wide as
+ * the Row makes the child, so where the Row sizes it, it fills that column: it takes none of the sizes the Row gave its
+ * column by (its width and flex, a limit that's a share of the Row), as core draws a Row's child in its cell
+ * (writers/shared/part.ts). Its phone sizes are its own.
+ */
+function inCell<T extends { style?: Record<string, Json> }>(node: T): T {
+  const style = node.style ?? {};
+  const sizedByRow = (key: string, value: Json | undefined) => key === "width" || key === "flex" || ((key === "minWidth" || key === "maxWidth") && typeof value === "string" && value.trim().endsWith("%"));
+  if (!Object.entries(style).some(([key, value]) => sizedByRow(key, value))) return node;
+  return { ...node, style: { ...Object.fromEntries(Object.entries(style).filter(([key, value]) => !sizedByRow(key, value))), width: "100%" } };
+}
 
 /** A border's lines that are there: a side with none isn't a line. */
 const definedLines = (lines: Record<string, unknown>): Record<string, Json> => Object.fromEntries(Object.entries(lines).filter(([, line]) => line !== undefined)) as Record<string, Json>;

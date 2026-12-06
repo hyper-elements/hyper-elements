@@ -142,6 +142,7 @@ describe("to the builder and back", () => {
               <Column style={{ width: 160, backgroundColor: "#eeeeee" }}><Text>A</Text></Column>
               <Column style={{ width: "25%" }}><Text>B</Text></Column>
             </Row>
+            <Row><Text style={{ width: "50%" }}>C</Text></Row>
           </Root>
         );
       }
