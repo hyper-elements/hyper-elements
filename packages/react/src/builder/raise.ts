@@ -427,7 +427,9 @@ export function raise(element: React.ReactElement, options: { customTools?: bool
         const tool = tools.get(made);
         if (!tool) return made;
         const problem = toolProblem(tool.definition, components, root.type === "Email" ? "Email" : root.type === "Document" ? "Document" : "Page", made.values, { contentWidth: common.contentWidth }, row.cells, index, { ...column.fields, ...column.values });
-        return problem ? place.locked(tool.node, tool.path, `its custom tool draws a ${tool.node.type} on its own, at the room its column leaves it and without the template's theme, and can't draw it so (${problem})`, tool.around) : made;
+        if (!problem) return made;
+        const html = place.locked(tool.node, tool.path, `its custom tool draws a ${tool.node.type} on its own, at the room its column leaves it and without the template's theme, and can't draw it so (${problem})`, tool.around);
+        return inPlaceOf(html, made);
       });
     });
   }
@@ -437,6 +439,25 @@ export function raise(element: React.ReactElement, options: { customTools?: bool
   }
   const previewText = root.type === "Email" && root.props?.previewText ? { previewText: String(root.props.previewText) } : {};
   return { body: { root: root.type, fields: common, ...previewText, values: bodyHidden, rows: body }, report };
+}
+
+/**
+ * An HTML block in place of a custom tool's block that can't be drawn, with what that block was given where it is: hidden
+ * where its stack hides it too (a hidden plain Column's blocks, tools.ts), and the space it holds on each device, as
+ * spacing it gave it (spacing.ts). Both are made from the same `around`, so its padding is the tool's block's as spaced.
+ */
+function inPlaceOf(html: Block, made: Block): Block {
+  const phone = made.values._override?.mobile?.containerPadding;
+  return {
+    ...html,
+    hiding: { hideOnMobile: html.hiding.hideOnMobile || made.hiding.hideOnMobile || undefined, hideOnDesktop: html.hiding.hideOnDesktop || made.hiding.hideOnDesktop || undefined },
+    ...(made.given ? { given: made.given } : {}),
+    values: {
+      ...html.values,
+      containerPadding: made.values.containerPadding,
+      ...(phone !== undefined ? { _override: { ...html.values._override, mobile: { ...html.values._override?.mobile, containerPadding: phone } } } : {}),
+    },
+  };
 }
 
 /** How many rows of the builder's children make (a Grid's rows each, runs of blocks one). */

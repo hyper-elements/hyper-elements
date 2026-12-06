@@ -213,6 +213,48 @@ describe("toDesign with customTools", () => {
     expect(tools[0].validator({ values: { text: "Hello" } })).toEqual([expect.objectContaining({ severity: "ERROR", description: expect.stringContaining('no token "colors.primary"') })]);
   });
 
+  it("keeps such an HTML block where its tool's block was: hidden where a hidden Column of blocks it's in is", () => {
+    const theme = defineTheme({ colors: { primary: "#0f766e" } });
+    const Note = defineElement({ type: "acme.Note", label: "Note", props: {}, render: () => <Text style={{ color: token("colors.primary") }}>Note</Text> });
+    for (const [device, hidden] of [["mobile", { mobile: { hideMobile: true } }], ["desktop", { desktop: { hideDesktop: true } }]] as const) {
+      const { design } = toDesign(
+        <Page theme={theme}>
+          <Row>
+            <Column>
+              <Column hidden={{ [device]: true }}>
+                <Note />
+              </Column>
+            </Column>
+          </Row>
+        </Page>,
+        { customTools: true }
+      );
+      const [note] = blocks(design);
+      expect(note.type, device).toBe("html");
+      expect(note.values._override, device).toEqual(hidden);
+    }
+  });
+
+  it("keeps such an HTML block where its tool's block was: given the space that block holds on each device", () => {
+    const theme = defineTheme({ colors: { primary: "#0f766e" } });
+    const Note = defineElement({ type: "acme.Note", label: "Note", props: {}, render: () => <Text style={{ color: token("colors.primary") }}>Note</Text> });
+    // On phones, where the text above it is hidden, it holds the Section's padding above it instead of the gap.
+    const [, note] = blocks(
+      toDesign(
+        <Email theme={theme}>
+          <Section style={{ padding: 24, gap: 16 }}>
+            <Text hidden={{ mobile: true }}>Desktops only</Text>
+            <Note />
+          </Section>
+        </Email>,
+        { customTools: true }
+      ).design
+    );
+    expect(note.type).toBe("html");
+    expect(note.values.containerPadding).toBe("16px 24px 24px");
+    expect(note.values._override).toEqual({ mobile: { containerPadding: "24px" } });
+  });
+
   it("writes an element its tool draws at the room its block has as its tool's block, whatever it would be at another width", () => {
     // In an email, a Layer's Image is as wide as the Layer: this one draws in a column of 300px, and in no wider one.
     const Banner = defineElement({
@@ -282,6 +324,26 @@ describe("toDesign with customTools", () => {
   it("is hidden where the element is", () => {
     const [product] = blocks(toDesign(<Email><ProductCard name="Mug" hidden={{ mobile: true }} /></Email>, { customTools: true }).design);
     expect(product.values._override).toEqual({ mobile: { hideMobile: true } });
+    // And where a hidden Column of blocks it's in is, as well as where it is itself.
+    const inColumn = blocks(
+      toDesign(
+        <Page>
+          <Row>
+            <Column>
+              <Column hidden={{ mobile: true }}>
+                <ProductCard name="Mug" hidden={{ desktop: true }} />
+                <ProductCard name="Cup" />
+              </Column>
+            </Column>
+          </Row>
+        </Page>,
+        { customTools: true }
+      ).design
+    );
+    expect(inColumn.map((made) => [made.type, made.values._override])).toEqual([
+      ["custom", { mobile: { hideMobile: true }, desktop: { hideDesktop: true } }],
+      ["custom", { mobile: { hideMobile: true } }],
+    ]);
   });
 });
 
