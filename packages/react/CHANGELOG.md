@@ -4,6 +4,34 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### A Row's children keep their widths in the builder
+
+- A `Row` whose children leave room (each with a width, together narrower than the Row) keeps that room in the
+  builder as columns of space, where its `justifyContent` puts it: after the children, before them for `end`, on both
+  sides for `center` and between them for `space-between` (after them in an `Email`, as Elements draws it there). So
+  the builder draws each child as wide as Elements does. Before, the builder stretched the children's columns across
+  the whole row: a 300px `Column` in a 600px `Email` was 600px wide. A column of space holds an invisible line, as the
+  builder needs something in a column, and is hidden on phones where the Row stacks, so the child fills the screen
+  there as it does in Elements. `fromDesign()` reads it back as a `Column` holding an invisible `Divider`, drawn the
+  same.
+- A Row's child that isn't a `Column` (a `Button`, an `Image`, a `Divider`, a `Text`, a `Table`) fills its column where
+  the Row sizes it, as Elements draws it in its cell. Before, its own width was taken again inside its column: a
+  `Button` with `width: "50%"` beside a `Text` was a quarter of the row wide in the builder.
+- A `Row`'s border at its sides counts in its first and last columns, which draw it inside them, so the columns beside
+  a side line keep their widths.
+- A `Table` in a Row with room beside it fills a column as wide as it is, and `report` no longer says it keeps its width
+  on phones. Before, it kept its width inside a column that shared the room. The builder's columns are shares of the
+  row, so in a `Page`, and on phones in a Row with `stackOnMobile={false}`, a column of a px width narrows on a screen
+  narrower than the root, as a px `Column` does.
+- A `Row` that turns its lines above and below off on phones (`mobile.border`), as one read back from the builder does,
+  draws them on its columns again, which the builder stretches to the row's height, unless a `Column` in it has its own
+  line on that side. Before, `toDesign()` wrote them as
+  rows of their own holding a `Divider`, which the builder drew on phones too, and `report` said the Row's phone border
+  was left out. So a builder row with lines that stacks on phones, read back and written again, is the row it was.
+- `fromDesign()` keeps a builder row's lines on phones in a column with a phone border of its own, and a line a
+  column's phone border turns off stays off (`"none"`). Before, that column lost the lines its phone border didn't set,
+  and a line turned off on phones was drawn there again.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
