@@ -20,9 +20,9 @@
   "design": {
    "counters": {
     "u_row": 5,
-    "u_column": 7,
+    "u_column": 8,
     "u_content_paragraph": 3,
-    "u_content_divider": 1,
+    "u_content_divider": 2,
     "u_content_heading": 1,
     "u_content_button": 5
    },
@@ -487,7 +487,8 @@
      {
       "cells": [
        156,
-       156
+       124,
+       320
       ],
       "columns": [
        {
@@ -511,7 +512,7 @@
            },
            "size": {
             "autoWidth": false,
-            "width": "120px"
+            "width": "100%"
            },
            "fontSize": "15px",
            "lineHeight": "120%",
@@ -573,7 +574,7 @@
            },
            "size": {
             "autoWidth": false,
-            "width": "120px"
+            "width": "100%"
            },
            "fontSize": "15px",
            "lineHeight": "120%",
@@ -616,11 +617,49 @@
         ],
         "values": {
          "backgroundColor": "",
-         "padding": "0px 32px 0px 4px",
+         "padding": "0px 0px 0px 4px",
          "border": {},
          "borderRadius": "0px",
          "_meta": {
           "htmlID": "u_column_6",
+          "htmlClassNames": "u_column"
+         },
+         "deletable": true,
+         "locked": false
+        }
+       },
+       {
+        "contents": [
+         {
+          "type": "divider",
+          "values": {
+           "containerPadding": "0px",
+           "width": "100%",
+           "border": {
+            "borderTopWidth": "1px",
+            "borderTopStyle": "solid",
+            "borderTopColor": "transparent"
+           },
+           "textAlign": "center",
+           "_meta": {
+            "htmlID": "u_content_divider_2",
+            "htmlClassNames": "u_content_divider"
+           },
+           "selectable": true,
+           "draggable": true,
+           "duplicatable": true,
+           "deletable": true,
+           "hideable": true
+          }
+         }
+        ],
+        "values": {
+         "backgroundColor": "",
+         "padding": "0px",
+         "border": {},
+         "borderRadius": "0px",
+         "_meta": {
+          "htmlID": "u_column_7",
           "htmlClassNames": "u_column"
          },
          "deletable": true,
@@ -662,7 +701,8 @@
        },
        "cells": [
         156,
-        156
+        124,
+        320
        ]
       }
      },
@@ -731,7 +771,7 @@
          "border": {},
          "borderRadius": "0px",
          "_meta": {
-          "htmlID": "u_column_7",
+          "htmlID": "u_column_8",
           "htmlClassNames": "u_column"
          },
          "deletable": true,
