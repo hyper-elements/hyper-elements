@@ -247,15 +247,20 @@ export function seen(element: React.ReactElement, { markup = new Set<string>() }
         walk(child, inner.x + offset(child, node, inner.room), child.type === "Divider" ? inner.room : (child.width ?? inner.room), paint, here, node);
       });
     } else {
-      // Side by side: each child starts where the row does; after it, the most any of them leaves below.
+      // Side by side: each child starts after the one before it and the room the Row's justifyContent puts there (none
+      // between them in an Email, whose Row starts them at the left for space-between); after it, the most any of them
+      // leaves below.
       const start = pending;
       let after = 0;
-      let left = inner.x;
+      const room = children.every((child) => child.width !== null) ? Math.max(0, inner.room - children.reduce((sum, child) => sum + (child.width ?? 0), 0) - gap * Math.max(0, children.length - 1)) : 0;
+      const justify = node.style.justifyContent;
+      const between = justify === "space-between" && root.type !== "Email" && children.length > 1 ? room / (children.length - 1) : 0;
+      let left = inner.x + (justify === "center" ? room / 2 : justify === "end" ? room : 0);
       for (const child of children) {
         pending = start;
         walk(child, left, child.width ?? inner.room, paint, here, node);
         after = Math.max(after, pending);
-        left += (child.width ?? 0) + gap;
+        left += (child.width ?? 0) + gap + between;
       }
       pending = after;
     }
