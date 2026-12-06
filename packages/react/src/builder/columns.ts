@@ -3,14 +3,17 @@
  * padding, the columns' widths and padding; its border theirs, as the builder stretches them to its height), and a box
  * directly in the root or a Section as a row of its own column.
  */
-import type { Json, Node, ResolvedNode } from "@hyper-elements/core";
+import type { BorderSide, Json, Node, ResolvedNode } from "@hyper-elements/core";
 import { block, columnWith, rowWith, type Block, type Row, type RowFields } from "./design";
 import { hiddenOf, merge } from "./hide";
+import { phonePadOf, phoneSidesDiffer, spaceBlocks } from "./spacing";
+import { drawsLine } from "./table";
 import { blockTool, type Place } from "./tools";
 import { builderBorder, cssPx, cssSides, encode, type Values } from "./values";
 
 export type Sides = { top: number; right: number; bottom: number; left: number };
-type Child = { child: Node; path: string };
+/** A template node and its place in the template. */
+export type Child = { child: Node; path: string };
 
 export const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
 export const add = (a: Sides, b: Partial<Sides>): Sides => ({ top: a.top + (b.top ?? 0), right: a.right + (b.right ?? 0), bottom: a.bottom + (b.bottom ?? 0), left: a.left + (b.left ?? 0) });
@@ -26,6 +29,8 @@ export const linesOf = (border: unknown): { top?: Json; bottom?: Json } | undefi
 };
 /** A builder row's hiding, from the node it's made of. */
 export const hiding = (node: Node) => ({ hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined });
+/** Only where a node is hidden, for the rows inside it: one shown everywhere leaves their own hiding as it is. */
+export const hiddenWhere = (node: Node) => Object.fromEntries(Object.entries(hiding(node)).filter(([, hidden]) => hidden));
 
 /** What a row needs from the template it's in (raise.tsx). */
 export interface Writer {
@@ -48,7 +53,11 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
   const all = childrenOf(node, path);
   const n = all.length;
   if (!arranged && node.mobile?.border !== undefined) place.report.push(`${path}: the builder's row has no border on phones: left out`);
-  if (!arranged) sayLeftOut("row", node, path, ["style.padding", "style.gap", "mobile.gap", "style.backgroundColor", "style.border", "mobile.border", "style.alignItems", "props.stackOnMobile", ...TEXT_FOLDED]);
+  if (!arranged) sayLeftOut("row", node, path, ["style.padding", "mobile.padding", "style.gap", "mobile.gap", "style.backgroundColor", "style.border", "mobile.border", "style.alignItems", "props.stackOnMobile", ...TEXT_FOLDED]);
+  if (!arranged && phoneSidesDiffer(node)) place.report.push(`${path}: the builder's row has no place for mobile.padding at its sides: left out`);
+  // Its own padding on phones, at its top and bottom, is its row's there, with the space around it.
+  const phonePad = phonePadOf(node);
+  const phoneRow = phonePad && (phonePad.top !== padding(node).top || phonePad.bottom !== padding(node).bottom) ? `${cssPx(phonePad.top + outer.top)} 0px ${cssPx(phonePad.bottom + outer.bottom)} 0px` : undefined;
   const stacks = node.props?.stackOnMobile !== false;
   const rowBorder = (!arranged && linesOf(own.style.border) ? undefined : (own.style.border as Record<string, Json> | undefined)) ?? {};
   // A Row's border is its columns' in the builder (below), which fill the row and move with its alignItems.
@@ -57,12 +66,21 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     if (around) place.report.push(`${path}: the builder draws a Row's border on its columns, which fill the row: the ${around}px around the Row goes inside the line, so the line is as wide as the row`);
     if (own.style.alignItems === "center" || own.style.alignItems === "end") place.report.push(`${path}: the builder draws a Row's border on its columns, which alignItems moves: each part of the line is at its column's height`);
   }
+  // A child hidden on desktop takes no room there: the least share a column can have in the builder.
+  const widths = all.map(({ child, path: childPath }) => (child.hidden?.desktop ? 0 : (at(childPath)?.width ?? 0)));
+  // The Row's top and bottom padding is the builder's row's; its sides and its gap, the columns' own.
+  const halvesOf = (i: number): Sides => ({ top: 0, bottom: 0, left: i > 0 ? gap / 2 : rowPad.left, right: i < n - 1 ? gap / 2 : rowPad.right });
+  const shares = widths.map((width, i) => width + halvesOf(i).left + halvesOf(i).right);
+  // The builder's cells: whole shares, each at least 1.
+  const cells = shares.map((share) => Math.max(1, Math.round(share)));
+  const cellsTotal = cells.reduce((sum, cell) => sum + cell, 0);
+  // What the children leave free in the Row: the builder's row has no free room, so its columns share it, each by its
+  // cells. The row is as wide as the Row with its sides' lines, which are its first and last columns' in the builder.
+  const free = Math.max(0, (own.contentWidth ?? 0) - widths.reduce((sum, width) => sum + width, 0) - gap * Math.max(0, n - 1));
+  const lineWidth = (line: unknown) => (drawsLine(line as BorderSide | undefined) ? (line as BorderSide).width : 0);
+  const rowWidth = shares.reduce((sum, share) => sum + share, 0) + free + lineWidth(rowBorder.left) + lineWidth(rowBorder.right);
   const columns = all.map(({ child, path: childPath }, i) => {
-    // A child hidden on desktop takes no room there: the least share a column can have in the builder.
-    const width = child.hidden?.desktop ? 0 : (at(childPath)?.width ?? 0);
-    // The Row's top and bottom padding is the builder's row's; its sides and its gap, the columns' own.
-    const halves: Sides = { top: 0, bottom: 0, left: i > 0 ? gap / 2 : rowPad.left, right: i < n - 1 ? gap / 2 : rowPad.right };
-    const share = width + halves.left + halves.right;
+    const halves = halvesOf(i);
     const isColumn = child.type === "Column";
     const style = child.style ?? {};
     // The Row's border is its columns' in the builder, which stretches them to the row's height: top and bottom on
@@ -70,6 +88,8 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     const fromRow = { top: rowBorder.top, bottom: rowBorder.bottom, ...(i === 0 ? { left: rowBorder.left } : {}), ...(i === n - 1 ? { right: rowBorder.right } : {}) };
     const lines = Object.fromEntries(Object.entries({ ...fromRow, ...((isColumn ? style.border : undefined) as object) }).filter(([, line]) => line !== undefined));
     const columnPadding = isColumn ? add(padding(child), halves) : halves;
+    // How wide the builder draws inside the column: its share of the row, less its padding and its sides' lines.
+    const room = (rowWidth * cells[i]) / cellsTotal - halves.left - halves.right - lineWidth(lines.left) - lineWidth(lines.right);
     // Where the columns stack on phones, each is as wide as the row (its sides only the Row's), the phone gap above
     // all but the first.
     const phoneGap = typeof own.mobile?.gap === "number" ? own.mobile.gap : gap;
@@ -77,7 +97,7 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     const phonePadding = stacks && n > 1 ? add(ownPhone, { left: rowPad.left, right: rowPad.right, top: i > 0 ? phoneGap : 0 }) : isColumn ? (child.mobile?.padding as Sides | undefined) : undefined;
     if (isColumn && !arranged) sayLeftOut("column", child, childPath, ["style.padding", "mobile.padding", "style.backgroundColor", "style.border", "mobile.border", "style.borderRadius", "style.width", "style.flex", "style.gap", "style.alignItems", ...TEXT_FOLDED]);
     const columnOwn = isColumn ? at(childPath) : own;
-    const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(child, childPath, own, ZERO, place));
+    const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(child, childPath, own, ZERO, place, room));
     const element = columnWith(
       {
         padding: cssSides(columnPadding),
@@ -89,7 +109,10 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     );
     // Its phone padding (where the columns stack, the Row's sides and gap in it) and border, as the builder's phone values.
     const phone = { ...(phonePadding && cssSides(phonePadding) !== cssSides(columnPadding) ? { padding: cssSides(phonePadding) } : {}), ...(isColumn && child.mobile?.border ? { border: builderBorder(child.mobile.border as never) } : {}) };
-    return { share, element: put(element, merge(merge(isColumn ? hiddenOf("column", child) : {}, isColumn ? builderId(child.id, "u_column") : {}), Object.keys(phone).length ? { _override: { mobile: phone } } : {})) };
+    const made = put(element, merge(merge(isColumn ? hiddenOf("column", child) : {}, isColumn ? builderId(child.id, "u_column") : {}), Object.keys(phone).length ? { _override: { mobile: phone } } : {}));
+    // A Column's blocks spaced on each device where some are hidden (its padding is its column's).
+    if (isColumn) spaceBlocks(contents, { children: childrenOf(child, childPath), pad: ZERO, gap: gapOf(columnOwn), hidden: columnOwn.hidden }, { at, childrenOf }, made);
+    return { element: made };
   });
   const alignItems = own.style.alignItems as string | undefined;
   // The band's (a Section's background and hiding) over the Row's own.
@@ -101,11 +124,11 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     ...band,
   };
   const made = rowWith(
-    columns.map((c) => Math.max(1, Math.round(c.share))),
+    cells,
     fields,
     columns.map((c) => c.element)
   );
-  const values: Values = { ...(alignItems && alignItems !== "start" ? { alignItems: ALIGN_ITEMS[alignItems] } : {}), ...builderId(node.id, "u_row") };
+  const values: Values = { ...(alignItems && alignItems !== "start" ? { alignItems: ALIGN_ITEMS[alignItems] } : {}), ...builderId(node.id, "u_row"), ...(phoneRow ? { _override: { mobile: { padding: phoneRow } } } : {}) };
   return put(made, merge(merge(values, arranged ? {} : hiddenOf("row", node, ["style.border"])), bandHidden));
 }
 
@@ -118,7 +141,7 @@ const spacer = ({ put }: Writer) =>
  * sides, so a painted box kept in from them (`inset`) has a column of space either side, which stay beside it on phones.
  */
 export function boxRowOf(writer: Writer, node: Node, path: string, band: Values, outer: Sides, bandHidden: Values, inset: { left: number; right: number } = { left: 0, right: 0 }): Row {
-  const { at, put, sayLeftOut, stack } = writer;
+  const { at, put, sayLeftOut, stack, childrenOf } = writer;
   const own = at(path);
   sayLeftOut("column", node, path, ["style.padding", "mobile.padding", "style.backgroundColor", "style.border", "mobile.border", "style.borderRadius", "style.gap", "style.alignItems", ...TEXT_FOLDED]);
   const style = node.style ?? {};
@@ -133,6 +156,7 @@ export function boxRowOf(writer: Writer, node: Node, path: string, band: Values,
   );
   const { hidden: _, ...visible } = node;
   const box = put(column, merge(merge(hiddenOf("column", visible as Node), builderId(node.id, "u_column")), phoneBox(node)));
+  spaceBlocks(box.contents, { children: childrenOf(node, path), pad: ZERO, gap: gapOf(own), hidden: own.hidden }, { at, childrenOf }, box);
   const fields = { padding: cssSides(outer), ...hiding(node), ...band };
   const beside = (share: number) => (share ? [{ share, element: spacer(writer) }] : []);
   const parts = [...beside(inset.left), { share: own.width ?? 0, element: box }, ...beside(inset.right)];

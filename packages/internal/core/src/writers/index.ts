@@ -10,10 +10,12 @@ import { checkAssetsOption, cutOutPictures, type EmailAssetsOption, type Picture
 import { emailSupport } from "./email/support";
 import { overflow, pagedSupport } from "./shared/paged";
 import { support } from "./shared/support";
-import { pageBreakpoints, renderPage, type PageOptions } from "./page";
+import { pageBreakpoints, pagePhoneWidth, renderPage, type PageOptions } from "./page";
+import { emailPhoneWidth, emailWidth } from "./email/context";
 import { renderText } from "./plain-text";
 import { prettyHtml } from "./shared/pretty";
 import type { BlockMap } from "./shared/block-map";
+import { drawnInCell, type PartOptions } from "./shared/part";
 
 export { renderEmail, EMAIL_PHONE_MARGIN, type EmailHtml, type EmailOptions } from "./email";
 export { checkAssetsOption, cutOutPictures, pictureName, pictureUrl, type EmailAssetsOption, type Picture, type PictureDrawer, type PictureSource, type PictureToDraw, type RenderedFile } from "./email/pictures";
@@ -24,6 +26,12 @@ export { support } from "./shared/support";
 export { overflow, pagedSupport } from "./shared/paged";
 export { Stylesheet, CLASS_PREFIX, type Media } from "./shared/classes";
 export { BLOCK_MAP_VERSION, type BlockMap, type BlockMapEntry } from "./shared/block-map";
+export type { PartOptions } from "./shared/part";
+
+/** The window's width in px at and below which a design is on a phone: an Email's width and 20px, a Page's breakpoint (a Document and a Canvas have no phones). */
+export function phoneWidth(root: ResolvedNode): number | undefined {
+  return root.type === "Email" ? emailPhoneWidth(emailWidth(root)) : root.type === "Page" ? pagePhoneWidth(root) : undefined;
+}
 
 export interface RenderOptions extends PageOptions, EmailOptions, PluginsOption {
   /** The HTML indented, for reading it; for sending, the compact HTML (white space may change how some email clients show it). */
@@ -98,7 +106,7 @@ export interface Prepared {
  * what the plugins find on the laid-out tree (their `check`). What needs the
  * written output is left to rendering (their `checkOutput`).
  */
-export function prepareTemplate(input: unknown, options: ComponentsOption & PluginsOption & { assets?: EmailAssetsOption } = {}): Prepared {
+export function prepareTemplate(input: unknown, options: ComponentsOption & PluginsOption & PartOptions & { assets?: EmailAssetsOption } = {}): Prepared {
   const accepted = acceptPlugins(options.plugins);
   const registry = registryOf(options);
   const checked = checkDocument(input, registry);
@@ -133,9 +141,12 @@ export function prepareTemplate(input: unknown, options: ComponentsOption & Plug
     for (const picture of pictures) diagnostics.push(...validateTemplate(picture.document).diagnostics.filter((d) => !measured(d)).map((d) => ({ ...d, path: picture.at(d.path) })));
     if (failed()) return done(null, output.target);
   }
-  diagnostics.push(...checkTargetExpanded(expanded.document, output.target, registry, expanded.paths));
+  // A part drawn as a Row's cell (the builder's HTML blocks): what's there fills it, as a Row's child does, once expanded
+  // (its pictures cut out already, at their places).
+  const laidOut = options.cell ? drawnInCell(expanded.document, expanded.paths, options.cell) : expanded.document;
+  diagnostics.push(...checkTargetExpanded(laidOut, output.target, registry, expanded.paths));
   if (failed()) return done(null, output.target);
-  const resolved = resolveExpanded(expanded.document, registry, expanded.paths);
+  const resolved = resolveExpanded(laidOut, registry, expanded.paths);
   // A picture wider than its column is said once, as one (widePictures), not as the Image it's written as.
   const picturePaths = new Set(pictures.map((picture) => picture.path));
   diagnostics.push(...resolved.diagnostics.filter((d) => !(d.code === "layout/overflow" && picturePaths.has(d.path))));
@@ -199,7 +210,7 @@ export function validateTemplate(input: unknown, options: ComponentsOption & Plu
  * rendered to the output its root says: prepared (`prepareTemplate`), then
  * written. Throws an `ElementsError` listing the errors if there are any.
  */
-export function renderTemplate(input: unknown, options: RenderOptions & ComponentsOption = {}): WrittenTemplate {
+export function renderTemplate(input: unknown, options: RenderOptions & ComponentsOption & PartOptions = {}): WrittenTemplate {
   // Indenting rewrites the HTML after it's written, which would move every offset.
   if (options.blockMap && options.pretty) throw new ElementsError([{ code: "render/block-map-pretty", severity: "error", message: "blockMap gives offsets in the compact HTML; leave pretty off", path: "root" }]);
   const badAssets = checkAssetsOption(options.assets);
