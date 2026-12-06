@@ -158,6 +158,12 @@ findings are JSON in `<script type="application/json" id="email-client-findings"
   Heading or Button classic Outlook draws on more lines), `email/dark-contrast` (text that doesn't read in Apple Mail's
   dark mode; inside an Html block, with a `selector`) and `email/size` (where Gmail clips the email).
 
+Font findings describe the email when the preview opens, at that file's client width and theme. Resizing the outer
+window keeps the email at that width. The report is a snapshot and stays the same after a hover or click. The
+preview omits system fonts it can trace only to text hidden with `display:none` once the email is at its full
+height. Classic Outlook uses its Word model's font report. A failed download of an email's own web font or a preview
+stand-in is still reported.
+
 ### Fonts
 
 The previews draw with the open fonts the models were measured with, which ship in `fonts/` (SIL OFL 1.1): Selawik for
