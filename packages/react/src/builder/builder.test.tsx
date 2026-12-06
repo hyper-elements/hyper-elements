@@ -1109,12 +1109,13 @@ describe("a Table", () => {
     );
     expect(report).toEqual([
       "root.children[0].children[0]: the builder's table doesn't draw it as it is (a half-transparent background): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
-      "root.children[0].children[0]: a Table kept as an HTML block in a Row keeps its desktop width in the builder on phones, where the columns stack and Elements' fills the screen",
     ]);
     expect(design.body.rows[0].cells).toEqual([300, 300]);
     const html = blocks(design).find((block) => block.type === "html")!.values.html as string;
     // Its two columns share the column's 300px, as in Elements, not half of it.
     expect(html.match(/<col width="(\d+)"/g)).toEqual(['<col width="150"', '<col width="150"']);
+    // On phones, where the columns stack, the block fills its column, as Elements' table fills the screen: nothing to say.
+    expect(html).toMatch(/@media \(max-width: 620px\)\{[^}]*\{width:100%!important;max-width:100%!important\}/);
   });
 
   it("says nothing of phones for a Table in a Row that stays an HTML block as wide as the Row, which fills them", () => {

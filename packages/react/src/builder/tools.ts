@@ -267,14 +267,11 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
     case "PageBreak":
       return place.put(block("page_break"));
     case "Table": {
-      const { node: table, note, drawn, drawnNote } = builderTableNode(node, path, place, parent, room);
+      const { node: table, note, drawn } = builderTableNode(node, path, place, parent, room);
       // In a Row, alignItems places its columns up and down: the table sits at the start of its column, as Elements'.
       const values = tableValues(table, path, place, parent.type === "Row" ? "left" : alignIn(parent));
-      if (typeof values === "string") {
-        const locked = place.locked(drawn, path, values, around);
-        if (drawnNote) place.report.push(`${path}: ${drawnNote}`);
-        return locked;
-      }
+      // An HTML block fills its column on phones, as Elements' table fills the screen where the columns stack.
+      if (typeof values === "string") return place.locked(drawn, path, values, around);
       place.sayLeftOut("table", table, path, TABLE_FIELDS);
       if (note) place.report.push(`${path}: ${note}`);
       return place.put(block("table", hiding), merge({ ...values, containerPadding: cssSides(around), ...id }, hiddenOf("table", table)));

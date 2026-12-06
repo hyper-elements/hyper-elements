@@ -133,10 +133,9 @@ const inPercent = (value: Json | undefined): value is string => typeof value ===
  * Email; in a Page or a Document, its px sizes as given and its % ones rebased from the Row to the builder's column.
  * A border that draws no line is no border.
  */
-export function builderTableNode(node: Node, path: string, place: TablePlace, parent: ResolvedNode, room?: number): { node: Node; drawn: Node; note?: string; drawnNote?: string } {
+export function builderTableNode(node: Node, path: string, place: TablePlace, parent: ResolvedNode, room?: number): { node: Node; drawn: Node; note?: string } {
   const style = { ...node.style };
   let note: string | undefined;
-  let drawnNote: string | undefined;
   let drawn = node;
   if (parent.type === "Row") {
     const { width: _width, maxWidth: _maxWidth, ...placed } = style;
@@ -145,13 +144,11 @@ export function builderTableNode(node: Node, path: string, place: TablePlace, pa
     const document = root.type === "Document";
     const own = place.at(path).width;
     // Where the Row's columns stack, Elements' table fills the screen, at most as wide as the Row. Elements stacks an
-    // Email's on every phone, a Page's on windows up to its breakpoints.mobile (480px by default). A table that wide
-    // fills them too; one narrower, or a share of its column below 100%, doesn't.
+    // Email's on every phone, a Page's on windows up to its breakpoints.mobile (480px by default). The builder's table
+    // fills them too where it's that wide; one narrower, or a share of its column below 100%, doesn't.
     const stacks = !document && parent.props.stackOnMobile !== false;
     const phone = Math.min(root.type === "Page" ? ((root.props.breakpoints as { mobile?: number } | undefined)?.mobile ?? 480) : Infinity, parent.contentWidth ?? Infinity);
     const narrowsPhones = (value: Json | undefined) => (inPercent(value) ? parseFloat(value) < 100 : inPx(value) && parseFloat(String(value)) < phone - 0.5);
-    // An HTML block draws it at its desktop width, which a narrower phone shrinks.
-    if (stacks && narrowsPhones(own ?? undefined)) drawnNote = "a Table kept as an HTML block in a Row keeps its desktop width in the builder on phones, where the columns stack and Elements' fills the screen";
     if (room !== undefined && own !== null && own < room - 0.5) {
       const given = [style.width, style.maxWidth].filter((value) => value !== undefined);
       const share = (fraction: number) => `${Math.round(fraction * 10000) / 100}%`;
@@ -188,7 +185,7 @@ export function builderTableNode(node: Node, path: string, place: TablePlace, pa
   }
   const border = place.at(path).style.border as Border | undefined;
   if (style.border !== undefined && !SIDES.some((side) => drawsLine(border?.[side]))) delete style.border;
-  return { node: { ...node, style }, drawn, note, drawnNote };
+  return { node: { ...node, style }, drawn, note };
 }
 
 /**
