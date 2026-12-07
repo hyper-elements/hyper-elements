@@ -19,10 +19,12 @@ const DRAWN: Record<string, string> = { menu: "Menu", video: "Video" };
 
 /**
  * Whether carried values hold what the tool's reader reads a block by, as toDesign() writes it: a menu's items, each
- * with its words; a video's YouTube or Vimeo URL, as the video reader finds it.
+ * with its words and its link (one with no URL too: a link not set yet); a video's YouTube or Vimeo URL, as the video
+ * reader finds it.
  */
 const READABLE: Record<string, (values: Values) => boolean> = {
-  menu: (values) => Array.isArray(obj(values.menu).items) && (obj(values.menu).items as unknown[]).every((item) => typeof obj(item).text === "string"),
+  menu: (values) =>
+    Array.isArray(obj(values.menu).items) && (obj(values.menu).items as unknown[]).every((item) => typeof obj(item).text === "string" && typeof obj(obj(obj(item).link).values).href === "string"),
   video: (values) => videoParts(videoUrl(values.video) ?? "") !== undefined,
 };
 

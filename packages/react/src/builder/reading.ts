@@ -25,7 +25,7 @@ export interface Context {
   safe(html: string): string;
   document: boolean;
   say(message: string): void;
-  /** What's said of a value read as it is (an email service's tag in words): nothing is left out. Said, without it. */
+  /** What's said of a value with nothing of it left out (an email service's tag in words, a link not set yet). Said, without it. */
   note?(message: string): void;
 }
 

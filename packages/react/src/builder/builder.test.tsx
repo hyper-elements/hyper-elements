@@ -431,8 +431,8 @@ describe("toDesign", () => {
       null, "video", [], { tool: "video", values: [], htmlHash: "0" }, { tool: "video", values: {} }, { ...intact, values: {} }, { ...intact, tool: "video" },
       asVideo({ videoId: "76979871" }), asVideo({ type: "tiktok", videoId: "76979871" }), asVideo({ type: "vimeo", videoId: "" }), asVideo({ url: "" }), asVideo({ url: "https://a.test/launch.mp4" }),
       items([1, 2]), items([{ link: item("").link }]), items([item("x".repeat(201))]),
-      // An item's link the reader can't read (it would be "#"), a hidden property that doesn't parse.
-      items([{ ...item("Pricing"), link: false }]), items([item("Pricing", "")]), { ...intact, values: { ...intact.values, lineHeight: "tall" } },
+      // An item's link the reader can't read (it would be "#"), or none at all; a hidden property that doesn't parse.
+      items([{ ...item("Pricing"), link: false }]), items([{ key: "1", text: "Pricing" }]), { ...intact, values: { ...intact.values, lineHeight: "tall" } },
     ]) {
       const odd = saved();
       blocks(odd)[2].values._drawnFrom = given;
@@ -454,7 +454,7 @@ describe("toDesign", () => {
     expect(hostileBack.report).toEqual(["rows[0].columns[0].contents[2]: its _drawnFrom isn't one toDesign() writes: read as an Html block"]);
     // What the reader would say of values it isn't read by isn't said: only that its markup is read.
     const quiet = saved();
-    blocks(quiet)[2].values._drawnFrom = items([item("x".repeat(201)), { key: "2", text: "No link" }]);
+    blocks(quiet)[2].values._drawnFrom = items([item("x".repeat(201)), { ...item("Odd link"), link: false }]);
     expect(fromDesign(quiet, { displayMode: "document" }).report).toEqual(["rows[0].columns[0].contents[2]: its _drawnFrom isn't one toDesign() writes: read as an Html block"]);
     // An email service's tag in a menu item's words is read as it is, and noted, as in the builder's own menu block.
     const tagged = toDesign(<Document><Menu items={[{ text: "<%name%>", href: "https://a.test" }]} /></Document>).design;
@@ -476,6 +476,20 @@ describe("toDesign", () => {
     blocks(nulled)[1].values._override = null;
     blocks(nulled)[1].values._drawnFrom.values._override = {};
     expect(fromDesign(nulled, { displayMode: "document" }).code).toContain(`<Video src="https://vimeo.com/76979871"`);
+  });
+
+  it("reads a Document's Menu back as a Menu where an item's link isn't set yet, and says so, as an Email's", () => {
+    const menu = <Menu items={[{ text: "Pricing", href: { href: "" } }, { text: "Docs", href: "https://a.test/docs" }]} />;
+    const read = `<Menu items={[{ text: "Pricing", href: "#" }, { text: "Docs", href: "https://a.test/docs" }]} />`;
+    const said = [`rows[0].columns[0].contents[0]: a menu item with no link in the builder: it's "#" until one is set`];
+    const back = fromDesign(JSON.parse(JSON.stringify(toDesign(<Document>{menu}</Document>).design)), { displayMode: "document" });
+    expect(back.code).toContain(read);
+    expect(back.code).not.toContain("<Html");
+    expect(back.report).toEqual(said);
+    // As an Email's menu block comes back.
+    const email = fromDesign(JSON.parse(JSON.stringify(toDesign(<Email>{menu}</Email>).design)), { displayMode: "email" });
+    expect(email.code).toContain(read);
+    expect(email.report).toEqual(said);
   });
 
   it("writes a Document's Menu's and Video's id once, on its HTML block, and reads it back", () => {

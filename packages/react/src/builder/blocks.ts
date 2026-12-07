@@ -156,10 +156,8 @@ function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
   const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
-  // An item with no link is "#"; a menu with no items leaves nothing out, and is noted.
-  const noLink = "a menu item with no link in the builder: it's \"#\" until one is set";
-  if (items.some((item) => item.empty)) context.say(noLink);
-  else if (!items.length) (context.note ?? context.say)(noLink);
+  // An item with no link is "#" until it has one, and a menu with no items has none yet: noted, nothing being left out.
+  if (items.some((item) => item.empty) || !items.length) (context.note ?? context.say)('a menu item with no link in the builder: it\'s "#" until one is set');
   for (const item of items) tagged(item.text, "a menu item's text", context.note ?? context.say);
   const size = px(values.fontSize ?? "14px");
   const style = defined({
