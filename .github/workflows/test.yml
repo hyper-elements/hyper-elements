@@ -131,14 +131,16 @@ jobs:
       # bytes for the two together, templates and the `elements` key (349,212 measured); 350,800 bytes for a block
       # map of every root, the page writer marking its blocks as the email writer does (829 bytes more, 350,381 measured);
       # 352,600 bytes for a design drawn as part of a wider one (the builder's HTML blocks), on a phone where that one
-      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured).
+      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured);
+      # 352,900 bytes for a Link's own class beside its hover and hiding classes, and an Svg's shape hidden where it's
+      # hidden (268 bytes more, 352,654 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=352600
+          MAX_SIZE=352900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -184,13 +186,18 @@ jobs:
       # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured).
+      # and read back (12,476 bytes more, 555,240 measured);
+      # 567,600 bytes for reading a design as the builder's editor shows it: links filled in from their values, text over
+      # rich text where they differ, lists from before its list migration, the report as data (issues), a tab, a code run
+      # and a last line break, a link's attrs and hover, an image in a legacy text tool, a paragraph's background, a text
+      # of several paragraphs as one Column read a paragraph at a time, and a plain Column's id and phone padding at its
+      # sides given to its blocks (11,957 bytes more, 567,197 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=555500
+          MAX_SIZE=567600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
