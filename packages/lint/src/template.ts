@@ -1,6 +1,6 @@
 /** The template rules, over the tree as a reader gets it (tree.ts). */
 import type { PluginDiagnostic, PluginInput, PluginNode } from "@hyper-elements/react";
-import { genericWords, meaninglessAlt, mergeSyntaxIn, targetProblem } from "./checks";
+import { blank, genericWords, meaninglessAlt, mergeSyntaxIn, targetProblem } from "./checks";
 import { checkHtml } from "./html-rules";
 import { contrast, hex, over, parseColor } from "./color";
 import type { Settings } from "./options";
@@ -146,10 +146,13 @@ export function checkTree(tree: Tree, on: (id: string, html?: boolean) => boolea
         }
         break;
       }
-      case "Video":
-        // An empty title is drawn as the default.
-        if (typeof node.props.title !== "string" || !node.props.title.trim() || node.props.title === "Video") add("video-title", node, 'The video\'s title is the default, "Video"', "props.title");
+      case "Video": {
+        // One with no words to show says no more than the default (later versions of Elements draw it as the default).
+        const title = node.props.title;
+        const none = typeof title !== "string" || blank(title);
+        if (none || title === "Video") add("video-title", node, none ? "The video's title is empty" : 'The video\'s title is the default, "Video"', "props.title");
         break;
+      }
     }
     // Merge syntax typed into text: on the block that holds it, once.
     if (HOLDS_TEXT.has(node.type) && !(info.parent && HOLDS_TEXT.has(info.parent.node.type))) {

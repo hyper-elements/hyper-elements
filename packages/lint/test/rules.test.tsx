@@ -307,10 +307,12 @@ describe("merge syntax and videos", () => {
     expect(only("merge-syntax", email(<Image src={IMG} alt="{{brand}} logo" />, { previewText: "Hello {{first_name}}, your order has shipped" }))).toEqual([]);
   });
 
-  it("video-title: a Video with the default title", () => {
-    expect(only("video-title", email(<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" />))).toHaveLength(1);
-    // An empty one is drawn as the default.
-    expect(only("video-title", email(<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title=" " />))).toHaveLength(1);
+  it("video-title: a Video with the default title, or an empty one", () => {
+    const messages = (title?: string) => only("video-title", email(<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title={title} />)).map((found) => found.message);
+    expect(messages()).toEqual(['The video\'s title is the default, "Video"']);
+    expect(messages("Video")).toEqual(['The video\'s title is the default, "Video"']);
+    // One with no characters, or only ones that draw nothing (a space, a zero-width space), is empty, and said so.
+    for (const title of ["", " ", "\u200b", "\u200b \ufeff"]) expect(messages(title), JSON.stringify(title)).toEqual(["The video's title is empty"]);
     expect(only("video-title", email(<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="How we glaze a bowl" />))).toEqual([]);
   });
 });

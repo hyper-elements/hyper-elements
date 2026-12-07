@@ -1,5 +1,11 @@
-/** What the template rules and the HTML rules both check: link words, link targets, merge syntax, alternate text. */
+/** What the template rules and the HTML rules both check: blank text, link words, link targets, merge syntax, alternate text. */
 import { quote } from "./quote";
+
+/** Text that shows nothing: spaces (Unicode's too) and format characters. */
+const BLANK = /^[\s\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]*$/;
+
+/** Whether text shows nothing: none, or only spaces and format characters. */
+export const blank = (text: string): boolean => BLANK.test(text);
 
 /** Words that don't say where a link goes, compared without case and with the punctuation and arrows around them. */
 const GENERIC = new Set(["click here", "here", "read more", "learn more", "more", "link", "this", "go"]);
