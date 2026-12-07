@@ -17,6 +17,14 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - A Row's child that isn't a `Column` (a `Button`, an `Image`, a `Divider`, a `Text`, a `Table`) fills its column where
   the Row sizes it, as Elements draws it in its cell. Before, its own width was taken again inside its column: a
   `Button` with `width: "50%"` beside a `Text` was a quarter of the row wide in the builder.
+  A `Divider` with padding keeps its own `width` in a `Page` and a `Document`, which draw its line that long inside
+  its padding.
+- In a `Row` with `stackOnMobile={false}`, the width on phones (`mobile.width`) of a child that isn't a `Column` is left
+  out, and `report` says so. In Elements it's the child's share of the Row on phones, and a builder column keeps one
+  share of its row on every screen. Before, the builder took it inside the child's column and `report` said nothing. A
+  padded `Divider`'s is its line's length and is kept. In a `Page` and a `Document`, a limit on phones that's a share
+  of the Row (`mobile.maxWidth: "50%"`) is left out and said the same way; in an `Email` it's a share of the child's
+  cell and is kept.
 - A `Row`'s border at its sides counts in its first and last columns, which draw it inside them, so the columns beside
   a side line keep their widths.
 - A `Table` in a Row with room beside it fills a column as wide as it is, and `report` no longer says it keeps its width
@@ -28,9 +36,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   line on that side. Before, `toDesign()` wrote them as
   rows of their own holding a `Divider`, which the builder drew on phones too, and `report` said the Row's phone border
   was left out. So a builder row with lines that stacks on phones, read back and written again, is the row it was.
-- `fromDesign()` keeps a builder row's lines on phones in a column with a phone border of its own, and a line a
-  column's phone border turns off stays off (`"none"`). Before, that column lost the lines its phone border didn't set,
-  and a line turned off on phones was drawn there again.
+- In a builder row that stacks on phones, `fromDesign()` keeps the row's lines on phones in a column with a phone
+  border of its own, and a line a column's phone border turns off stays off (`"none"`). Before, that column lost the
+  lines its phone border didn't set, and a line turned off on phones was drawn there again. In a row that stays side
+  by side on phones, a line all its columns share is still the Row's there, drawn across them.
 
 ### The builder keeps what's hidden on phones or desktops
 
