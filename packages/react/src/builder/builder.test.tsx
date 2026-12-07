@@ -10,6 +10,7 @@ import { textJsonHtml } from "./text-json";
 import { invoice, lineItems } from "./testing/templates";
 import { TableDefaults } from "./tool-defaults";
 import { CONTENT } from "./manifest";
+import { drawnFrom } from "./drawn-from";
 
 type Values = Record<string, any>;
 const blocks = (design: any): Array<{ type: string; values: Values }> => design.body.rows.flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
@@ -421,24 +422,31 @@ describe("toDesign", () => {
       "rows[0].columns[0].contents[1]: its markup, drawn for a Video, was edited: read as an Html block",
       "rows[0].columns[0].contents[2]: its _drawnFrom isn't one toDesign() writes: read as an Html block",
     ]);
-    // Nor what a hand-edited design carries that the tool can't be read by: its markup is all there is then.
+    // Nor what a design made by hand carries that the tool can't be read by, its hashes made to match (as `forged`
+    // does, by toDesign()'s own function) or not: its markup is all there is then.
     const intact = blocks(saved())[2].values._drawnFrom;
-    const asVideo = (video: unknown) => ({ ...intact, tool: "video", values: { video } });
-    const items = (list: unknown) => ({ ...intact, values: { ...intact.values, menu: { items: list } } });
+    const forgedAt = (at: number, tool: "menu" | "video", values: Values) => drawnFrom(tool, values, blocks(design)[at].values.html)._drawnFrom;
+    const forged = (tool: "menu" | "video", values: Values) => forgedAt(2, tool, values);
+    const asVideo = (video: unknown) => forged("video", { video });
+    const items = (list: unknown) => forged("menu", { ...intact.values, menu: { items: list } });
     // A menu item as the builder holds it.
     const item = (text: string, href = "https://a.test") => ({ key: "1", text, link: { name: "web", values: { href, target: "_self" } } });
+    // What `forged` makes of the values toDesign() wrote is what toDesign() wrote: it's read.
+    expect(forged("menu", intact.values)).toEqual(intact);
     for (const given of [
-      null, "video", [], { tool: "video", values: [], htmlHash: "0" }, { tool: "video", values: {} }, { ...intact, values: {} }, { ...intact, tool: "video" },
+      null, "video", [], { tool: "video", values: [], htmlHash: "0" }, { tool: "video", values: {} }, { ...intact, values: {} }, { ...intact, tool: "video" }, { ...intact, valuesHash: undefined },
+      forged("menu", {}), forged("video", intact.values), { ...forged("menu", intact.values), tool: "html" },
       asVideo({ videoId: "76979871" }), asVideo({ type: "tiktok", videoId: "76979871" }), asVideo({ type: "vimeo", videoId: "" }), asVideo({ url: "" }), asVideo({ url: "https://a.test/launch.mp4" }),
       items([1, 2]), items([{ link: item("").link }]), items([item("x".repeat(201))]),
       // An item's link the reader can't read (it would be "#"), or none at all; a hidden property that doesn't parse.
-      items([{ ...item("Pricing"), link: false }]), items([{ key: "1", text: "Pricing" }]), { ...intact, values: { ...intact.values, lineHeight: "tall" } },
+      items([{ ...item("Pricing"), link: false }]), items([{ key: "1", text: "Pricing" }]), forged("menu", { ...intact.values, lineHeight: "tall" }),
     ]) {
       const odd = saved();
       blocks(odd)[2].values._drawnFrom = given;
       const oddBack = fromDesign(odd, { displayMode: "document" });
-      expect(oddBack.code).toMatch(/<Html\b[^]*<\/Document>/);
+      expect(oddBack.code, JSON.stringify(given)).toMatch(/<Html\b[^]*<\/Document>/);
       expect(oddBack.code).toContain("Pricing");
+      expect(oddBack.report, JSON.stringify(given)).toEqual(["rows[0].columns[0].contents[2]: its _drawnFrom isn't one toDesign() writes: read as an Html block"]);
     }
     // What the Menu takes is read as it went: 200 characters of words, the most a menu item has.
     const long = saved();
@@ -474,7 +482,7 @@ describe("toDesign", () => {
     // A hand-edited block's phone values that aren't an object don't stop the read.
     const nulled = saved();
     blocks(nulled)[1].values._override = null;
-    blocks(nulled)[1].values._drawnFrom.values._override = {};
+    blocks(nulled)[1].values._drawnFrom = forgedAt(1, "video", { ...blocks(nulled)[1].values._drawnFrom.values, _override: {} });
     expect(fromDesign(nulled, { displayMode: "document" }).code).toContain(`<Video src="https://vimeo.com/76979871"`);
   });
 
@@ -490,6 +498,55 @@ describe("toDesign", () => {
     const email = fromDesign(JSON.parse(JSON.stringify(toDesign(<Email>{menu}</Email>).design)), { displayMode: "email" });
     expect(email.code).toContain(read);
     expect(email.report).toEqual(said);
+  });
+
+  it("reads a Document's Menu or Video as an Html block once what its HTML block carries is changed, in every display mode, and says so", () => {
+    const { design } = toDesign(
+      <Document>
+        <Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />
+        <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" />
+      </Document>
+    );
+    const saved = () => JSON.parse(JSON.stringify(design));
+    const kinds = (code: string) => code.match(/<(Html|Menu|Video)\b/g);
+    for (const displayMode of ["document", "email", "web"] as const) {
+      // As toDesign() wrote them, they're read in any mode, as the menu and video blocks they were before.
+      const intact = fromDesign(saved(), { displayMode });
+      expect(kinds(intact.code), displayMode).toEqual(["<Menu", "<Video"]);
+      expect(intact.report, displayMode).toEqual([]);
+      // Changed under the markup the builder shows, it's that markup that comes back, and said.
+      const changed = saved();
+      blocks(changed)[0].values._drawnFrom.values.menu.items[0].text = "Prices";
+      blocks(changed)[1].values._drawnFrom.values.video.videoId = "aqz-KE-bpKQ";
+      const back = fromDesign(changed, { displayMode });
+      expect(kinds(back.code), displayMode).toEqual(["<Html", "<Html"]);
+      expect(back.code).not.toContain("Prices");
+      expect(back.code).not.toContain("aqz-KE-bpKQ");
+      expect(back.report, displayMode).toEqual([0, 1].map((at) => `rows[0].columns[0].contents[${at}]: its _drawnFrom isn't one toDesign() writes: read as an Html block`));
+    }
+    // Values nested deeper than any tool's aren't walked: a design made by hand that holds them is read all the same,
+    // its blocks as their markup, with or without a hash for them.
+    const nested = (levels: number) => Array.from({ length: levels }).reduce<unknown>((held) => ({ held }), "x");
+    for (const levels of [3000, 20000]) {
+      for (const hashed of [true, false]) {
+        const deep = saved();
+        blocks(deep)[0].values._drawnFrom.values.menu.deep = nested(levels - 1);
+        blocks(deep)[1].values._drawnFrom.values.video.deep = nested(levels - 1);
+        if (!hashed) for (const content of blocks(deep)) delete content.values._drawnFrom.valuesHash;
+        const back = fromDesign(deep, { displayMode: "document" });
+        expect(kinds(back.code), String(levels)).toEqual(["<Html", "<Html"]);
+        expect(back.report, String(levels)).toEqual([0, 1].map((at) => `rows[0].columns[0].contents[${at}]: its _drawnFrom isn't one toDesign() writes: read as an Html block`));
+      }
+    }
+    // Unchanged values are read whatever order a store keeps their keys in (a database's JSON column sorts them).
+    const reverse = (value: unknown): unknown =>
+      Array.isArray(value) ? value.map(reverse) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).reverse().map(([key, held]) => [key, reverse(held)])) : value;
+    const reordered = saved();
+    for (const content of blocks(reordered)) content.values._drawnFrom = reverse(content.values._drawnFrom);
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(design));
+    const back = fromDesign(reordered, { displayMode: "document" });
+    expect(kinds(back.code)).toEqual(["<Menu", "<Video"]);
+    expect(back.report).toEqual([]);
   });
 
   it("keeps a Document's Menu a Menu whatever its HTML block holds for itself, and says of it what's said of a menu block's", () => {

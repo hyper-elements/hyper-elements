@@ -265,7 +265,7 @@ const DEFAULTS = new Map<string, Values>([
 
 /** A builder block as nodes: its component, in a Column for its place where it needs one; none for a tool Elements has no component for. */
 export function readBlock(type: unknown, values: Values, context: Context, slot?: Slot): Node[] {
-  // A Document's Menu or Video, an HTML block in the builder: read by its tool's values while its markup isn't edited.
+  // A Document's Menu or Video, an HTML block in the builder: read by its tool's values while neither they nor its markup are changed.
   const drawn = type === "html" ? readDrawnFrom(values, context, (tool, carried, quiet) => readBlock(tool, carried, quiet, slot)) : undefined;
   if (drawn) return drawn;
   const read = typeof type === "string" ? READERS.get(type) : undefined;

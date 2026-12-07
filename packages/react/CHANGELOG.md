@@ -20,7 +20,9 @@ one your own `defineElement()` renders is still its player there. An `Email`'s a
 
 `fromDesign()` reads a `Document`'s `Menu` and `Video` back as a `Menu` and a `Video`, as before: their HTML block
 holds the values the builder's menu or video would (`_drawnFrom`), which the editor keeps, and they're read while its
-markup is the one `toDesign()` drew. Once its markup is edited, it's an `Html` block, and `report` says so.
+markup and those values are as `toDesign()` wrote them. Once its markup is edited, or those values are changed, it's an
+`Html` block of the markup the builder shows, and `report` says so. An id on one is its HTML block's own, so the
+builder's export has it once.
 
 A `Video` whose title is empty, or only characters that draw nothing (a zero-width space), is named "Video", as one
 without a title is: its link's words, its thumbnail's alternate text and its player's title, in an `Email`, a `Page`,

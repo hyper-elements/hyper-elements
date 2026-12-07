@@ -2,7 +2,8 @@
  * What no tool shows (a Layer, an Svg, a Table, a box in a column, a custom element, a Document's Menu or Video):
  * the new engine's own markup for it, in an HTML block of the builder's. It can be moved, duplicated or deleted there,
  * not edited; it comes back as an `Html` block, but a Document's Menu or Video, which comes back as itself while its
- * markup isn't edited (drawn-from.ts). The builder's document mode draws one from editor 1.544.0.
+ * markup and the values it carries aren't changed (drawn-from.ts). The builder's document mode draws one from editor
+ * 1.544.0.
  */
 import { renderTemplate, videoParts, videoTitle, type Json, type Node } from "@hyper-elements/core";
 import { block, type Block } from "./design";
