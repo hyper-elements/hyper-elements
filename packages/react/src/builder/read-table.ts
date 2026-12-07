@@ -160,8 +160,9 @@ export function readTable(values: Values, context: Context): Node[] {
     const rich = json === undefined ? undefined : textJsonHtml(json);
     // A cell's text its rich text doesn't hold is what the editor shows: on loading a design it makes the cell's rich
     // text again from a `text` it isn't the export of.
-    const read = rich === undefined || (text !== undefined && wordsOf(text) !== wordsOf(rich.html)) ? { html: text ?? "", unread: [] as string[] } : rich;
+    const read = rich === undefined || (text !== undefined && wordsOf(text) !== wordsOf(rich.html)) ? { html: text ?? "", unread: [] as string[], lost: [] as string[] } : rich;
     if (read.unread.length) context.say(`a table cell's rich text has nodes Elements doesn't read (${read.unread.join(", ")}): left out`);
+    if (rich === read && rich.lost.length) context.say(`a table cell's rich text: ${rich.lost.join("; ")}: left out`);
     const { parts, left } = readText(context.safe(read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true });
     if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`);
     const children: NonNullable<Node["children"]> = [];

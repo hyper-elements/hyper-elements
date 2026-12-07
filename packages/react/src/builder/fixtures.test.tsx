@@ -91,10 +91,12 @@ describe("text as the builder's editors write it", () => {
   // with its line height and no margins: the builder's export resets them, `p { margin: 0 }`).
   const padding = (top: number, bottom: number, left = 10) => ({ top, right: 10, bottom, left });
   const line = (children: Node["children"], top: number, bottom: number, style: Record<string, unknown> = {}, left = 10): Node => ({ type: "Text", style: { fontSize: 14, lineHeight: 1.4, ...style, padding: padding(top, bottom, left) } as never, children });
+  // Its fifth block's merge tag has the label the editor shows it with, which a MergeTag doesn't hold: said.
+  const LABELS = "rows[0].columns[0].contents[4]: its merge tags' labels and samples, which a MergeTag doesn't hold: left out";
 
   it("reads each paragraph as a Text, spaced as the builder spaces them: by their margins, none unless their own", () => {
     const back = fromDesign(fixture("paragraphs.builder-editor"));
-    expect(back.report).toEqual([]);
+    expect(back.report).toEqual([LABELS]);
     expect((tree(back.element).children as Node[]).slice(0, 7)).toEqual([
       line(["First line"], 10, 0),
       line([{ type: "Span", style: { fontWeight: 700 }, children: ["Second"] }, " line"], 0, 0, { textAlign: "center" }),
@@ -113,7 +115,7 @@ describe("text as the builder's editors write it", () => {
     const textJson = design.body.rows[0].columns[0].contents[2].values.textJson;
     expect(generateHtmlFromTextJson(textJson)).toContain('<a href="https://x.test/guide" target="_blank" rel="noopener noreferrer">guide</a>');
     const back = fromDesign(design);
-    expect(back.report).toEqual([]);
+    expect(back.report).toEqual([LABELS]);
     const text = (tree(back.element).children as Node[])[7];
     expect(text).toEqual(
       line(["Read the ", { type: "Link", props: { href: { href: "https://x.test/guide", target: "_blank" } }, children: ["guide"] }, " or ", { type: "Link", props: { href: { href: "https://x.test/faq", target: "_self" } }, children: ["FAQ"] }], 10, 10)
@@ -128,7 +130,7 @@ describe("text as the builder's editors write it", () => {
     ]);
     // Another rel (nofollow) is one a Link doesn't write: the text is its markup.
     design.body.rows[0].columns[0].contents[2].values.textJson = textJson.replace('"noopener noreferrer"', '"noopener nofollow"');
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup")]);
+    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup"), LABELS]);
   });
 
   // The fourth block's (a paragraph's) rich text has links as the editor saves them (ExtendedLinkNode's JSON: an `extended-link`, one
@@ -137,7 +139,7 @@ describe("text as the builder's editors write it", () => {
   it("reads the editor's links in rich text (extended-link, autolink) as Links, with their href, target, title and style", () => {
     const design = fixture("paragraphs.builder-editor");
     const back = fromDesign(design);
-    expect(back.report).toEqual([]);
+    expect(back.report).toEqual([LABELS]);
     expect((tree(back.element).children as Node[])[8]).toEqual(
       line(
         [
@@ -156,7 +158,7 @@ describe("text as the builder's editors write it", () => {
     // What a Link can't hold that the editor draws on one (a click handler) keeps the text as markup, as for any link.
     const values = design.body.rows[0].columns[0].contents[3].values;
     values.textJson = values.textJson.replace('"onClick":""', '"onClick":"track()"');
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup")]);
+    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup"), LABELS]);
   });
 
   // The fifth block's (a paragraph's) rich text has the editor's own nodes, as their exportJSON shapes them: a merge tag
@@ -166,7 +168,7 @@ describe("text as the builder's editors write it", () => {
   it("reads the editor's own nodes in rich text (a merge tag, a heading, a list) as MergeTag, Heading and List", async () => {
     const design = fixture("paragraphs.builder-editor");
     const back = fromDesign(design);
-    expect(back.report).toEqual([]);
+    expect(back.report).toEqual([LABELS]);
     const pad = (top: number, bottom: number) => ({ top, right: 10, bottom, left: 10 });
     expect((tree(back.element).children as Node[]).slice(9)).toEqual([
       line(["Hi ", { type: "Span", style: { fontWeight: 700 }, children: [{ type: "MergeTag", props: { name: "first_name" } }] }, ","], 10, 0),
@@ -195,16 +197,16 @@ describe("text as the builder's editors write it", () => {
     words.push({ detail: 0, format: 0, mode: "normal", style: "", text: "VIP", type: "custom_node", version: 1, attributes: { "data-segment": "vip" }, tagName: "span" });
     values.textJson = JSON.stringify(json);
     const custom = fromDesign(design);
-    expect(custom.report).toEqual([expect.stringContaining("it's an Html block of its markup")]);
+    expect(custom.report).toEqual([LABELS, expect.stringContaining("it's an Html block of its markup")]);
     expect(JSON.stringify(tree(custom.element))).toContain('<span data-segment=\\"vip\\">VIP</span>');
     // A node it doesn't know: the block's text (the builder's export of its rich text) where it has one, else its
     // markup without that node; said either way.
     words.splice(-1, 1, { type: "equation", version: 1, equation: "x^2", inline: true });
     values.textJson = JSON.stringify(json);
     values.text = "<p>Hi {{first_name}}, x²</p>";
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("its rich text has nodes Elements doesn't read (equation): its text, the builder's export of it, is read")]);
+    expect(fromDesign(design).report).toEqual([expect.stringContaining("its rich text has nodes Elements doesn't read (equation): its text, the builder's export of it, is read"), LABELS]);
     delete values.text;
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("rich text nodes Elements doesn't read (equation), left out of it): it's an Html block of its markup")]);
+    expect(fromDesign(design).report).toEqual([LABELS, expect.stringContaining("rich text nodes Elements doesn't read (equation), left out of it): it's an Html block of its markup")]);
   });
 });
 

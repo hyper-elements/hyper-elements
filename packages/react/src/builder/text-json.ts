@@ -14,9 +14,14 @@
  * - a heading in text (`extended-heading`): its tag with its style; a heading's or a button's line
  *   (`heading-paragraph`): a `<span>`, as a paragraph of theirs;
  * - a node with attributes of its own (`custom_node`): its element as the editor writes it, which the run parser
- *   keeps as markup.
+ *   keeps as markup;
+ * - a tab (`tab`): its text, a tab character;
+ * - a line break that ends a block (a paragraph, a heading, a list item), after its words: two, as the editor's
+ *   export writes it, so it's an empty line there;
+ * - a run's code format (16), which the editor's export doesn't write: its words.
  *
- * Any other node is said in `unread`. Pure: the JSON isn't changed.
+ * A merge tag's label and sample and a checklist's checked items, which Elements' MergeTag and List don't hold, are
+ * said in `lost`. Any other node is said in `unread`. Pure: the JSON isn't changed.
  */
 import { generateHtmlFromTextJson } from "./lexical";
 
@@ -28,6 +33,8 @@ type Item = Record<string, unknown>;
 /** The nodes the generator writes. */
 const KNOWN = new Set(["root", "paragraph", "extended-paragraph", "heading", "text", "extended-text", "linebreak", "link", "list", "listitem"]);
 const ALIGNS: Record<string, string> = { "1": "left", "2": "center", "3": "right", "4": "justify", left: "left", center: "center", right: "right", justify: "justify" };
+/** The nodes that are blocks of text, whose last line break the editor's export writes twice. */
+const BLOCKS = new Set(["paragraph", "extended-paragraph", "heading", "extended-heading", "heading-paragraph", "listitem", "extended-listitem"]);
 /** The tags a node of the editor's own (custom_node) is written in. */
 const TAGS = new Set(["span", "p", "a", "strong", "b", "em", "i", "u", "s", "mark", "small", "sub", "sup", "label", "abbr", "cite", "code", "kbd", "samp", "var", "time", "q", "dfn", "ins", "del"]);
 /** Where a custom node's markup goes in the generator's HTML (characters no text holds: Unicode's private use). */
@@ -36,7 +43,7 @@ const MARK = (i: number) => `${i}`;
 /** The generator's HTML: a passthrough of something other than a string (`{"__html": 42}`) is none. */
 const generated = (json: string): TextJsonHtml => {
   const html: unknown = generateHtmlFromTextJson(json);
-  return typeof html === "string" ? { html, unread: [] } : { html: "", unread: [NOT_RICH_TEXT] };
+  return typeof html === "string" ? { html, unread: [], lost: [] } : { html: "", unread: [NOT_RICH_TEXT], lost: [] };
 };
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -48,11 +55,14 @@ export interface TextJsonHtml {
   html: string;
   /** The node types the editor's export writes that this doesn't, left out. */
   unread: string[];
+  /** What the editor keeps that Elements doesn't hold (a merge tag's label), left out. */
+  lost: string[];
 }
 
 /** The rich text as HTML, each node the editor saves as its export writes it. */
 export function textJsonHtml(textJson: string): TextJsonHtml {
   const unread = new Set<string>();
+  const lost = new Set<string>();
   try {
     const parsed = JSON.parse(textJson) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || "__html" in parsed || textJson.includes("")) return generated(textJson);
@@ -65,9 +75,14 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       const item = node as Item;
       const type = String(item.type);
       if (type === "merge_tag") {
+        if (own(item.properties).some(([key, value]) => (key === "name" || key === "sample") && text(value))) lost.add("its merge tags' labels and samples, which a MergeTag doesn't hold");
         // Its text in its bold, italic, underline and strike (its export writes those), and its style.
         return { type: "extended-text", text: text(item.text) ?? text(own(item.properties).find(([key]) => key === "value")?.[1]) ?? "", format: Number(item.format) & 15, style: item.style };
       }
+      // A tab: its character, in its run's format and style.
+      if (type === "tab") return { type: "extended-text", version: 1, detail: 0, format: item.format ?? 0, mode: "normal", style: item.style ?? "", text: "\t" };
+      // A code run: its words, as the editor's export writes them (bit 16 alone: its other formats are written).
+      if ((type === "text" || type === "extended-text") && Number(item.format) & 16) return { ...item, format: Number(item.format) & ~16 };
       // A list from before the editor's list migration (a design's schema under 23): a list of its type, as the
       // migration makes it.
       if (type === "bulletlist" || type === "numberedlist") return walk({ ...item, type: "list", listType: type === "bulletlist" ? "bullet" : "number" });
@@ -85,6 +100,7 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
         added.list.push(attributes([["start", start], ["style", text(item.listStyleType) && `list-style-type: ${item.listStyleType}`], ["dir", item.direction === "rtl" ? "rtl" : undefined]]));
       }
       const itemized = type === "listitem" || type === "extended-listitem";
+      if ((itemized && typeof item.checked === "boolean") || (listed && item.listType === "check")) lost.add("its checklist's checked items, which a List doesn't hold");
       if (itemized) {
         // An item holding a nested list shows no marker (the editor's export hides it).
         const nested = Array.isArray(item.children) && item.children.some((child) => String((child as Item | undefined)?.type).includes("list"));
@@ -93,6 +109,10 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       }
       if (type === "extended-heading" || type === "heading") added.h.push(attribute("style", item.style));
       const children = Array.isArray(item.children) ? item.children.map(walk) : [];
+      // A line break last in a block (a paragraph, a heading, a list item), after its words, is drawn as an empty line:
+      // the editor's export writes it twice. (A block of line breaks only is read as it is, as toDesign() writes it.)
+      const broken = (child: unknown) => (child as Item | undefined)?.type === "linebreak";
+      if (BLOCKS.has(type) && broken(children[children.length - 1]) && !children.every(broken)) children.push({ type: "linebreak", version: 1 });
       if (itemized) return { ...item, type: "listitem", children };
       if (type === "extended-heading") return { ...item, type: "heading", children };
       if (type === "heading-paragraph") return { ...item, type: "paragraph", isInlineTool: true, children };
@@ -110,7 +130,7 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       return `${open}${added[kind][at[kind]++] ?? ""}`;
     });
     html = html.replace(/(\d+)/g, (_, i: string) => custom[Number(i)] ?? "");
-    return { html, unread: [...unread] };
+    return { html, unread: [...unread], lost: [...lost] };
   } catch {
     // JSON that isn't, or nested too deep to walk: as the generator reads it.
     return generated(textJson);

@@ -13,7 +13,7 @@ import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
-import { DEEPEST, mergeTags, richText, tooDeep, withParagraphMargin } from "./text";
+import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
 import { textTool } from "./text-tool";
 import { sayUnread } from "./unread";
 import { readBorder } from "./values";
@@ -63,7 +63,7 @@ function button(values: Values, context: Context): Node[] {
   const href = link(values.href, context.say);
   if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset");
   const rich = richText(values, "button", str(values.textDirection) ?? context.dir);
-  if (rich.said) context.say(rich.said, "builder/written-otherwise");
+  sayRichText(rich, context.say);
   const labelHtml = context.safe(rich.html);
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);

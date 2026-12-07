@@ -143,9 +143,16 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
 
 const richText = (children: Item[]) => JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children } });
 
+/**
+ * A block's rich text without the line break that ends it after its words, where one does: Elements draws a line break
+ * last in a block as nothing, and the builder's editor draws one as an empty line (its export writes it twice). One
+ * holding line breaks only is written as it is, as fromDesign() reads it.
+ */
+const ended = (items: Item[]): Item[] => (items[items.length - 1]?.type === "linebreak" && items.some((item) => item.type !== "linebreak") ? items.slice(0, -1) : items);
+
 /** A node's runs as a Text's rich text (`textJson`), one paragraph in `style`. */
 export function paragraphJson(node: Node, lost: string[], style: string): string {
-  const children = runItems(node, lost);
+  const children = ended(runItems(node, lost));
   return richText(children.length ? [{ type: "extended-paragraph", version: 1, format: "", indent: 0, direction: null, textFormat: 0, textStyle: "", isInlineTool: false, style: style || undefined, children: children as Json[] }] : []);
 }
 
@@ -160,7 +167,7 @@ export function cellJson(node: Node, lost: string[], around: Record<string, Json
   const style = declared.length ? declared.join(";") : undefined;
   const direction = dir === "ltr" || dir === "rtl" ? dir : null;
   if (dir !== undefined && !direction) lost.push(`direction "${dir}" in a cell`);
-  const children = runItems(node, lost, runCss(around, unescaped));
+  const children = ended(runItems(node, lost, runCss(around, unescaped)));
   return richText([{ type: "extended-paragraph", version: 1, format: "", indent: 0, direction, textFormat: 0, textStyle: "", isInlineTool: false, style, children: children as Json[] }]);
 }
 
@@ -184,7 +191,7 @@ function listItem(node: Node, lost: string[]): Item {
       const parts: Item[] = [];
       let words: Node["children"] = [];
       const flush = () => {
-        if (words!.length) parts.push(entry(runItems({ ...item, children: words }, lost), ++value));
+        if (words!.length) parts.push(entry(ended(runItems({ ...item, children: words }, lost)), ++value));
         words = [];
       };
       let nested = false;

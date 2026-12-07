@@ -9,7 +9,7 @@ import { color, fontWeight, font, givenId, hidden as hiddenOn, linkStyleOf, serv
 import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
-import { readText, richText, type TextToolName, withParagraphMargin } from "./text";
+import { readText, richText, sayRichText, type TextToolName, withParagraphMargin } from "./text";
 
 /** A text or heading tool: a Text or Heading (a `<p>`, or a list, each a block of its own). */
 export function textTool(tool: "paragraph" | "heading", given: Values, context: Context, builderTool: TextToolName = tool): Node[] {
@@ -25,7 +25,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const taken: Record<string, Json> = tool === "heading" ? { ...(HeadingDefinition.defaultStyle as Record<string, Json>), ...(HeadingDefinition.defaultStyleBy!.values as Record<string, Record<string, Json>>)[String(level)] } : {};
   const style = { ...textStyle(values, taken, context), ...hidden.style };
   const mobile = { ...phoneText(values), ...hidden.mobile };
-  if (rich.said) context.say(rich.said, "builder/written-otherwise");
+  sayRichText(rich, context.say);
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;

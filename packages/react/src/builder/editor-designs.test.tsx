@@ -5,7 +5,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Button, Email, Heading, Table, TableCell, TableRow, Text } from "../primitives";
+import type { ReactElement } from "react";
+import { Button, Email, Heading, LineBreak, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -141,6 +142,66 @@ describe("rich text from before the editor's list migration", () => {
     expect(bullets).toMatchObject({ type: "List", children: [{ type: "ListItem", children: ["One"] }, { type: "ListItem", children: ["Two"] }] });
     expect(bullets.props?.type).toBeUndefined();
     expect(numbers).toMatchObject({ type: "List", props: { type: "number", start: 3 }, children: [{ type: "ListItem", children: ["Three"] }] });
+  });
+});
+
+describe("rich text the editor's export writes otherwise than its nodes", () => {
+  const paragraph = (...children: unknown[]) => {
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical(children);
+    return read(holding(tool));
+  };
+  const lineBreak = { type: "linebreak", version: 1 };
+  const mergeTag = (properties: Record<string, string>) => ({ type: "merge_tag", version: 1, detail: 0, format: 0, mode: "normal", style: "", text: "{{first_name}}", properties });
+
+  it("a tab, as a tab character in its words", () => {
+    const out = paragraph(words("a"), { type: "tab", version: 1, detail: 2, format: 0, mode: "normal", style: "", text: "\t" }, words("b"));
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["a\tb"] });
+  });
+
+  it("a run in the code format, which the export writes as its words, in its other formats", () => {
+    const out = paragraph({ ...words("Code"), format: 16 }, words(" and "), { ...words("bold"), format: 17 });
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["Code and ", { type: "Span", style: { fontWeight: 700 }, children: ["bold"] }] });
+  });
+
+  it("a line break last in its block, as the empty line the editor shows (its export writes it twice)", () => {
+    expect(paragraph(words("line"), lineBreak).root.children[0]).toMatchObject({ type: "Text", children: ["line", { type: "LineBreak" }, { type: "LineBreak" }] });
+    // One between words is one; a block of a line break only is an empty line, as before.
+    expect(paragraph(words("a"), lineBreak, words("b")).root.children[0]).toMatchObject({ type: "Text", children: ["a", { type: "LineBreak" }, "b"] });
+    expect(paragraph(lineBreak).root.children[0].children).toEqual(["\u200b"]);
+  });
+
+  it("and toDesign() writes a line break last in a Text as none, as Elements draws it", () => {
+    const paragraphOf = (element: ReactElement) => JSON.parse(contents(toDesign(<Email>{element}</Email>).design)[0].values.textJson).root.children[0].children.map((child: { type: string }) => child.type);
+    expect(paragraphOf(<Text>line<LineBreak /></Text>)).toEqual(["extended-text"]);
+    expect(paragraphOf(<Text>line<LineBreak /><LineBreak /></Text>)).toEqual(["extended-text", "linebreak"]);
+  });
+
+  it("says a merge tag's label and sample are left out: a MergeTag holds its name", () => {
+    const out = paragraph(words("Hi "), mergeTag({ name: "First Name", value: "{{first_name}}", sample: "Ana" }));
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["Hi ", { type: "MergeTag", props: { name: "first_name" } }] });
+    expect(out.report).toEqual([expect.stringContaining("its merge tags' labels and samples, which a MergeTag doesn't hold: left out")]);
+    // One with neither: nothing to say.
+    expect(paragraph(words("Hi "), mergeTag({ value: "{{first_name}}" })).report).toEqual([]);
+  });
+
+  it("says a checklist's checked items are left out: it's read as a List", () => {
+    const tool = toolOf("paragraph");
+    const item = (text: string, checked: boolean) => ({ type: "extended-listitem", version: 1, value: 1, checked, format: "", indent: 0, direction: null, children: [words(text)] });
+    tool.values.textJson = JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children: [{ type: "extended-list", version: 1, listType: "check", tag: "ul", start: 1, format: "", indent: 0, direction: null, children: [item("Done", true), item("To do", false)] }] } });
+    const out = read(holding(tool));
+    expect(out.root.children[0]).toMatchObject({ type: "List", children: [{ type: "ListItem", children: ["Done"] }, { type: "ListItem", children: ["To do"] }] });
+    expect(out.report).toEqual([expect.stringContaining("its checklist's checked items, which a List doesn't hold: left out")]);
+  });
+
+  it("says the same of a table cell's rich text", () => {
+    const tool = toolOf("table");
+    const cell = tool.values.table.rows[0].cells[0];
+    cell.textJson = lexical([words("Hi "), mergeTag({ name: "First Name", value: "{{first_name}}" })]);
+    cell.text = "<p>Hi {{first_name}}</p>";
+    expect(read(holding(tool)).report).toEqual([expect.stringContaining("a table cell's rich text: its merge tags' labels and samples, which a MergeTag doesn't hold: left out")]);
   });
 });
 

@@ -6,6 +6,7 @@
  * What isn't read exactly is said in `left`, and the block is kept as its markup.
  */
 import type { Child, Json, Node } from "@hyper-elements/core";
+import type { Context } from "./reading";
 import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
 import { textJsonHtml } from "./text-json";
@@ -116,15 +117,16 @@ export type TextToolName = "text" | "paragraph" | "heading" | "button";
 export function richText(values: Record<string, unknown>, tool: TextToolName, dir: string): RichText {
   const text = typeof values.text === "string" ? values.text : undefined;
   if (typeof values.textJson !== "string" || (tool === "text" && text)) return { html: text ?? "" };
-  const { html, unread } = textJsonHtml(values.textJson);
+  const { html, unread, lost } = textJsonHtml(values.textJson);
+  const kept = lost.length ? { lost } : {};
   // A node the editor saves that isn't read is never dropped: its `text` (the editor's own export of it), else its
   // markup as written, without that node.
   const nodes = unread.join(", ");
-  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read` };
+  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...kept };
   // A heading's or a button's text its rich text doesn't hold is what the editor shows: on loading a design it drops
   // rich text its `text` isn't the export of (one an older editor changed, or rich text it never wrote).
   if ((tool === "heading" || tool === "button") && text !== undefined && wordsOf(text) !== wordsOf(html)) return { html: text };
-  return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}) };
+  return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept };
 }
 
 /**
@@ -138,6 +140,14 @@ export interface RichText {
   html: string;
   said?: string;
   markup?: string;
+  /** What its rich text holds that Elements doesn't, left out. */
+  lost?: string[];
+}
+
+/** Says what's said of a tool's text, and what of its rich text is left out. */
+export function sayRichText(rich: RichText, say: Context["say"]): void {
+  if (rich.said) say(rich.said, "builder/written-otherwise");
+  if (rich.lost?.length) say(`${rich.lost.join("; ")}: left out`);
 }
 
 /** Spans each holding a line in the block's direction, their words in a row (as inline spans are drawn); the HTML as it is otherwise. */
