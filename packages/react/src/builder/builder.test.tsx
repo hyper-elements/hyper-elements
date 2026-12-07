@@ -477,6 +477,28 @@ describe("toDesign", () => {
     expect(fromDesign(nulled, { displayMode: "document" }).code).toContain(`<Video src="https://vimeo.com/76979871"`);
   });
 
+  it("writes a Document with no room between its margins: its Menu, Video and Layer are HTML blocks all the same", () => {
+    const { design } = toDesign(
+      <Document margin={400}>
+        <Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />
+        <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" />
+        <Layer>
+          <Column>
+            <Text>Over</Text>
+          </Column>
+        </Layer>
+        <Text>Words</Text>
+      </Document>
+    );
+    expect(blocks(design).map((content) => content.type)).toEqual(["html", "html", "html", "paragraph"]);
+    // Drawn in the narrowest page, with no width of their own: the builder's own margin leaves them room.
+    for (const content of blocks(design).slice(0, 3)) {
+      expect(content.values.html).toMatch(/^(<style>[^]*?<\/style>)?<main style="width:100%;max-width:200px;/);
+      expect(content.values.html).not.toMatch(/[;"]width:(0|-\d+(px)?)[;"]/);
+    }
+    expect(blocks(design)[0].values.html).toContain(">Pricing</a>");
+  });
+
   it("names a Video with an empty title \"Video\" in a Document's HTML block, so its link has words a screen reader can say", () => {
     for (const [src, link] of [
       ["https://vimeo.com/76979871", /<a [^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*>Video<\/a>/],

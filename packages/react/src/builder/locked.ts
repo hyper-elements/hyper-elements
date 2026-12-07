@@ -46,15 +46,19 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
+  // Narrower than a page can be, it has its width in a Column around it. (None where its root has no room for it, its
+  // margins wider than its page: it's drawn in the narrowest page then, as the builder, whose margins are narrower,
+  // has room for it.)
+  const narrow = drawn > 0 && drawn < 200;
   // A Document's page numbers as the builder's tokens, which a Page can hold.
   const tokens = (n: Node): Node =>
     n.type === "PageNumber" ? { type: "MergeTag", props: { name: n.props?.total ? "page_count" : "page_number" } } : n.children ? { ...n, children: n.children.map((child) => (typeof child === "string" ? child : tokens(child))) } : n;
   const own = tokens(node);
   const inCell: Node = cell ? { type: "Row", children: [own] } : own;
-  const around = { ...inherited, ...(drawn < 200 ? { width: drawn } : {}), ...(alignItems !== undefined ? { alignItems } : {}) };
+  const around = { ...inherited, ...(narrow ? { width: drawn } : {}), ...(alignItems !== undefined ? { alignItems } : {}) };
   const wrapped = Object.keys(around).length > 0;
-  // Narrower than a page can be, its width is the Column's around it, which fills its block on phones, as the page does.
-  const phone = drawn < 200 && phoneWidth !== undefined ? { mobile: { width: "100%" } } : {};
+  // That Column fills its block on phones, as the page does.
+  const phone = narrow && phoneWidth !== undefined ? { mobile: { width: "100%" } } : {};
   // The theme it sees where it is: the template's, with each scope around it in a Column of its tokens, read as they
   // are in place, so what a custom element in it renders is themed as it was there.
   const placed = scopes.reduceRight<Node>((inner, tokens) => ({ type: "Column", tokens, children: [inner] }), wrapped ? { type: "Column", style: around, ...phone, children: [inCell] } : inCell);
