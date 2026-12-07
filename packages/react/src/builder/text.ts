@@ -54,6 +54,20 @@ export function withParagraphMargin(html: string, css: string): string {
   });
 }
 
+/**
+ * A block's markup (a paragraph, heading or list, its tag first) with no margins of its own: `margin:0` last in its
+ * style, after what it gives itself. For a block read as an Html block of its own, whose margins are already the space
+ * around it. A style without quotes is left as it is (its editor writes none).
+ */
+export function withoutOwnMargin(html: string): string {
+  return html.replace(new RegExp(`^<(p|ul|ol|h[1-6])(?=[\\s/>])(${ATTRIBUTES})>`, "i"), (tag, name: string, attrs: string) => {
+    const own = /(?:^|[\s/])style\s*=\s*(["'])/i.exec(attrs);
+    if (!own) return /(?:^|[\s/])style\s*=/i.test(attrs) ? tag : `<${name} style="margin:0"${attrs}>`;
+    const end = attrs.indexOf(own[1], own.index + own[0].length);
+    return `<${name}${attrs.slice(0, end)};margin:0${attrs.slice(end)}>`;
+  });
+}
+
 /** The attributes of a tag (their names), but its style. */
 const attributeNames = (attrs: string) => [...attrs.matchAll(/([a-zA-Z][\w-]*)\s*=/g)].map((m) => m[1].toLowerCase()).filter((name) => name !== "style");
 

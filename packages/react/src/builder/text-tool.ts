@@ -9,7 +9,7 @@ import { color, fontWeight, font, givenId, hidden as hiddenOn, linkStyleOf, serv
 import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
-import { readText, richText, sayRichText, type TextToolName, withParagraphMargin } from "./text";
+import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 
 /** A text or heading tool: a Text or Heading (a `<p>`, or a list, each a block of its own). */
 export function textTool(tool: "paragraph" | "heading", given: Values, context: Context, builderTool: TextToolName = tool): Node[] {
@@ -73,7 +73,9 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       // Its markup (its indent in it), its margins around it.
       const which = part.node.type === "List" ? "list" : part.node.type === "Heading" ? "heading" : "paragraph";
       context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup");
-      return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(part.block!.html, "margin:0")), values, level) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
+      // Its margins, where they're read, are the space around it: none of its own in its markup.
+      const own = unread.some((what) => what.endsWith("margins")) ? part.block!.html : withoutOwnMargin(part.block!.html);
+      return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(own, "margin:0")), values, level) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
     }
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a
     // Text in its styles.

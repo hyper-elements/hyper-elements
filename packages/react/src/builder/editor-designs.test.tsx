@@ -334,7 +334,7 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
       ["Html", []],
       ["Text", ["Three"]],
     ]);
-    expect(tool.children[1].props.html).toContain('<p style="margin:0;text-shadow: 1px 1px 2px #000000">Two</p>');
+    expect(tool.children[1].props.html).toContain('<p style="text-shadow: 1px 1px 2px #000000;margin:0">Two</p>');
     expect((await render(back.element)).html).toContain("text-shadow: 1px 1px 2px #000000");
     // Back in the builder: a paragraph, an HTML block and a paragraph, the tool's id the first one's.
     expect(tools(toDesign(back.element).design).map(([type, id]) => [type, id])).toEqual([
@@ -342,6 +342,18 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
       ["html", "u_content_html_1"],
       ["paragraph", "u_content_paragraph_2"],
     ]);
+  });
+
+  it("draws the margins of a paragraph kept as its markup once: as the space around it, none in its markup", async () => {
+    const back = fromDesign(holding(text('<p>One</p><p style="margin-top: 24px; text-shadow: 1px 1px #000">Two</p><p>Three</p>', { containerPadding: "0px" })), { displayMode: "web" });
+    const [tool] = (collectTemplate(back.element).document!.root as any).children;
+    expect(tool.children[1]).toMatchObject({ type: "Column", style: { padding: { top: 24, bottom: 0 } }, children: [{ type: "Html" }] });
+    expect(tool.children[1].children[0].props.html).toContain('<p style="margin-top: 24px; text-shadow: 1px 1px #000;margin:0">Two</p>');
+    // Above "Two" on the page: 24px, from its own margin to the box its text tool is.
+    const two = Array.from(new JSDOM((await render(back.element)).html).window.document.querySelectorAll("p")).find((p) => p.textContent === "Two")!;
+    let above = 0;
+    for (let at: HTMLElement | null = two; at && at.tagName !== "BODY"; at = at.parentElement) above += (parseFloat(at.style.marginTop) || 0) + (parseFloat(at.style.paddingTop) || 0);
+    expect(above).toBe(24);
   });
 
   it("is one Html block of its markup still, where no paragraph of it is read", () => {
