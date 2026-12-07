@@ -95,7 +95,8 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
   const sidesOf = (i: number, edges: { left: number; right: number }): Sides => ({ top: 0, bottom: 0, left: i > 0 ? gap / 2 : edges.left, right: i < n - 1 ? gap / 2 : edges.right });
   const whole = own.contentWidth === null ? null : own.contentWidth + rowPad.left + rowPad.right;
   const room = roomLeft(whole, known.map((width, i) => (width === null ? null : width + sidesOf(i, rowPad).left + sidesOf(i, rowPad).right)));
-  const spaces = roomAround(own.style.justifyContent, at("root").type === "Email", all, room);
+  const email = at("root").type === "Email";
+  const spaces = roomAround(own.style.justifyContent, email, all, room);
   const spaced = spaces.some((share) => share > 0);
   // A side with a column of space at it is that column's.
   const halvesOf = (i: number) => sidesOf(i, { left: spaces[0] ? 0 : rowPad.left, right: spaces[n] ? 0 : rowPad.right });
@@ -140,8 +141,11 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     const columnOwn = isColumn ? at(childPath) : own;
     // A child the builder's tools draw reads it filling its cell; an HTML block draws it as it's written, in its cell
     // (raise.ts `locked`), where your own element takes only the sizes it was given.
-    const filled = isColumn ? child : inCell(child);
-    const inItsCell: Place = { ...place, at: (at) => (at === childPath ? inCell(place.at(at)) : place.at(at)), locked: (node, at, why, around) => place.locked(node === filled ? child : node, at, why, around) };
+    // A Divider in a padded box keeps its line's length in it, in a Page and a Document.
+    const boxed = child.type === "Divider" && at(childPath)?.style.padding !== undefined;
+    const cell = { ownLine: boxed && !email };
+    const filled = isColumn ? child : inCell(child, cell);
+    const inItsCell: Place = { ...place, at: (at) => (at === childPath ? inCell(place.at(at), cell) : place.at(at)), locked: (node, at, why, around) => place.locked(node === filled ? child : node, at, why, around) };
     const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(filled, childPath, own, ZERO, inItsCell, room));
     const element = columnWith(
       {
@@ -202,13 +206,15 @@ const spacer = (put: Writer["put"], lines: Record<string, Json> = {}) =>
  * A Row's child that isn't a Column as its column holds it, in the template and as laid out. Its column is as wide as
  * the Row makes the child, so where the Row sizes it, it fills that column: it takes none of the sizes the Row gave its
  * column by (its width and flex, a limit that's a share of the Row), as core draws a Row's child in its cell
- * (writers/shared/part.ts). Its phone sizes are its own.
+ * (writers/shared/part.ts). Its phone sizes are its own. A Divider in a padded box keeps its width in a Page and a
+ * Document (`ownLine`), whose writers draw its line that long inside the box (writers/page/Divider.tsx).
  */
-function inCell<T extends { style?: Record<string, Json> }>(node: T): T {
+function inCell<T extends { style?: Record<string, Json> }>(node: T, { ownLine }: { ownLine: boolean }): T {
   const style = node.style ?? {};
-  const sizedByRow = (key: string, value: Json | undefined) => key === "width" || key === "flex" || ((key === "minWidth" || key === "maxWidth") && typeof value === "string" && value.trim().endsWith("%"));
+  const sizedByRow = (key: string, value: Json | undefined) => (key === "width" && !ownLine) || key === "flex" || ((key === "minWidth" || key === "maxWidth") && typeof value === "string" && value.trim().endsWith("%"));
   if (!Object.entries(style).some(([key, value]) => sizedByRow(key, value))) return node;
-  return { ...node, style: { ...Object.fromEntries(Object.entries(style).filter(([key, value]) => !sizedByRow(key, value))), width: "100%" } };
+  const fills = ownLine && style.width !== undefined ? {} : { width: "100%" };
+  return { ...node, style: { ...Object.fromEntries(Object.entries(style).filter(([key, value]) => !sizedByRow(key, value))), ...fills } };
 }
 
 /** A border's lines that are there: a side with none isn't a line. */

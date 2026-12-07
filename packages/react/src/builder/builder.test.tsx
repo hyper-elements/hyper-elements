@@ -645,6 +645,22 @@ describe("a Row whose children leave room", () => {
     expect(card.design.body.rows[0].cells).toEqual([300, 300]);
     expect(card.design.body.rows[0].columns[0].contents[0].type).toBe("html");
   });
+
+  it("keeps a padded Divider's own length in a Page and a Document, which draw its line that long inside its padding", () => {
+    const row = (style: Record<string, unknown>) => (
+      <Row>
+        <Divider style={style} />
+        <Column style={{ width: "50%" }}><Text>B</Text></Column>
+      </Row>
+    );
+    const line = (template: React.ReactElement) => toDesign(template).design.body.rows[0].columns[0].contents[0].values.width;
+    // Half of what its padding leaves of its 300px column: 130px in Elements, and in the builder.
+    expect(line(<Page width={600}>{row({ width: "50%", padding: 20 })}</Page>)).toBe("50%");
+    expect(line(<Document>{row({ width: "50%", padding: 20 })}</Document>)).toBe("50%");
+    // An Email's fills what its padding leaves, and one with no padding is the line itself, as wide as its column.
+    expect(line(<Email width={600}>{row({ width: "50%", padding: 20 })}</Email>)).toBe("100%");
+    expect(line(<Page width={600}>{row({ width: "50%" })}</Page>)).toBe("100%");
+  });
 });
 
 /** A border as the builder's column has it: each side's width, style and color. */
