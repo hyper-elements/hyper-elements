@@ -67,8 +67,9 @@ describe("designs the real builder saved", () => {
     ["invoice.saved-in-builder", invoice, "document", [0, 1, 2, 3, 4, 5, 6].map((i) => `block ${i} (${i === 1 ? "Heading" : "Text"}) behind`)],
     // A Document's Menu and Videos as HTML blocks, saved by the stable editor (which keeps them but doesn't draw them)
     // and the latest, each adding its own values to every block (an anchor, a display condition): they come back as
-    // themselves, by the values the blocks carry. Both editors save the page's margin as "auto", not the 48px written,
-    // so the page is narrower: the Videos as wide as it, and what's placed by its width, differ by that.
+    // themselves, by the values the blocks carry. The editors that saved them had no page format controls (a plan's),
+    // so they saved the page's margin as "auto", 96px, not the 48px written, as toDesign()'s report says they do. The
+    // page is narrower: the Videos as wide as it, and what's placed by its width, differ by that.
     ...["1.531.0", "1.549.0"].map((version): [string, React.ReactElement, DisplayMode, string[]] => [
       `menu-and-videos.saved-in-builder-${version}`,
       menuAndVideos,
