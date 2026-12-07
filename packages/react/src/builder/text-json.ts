@@ -8,8 +8,9 @@
  * - a link (`extended-link`, an `autolink`): a `link` with its URL, target and rel, and its title, style, class, click
  *   handler, download and own attributes; an automatic link its writer unlinked is its words;
  * - a merge tag (`merge_tag`): its text, the tag as the editor writes it (`{{first_name}}`), in its format and style;
- * - a list (`extended-list`) and its items (`extended-listitem`): a `list` of its type with its start, marker and
- *   direction, and `listitem`s with their direction and alignment (one holding only a nested list shows no marker);
+ * - a list (`extended-list`, and `bulletlist` and `numberedlist` from before the editor's list migration) and its
+ *   items (`extended-listitem`): a `list` of its type with its start, marker and direction, and `listitem`s with their
+ *   direction and alignment (one holding only a nested list shows no marker);
  * - a heading in text (`extended-heading`): its tag with its style; a heading's or a button's line
  *   (`heading-paragraph`): a `<span>`, as a paragraph of theirs;
  * - a node with attributes of its own (`custom_node`): its element as the editor writes it, which the run parser
@@ -67,6 +68,9 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
         // Its text in its bold, italic, underline and strike (its export writes those), and its style.
         return { type: "extended-text", text: text(item.text) ?? text(own(item.properties).find(([key]) => key === "value")?.[1]) ?? "", format: Number(item.format) & 15, style: item.style };
       }
+      // A list from before the editor's list migration (a design's schema under 23): a list of its type, as the
+      // migration makes it.
+      if (type === "bulletlist" || type === "numberedlist") return walk({ ...item, type: "list", listType: type === "bulletlist" ? "bullet" : "number" });
       if (type === "custom_node") {
         const tag = typeof item.tagName === "string" && TAGS.has(item.tagName) ? item.tagName : "span";
         custom.push(`<${tag}${attributes(own(item.attributes))}${attribute("style", item.style)}>${escape(text(item.text) ?? "")}</${tag}>`);

@@ -119,3 +119,25 @@ describe("text the editor shows, where a tool's rich text holds other words", ()
     expect(shown(read(holding(tool)))).toContain("Cell words");
   });
 });
+
+describe("rich text from before the editor's list migration", () => {
+  it("a bulletlist and a numberedlist are Lists, as the migration makes them", () => {
+    const item = (text: string) => ({ type: "listitem", version: 1, value: 1, format: "", indent: 0, direction: null, children: [words(text)] });
+    const tool = toolOf("paragraph");
+    tool.values.textJson = JSON.stringify({
+      root: {
+        type: "root", version: 1, format: "", indent: 0, direction: null,
+        children: [
+          { type: "bulletlist", version: 1, format: "", indent: 0, direction: null, children: [item("One"), item("Two")] },
+          { type: "numberedlist", version: 1, format: "", indent: 0, direction: null, start: 3, children: [item("Three")] },
+        ],
+      },
+    });
+    const out = read(holding(tool));
+    expect(out.report).toEqual([]);
+    const [bullets, numbers] = out.root.children;
+    expect(bullets).toMatchObject({ type: "List", children: [{ type: "ListItem", children: ["One"] }, { type: "ListItem", children: ["Two"] }] });
+    expect(bullets.props?.type).toBeUndefined();
+    expect(numbers).toMatchObject({ type: "List", props: { type: "number", start: 3 }, children: [{ type: "ListItem", children: ["Three"] }] });
+  });
+});
