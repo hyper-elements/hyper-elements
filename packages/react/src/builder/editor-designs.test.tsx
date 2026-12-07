@@ -39,6 +39,11 @@ const read = (design: unknown) => {
   const back = fromDesign(design);
   return { root: collectTemplate(back.element).document!.root as any, report: back.report, code: back.code };
 };
+/** Lexical's JSON for the paragraphs given, each a list of its nodes. */
+const lexical = (...paragraphs: unknown[][]) =>
+  JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children: paragraphs.map((children) => ({ type: "paragraph", version: 1, format: "", indent: 0, direction: null, children })) } });
+const words = (text: string) => ({ type: "text", version: 1, detail: 0, format: 0, mode: "normal", style: "", text });
+
 describe("links the editor fills in from their values", () => {
   const button = (href: unknown) => {
     const tool = toolOf("button");
@@ -77,5 +82,40 @@ describe("links the editor fills in from their values", () => {
     expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "https://example.com/a?b=1&c=2", target: "_blank" } }).root.children[0].props.href).toEqual({ href: "https://example.com/a?b=1&c=2", target: "_blank" });
     expect(hrefOf(button({ name: "web", values: { href: "https://example.com", target: "_self" } }))).toBe("https://example.com");
     expect(button({ name: "anchor", attrs: { href: "#{{href}}", target: "_self" }, values: { href: "" } }).report.join("\n")).toContain("its link is empty");
+  });
+});
+
+describe("text the editor shows, where a tool's rich text holds other words", () => {
+  const shown = (out: ReturnType<typeof read>) => JSON.stringify(out.root);
+
+  it("a heading's and a button's text, which the editor shows in place of rich text it isn't the export of", () => {
+    for (const type of ["heading", "button"]) {
+      const tool = toolOf(type);
+      tool.values.text = "<span>New words</span>";
+      tool.values.textJson = lexical([words("Old words")]);
+      const out = read(holding(tool));
+      expect(shown(out), type).toContain("New words");
+      expect(shown(out), type).not.toContain("Old words");
+    }
+  });
+
+  it("a heading's rich text, where its text holds the same words", () => {
+    const tool = toolOf("heading");
+    tool.values.text = "<span>Same   words&nbsp;</span>";
+    tool.values.textJson = lexical([{ ...words("Same words"), format: 2 }]);
+    // Its rich text's italic is read: only the words are compared.
+    expect(shown(read(holding(tool)))).toContain('"fontStyle":"italic"');
+  });
+
+  it("a table cell's text, which the editor makes its rich text again from", () => {
+    const tool = toolOf("table");
+    const cell = tool.values.table.rows[0].cells[0];
+    cell.text = "<p>New cell</p>";
+    const out = read(holding(tool));
+    expect(shown(out)).toContain("New cell");
+    expect(shown(out)).not.toContain("Cell words");
+    // Where they hold the same words, its rich text.
+    cell.text = "<p>Cell words</p>";
+    expect(shown(read(holding(tool)))).toContain("Cell words");
   });
 });

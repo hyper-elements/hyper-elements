@@ -13,7 +13,7 @@ import { readHidden } from "./hide";
 import { border as readBorderSides, color, font, fontWeight, givenId, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque, writtenId } from "./table";
-import { readText } from "./text";
+import { readText, wordsOf } from "./text";
 import { textJsonHtml } from "./text-json";
 
 type Text = { fontFamily: string; fontSize: number; fontWeight: number; color: string; textAlign: string; lineHeight: Json; letterSpacing: number };
@@ -156,7 +156,11 @@ export function readTable(values: Values, context: Context): Node[] {
   /** A cell as a TableCell (its words, and its own fields and line height where they aren't its row's), and its line's height. */
   const cellOf = (cell: Values, part: Part, rowLine: number, last: boolean): { node: Node; line: number; unset: boolean } => {
     const json = str(cell.textJson);
-    const read = json === undefined ? { html: str(cell.text) ?? "", unread: [] as string[] } : textJsonHtml(json);
+    const text = str(cell.text);
+    const rich = json === undefined ? undefined : textJsonHtml(json);
+    // A cell's text its rich text doesn't hold is what the editor shows: on loading a design it makes the cell's rich
+    // text again from a `text` it isn't the export of.
+    const read = rich === undefined || (text !== undefined && wordsOf(text) !== wordsOf(rich.html)) ? { html: text ?? "", unread: [] as string[] } : rich;
     if (read.unread.length) context.say(`a table cell's rich text has nodes Elements doesn't read (${read.unread.join(", ")}): left out`);
     const { parts, left } = readText(context.safe(read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true });
     if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`);

@@ -53,7 +53,7 @@ const NO_SEMICOLON = (
  * without its semicolon, a number the browser reads otherwise (none, a surrogate, past Unicode, or 128 to 159, which
  * it reads as Windows-1252), or a noncharacter.
  */
-function decode(text: string, left: string[]): string {
+export function decode(text: string, left: string[]): string {
   const out = text.replace(ENTITY, (match, name: string) => {
     if (name[0] === "#") {
       const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
