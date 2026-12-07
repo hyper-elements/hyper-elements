@@ -29,7 +29,7 @@ await mkdir("output", { recursive: true });
 await writeFile("output/design.json", JSON.stringify(design, null, 2));
 ```
 
-`design` is a serializable object with `body`, `counters` and `schemaVersion`. It holds the builder's structure, not HTML, and no Elements data. Keep the schema version and counters it writes.
+`design` is a serializable object with `body`, `counters` and `schemaVersion`. It holds the builder's structure, not HTML. What Elements adds for itself, the builder keeps without showing: hidden properties, and the values a `Document`'s `Menu` and `Video` carry (both below). Keep the schema version and counters it writes.
 
 `toDesign()` is synchronous. It takes an `Email`, a `Page` or a `Document`. A `Canvas` has no builder design. It renders the design once with React, as `render()` does, so hooks, Context, Fragments and your own components work, at the root too.
 
@@ -45,7 +45,7 @@ Read the report before you promise an editor user that a block is editable.
 
 ## What the builder holds
 
-The builder holds what its tools can. Three things happen to the rest:
+The builder holds what its tools can. Four things happen to the rest:
 
 - **Hidden properties.** A style or prop a tool has no field for is a hidden property of that tool. It's kept in the builder design under its own name and drawn by Elements, but the builder shows no control for it yet.
 - **HTML blocks.** What no tool shows (a `Layer`, an `Svg`, a box nested in a column, your own `defineElement()`) goes in as an HTML block of its rendered markup. An editor user can move it, not edit it. The editor's document mode has no menu or video, so in a `Document` a `Menu` and a `Video` are HTML blocks too. A PDF can't play a video, so a `Document`'s `Video` is its thumbnail linked to it with a play icon over it, or a link with its title where it has no thumbnail. Elements' own PDF draws the thumbnail without the icon. One your own `defineElement()` renders is still its player. The editor's document mode draws and exports HTML blocks from version 1.544.0. Earlier versions keep them but don't draw them, so they're missing from the page and the PDF. The report names each one.
@@ -107,7 +107,7 @@ const { html, text } = await render(element);
 - `code` is the same design as JSX in the new elements.
 - `report` lists what the design can't hold.
 
-Pass the `displayMode` the builder design was made in: `email` gives an `Email`, `web` a `Page`, `document` a `Document`. Without one, a builder design with a header, a footer or a page break becomes a `Document`, any other an `Email`. `name` sets the component's name in `code`. `fromDesign()` reads builder designs made by `toDesign()`, edited in the builder, or made there from scratch. The builder's own HTML blocks come back as `Html` blocks. A `Document`'s `Menu` and `Video` come back as themselves: their HTML block holds the values the builder's menu or video tool would, and `fromDesign()` reads it by them while its markup is the one `toDesign()` drew. Once its markup is edited, it comes back as an `Html` block, and the report says so.
+Pass the `displayMode` the builder design was made in: `email` gives an `Email`, `web` a `Page`, `document` a `Document`. Without one, a builder design with a header, a footer or a page break becomes a `Document`, any other an `Email`. `name` sets the component's name in `code`. `fromDesign()` reads builder designs made by `toDesign()`, edited in the builder, or made there from scratch. The builder's own HTML blocks come back as `Html` blocks. A `Document`'s `Menu` and `Video` come back as themselves: their HTML block holds the values the builder's menu or video tool would, and `fromDesign()` reads it by them while its markup and those values are as `toDesign()` wrote them. Once its markup is edited, or those values are changed, it comes back as an `Html` block of the markup the builder shows, and the report says so.
 
 ### What comes back
 
