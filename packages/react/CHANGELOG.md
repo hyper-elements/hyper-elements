@@ -23,7 +23,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
   as none, for the same reason.
 - `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a merge tag's label and
-  sample, and a checklist's checked items.
+  sample, and a checklist's checked items. A tool's translations (`_languages`) are said by their languages ("its
+  translations (fr, pt-BR) aren't read"), where the line quoted each language's text whole.
 - What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
   left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link
   hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and a `rel` other than noopener and
@@ -226,6 +227,9 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
 - **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone
   values and where it's hidden, so those weren't drawn. Both are now written, as for a `Button`.
+- **A fragment `readFragment()` read, given to `snapshot()`.** `snapshot()` checked it again, as it checks one from
+  anywhere else (about 0.7 ms of a 12 ms frame in an editor). It now takes it as read, as it takes one
+  `captureFragment()` made.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow
