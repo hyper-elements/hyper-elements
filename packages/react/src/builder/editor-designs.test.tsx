@@ -395,7 +395,7 @@ describe("the report as data", () => {
     delete (design as { body?: unknown }).body;
     expect(fromDesign(design).issues).toEqual([{ code: "builder/left-out", path: "", message: "the design has no body: an empty template" }]);
     const out = fromDesign(holding(tool));
-    expect(out.issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0].contents[0]", id: tool.values._meta.htmlID, message: expect.stringContaining("_languages") }]);
+    expect(out.issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0].contents[0]", id: tool.values._meta.htmlID, message: "its translations (fr) aren't read: only its own text is" }]);
   });
 
   it("a line about what a template doesn't take of what's read: its place in the element, and the id of the node it's in", () => {

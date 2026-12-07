@@ -70,6 +70,12 @@ const WHAT: Record<string, string> = {
   language: "translations aren't read: only its own text is",
 };
 
+/** A tool's translations (`_languages`, its text in each language), by their languages: not the text of each. */
+const translations = (value: unknown) => {
+  const languages = value && typeof value === "object" ? Object.keys(value).map((name) => (/^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name))) : [];
+  return `translations${languages.length ? ` (${languages.join(", ")})` : ""} aren't read: only its own text is`;
+};
+
 /** What a value of these is called where it's a tool's own: a table's link style is its cells' links', not the body's. */
 const WHAT_IN: Record<string, Record<string, string>> = {
   table: { linkStyle: "link style isn't read: the links in its cells keep their own style, Elements' blue and underlined where they have none" },
@@ -84,7 +90,7 @@ export function sayUnread(tool: string, values: Values, defaults: Values | undef
   const known = new Set([...NOTHING, ...read.values, ...hidden]);
   for (const [key, value] of Object.entries(values)) {
     if (known.has(key) || (tool === "body" && key.startsWith("popup")) || empty(value) || (Object.hasOwn(given, key) && same(value, given[key]))) continue;
-    const what = WHAT_IN[tool]?.[key] ?? (Object.hasOwn(WHAT, key) ? WHAT[key] : undefined);
+    const what = WHAT_IN[tool]?.[key] ?? (Object.hasOwn(WHAT, key) ? WHAT[key] : key === "_languages" ? translations(value) : undefined);
     say(what ? `its ${what}` : `its ${key} ${JSON.stringify(value) ?? ""} isn't read: left out`);
   }
   const override = values._override && typeof values._override === "object" ? (values._override as Values) : {};

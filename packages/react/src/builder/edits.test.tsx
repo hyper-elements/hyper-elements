@@ -561,6 +561,7 @@ describe("an edit this adapter's review found lost", () => {
     expect(said((d) => (row(d).anchor = "section-1"))).toEqual(["rows[0]: its anchor isn't read: links to it go nowhere"]);
     expect(said((d) => (row(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]: its display condition.*shown to everyone$/)]);
     expect(said((d) => (block(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]\.columns\[0\]\.contents\[0\]: its display condition/)]);
+    expect(said((d) => (block(d)._languages = { fr: { text: "<p>Bonjour</p>", textJson: "{}" }, "pt-BR": { text: "<p>Olá</p>" } }))).toEqual(["rows[0].columns[0].contents[0]: its translations (fr, pt-BR) aren't read: only its own text is"]);
     expect(said((d) => (d.body.values.contentAlign = "left"))).toEqual(["body: its content alignment isn't one Elements' root takes: its content is centered"]);
     expect(said((d) => (d.body.values.backgroundImage = { url: "https://x.test/bg.png" }), "web")).toEqual(["body: its background image isn't one Elements draws: left out"]);
     expect(said((d) => (d.body.values.linkStyle = { body: true, linkColor: "#ff0000", linkHoverColor: "#ff0000", linkUnderline: false, linkHoverUnderline: false }))).toEqual(["body: its link style, the body's own, isn't one Elements draws for every link: left out"]);
