@@ -157,6 +157,21 @@ describe("captureFragment() and readFragment()", () => {
     bad({ ...json, nodes: [{ type: "Text", children: ["x".repeat(9 * 1024 * 1024)] }] });
   });
 
+  it("gives snapshot() a fragment it takes as read, where readFragment() checked it once", async () => {
+    const json = JSON.parse(JSON.stringify(captureFragment(<Text>world</Text>))) as FragmentCapture;
+    const read = readFragment(json);
+    const stringify = vi.spyOn(JSON, "stringify");
+    try {
+      const snap = snapshot(<Email><Section field="body">{slotMark("body")}</Section></Email>, { fragments: { body: read } });
+      expect(stringify.mock.calls.filter(([value]) => value === read)).toEqual([]);
+      expect((await render(snap)).html).toContain("world");
+    } finally {
+      stringify.mockRestore();
+    }
+    // One from elsewhere is read: snapshot() checks it.
+    expect(() => snapshot(<Email><Section field="body">{slotMark("body")}</Section></Email>, { fragments: { body: { ...json, version: 2 } as never } })).toThrow(/jsx\/fragment/);
+  });
+
   it("keeps a template out of a fragment", () => {
     const Inner = () => {
       useState(0);
