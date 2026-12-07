@@ -1,4 +1,5 @@
 /** toDesign(): a template as the builder's design JSON, every block a tool where one shows it, and what it can't hold said. */
+import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { Button, Canvas, Column, component, defineTheme, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Menu, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, Row, Span, Section, Svg, Table, TableCell, TableRow, token, Video } from "../primitives";
 import { airbnb, stripe } from "../primitives/testing/codemod-examples";
@@ -12,6 +13,37 @@ import { CONTENT } from "./manifest";
 
 type Values = Record<string, any>;
 const blocks = (design: any): Array<{ type: string; values: Values }> => design.body.rows.flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
+
+/** Each `@media` rule's query and the display it gives elements of a class. */
+function mediaDisplays(html: string, className: string): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const [, query, rules] of html.matchAll(/@media \(([^)]*)\)\{((?:[^{}]*\{[^{}]*\})*)\}/g)) {
+    const display = new RegExp(`\\.${className}\\{display:([\\w-]+)!important\\}`).exec(rules)?.[1];
+    if (display) out.push([query, display]);
+  }
+  return out;
+}
+
+/**
+ * Whether markup hides some words on a device, as Elements writes it, with phones up to `phone` px wide: an element
+ * they're in, by its class, is `display:none` up to that width, or `display:none` and shown up to it (or hidden above
+ * it, in a Page).
+ */
+function hidesOn(html: string, words: string, device: "mobile" | "desktop", phone: number): boolean {
+  const { document } = new JSDOM(html).window;
+  // The innermost element holding them: in document order, the last of those whose text does.
+  const holder = [...document.body.querySelectorAll("*")].filter((element) => element.textContent?.includes(words)).pop();
+  const onPhones = ([query]: [string, string]) => query === `max-width: ${phone}px`;
+  for (let element = holder; element; element = element.parentElement ?? undefined) {
+    const hiddenFirst = /display:\s*none/.test(element.getAttribute("style") ?? "");
+    for (const name of element.classList) {
+      const rules = mediaDisplays(html, name);
+      if (device === "mobile" && !hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] === "none")) return true;
+      if (device === "desktop" && ((hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] !== "none")) || rules.some((rule) => rule[0] === `min-width: ${phone + 1}px` && rule[1] === "none"))) return true;
+    }
+  }
+  return false;
+}
 
 describe("toDesign", () => {
   for (const [name, template] of [["StripeReceipt", <stripe.StripeReceipt key="s" />], ["AirbnbConfirmation", <airbnb.AirbnbConfirmation key="a" />]] as const) {
@@ -57,7 +89,7 @@ describe("toDesign", () => {
       const { design } = toDesign(
         <Root style={{ backgroundColor: "#f3f4f6" }}>
           <Section style={{ backgroundColor: "#ffffff" }}>
-            <Table style={{ rowBorder: "1px solid #e5e7eb" }}>
+            <Table style={{ rowBorder: "1px solid #e5e7eb", mobile: { fontSize: 12 } }}>
               <TableRow>
                 <TableCell>Ships</TableCell>
               </TableRow>
@@ -108,10 +140,78 @@ describe("toDesign", () => {
     expect(body.headers[0].values._meta).toEqual({ htmlID: "u_header_1", htmlClassNames: "u_header" });
     expect(blocks(design).map((content) => content.type)).toEqual(["heading", "paragraph", "page_break", "paragraph", "page_break", "paragraph", "page_break", "paragraph"]);
     expect(textJsonHtml(blocks(design)[1].values.textJson).html).toContain(">Page {{page_number}} of {{page_count}}<");
-    expect(report).toEqual([expect.stringContaining("the builder has no page numbers yet")]);
+    expect(report).toEqual([
+      expect.stringContaining("the builder has no page numbers yet"),
+      expect.stringContaining("root: the page (A5 landscape, margin 40px)"),
+      expect.stringContaining("root: its header and footer:"),
+    ]);
     // A margin that differs from side to side: the widest, the sides hidden.
     const sides = toDesign(<Document margin={[10, 20, 30, 40]}><Text>A</Text><PageBreak /><Text>B</Text></Document>).design.body.values;
     expect([sides.documentMargin, sides.margin]).toEqual(["40px", "10px 20px 30px 40px"]);
+  });
+
+  it("says an email wider than 900px becomes 900px in the builder; one 900px or narrower, and a wider Page, say nothing", () => {
+    const wide = toDesign(<Email width={1000}><Text>a</Text></Email>);
+    expect(wide.report).toEqual(["root: an email 1000px wide: the builder makes an email 900px wide at most, so it becomes 900px"]);
+    // The design keeps the template's width: it's the builder that narrows it.
+    expect(wide.design.body.values.contentWidth).toBe("1000px");
+    // 900.001px is written as 900px, which the builder leaves as it is.
+    for (const root of [<Email key="900" width={900}><Text>a</Text></Email>, <Email key="written" width={900.001}><Text>a</Text></Email>, <Email key="default"><Text>a</Text></Email>, <Page key="page" width={1200}><Text>a</Text></Page>]) {
+      expect(toDesign(root).report).toEqual([]);
+    }
+  });
+
+  it("says how the builder draws a Document's page with and without page format controls, where either isn't as the template has it", () => {
+    const said = (root: Parameters<typeof toDesign>[0]) => toDesign(root).report;
+    const asItIs = (other: string) => `the builder draws it as it is on plans with page format controls, and changes it to A4 portrait, margin ${other} on other plans, which a save there keeps for every plan`;
+    // A Document's own margin, 48px, is not the builder's A4 margin, 96px.
+    expect(said(<Document><Text>a</Text></Document>)).toEqual([`root: the page (A4 portrait, margin 48px): ${asItIs("96px")}`]);
+    expect(said(<Document size="Letter" orientation="landscape"><Text>a</Text></Document>)).toEqual([`root: the page (Letter landscape, margin 48px): ${asItIs("96px")}`]);
+    expect(said(<Document size="Letter" margin={0}><Text>a</Text></Document>)).toEqual([`root: the page (Letter portrait, margin 0px): ${asItIs("0px")}`]);
+    expect(said(<Document orientation="landscape" margin={96}><Text>a</Text></Document>)).toEqual([`root: the page (A4 landscape, margin 96px): ${asItIs("96px")}`]);
+    // One margin for every side, the widest, on every plan: only the plan's page differs.
+    expect(said(<Document margin={[10, 20, 30, 40]}><Text>a</Text></Document>)).toEqual([
+      "root: the page (A4 portrait, margin 10px 20px 30px 40px): the builder draws it as A4 portrait, margin 40px on plans with page format controls (one margin for every side: the widest), and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
+    ]);
+    expect(said(<Document margin={[0, 0, 0, 96]}><Text>a</Text></Document>)).toEqual([
+      "root: the page (A4 portrait, margin 0px 0px 0px 96px): the builder draws it as A4 portrait, margin 96px on every plan (one margin for every side: the widest)",
+    ]);
+    // At most a quarter of the page's shorter side in whole px, and 250px.
+    expect(said(<Document margin={200}><Text>a</Text></Document>)).toEqual([
+      "root: the page (A4 portrait, margin 200px): the builder draws it as A4 portrait, margin 198px on plans with page format controls (198px at most on A4), and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
+    ]);
+    expect(said(<Document margin={[10, 10, 10, 300]}><Text>a</Text></Document>)).toEqual([
+      "root: the page (A4 portrait, margin 10px 10px 10px 300px): the builder draws it as A4 portrait, margin 198px on plans with page format controls (one margin for every side: the widest; 198px at most on A4), and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
+    ]);
+    const most = (size: string, orientation: string, margin: number) => said(<Document size={size as "A4"} orientation={orientation as "portrait"} margin={margin}><Text>a</Text></Document>)[0];
+    expect(most("A5", "landscape", 150)).toContain("as A5 landscape, margin 139px on plans with page format controls (139px at most on A5)");
+    expect(most("Letter", "portrait", 210)).toContain("as Letter portrait, margin 204px on plans with page format controls (204px at most on Letter)");
+    expect(most("A3", "portrait", 260)).toContain("as A3 portrait, margin 250px on plans with page format controls (250px at most on A3)");
+    expect(most("Tabloid", "landscape", 260)).toContain("as Tabloid landscape, margin 250px on plans with page format controls (250px at most on Tabloid)");
+    expect(most("Letter", "portrait", 204)).toBe(`root: the page (Letter portrait, margin 204px): ${asItIs("96px")}`);
+    // A4 portrait with a margin the builder keeps on every plan.
+    expect(said(<Document margin={96}><Text>a</Text></Document>)).toEqual([]);
+    expect(said(<Document margin={0}><Text>a</Text></Document>)).toEqual([]);
+    // The builder reads the margin written, to the hundredth, in whole px: 0.3px is 0, 96.4px and 95.5px are 96, and
+    // 198.4px is 198, A4's widest, where 198.6px is 199.
+    expect(said(<Document margin={0.3}><Text>a</Text></Document>)).toEqual([]);
+    expect(said(<Document margin={96.4}><Text>a</Text></Document>)).toEqual([]);
+    expect(said(<Document margin={95.496}><Text>a</Text></Document>)).toEqual([]);
+    expect(said(<Document margin={[96, 96, 96, 96.4]}><Text>a</Text></Document>)).toEqual([]);
+    expect(said(<Document margin={198.4}><Text>a</Text></Document>)).toEqual([`root: the page (A4 portrait, margin 198.4px): ${asItIs("96px")}`]);
+    expect(said(<Document margin={198.6}><Text>a</Text></Document>)[0]).toContain("margin 198px on plans with page format controls (198px at most on A4)");
+    // 0.496px is written as 0.5px, which it reads as 1px.
+    expect(said(<Document margin={0.496}><Text>a</Text></Document>)).toEqual([`root: the page (A4 portrait, margin 0.5px): ${asItIs("96px")}`]);
+  });
+
+  it("says the builder draws a Document's header and footer, and puts them in its PDF, only on plans with headers and footers", () => {
+    const said = (root: Parameters<typeof toDesign>[0]) => toDesign(root).report;
+    const plans = "the builder draws a document's header and footer, and puts them in its PDF, only on plans with headers and footers";
+    // margin={96}: A4 portrait, the page the same on every plan, so the header and footer are all it says.
+    expect(said(<Document margin={96}><PageHeader><Text>Acme Ltd</Text></PageHeader><Text>Body</Text><PageFooter><Text>Paid within 30 days</Text></PageFooter></Document>)).toEqual([`root: its header and footer: ${plans}`]);
+    expect(said(<Document margin={96}><PageHeader><Text>Acme Ltd</Text></PageHeader><Text>Body</Text></Document>)).toEqual([`root: its header: ${plans}`]);
+    expect(said(<Document margin={96}><Text>Body</Text><PageFooter><Text>Paid within 30 days</Text></PageFooter></Document>)).toEqual([`root: its footer: ${plans}`]);
+    expect(said(<Document margin={96}><Text>Body</Text></Document>)).toEqual([]);
   });
 
   it("writes a link's target only where the template gives one: a Button's, a link in text, an image's", () => {
@@ -211,8 +311,10 @@ describe("toDesign", () => {
         <Text>Over</Text>
       </Layer>
     );
-    expect(toDesign(<Document>{layer}</Document>).report).toEqual([`root.children[0]: a Layer isn't a tool of the builder's: ${locked}; ${older}`]);
-    expect(toDesign(<Document><Html html="<p>Words</p>" /></Document>).report).toEqual([`root.children[0]: an Html block: ${older}`]);
+    // A Document's page gets a line of its own (what the builder draws of it on each plan), after its blocks'.
+    const page = "root: the page (A4 portrait, margin 48px): the builder draws it as it is on plans with page format controls, and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan";
+    expect(toDesign(<Document>{layer}</Document>).report).toEqual([`root.children[0]: a Layer isn't a tool of the builder's: ${locked}; ${older}`, page]);
+    expect(toDesign(<Document><Html html="<p>Words</p>" /></Document>).report).toEqual([`root.children[0]: an Html block: ${older}`, page]);
     expect(toDesign(<Email>{layer}</Email>).report).toEqual([`root.children[0]: a Layer isn't a tool of the builder's: ${locked}`]);
     expect(toDesign(<Email><Html html="<p>Words</p>" /></Email>).report).toEqual([]);
   });
@@ -248,6 +350,8 @@ describe("toDesign", () => {
       `root.children[0]: a Menu isn't a tool of the builder's document mode${said}`,
       `root.children[1]: a Video isn't a tool of the builder's document mode: its thumbnail with a play icon, linked to it${said}`,
       `root.children[2]: a Video isn't a tool of the builder's document mode: a link with its title (it has no thumbnail)${said}`,
+      // And its page's own line (what the builder draws of it on each plan).
+      "root: the page (A4 portrait, margin 48px): the builder draws it as it is on plans with page format controls, and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
     ]);
     // An Email's and a Page's are the builder's menu and video, as before.
     for (const root of [<Email key="e">{menu}{youtube}</Email>, <Page key="p">{menu}{youtube}</Page>]) {
@@ -574,6 +678,8 @@ describe("a Table", () => {
   const tables = (design: any) => blocks(design).filter((content) => content.type === "table");
   /** A cell's words, as the builder's editor writes its rich text out. */
   const words = (cell: Values) => textJsonHtml(cell.textJson).html.replace(/<[^>]+>/g, "");
+  /** What's said of the table: a Document's page has a line of its own, which "toDesign" holds. */
+  const tableLines = (report: string[]) => report.filter((line) => !line.startsWith("root: the page ("));
   const table = (
     <Table>
       <TableRow>
@@ -588,7 +694,7 @@ describe("a Table", () => {
       const [only] = tables(design);
       expect(blocks(design).map((content) => content.type)).toEqual(["table"]);
       expect(only.values.table.rows[0].cells.map(words)).toEqual(["Words"]);
-      expect(report).toEqual([]);
+      expect(tableLines(report)).toEqual([]);
     }
   });
 
@@ -669,7 +775,7 @@ describe("a Table", () => {
     );
     for (const root of [<Email key="e">{narrow}</Email>, <Page key="p">{narrow}</Page>, <Document key="d">{narrow}</Document>]) {
       const { design, report } = toDesign(root);
-      expect(report).toEqual([]);
+      expect(tableLines(report)).toEqual([]);
       expect(tables(design)[0].values.table.rows[0].cells.map((cell: Values) => cell.width)).toEqual([0.01, 100]);
     }
   });
@@ -688,7 +794,7 @@ describe("a Table", () => {
     for (const root of [<Email key="e">{zero}</Email>, <Page key="p">{zero}</Page>, <Document key="d">{zero}</Document>]) {
       const { design, report } = toDesign(root);
       const [first, second] = tables(design)[0].values.table.rows;
-      expect(report).toEqual([]);
+      expect(tableLines(report)).toEqual([]);
       expect(second.height).toBeGreaterThan(0);
       expect(second.height).toBe(first.height);
     }
@@ -716,7 +822,7 @@ describe("a Table", () => {
     const { code } = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
     expect(code).toContain("height: 40");
     expect(code).not.toMatch(/height: 1\b/);
-    expect(report).toEqual(["root.children[0].children[1]: an empty cell is a line tall in the builder's table and as tall as its padding in the Table, so the row is taller in the builder's"]);
+    expect(tableLines(report)).toEqual(["root.children[0].children[1]: an empty cell is a line tall in the builder's table and as tall as its padding in the Table, so the row is taller in the builder's"]);
     // In an Email, the row as tall as a line of its own is drawn as it is: the one with no height is the HTML block's reason.
     expect(toDesign(<Email>{blank}</Email>).report).toEqual(["root.children[0]: the builder's table doesn't draw it as it is (an empty cell, a line tall in the builder's): it's an HTML block of its own markup in the builder (it can be moved, not edited)"]);
     // An empty cell of a larger size beside words is taller than they are in the builder.
@@ -728,7 +834,7 @@ describe("a Table", () => {
         </TableRow>
       </Table>
     );
-    expect(toDesign(<Document>{beside}</Document>).report).toEqual(["root.children[0].children[0]: an empty cell is a line tall in the builder's table and as tall as its padding in the Table, so the row is taller in the builder's"]);
+    expect(tableLines(toDesign(<Document>{beside}</Document>).report)).toEqual(["root.children[0].children[0]: an empty cell is a line tall in the builder's table and as tall as its padding in the Table, so the row is taller in the builder's"]);
     const tall = (
       <Table>
         <TableRow>
@@ -750,11 +856,648 @@ describe("a Table", () => {
       </Table>
     );
     const spaced = toDesign(<Document>{nbsp}</Document>);
-    expect(spaced.report).toEqual([]);
+    expect(tableLines(spaced.report)).toEqual([]);
     expect(tables(spaced.design)[0].values.table.rows.map((row: Values) => row.height)).toEqual([24]);
     expect(toDesign(<Email>{nbsp}</Email>).report).toEqual([]);
     // Read back, a row a line tall is no taller than its words: it has no height of its own.
     expect(fromDesign(JSON.parse(JSON.stringify(spaced.design)), { displayMode: "document" }).code).not.toContain("height:");
+  });
+
+  it("is the builder's table in an Email or a Page with a line between rows only, which is its rowBorder and no border around its cells", () => {
+    for (const Root of [Email, Page]) {
+      const { design, report } = toDesign(
+        <Root>
+          <Table style={{ rowBorder: "1px solid #e5e7eb" }}>
+            <TableRow>
+              <TableCell>A</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>B</TableCell>
+            </TableRow>
+          </Table>
+        </Root>
+      );
+      expect(report).toEqual([]);
+      const [lined] = tables(design);
+      expect(lined.values.rowBorder).toEqual({ borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor: "#e5e7eb" });
+      expect(Object.entries(lined.values.border).filter(([key]) => key.endsWith("Width"))).toEqual([["borderTopWidth", "0px"], ["borderLeftWidth", "0px"], ["borderRightWidth", "0px"], ["borderBottomWidth", "0px"]]);
+      // The line is the table's, not each cell's: no cell has a border of its own, and the lines are drawn the same shared or not.
+      expect(lined.values.table.rows.flatMap((row: Values) => row.cells).some((cell: Values) => "border" in cell)).toBe(false);
+      expect(lined.values).not.toHaveProperty("borderCollapse");
+    }
+  });
+
+  it("is the builder's table with lines on some sides of some cells: each cell's own border, and not the line between rows it sits on", () => {
+    const line = "2px solid #111827";
+    const between = "1px solid #e5e7eb";
+    for (const Root of [Email, Page]) {
+      const { design, report } = toDesign(
+        <Root>
+          <Table style={{ rowBorder: between, borderCollapse: "collapse" }}>
+            <TableRow>
+              <TableCell style={{ border: { top: line } }}>A</TableCell>
+              <TableCell style={{ border: { bottom: "none" } }}>B</TableCell>
+              <TableCell>C</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell style={{ border: { left: line, bottom: line } }}>D</TableCell>
+              <TableCell>E</TableCell>
+              <TableCell>F</TableCell>
+            </TableRow>
+          </Table>
+        </Root>
+      );
+      expect(report).toEqual([]);
+      const [lined] = tables(design);
+      const side = (name: string, width = "2px", color = "#111827") => ({ [`border${name}Width`]: width, [`border${name}Style`]: "solid", [`border${name}Color`]: color });
+      expect(lined.values.table.rows.map((row: Values) => row.cells.map((cell: Values) => cell.border))).toEqual([
+        // A's bottom is the line between rows, the table's: not its own. B has none, which it says, or the builder would
+        // draw that line under it.
+        [side("Top"), side("Bottom", "0px", "#000000"), undefined],
+        [{ ...side("Left"), ...side("Bottom") }, undefined, undefined],
+      ]);
+      expect(lined.values.rowBorder).toEqual({ borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor: "#e5e7eb" });
+      expect(lined.values.borderCollapse).toBe("collapse");
+    }
+  });
+
+  it("gives every cell its own border where they all have the same lines and the line between rows is another: the builder draws that line over its border, a Table under its cells'", () => {
+    const { design, report } = toDesign(
+      <Email>
+        <Table style={{ rowBorder: "3px solid #ff0000", borderCollapse: "collapse" }}>
+          <TableRow>
+            <TableCell style={{ border: "1px solid #000000" }}>A</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell style={{ border: "1px solid #000000" }}>B</TableCell>
+          </TableRow>
+        </Table>
+      </Email>
+    );
+    expect(report).toEqual([]);
+    const [lined] = tables(design);
+    expect(lined.values.border.borderBottomWidth).toBe("0px");
+    expect(lined.values.table.rows.map((row: Values) => row.cells[0].border.borderBottomWidth)).toEqual(["1px", "1px"]);
+  });
+
+  it("is the builder's table where cells side by side draw a line each: its cell borders are separate", () => {
+    for (const Root of [Email, Page]) {
+      const { design, report } = toDesign(
+        <Root>
+          <Table>
+            <TableRow>
+              <TableCell style={{ border: "1px solid #9ca3af" }}>A</TableCell>
+              <TableCell style={{ border: "1px solid #9ca3af" }}>B</TableCell>
+            </TableRow>
+          </Table>
+        </Root>
+      );
+      expect(report).toEqual([]);
+      const [grid] = tables(design);
+      expect(grid.values.border).toMatchObject({ borderTopWidth: "1px", borderLeftWidth: "1px", borderRightWidth: "1px", borderBottomWidth: "1px" });
+      expect(grid.values.borderCollapse).toBe("separate");
+    }
+  });
+
+  it("is the builder's table with a cell across columns: one cell with its colSpan, as wide as its columns, and each column's share kept", () => {
+    for (const Root of [Email, Page]) {
+      const { design, report } = toDesign(
+        <Root>
+          <Table>
+            <TableRow>
+              <TableCell style={{ width: "50%" }}>Item</TableCell>
+              <TableCell style={{ width: "20%" }}>Qty</TableCell>
+              <TableCell style={{ width: "30%" }}>Price</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell colSpan={2}>Total</TableCell>
+              <TableCell>$20</TableCell>
+            </TableRow>
+          </Table>
+        </Root>
+      );
+      expect(report).toEqual([]);
+      const [wide] = tables(design);
+      expect(wide.values.columns).toBe(3);
+      expect(wide.values.table.columnWidths).toEqual([50, 20, 30]);
+      expect(wide.values.table.rows.map((row: Values) => row.cells.map((cell: Values) => [words(cell), cell.colSpan, cell.width]))).toEqual([
+        [["Item", undefined, 50], ["Qty", undefined, 20], ["Price", undefined, 30]],
+        [["Total", 2, 70], ["$20", undefined, 30]],
+      ]);
+    }
+    // The builder's table has no cell across more than 1000 columns.
+    const endless = (
+      <Table>
+        <TableRow>
+          <TableCell colSpan={1001}>Wide</TableCell>
+        </TableRow>
+      </Table>
+    );
+    expect(toDesign(<Page>{endless}</Page>).report).toEqual([
+      "root.children[0]: the builder's table doesn't draw it as it is (a cell across more than 1000 columns): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+    ]);
+    expect(tableLines(toDesign(<Document>{endless}</Document>).report)).toEqual(["root.children[0].children[0].children[0]: a cell across more than 1000 columns is across 1000 in the builder's table, which has no more"]);
+    // Without one, the builder's table keeps no widths but its cells'.
+    expect(tables(toDesign(<Email>{table}</Email>).design)[0].values.table).not.toHaveProperty("columnWidths");
+  });
+
+  it("is the builder's table with a border around it and a width, which the builder draws: its tableBorder, width and maxWidth", () => {
+    for (const Root of [Email, Page]) {
+      const { design, report } = toDesign(
+        <Root>
+          <Table style={{ border: "2px solid #111827", width: 300, maxWidth: "80%" }}>
+            <TableRow>
+              <TableCell style={{ border: "1px solid #9ca3af" }}>A</TableCell>
+            </TableRow>
+          </Table>
+        </Root>
+      );
+      expect(report).toEqual([]);
+      const [framed] = tables(design);
+      expect(framed.values.tableBorder).toMatchObject({ borderTopWidth: "2px", borderTopColor: "#111827", borderLeftWidth: "2px", borderRightWidth: "2px", borderBottomWidth: "2px" });
+      expect(framed.values.width).toBe("300px");
+      expect(framed.values.maxWidth).toBe("80%");
+    }
+  });
+
+  it("is the builder's table where its width or max width fills its place, wherever its place puts it", () => {
+    const lined = (style: Record<string, unknown>) => (
+      <Table style={style}>
+        <TableRow>
+          <TableCell>A</TableCell>
+        </TableRow>
+      </Table>
+    );
+    for (const style of [{ maxWidth: 600 }, { width: 600 }, { width: "100%", maxWidth: 800 }]) {
+      const { design, report } = toDesign(
+        <Email width={600}>
+          <Section style={{ alignItems: "center" }}>{lined(style)}</Section>
+        </Email>,
+      );
+      expect(report, JSON.stringify(style)).toEqual([]);
+      expect(blocks(design)[0].type, JSON.stringify(style)).toBe("table");
+    }
+    // One that fills its column only while the columns are side by side: on a phone they stack, and it doesn't.
+    const stacked = toDesign(
+      <Email width={600}>
+        <Row>
+          <Column style={{ alignItems: "center" }}>{lined({ maxWidth: 300 })}</Column>
+          <Column>
+            <Text>Beside</Text>
+          </Column>
+        </Row>
+      </Email>,
+    );
+    expect(stacked.report).toHaveLength(1);
+    expect(stacked.report[0]).toContain("a width, away from the left of its place");
+    // One narrower than its place is still at its left in the builder's.
+    expect(
+      toDesign(
+        <Email width={600}>
+          <Section style={{ alignItems: "center" }}>{lined({ maxWidth: 300 })}</Section>
+        </Email>,
+      ).report,
+    ).toEqual(["root.children[0].children[0]: the builder's table doesn't draw it as it is (a width, away from the left of its place): it's an HTML block of its own markup in the builder (it can be moved, not edited)"]);
+  });
+
+  it("counts a border of none around a Table as no border, which draws no line", () => {
+    const table = (
+      <Table style={{ border: "none", borderCollapse: "collapse" }}>
+        <TableRow>
+          <TableCell style={{ border: "1px solid #000000" }}>A</TableCell>
+        </TableRow>
+      </Table>
+    );
+    const page = toDesign(<Page>{table}</Page>);
+    expect(page.report).toEqual([]);
+    expect(blocks(page.design)[0].type).toBe("table");
+    expect(tableLines(toDesign(<Document>{table}</Document>).report)).toEqual([]);
+    // And back, with nothing to say about a border that isn't there.
+    for (const [Root, displayMode] of [[Email, "email"], [Page, "web"], [Document, "document"]] as const) {
+      const { design } = toDesign(<Root>{table}</Root>);
+      expect(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode }).report, displayMode).toEqual([]);
+    }
+  });
+
+  it("leaves out a Table's own width in a Row, which is its column's share there as Elements draws it", () => {
+    for (const Root of [Email, Page]) {
+      const template = (
+        <Root width={600}>
+          <Row>
+            <Table style={{ width: "50%" }}>
+              <TableRow>
+                <TableCell>A</TableCell>
+              </TableRow>
+            </Table>
+            <Text>Beside</Text>
+          </Row>
+        </Root>
+      );
+      const { design, report } = toDesign(template);
+      expect(report, Root.name).toEqual([]);
+      const [table] = tables(design);
+      // The column is half the row, and the table fills it.
+      expect(design.body.rows[0].cells, Root.name).toEqual([300, 300]);
+      expect(table.values.width, Root.name).toBe("100%");
+      expect(table.values.maxWidth, Root.name).toBe("100%");
+    }
+  });
+
+  it("gives a Table in a Row with a max width in % its column, which phones draw as Elements does, but in a Document", () => {
+    const inRow = (Root: typeof Email | typeof Page | typeof Document, row: Record<string, unknown> = {}, stackOnMobile = true) => (
+      <Root>
+        <Row style={row} stackOnMobile={stackOnMobile}>
+          <Table style={{ width: "50%", maxWidth: "50%" }}>
+            <TableRow>
+              <TableCell>A</TableCell>
+            </TableRow>
+          </Table>
+          <Text>Beside</Text>
+        </Row>
+      </Root>
+    );
+    for (const Root of [Email, Page]) {
+      const { design, report } = toDesign(inRow(Root));
+      // The column is half the row, and the table fills it.
+      const [table] = tables(design);
+      expect(table.values.width, Root.name).toBe("100%");
+      expect(table.values.maxWidth, Root.name).toBe("100%");
+      // On phones, where the columns stack, Elements' table fills the screen as the builder's fills its column.
+      expect(report, Root.name).toEqual([]);
+      expect(toDesign(inRow(Root, {}, false)).report, Root.name).toEqual([]);
+    }
+    // A Document's row doesn't narrow: half of it, in px, of the row's own width.
+    for (const [row, half] of [[{}, "349px"], [{ width: 1000 }, "500px"]] as const) {
+      const { design, report } = toDesign(inRow(Document, row));
+      expect(tableLines(report), JSON.stringify(row)).toEqual([]);
+      expect(tables(design)[0].values.maxWidth, JSON.stringify(row)).toBe(half);
+    }
+  });
+
+  describe("in a Row whose children leave room beside it, which the builder's columns share", () => {
+    const PHONES = "a Table in a Row with room beside it keeps its width in the builder's table on phones, where the columns stack and Elements' fills the screen";
+    const cells = (
+      <TableRow>
+        <TableCell>A</TableCell>
+      </TableRow>
+    );
+
+    it("keeps the Table as wide as Elements draws it: px in an Email, its share of the column in a Page or a Document", () => {
+      // Alone in its Row, the builder's column is the whole row, where Elements' is the Table's 300px.
+      for (const [root, Root, width, written] of [
+        ["Email", Email, "50%", "300px"],
+        ["Email", Email, 300, "300px"],
+        ["Page", Page, "50%", "50%"],
+        ["Document", Document, "50%", "50%"],
+      ] as const) {
+        const { design, report } = toDesign(
+          <Root {...(Root === Document ? {} : { width: 600 })}>
+            <Row>
+              <Table style={{ width }}>{cells}</Table>
+            </Row>
+          </Root>
+        );
+        const name = `${root} ${width}`;
+        expect(design.body.rows[0].cells, name).toEqual([Root === Document ? 349 : 300]);
+        expect(tables(design)[0].values.width, name).toBe(written);
+        expect(tableLines(report), name).toEqual(Root === Document ? [] : [`root.children[0].children[0]: ${PHONES}`]);
+      }
+    });
+
+    it("gives the Table its share of the column the builder widens, with the Row's padding and gap, and in a Section", () => {
+      // 25% beside 25%: the builder's two columns are 300px, the table Elements' 150px.
+      const beside = toDesign(
+        <Email width={600}>
+          <Row>
+            <Table style={{ width: "25%" }}>{cells}</Table>
+            <Text style={{ width: "25%" }}>Beside</Text>
+          </Row>
+        </Email>
+      );
+      expect(beside.design.body.rows[0].cells).toEqual([150, 150]);
+      expect(tables(beside.design)[0].values.width).toBe("150px");
+      // In a 20px Section padding, a Row of 10px padding and gap: half of the Row's 540px inside its padding.
+      const padded = toDesign(
+        <Page width={600}>
+          <Section style={{ padding: 20 }}>
+            <Row style={{ padding: 10, gap: 10 }}>
+              <Table style={{ width: "50%" }}>{cells}</Table>
+            </Row>
+          </Section>
+        </Page>
+      );
+      expect(tables(padded.design)[0].values.width).toBe("50%");
+    });
+
+    it("keeps each of a Page's sizes in its own unit, so a px cap still caps a % width as the window narrows", () => {
+      const inRow = (style: Record<string, unknown>) =>
+        tables(
+          toDesign(
+            <Page width={600}>
+              <Row stackOnMobile={false}>
+                <Table style={style}>{cells}</Table>
+              </Row>
+            </Page>
+          ).design
+        )[0].values;
+      expect(inRow({ width: "50%", maxWidth: 200 })).toMatchObject({ width: "50%", maxWidth: "200px" });
+      expect(inRow({ width: 300, maxWidth: "100%" })).toMatchObject({ width: "300px", maxWidth: "100%" });
+      // A px width alone is never wider than its column, as in Elements' Row: not an HTML block for a narrow window.
+      expect(inRow({ width: 300 })).toMatchObject({ width: "300px", maxWidth: "100%" });
+    });
+
+    it("never makes a % past its column, which a px cap keeps narrower: the builder's table, not one wider than its place", () => {
+      // Beside 25%, the builder's column is 343px for Elements' 600px Row: 100% of the Row would be 175% of it.
+      const { design, report } = toDesign(
+        <Page width={600}>
+          <Row stackOnMobile={false}>
+            <Table style={{ width: "100%", maxWidth: 200 }}>{cells}</Table>
+            <Text style={{ width: "25%" }}>Beside</Text>
+          </Row>
+        </Page>
+      );
+      expect(report).toEqual([]);
+      expect(tables(design)[0].values).toMatchObject({ width: "100%", maxWidth: "200px" });
+    });
+
+    it("counts the least share the builder gives a column hidden on desktop in the room beside the Table", () => {
+      // Five columns hidden on desktop have 1 each of the builder's 65: the table's column is 553.8px, where its 60px is
+      // 10.83%, not the 10% of the Row's 600px.
+      const { design } = toDesign(
+        <Page width={600}>
+          <Row stackOnMobile={false}>
+            <Table style={{ width: "10%" }}>{cells}</Table>
+            {[1, 2, 3, 4, 5].map((i) => (
+              <Text key={i} hidden={{ desktop: true }}>
+                Hidden
+              </Text>
+            ))}
+          </Row>
+        </Page>
+      );
+      expect(design.body.rows[0].cells).toEqual([60, 1, 1, 1, 1, 1]);
+      expect(tables(design)[0].values.width).toBe("10.83%");
+    });
+
+    it("leaves the Row's lines at its sides out of the room, as they're its first and last columns' in the builder", () => {
+      // A 100px line each side: the Row is 400px inside them, the table 100px of it, its column 200px with the line.
+      const { design, report } = toDesign(
+        <Page width={600}>
+          <Row stackOnMobile={false} style={{ border: "100px solid #000" }}>
+            <Table style={{ width: "25%" }}>{cells}</Table>
+            <Text style={{ width: "50%" }}>Beside</Text>
+          </Row>
+        </Page>
+      );
+      expect(design.body.rows[0].cells).toEqual([100, 200]);
+      expect(tables(design)[0].values.width).toBe("100%");
+      expect(report.filter((line) => line.includes("phones"))).toEqual([]);
+    });
+
+    it("says nothing of a Page's phones where a px width fills them, as Elements' table does", () => {
+      const inRow = (width: number) =>
+        toDesign(
+          <Page width={600}>
+            <Row>
+              <Table style={{ width }}>{cells}</Table>
+            </Row>
+          </Page>
+        ).report;
+      // 480px, a Page's phone width: at most as wide as any phone, as Elements' fills them.
+      expect(inRow(480)).toEqual([]);
+      expect(inRow(479)).toEqual([`root.children[0].children[0]: ${PHONES}`]);
+    });
+
+    it("says what phones draw from the width and the max width together", () => {
+      const inRow = (style: Record<string, unknown>) =>
+        toDesign(
+          <Page width={600}>
+            <Row>
+              <Table style={style}>{cells}</Table>
+              <Text style={{ width: "10%" }}>B</Text>
+            </Row>
+          </Page>
+        ).report;
+      // A % max width below 100% of the column keeps the table narrower than a phone, whatever its px width.
+      expect(inRow({ width: 500, maxWidth: "50%" })).toEqual([`root.children[0].children[0]: ${PHONES}`]);
+      // 100% of the column, at most 500px: as wide as any of a Page's phones.
+      expect(inRow({ width: "100%", maxWidth: 500 })).toEqual([]);
+    });
+
+    it("is the builder's table in a Row that places its children up or down, which doesn't move them across", () => {
+      for (const [root, Root, alignItems, written] of [
+        ["Email", Email, "center", "300px"],
+        ["Page", Page, "end", "50%"],
+      ] as const) {
+        const { design, report } = toDesign(
+          <Root width={600}>
+            <Row style={{ alignItems }}>
+              <Table style={{ width: "50%" }}>{cells}</Table>
+            </Row>
+          </Root>
+        );
+        expect(tables(design)[0]?.values.width, root).toBe(written);
+        expect(report, root).toEqual([`root.children[0].children[0]: ${PHONES}`]);
+      }
+    });
+
+    it("says nothing of phones where the Row doesn't stack, which keeps the Table's width there in Elements too", () => {
+      const { design, report } = toDesign(
+        <Email width={600}>
+          <Row stackOnMobile={false}>
+            <Table style={{ width: "50%" }}>{cells}</Table>
+          </Row>
+        </Email>
+      );
+      expect(tables(design)[0].values.width).toBe("300px");
+      expect(report).toEqual([]);
+    });
+  });
+
+  it("leaves out a Table's max width in px in a Row, which is its column's there as Elements draws it, but in a Document", () => {
+    const inRow = (Root: typeof Email | typeof Page | typeof Document) => (
+      <Root {...(Root === Document ? {} : { width: 600 })}>
+        <Row>
+          <Table style={{ maxWidth: 200 }}>
+            <TableRow>
+              <TableCell>A</TableCell>
+            </TableRow>
+          </Table>
+          <Text>Beside</Text>
+        </Row>
+      </Root>
+    );
+    for (const Root of [Email, Page]) {
+      const { design, report } = toDesign(inRow(Root));
+      // The column is 200px, and on phones, where the columns stack, the table fills it as Elements' fills the screen.
+      expect(design.body.rows[0].cells, Root.name).toEqual([200, 400]);
+      expect(tables(design)[0].values.maxWidth, Root.name).toBe("100%");
+      expect(report, Root.name).toEqual([]);
+    }
+    // A Document's row doesn't narrow: its column's 200px either way.
+    expect(tables(toDesign(inRow(Document)).design)[0].values.maxWidth).toBe("200px");
+  });
+
+  it("draws a Table in a Row that stays an HTML block at its column's width, without its own width again", () => {
+    const { design, report } = toDesign(
+      <Email width={600}>
+        <Row>
+          <Table style={{ width: "50%" }}>
+            <TableRow>
+              <TableCell style={{ backgroundColor: "rgba(0, 0, 255, 0.5)" }}>A</TableCell>
+              <TableCell>B</TableCell>
+            </TableRow>
+          </Table>
+          <Text>Beside</Text>
+        </Row>
+      </Email>
+    );
+    expect(report).toEqual([
+      "root.children[0].children[0]: the builder's table doesn't draw it as it is (a half-transparent background): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+    ]);
+    expect(design.body.rows[0].cells).toEqual([300, 300]);
+    const html = blocks(design).find((block) => block.type === "html")!.values.html as string;
+    // Its two columns share the column's 300px, as in Elements, not half of it.
+    expect(html.match(/<col width="(\d+)"/g)).toEqual(['<col width="150"', '<col width="150"']);
+    // On phones, where the columns stack, the block fills its column, as Elements' table fills the screen: nothing to say.
+    expect(html).toMatch(/@media \(max-width: 620px\)\{[^}]*\{width:100%!important;max-width:100%!important\}/);
+  });
+
+  it("says nothing of phones for a Table in a Row that stays an HTML block as wide as the Row, which fills them", () => {
+    const { report } = toDesign(
+      <Email width={600}>
+        <Row>
+          <Table>
+            <TableRow>
+              <TableCell style={{ backgroundColor: "rgba(0, 0, 255, 0.5)" }}>A</TableCell>
+            </TableRow>
+          </Table>
+        </Row>
+      </Email>
+    );
+    expect(report).toEqual([
+      "root.children[0].children[0]: the builder's table doesn't draw it as it is (a half-transparent background): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+    ]);
+  });
+
+  it("is the builder's table at its default width and max width of 100% where it has none, and comes back with none", () => {
+    for (const Root of [Email, Page]) {
+      const template = (
+        <Root>
+          <Table>
+            <TableRow>
+              <TableCell>A</TableCell>
+            </TableRow>
+          </Table>
+        </Root>
+      );
+      const { design, report } = toDesign(template);
+      expect(report).toEqual([]);
+      // What the builder fills in itself when it opens a table: written here, so its save changes nothing.
+      const [plain] = tables(design);
+      expect(plain.values.width).toBe("100%");
+      expect(plain.values.maxWidth).toBe("100%");
+      const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: Root === Email ? "email" : "web" });
+      expect(back.code).toContain("<Table>");
+      expect(back.code).not.toContain("width");
+      // One the builder narrowed keeps what it was given.
+      plain.values.width = "60%";
+      const narrowed = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: Root === Email ? "email" : "web" });
+      expect(narrowed.code).toContain('<Table style={{ width: "60%" }}>');
+    }
+  });
+
+  it("stays an HTML block in a Page where its border and its cells' lines at its edges collapse into one line: the builder draws the two, as an Email's Table does", () => {
+    const framed = (
+      <Table style={{ border: "3px solid #111827", borderCollapse: "collapse" }}>
+        <TableRow>
+          <TableCell style={{ border: "1px solid #9ca3af" }}>A</TableCell>
+        </TableRow>
+      </Table>
+    );
+    expect(toDesign(<Page>{framed}</Page>).report).toEqual([
+      "root.children[0]: the builder's table doesn't draw it as it is (a border around it that collapses with its cells' lines): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+    ]);
+    const email = toDesign(<Email>{framed}</Email>);
+    expect(email.report).toEqual([]);
+    expect(blocks(email.design).map((content) => content.type)).toEqual(["table"]);
+    // A Document's is the builder's table all the same, and says so.
+    expect(tableLines(toDesign(<Document>{framed}</Document>).report)).toEqual([
+      "root.children[0]: the border around it and the lines of its cells at its edges are one line where a Table's borders collapse, two in the builder's table, which draws its border outside its cells'",
+    ]);
+    // Cells with no line at the table's edge leave its border alone.
+    const inner = (
+      <Table style={{ border: "3px solid #111827", borderCollapse: "collapse", rowBorder: "1px solid #9ca3af" }}>
+        <TableRow>
+          <TableCell>A</TableCell>
+        </TableRow>
+        <TableRow>
+          <TableCell>B</TableCell>
+        </TableRow>
+      </Table>
+    );
+    expect(toDesign(<Page>{inner}</Page>).report).toEqual([]);
+  });
+
+  it("stays an HTML block where a table narrower than its place isn't at its left, where the builder's sits", () => {
+    // (A max width of 100%, so a Page's Table shrinks in a narrow window as the builder's does.)
+    const narrow = (
+      <Table style={{ width: 300, maxWidth: "100%" }}>
+        <TableRow>
+          <TableCell>A</TableCell>
+        </TableRow>
+      </Table>
+    );
+    for (const [style, where] of [[{ alignItems: "center" }, "in its middle"], [{ textAlign: "right" }, "at its right"]] as const) {
+      for (const Root of [Email, Page]) {
+        expect(toDesign(<Root><Column style={style}>{narrow}</Column></Root>).report, where).toEqual([
+          "root.children[0].children[0]: the builder's table doesn't draw it as it is (a width, away from the left of its place): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+        ]);
+      }
+      expect(tableLines(toDesign(<Document><Column style={style}>{narrow}</Column></Document>).report)).toEqual([`root.children[0].children[0]: a table narrower than its place is at its left in the builder's, not ${where}`]);
+    }
+    // One wider than its place runs out of it, where the builder's stops at its place's edge.
+    const wide = (width: number | string, more: Record<string, unknown> = {}) => (
+      <Table style={{ width, ...more }}>
+        <TableRow>
+          <TableCell>A</TableCell>
+        </TableRow>
+      </Table>
+    );
+    for (const width of [800, "120%"]) {
+      expect(toDesign(<Page width={600}>{wide(width)}</Page>).report, String(width)).toEqual([
+        "root.children[0]: the builder's table doesn't draw it as it is (a width wider than its place): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+      ]);
+    }
+    expect(tableLines(toDesign(<Document>{wide("120%")}</Document>).report)).toEqual(["root.children[0]: a table wider than its place is as wide as its place in the builder's, which doesn't let it run out of it"]);
+    expect(toDesign(<Page width={600}>{wide(600, { maxWidth: "100%" })}</Page>).report).toEqual([]);
+    // At its left, and one that fills its place wherever it is, are drawn as they are.
+    expect(toDesign(<Email><Column style={{ alignItems: "start" }}>{narrow}</Column></Email>).report).toEqual([]);
+    expect(toDesign(<Email><Column style={{ alignItems: "center" }}>{table}</Column></Email>).report).toEqual([]);
+  });
+
+  it("stays an HTML block in a Page where its px width has no max width, which the builder's table shrinks in a narrow window", () => {
+    const sized = (style: Record<string, unknown>) => (
+      <Table style={style}>
+        <TableRow>
+          <TableCell>A</TableCell>
+        </TableRow>
+      </Table>
+    );
+    for (const width of [500, "500px"]) {
+      const { design, report } = toDesign(<Page width={600}>{sized({ width })}</Page>);
+      expect(report, String(width)).toEqual(["root.children[0]: the builder's table doesn't draw it as it is (a px width with no max width): it's an HTML block of its own markup in the builder (it can be moved, not edited)"]);
+      expect(blocks(design)[0].type).toBe("html");
+    }
+    // With a max width, or a percentage, it shrinks as the builder's does.
+    for (const style of [{ width: 500, maxWidth: "100%" }, { width: 500, maxWidth: "90%" }, { width: 500, maxWidth: 400 }, { width: "80%" }]) {
+      const { design, report } = toDesign(<Page width={600}>{sized(style)}</Page>);
+      expect(report, JSON.stringify(style)).toEqual([]);
+      expect(blocks(design)[0].type).toBe("table");
+    }
+    // An Email writes its width as a max width, and a Document's page doesn't narrow.
+    expect(toDesign(<Email>{sized({ width: 500 })}</Email>).report).toEqual([]);
+    expect(tableLines(toDesign(<Document>{sized({ width: 500 })}</Document>).report)).toEqual([]);
   });
 
   it("stays an HTML block in an Email or a Page where the builder's table doesn't draw it as it is, and says why", () => {
@@ -765,30 +1508,18 @@ describe("a Table", () => {
         <TableCell>{b}</TableCell>
       </TableRow>
     );
-    const lined = (border: Record<string, unknown> | string) => (
-      <TableRow>
-        <TableCell style={{ border }}>A</TableCell>
-        <TableCell style={{ border }}>1</TableCell>
-      </TableRow>
-    );
     const cases: Array<[string, React.ReactElement]> = [
-      ["a line between rows only", <Table style={{ rowBorder: line }}>{row("A", "1")}{row("B", "2")}</Table>],
-      ["lines on some sides of its cells only", <Table>{lined({ bottom: line })}{row("B", "2")}</Table>],
-      ["two lines between cells side by side", <Table>{lined(line)}</Table>],
-      ["a border around it", <Table style={{ border: line }}>{row("A", "1")}</Table>],
-      ["its width", <Table style={{ width: 300 }}>{row("A", "1")}</Table>],
-      ["its maxWidth", <Table style={{ maxWidth: 300 }}>{row("A", "1")}</Table>],
       ["its mobile.width", <Table style={{ mobile: { width: 300 } }}>{row("A", "1")}</Table>],
       ["its mobile.maxWidth", <Table style={{ mobile: { maxWidth: 300 } }}>{row("A", "1")}</Table>],
       ["its mobile.border", <Table style={{ mobile: { border: line } }}>{row("A", "1")}</Table>],
       ["a column of a fixed width", <Table><TableRow><TableCell style={{ width: 100 }}>A</TableCell><TableCell>1</TableCell></TableRow></Table>],
-      ["a cell spanning columns", <Table>{row("A", "1")}<TableRow><TableCell colSpan={2}>Both</TableCell></TableRow></Table>],
       ["a row with fewer cells than its columns", <Table>{row("A", "1")}<TableRow><TableCell>One</TableCell></TableRow></Table>],
       ["a header row below its first rows", <Table>{row("A", "1")}{row("Sub", "head", { header: true })}</Table>],
       ["a cell's mobile.padding", <Table><TableRow><TableCell style={{ mobile: { padding: 4 } }}>A</TableCell></TableRow></Table>],
       ["its mobile.fontSize", <Table style={{ mobile: { fontSize: 12 } }}>{row("A", "1")}</Table>],
       ["a link's hover", <Table><TableRow><TableCell><Link href="https://example.com" style={{ hover: { color: "#ff0000" } }}>Link</Link></TableCell></TableRow></Table>],
-      ["a row's id", <Table><TableRow id="first">{[<TableCell key="a">A</TableCell>]}</TableRow></Table>],
+      ["a row's id the builder doesn't write", <Table><TableRow id="u_first">{[<TableCell key="a">A</TableCell>]}</TableRow></Table>],
+      ["a cell's id the builder doesn't write", <Table><TableRow><TableCell id="u_total">A</TableCell></TableRow></Table>],
       ["an empty cell, a line tall in the builder's", <Table>{row("A", "1")}<TableRow><TableCell /><TableCell> </TableCell></TableRow></Table>],
       ["an empty cell, a line tall in the builder's", <Table><TableRow><TableCell style={{ fontSize: 80, padding: 10 }} /><TableCell>A</TableCell></TableRow></Table>],
       ["a half-transparent background", <Table style={{ backgroundColor: "#ffffff" }}>{row("A", "1", { style: { backgroundColor: "rgba(0, 0, 0, 0.05)" } })}</Table>],
@@ -901,7 +1632,7 @@ describe("a Table", () => {
     for (const behind of [undefined, "#eeeeee"]) {
       for (const [root, mode] of [[<Email key="e">{painted(behind)}</Email>, "email"], [<Page key="p">{painted(behind)}</Page>, "web"], [<Document key="d">{painted(behind)}</Document>, "document"]] as const) {
         const { design, report } = toDesign(root);
-        expect(report).toEqual([]);
+        expect(tableLines(report)).toEqual([]);
         const { values } = tables(design)[0];
         // The builder paints a part's field behind all its rows (its canvas on the <thead>, its HTML on each cell): the
         // table's, so the clear row shows it, the painted row its own on its cells.
@@ -934,11 +1665,12 @@ describe("a Table", () => {
     expect(JSON.parse(plain.textJson).root.children[0].style).toBeUndefined();
   });
 
-  it("writes the line between rows as the builder's border, which it says the builder draws above and below the table too", () => {
+  it("writes the line between rows as the builder's rowBorder, with no border around its cells", () => {
     const { design, report } = toDesign(lineItems);
     const [items] = tables(design);
-    expect(items.values.border).toMatchObject({ borderTopWidth: "1px", borderTopColor: "#e5e7eb", borderBottomWidth: "1px", borderLeftWidth: "0px", borderRightWidth: "0px" });
-    expect(report).toContain("root.children[1]: the line between rows is drawn above the first row and below the last one too in the builder's table, which draws its lines around each row");
+    expect(items.values.rowBorder).toEqual({ borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor: "#e5e7eb" });
+    expect(items.values.border).toMatchObject({ borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px" });
+    expect(report.filter((line) => line.includes("line between rows"))).toEqual([]);
   });
 
   it("writes cells with the same lines all round as the builder's border, their padding and background each cell's", () => {
@@ -948,7 +1680,7 @@ describe("a Table", () => {
     expect(due.values.table.rows[0].cells).toMatchObject([{ padding: "4px" }, { padding: "4px", backgroundColor: "#fef3c7" }]);
   });
 
-  it("says cells' lines side by side are one line in the builder's table, two in a Table that doesn't collapse them, and keeps them two read back", () => {
+  it("keeps cells' lines side by side two in a Table that doesn't collapse them, as the builder's separate cell borders, and two read back", () => {
     const line = "1px solid #9ca3af";
     const { design, report } = toDesign(
       <Document>
@@ -963,7 +1695,7 @@ describe("a Table", () => {
     const [grid] = tables(design);
     expect(grid.values.border).toMatchObject({ borderTopWidth: "1px", borderLeftWidth: "1px", borderRightWidth: "1px", borderBottomWidth: "1px" });
     expect(grid.values.borderCollapse).toBe("separate");
-    expect(report).toEqual(["root.children[0]: the lines of cells side by side are one line in the builder's table, two in the Table (its borderCollapse isn't collapse)"]);
+    expect(tableLines(report)).toEqual([]);
     expect(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" }).code).toContain('borderCollapse: "separate"');
   });
 
@@ -981,10 +1713,10 @@ describe("a Table", () => {
     expect(only.values).toMatchObject({ enableHeader: true, rows: 0, headerFontWeight: 700 });
     expect(only.values.table.headers[0].cells.map(words)).toEqual(["Words"]);
     expect(only.values.table.rows).toEqual([]);
-    expect(report).toEqual([]);
+    expect(tableLines(report)).toEqual([]);
   });
 
-  it("says what the builder's table can't hold: a cell across columns, a row short of cells, lines on some cells only", () => {
+  it("says a row short of cells has empty cells in the builder's table; a cell across columns and lines on some cells only are held", () => {
     const { design, report } = toDesign(
       <Document>
         <Table>
@@ -1003,14 +1735,14 @@ describe("a Table", () => {
     );
     const [wide] = tables(design);
     expect(wide.values.table.rows.map((row: Values) => row.cells.map(words))).toEqual([
-      ["Wide", "", ""],
+      ["Wide", ""],
       ["A", "B", "C"],
     ]);
-    expect(report).toEqual([
-      "root.children[0]: its cells' borders aren't one border around every cell, the only one the builder's table draws: left out",
-      "root.children[0]: a cell spanning columns is a cell for each column in the builder's table, its words in the first: the builder's table has no cells across columns",
-      "root.children[0]: a row with fewer cells than the table's columns has empty cells in the builder's table, to make up its columns",
-    ]);
+    const [across, made] = wide.values.table.rows[0].cells;
+    expect(across).toMatchObject({ colSpan: 2, border: { borderTopWidth: "1px", borderRightWidth: "1px", borderBottomWidth: "1px", borderLeftWidth: "1px" } });
+    expect(made).not.toHaveProperty("colSpan");
+    expect(made).not.toHaveProperty("border");
+    expect(tableLines(report)).toEqual(["root.children[0]: a row with fewer cells than the table's columns has empty cells in the builder's table, to make up its columns"]);
   });
 
   it("keeps a table with an image in a cell, linked or not, as an HTML block, and says why", () => {
@@ -1048,7 +1780,7 @@ describe("a Table", () => {
     );
     const [grouped] = tables(design);
     expect(grouped.values.table.rows.map((row: Values) => row.cells.map(words))).toEqual([["Body"], ["Subheading"]]);
-    expect(report).toEqual([1, 2].map((row) => `root.children[0].children[${row}]: a header row below the table's first rows is a row of the builder's table, its words in bold: the builder's table has its header at its top only`));
+    expect(tableLines(report)).toEqual([1, 2].map((row) => `root.children[0].children[${row}]: a header row below the table's first rows is a row of the builder's table, its words in bold: the builder's table has its header at its top only`));
   });
 
   it("says a row below a footer row is in the builder's footer, as it's in Elements', and comes back a footer row", () => {
@@ -1070,25 +1802,46 @@ describe("a Table", () => {
       // Drawn as it is (Elements' footer runs from its first footer row on too), so it's the builder's table everywhere.
       const [ended] = tables(design);
       expect(ended.values.table.footers.map((row: Values) => row.cells.map(words))).toEqual([["Total"], ["Note"]]);
-      expect(report).toEqual(["root.children[0].children[2]: a row below a footer row is a row of the builder's footer, which runs from the first footer row on as Elements' does: it comes back a footer row"]);
+      expect(tableLines(report)).toEqual(["root.children[0].children[2]: a row below a footer row is a row of the builder's footer, which runs from the first footer row on as Elements' does: it comes back a footer row"]);
       expect(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: mode }).code.match(/<TableRow footer/g)).toHaveLength(2);
     }
   });
 
-  it("says a row's and a cell's id, which the builder's table has no place for, are left out", () => {
-    const { report } = toDesign(
+  it("writes a row's and a cell's id as the builder's row's and cell's, and reads them back", () => {
+    const { design, report } = toDesign(
       <Document>
         <Table>
           <TableRow id="details">
             <TableCell id="first">Words</TableCell>
+            <TableCell>More</TableCell>
           </TableRow>
         </Table>
       </Document>
     );
-    expect(report).toEqual([
-      "root.children[0].children[0]: the builder's table has no place for a row's id: left out",
-      "root.children[0].children[0].children[0]: the builder's table has no place for a cell's id: left out",
+    expect(tableLines(report)).toEqual([]);
+    const [row] = tables(design)[0].values.table.rows;
+    expect(row.id).toBe("details");
+    expect(row.cells.map((cell: Values) => cell.id)).toEqual(["first", undefined]);
+    const { code } = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+    expect(code).toContain('<TableRow id="details"');
+    expect(code).toContain('<TableCell id="first"');
+  });
+
+  it("says an id the builder keeps and doesn't write in its HTML: one that starts with u_, as its own do", () => {
+    const { design, report } = toDesign(
+      <Document>
+        <Table>
+          <TableRow id="u_details">
+            <TableCell id="u_first">Words</TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    expect(tableLines(report)).toEqual([
+      "root.children[0].children[0]: the builder's table writes no id that starts with u_, as its own ids do: a row's is kept in the design, and isn't in the builder's HTML",
+      "root.children[0].children[0].children[0]: the builder's table writes no id that starts with u_, as its own ids do: a cell's is kept in the design, and isn't in the builder's HTML",
     ]);
+    expect(tables(design)[0].values.table.rows[0]).toMatchObject({ id: "u_details", cells: [{ id: "u_first" }] });
   });
 
   it("gives a table's fonts the root has their stylesheet, as the builder loads one, and says one it hasn't", () => {
@@ -1113,6 +1866,224 @@ describe("a Table", () => {
     // Its background is the table's again, under the header's own.
     expect(code).toMatch(/<Table style=\{\{[^}]*backgroundColor: "#ffffff"/);
     expect(code).not.toContain("height:");
+  });
+
+  it("comes back with its line between rows, its cells' own lines, a cell across columns, its border and its width", () => {
+    const template = (
+      <Email>
+        <Table style={{ rowBorder: "1px solid #e5e7eb", border: "2px solid #111827", width: 300, borderCollapse: "collapse" }}>
+          <TableRow>
+            <TableCell style={{ width: "50%" }}>Item</TableCell>
+            <TableCell style={{ width: "20%" }}>Qty</TableCell>
+            <TableCell style={{ width: "30%", border: { left: "1px dashed #9ca3af" } }}>Price</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell colSpan={2} style={{ border: { top: "2px solid #111827" } }}>
+              Total
+            </TableCell>
+            <TableCell>$20</TableCell>
+          </TableRow>
+        </Table>
+      </Email>
+    );
+    const first = toDesign(template);
+    expect(first.report).toEqual([]);
+    const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode: "email" });
+    expect(back.report).toEqual([]);
+    expect(back.code).toContain('rowBorder: "1px solid #e5e7eb"');
+    expect(back.code).toContain('border: "2px solid #111827"');
+    expect(back.code).toContain("width: 300");
+    expect(back.code).toContain('borderCollapse: "collapse"');
+    expect(back.code).toContain("colSpan={2}");
+    expect(back.code).toMatch(/<TableCell style=\{\{ border: \{ left: "1px dashed #9ca3af" \}, width: "30%" \}\}>Price/);
+    expect(back.code).toMatch(/<TableCell colSpan=\{2\} style=\{\{ border: \{ top: "2px solid #111827" \} \}\}>\s*Total/);
+    // The line between rows is the Table's again: no cell has it as a bottom line of its own.
+    expect(back.code).not.toContain("bottom:");
+  });
+
+  it("reads the builder's own table: its border around every cell, its line between rows under all but the last, a cell's own border over both", () => {
+    const design = JSON.parse(JSON.stringify(toDesign(<Email>{table}</Email>).design));
+    const content = blocks(design)[0];
+    const cellOf = (text: string, more: Values = {}) => ({ text: `<p>${text}</p>`, width: 50, ...more });
+    const sides = (width: string, color: string) => Object.fromEntries(["Top", "Left", "Right", "Bottom"].flatMap((side) => [[`border${side}Width`, width], [`border${side}Style`, "solid"], [`border${side}Color`, color]]));
+    content.values = {
+      ...JSON.parse(JSON.stringify(TableDefaults)),
+      _meta: content.values._meta,
+      enableHeader: false,
+      border: sides("1px", "#cccccc"),
+      rowBorder: { borderTopWidth: "3px", borderTopStyle: "solid", borderTopColor: "#ff0000" },
+      table: {
+        headers: [],
+        rows: [
+          { id: "first", cells: [cellOf("A"), cellOf("B", { border: { borderBottomWidth: "0px", borderBottomStyle: "solid", borderBottomColor: "#000000" } })], height: 30 },
+          { cells: [cellOf("Total", { colSpan: 2, width: 100, id: "total" })], height: 30 },
+        ],
+        footers: [],
+        columnWidths: [70, 30],
+      },
+    };
+    const { code, report } = fromDesign(design, { displayMode: "email" });
+    expect(report).toEqual([]);
+    expect(code).toContain('rowBorder: "3px solid #ff0000"');
+    expect(code).toContain('borderCollapse: "collapse"');
+    expect(code).toContain('<TableRow id="first"');
+    // A: the table's border on three sides, the line between rows its bottom (the Table's own, so not said).
+    expect(code).toMatch(/<TableCell style=\{\{[^}]*border: \{ top: "1px solid #cccccc", right: "1px solid #cccccc", left: "1px solid #cccccc" \}, width: "70%" \}\}>A/);
+    // B: no bottom line of its own, which a Table has to say, or it would draw the line between rows there.
+    expect(code).toMatch(/border: \{ top: "1px solid #cccccc", right: "1px solid #cccccc", left: "1px solid #cccccc", bottom: "0px none #000000" \}, width: "30%" \}\}>B/);
+    // The last row: the table's border all round.
+    expect(code).toMatch(/<TableCell id="total" colSpan=\{2\} style=\{\{[^}]*border: "1px solid #cccccc" \}\}>Total/);
+  });
+
+  /** The builder's own table with these rows, as a design. */
+  const builders = (rowsOf: Values[], more: Values = {}) => {
+    const design = JSON.parse(JSON.stringify(toDesign(<Email>{table}</Email>).design));
+    const content = blocks(design)[0];
+    content.values = { ...JSON.parse(JSON.stringify(TableDefaults)), _meta: content.values._meta, enableHeader: false, ...more, table: { headers: [], rows: rowsOf, footers: [], ...more.table } };
+    return design;
+  };
+  const cellOf = (text: string, more: Values = {}) => ({ text: `<p>${text}</p>`, ...more });
+  const widths = (code: string) => [...code.matchAll(/width: "([\d.]+)%"[^>]*>(\w+)/g)].map((match) => [match[2], Number(match[1])]);
+
+  it("reads the columns of a table with a cell across columns as the builder draws them: a cell with no width takes what a cell across it leaves", () => {
+    // The first row's middle cell has no width: the cell across the first two columns says they're 80 together.
+    const design = builders([
+      { cells: [cellOf("A", { width: 20 }), cellOf("B"), cellOf("C", { width: 20 })], height: 30 },
+      { cells: [cellOf("Wide", { colSpan: 2, width: 80 }), cellOf("D", { width: 20 })], height: 30 },
+    ]);
+    // 20, an equal part of 80 (40), 20: shares of their total.
+    expect(widths(fromDesign(design, { displayMode: "email" }).code)).toEqual([["A", 25], ["B", 50], ["C", 25]]);
+  });
+
+  it("reads the widths the builder keeps for a table with a cell across columns, and not ones it wouldn't use", () => {
+    const rowsOf = [
+      { cells: [cellOf("A", { width: 20 }), cellOf("B", { width: 30 }), cellOf("C", { width: 50 })], height: 30 },
+      { cells: [cellOf("Wide", { colSpan: 3, width: 100 })], height: 30 },
+    ];
+    expect(widths(fromDesign(builders(rowsOf, { table: { columnWidths: [60, 30, 10] } }), { displayMode: "email" }).code)).toEqual([["A", 60], ["B", 30], ["C", 10]]);
+    // Too few, not numbers, or past any width a table has: the cells' own, as the builder falls back to.
+    for (const columnWidths of [[60, 40], [60, "30", 10], [1e308, 1e308, 20], [0, 0, 0]]) {
+      expect(widths(fromDesign(builders(rowsOf, { table: { columnWidths } }), { displayMode: "email" }).code), JSON.stringify(columnWidths)).toEqual([["A", 20], ["B", 30], ["C", 50]]);
+    }
+  });
+
+  it("reads the columns of a table with a cell across columns from every row the builder keeps, a header's that's off too", () => {
+    const design = builders(
+      [
+        { cells: [cellOf("A", { width: 50 }), cellOf("B", { width: 50 })], height: 30 },
+        { cells: [cellOf("Wide", { colSpan: 2, width: 100 })], height: 30 },
+      ],
+      // Its header is off, and still where the builder takes its columns from: rows that reach every column, in order.
+      { enableHeader: false, table: { headers: [{ cells: [cellOf("H1", { width: 80 }), cellOf("H2", { width: 20 })], height: 30 }] } }
+    );
+    const { code } = fromDesign(design, { displayMode: "email" });
+    expect(code).not.toContain("H1");
+    expect(widths(code)).toEqual([["A", 80], ["B", 20]]);
+  });
+
+  it("reads a cell's own border as the builder draws it: a side with no color is the color of its words, a width it doesn't read leaves the line there, and 0 takes it away", () => {
+    const sides = (width: string, color: string) => Object.fromEntries(["Top", "Left", "Right", "Bottom"].flatMap((side) => [[`border${side}Width`, width], [`border${side}Style`, "solid"], [`border${side}Color`, color]]));
+    const line = { borderBottomWidth: "4px", borderBottomStyle: "solid", borderBottomColor: "#ff0000" };
+    const design = builders(
+      [
+        {
+          cells: [
+            cellOf("Green", { width: 25, color: "#00aa00", border: { borderTopWidth: "2px", borderTopStyle: "solid" } }),
+            cellOf("Taken", { width: 25, border: { borderTopWidth: "2px", borderTopStyle: "solid" } }),
+            cellOf("Junk", { width: 25, border: { borderBottomWidth: "junk" } }),
+            cellOf("Zero", { width: 25, border: { borderBottomWidth: "0px" } }),
+          ],
+          height: 30,
+        },
+      ],
+      { border: { ...sides("0px", "#000000"), ...line }, contentColor: "#0000ff" }
+    );
+    const { code, report } = fromDesign(design, { displayMode: "email" });
+    expect(report).toEqual([]);
+    const border = (text: string) => new RegExp(`border: (\\{[^}]*\\}|"[^"]*")[^>]*>${text}<`).exec(code)?.[1];
+    // Its own color, then the content's.
+    expect(border("Green")).toBe('{ bottom: "4px solid #ff0000", top: "2px solid #00aa00" }');
+    expect(border("Taken")).toBe('{ bottom: "4px solid #ff0000", top: "2px solid #0000ff" }');
+    // A width that isn't one leaves the table's line; 0 takes it away.
+    expect(border("Junk")).toBe('{ bottom: "4px solid #ff0000" }');
+    expect(code).toMatch(/<TableCell style=\{\{[^}]*\}\}>Zero</);
+    expect(border("Zero")).toBeUndefined();
+  });
+
+  it("reads the line between rows as the builder draws it: none at a width of 0 or one it doesn't read, and the color of the content's words where it has none", () => {
+    const two = [{ cells: [cellOf("A", { width: 100 })], height: 30 }, { cells: [cellOf("B", { width: 100 })], height: 30 }];
+    const noBorder = Object.fromEntries(["Top", "Left", "Right", "Bottom"].flatMap((side) => [[`border${side}Width`, "0px"], [`border${side}Style`, "solid"], [`border${side}Color`, "#000000"]]));
+    const read = (rowBorder: unknown, more: Values = {}) => fromDesign(builders(two, { border: noBorder, rowBorder, ...more }), { displayMode: "email" });
+    expect(read({ borderTopWidth: "3px", borderTopStyle: "solid", borderTopColor: "#ff0000" }).code).toContain('rowBorder: "3px solid #ff0000"');
+    // No color: the content's words'.
+    expect(read({ borderTopWidth: "3px", borderTopStyle: "solid" }, { contentColor: "#00aa00" }).code).toContain('rowBorder: "3px solid #00aa00"');
+    for (const none of [{ borderTopWidth: "0px", borderTopStyle: "solid", borderTopColor: "#ff0000" }, { borderTopWidth: 3, borderTopStyle: "solid", borderTopColor: "#ff0000" }, { borderTopWidth: "thick" }]) {
+      const { code, report } = read(none);
+      expect(report, JSON.stringify(none)).toEqual([]);
+      expect(code, JSON.stringify(none)).not.toContain("rowBorder");
+    }
+    // A Table with no line between its rows, said so ("none"), goes to the builder and back without a word.
+    const first = toDesign(<Email><Table style={{ rowBorder: "none" }}><TableRow><TableCell>A</TableCell></TableRow><TableRow><TableCell>B</TableCell></TableRow></Table></Email>);
+    expect(first.report).toEqual([]);
+    expect(fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode: "email" }).report).toEqual([]);
+  });
+
+  it("reads a border above and below each row that is the line between rows as the builder draws it: above the first row and below the last too", () => {
+    const sides = (top: string, side: string) => ({ ...Object.fromEntries(["Top", "Bottom"].flatMap((at) => [[`border${at}Width`, top], [`border${at}Style`, "solid"], [`border${at}Color`, "#cccccc"]])), ...Object.fromEntries(["Left", "Right"].flatMap((at) => [[`border${at}Width`, side], [`border${at}Style`, "solid"], [`border${at}Color`, "#cccccc"]])) });
+    const rowBorder = { borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor: "#cccccc" };
+    const border = (code: string, text: string) => new RegExp(`border: (\\{[^}]*\\}|"[^"]*")[^>]*>${text}<`).exec(code)?.[1];
+    const three = ["A", "B", "C"].map((text) => ({ cells: [cellOf(text, { width: 100 })], height: 30 }));
+    const { code, report } = fromDesign(builders(three, { border: sides("1px", "0px"), rowBorder }), { displayMode: "email" });
+    expect(report).toEqual([]);
+    expect(code).toContain('rowBorder: "1px solid #cccccc"');
+    // The line between rows is the Table's; the first row's line above and the last's below are the cells'.
+    expect(border(code, "A")).toBe('{ top: "1px solid #cccccc" }');
+    expect(border(code, "B")).toBe('{ top: "1px solid #cccccc" }');
+    expect(border(code, "C")).toBe('{ top: "1px solid #cccccc", bottom: "1px solid #cccccc" }');
+    // One row: both lines.
+    const one = fromDesign(builders(three.slice(0, 1), { border: sides("1px", "0px"), rowBorder }), { displayMode: "email" }).code;
+    expect(border(one, "A")).toBe('{ top: "1px solid #cccccc", bottom: "1px solid #cccccc" }');
+    // A line between rows with no color takes the content's words' color, and still leaves the cells their lines.
+    const dark = { ...sides("1px", "0px"), borderTopColor: "#333333", borderBottomColor: "#333333" };
+    const colored = fromDesign(builders(three, { border: dark, rowBorder: { borderTopWidth: "1px", borderTopStyle: "solid" }, contentColor: "#333333" }), { displayMode: "email" }).code;
+    expect(border(colored, "A")).toBe('{ top: "1px solid #333333" }');
+  });
+
+  it("reads a px width with the builder's max width of 100% as both, which shrink in a narrower place, and drops what fills its place", () => {
+    const one = [{ cells: [cellOf("A", { width: 100 })], height: 30 }];
+    const tableStyle = (more: Values) => /<Table style=\{\{([^}]*)\}\}>/.exec(fromDesign(builders(one, more), { displayMode: "web" }).code)?.[1] ?? "";
+    expect(tableStyle({ width: "500px", maxWidth: "100%" })).toContain('width: 500, maxWidth: "100%"');
+    expect(tableStyle({ width: "80%", maxWidth: "100%" })).toContain('width: "80%"');
+    expect(tableStyle({ width: "80%", maxWidth: "100%" })).not.toContain("maxWidth");
+    expect(tableStyle({ width: "100%", maxWidth: "100%" })).not.toMatch(/width/i);
+    // A Page's, so read, goes back to the builder as its table.
+    const page = toDesign(<Page width={600}><Table style={{ width: 500, maxWidth: "100%" }}><TableRow><TableCell>A</TableCell></TableRow></Table></Page>);
+    const back = fromDesign(JSON.parse(JSON.stringify(page.design)), { displayMode: "web" });
+    expect(blocks(toDesign(back.element).design)[0].type).toBe("table");
+  });
+
+  it("reads a row's or a cell's id that starts with u_, as the builder's own do, as no id: the builder doesn't write it", () => {
+    const { code, report } = fromDesign(builders([{ id: "u_row_9", cells: [cellOf("A", { width: 50, id: "u_content_x" }), cellOf("B", { width: 50, id: "total" })], height: 30 }]), { displayMode: "email" });
+    expect(report).toEqual([]);
+    expect(code).not.toContain("u_");
+    expect(code).toContain('id="total"');
+    const again = toDesign(fromDesign(builders([{ id: "u_row_9", cells: [cellOf("A", { width: 100, id: "u_content_x" })], height: 30 }]), { displayMode: "email" }).element);
+    expect(again.report).toEqual([]);
+    expect(blocks(again.design)[0].type).toBe("table");
+  });
+
+  it("says a Page's or a Document's Table draws the builder's border around the table and its edge cells' lines as one line, where its borders collapse", () => {
+    const sides = (width: string, color: string) => Object.fromEntries(["Top", "Left", "Right", "Bottom"].flatMap((side) => [[`border${side}Width`, width], [`border${side}Style`, "solid"], [`border${side}Color`, color]]));
+    const none = sides("0px", "#000000");
+    const framed = (more: Values = {}) => builders([{ cells: [cellOf("A", { width: 100, border: { borderTopWidth: "2px", borderTopStyle: "solid", borderTopColor: "#ff0000" } })], height: 30 }], { border: none, tableBorder: sides("3px", "#000000"), ...more });
+    const said = "rows[0].columns[0].contents[0]: the border around it and the lines of its cells at its edges are two lines in the builder's table, one in a Table whose borders collapse";
+    expect(fromDesign(framed(), { displayMode: "web" }).report).toEqual([said]);
+    expect(fromDesign(framed(), { displayMode: "document" }).report).toEqual([said]);
+    // An Email's Table draws both, and so does one whose cells keep a line each.
+    expect(fromDesign(framed(), { displayMode: "email" }).report).toEqual([]);
+    expect(fromDesign(framed({ borderCollapse: "separate" }), { displayMode: "web" }).report).toEqual([]);
+    // No line of a cell's at the table's edge: nothing to merge.
+    expect(fromDesign(builders([{ cells: [cellOf("A", { width: 100 })], height: 30 }], { border: none, tableBorder: sides("3px", "#000000") }), { displayMode: "web" }).report).toEqual([]);
   });
 
   it("reads a header's or a footer's words with no line height of their own at the page's, as the builder draws them, not the content's", () => {
@@ -1159,6 +2130,17 @@ describe("a custom component that's a band of its own", () => {
     expect(JSON.stringify(design)).toContain("Launch");
     expect(report.join("\n")).toContain("HTML block");
   });
+
+  it("goes as one in a root that places what it holds across it, which a band spans", () => {
+    const Band = component({ type: "acme.Band", label: "Band", props: {}, render: () => <Section><Text>Band words</Text></Section> });
+    for (const alignItems of ["start", "center", "end", "stretch"] as const) {
+      for (const root of [<Email key="e" style={{ alignItems }}><Band /></Email>, <Page key="p" style={{ alignItems }}><Band /></Page>]) {
+        const { design } = toDesign(root);
+        expect(blocks(design).map((content) => content.type), alignItems).toEqual(["html"]);
+        expect(String(blocks(design)[0].values.html), alignItems).toContain("Band words");
+      }
+    }
+  });
 });
 
 describe("what the builder can't hold", () => {
@@ -1168,6 +2150,183 @@ describe("what the builder can't hold", () => {
     const { design, report } = toDesign(<Email><Text>Rated <Image src={{ src: "https://x.test/s.png", width: 80, height: 16 }} alt="five stars" /> by customers</Text></Email>);
     expect(report.join("\n")).toContain("an Image in a run of text");
     expect(JSON.stringify(design)).toContain("five stars");
+  });
+
+  it("keeps a text, a heading, a list, a link or a button with part of it hidden on phones or on desktops as an HTML block that still hides it, and says so", () => {
+    const html = (design: any) => String(blocks(design)[0].values.html);
+    const why = (tool: "text" | "button") => (tool === "button" ? "part of a button's label hidden on phones or on desktops isn't something the builder's button holds" : "part of a text hidden on phones or on desktops (words, a link, a list item) isn't something the builder's text holds");
+    for (const [device, other] of [["mobile", "desktops"], ["desktop", "phones"]] as const) {
+      const hidden = { [device]: true };
+      const words = `on ${other} only`;
+      const parts: Array<[string, React.ReactElement, "text" | "button"]> = [
+        ["words in a Text", <Text key="t">Shown <Span hidden={hidden}>{words}</Span></Text>, "text"],
+        ["a link in a Text", <Text key="t">Shown <Link href="https://x.test" hidden={hidden}>{words}</Link></Text>, "text"],
+        ["words in a Heading", <Heading key="t">Shown <Span hidden={hidden}>{words}</Span></Heading>, "text"],
+        ["a list item", <List key="t"><ListItem>Shown</ListItem><ListItem hidden={hidden}>{words}</ListItem></List>, "text"],
+        ["words in a list item", <List key="t"><ListItem>Shown <Span hidden={hidden}>{words}</Span></ListItem></List>, "text"],
+        ["words in a Link of its own", <Link key="t" href="https://x.test">Shown <Span hidden={hidden}>{words}</Span></Link>, "text"],
+        ["words in a Button's label", <Button key="t" href="https://x.test">Shown <Span hidden={hidden}>{words}</Span></Button>, "button"],
+      ];
+      for (const [name, part, tool] of parts) {
+        // On its own, and in a column narrower than its root (the first of two), where it's drawn at its own width:
+        // it's hidden where its root hides things all the same, an Email's width and 20px (600px wide here), a Page's 480px.
+        const places: Array<[string, (block: React.ReactElement) => React.ReactElement, string]> = [
+          ["", (block) => block, "root.children[0]"],
+          [" in a column", (block) => <Row><Column>{block}</Column><Column><Text>Beside it</Text></Column></Row>, "root.children[0].children[0].children[0]"],
+        ];
+        for (const [where, placed, path] of places) {
+          for (const [root, rootName, phone] of [[<Email key="e">{placed(part)}</Email>, "Email", 620], [<Page key="p">{placed(part)}</Page>, "Page", 480]] as const) {
+            const at = `${name} hidden on ${device}${where}, in a ${rootName}`;
+            const { design, report } = toDesign(root);
+            expect(blocks(design)[0].type, at).toEqual("html");
+            expect(hidesOn(html(design), words, device, phone), at).toBe(true);
+            expect(report, at).toEqual([`${path}: ${why(tool)}: it's an HTML block of its own markup in the builder (it can be moved, not edited)`]);
+          }
+        }
+      }
+    }
+    // The check reads where words are hidden: an HTML block's words shown everywhere aren't hidden anywhere.
+    const shown = toDesign(<Email><Text>Rated <Image src={{ src: "https://x.test/s.png", width: 80, height: 16 }} alt="five stars" /> by customers</Text></Email>).design;
+    expect([hidesOn(html(shown), "by customers", "mobile", 620), hidesOn(html(shown), "by customers", "desktop", 620)]).toEqual([false, false]);
+    // And what's hidden is what holds them, not something before them.
+    expect(hidesOn('<style>@media (max-width: 620px){.ehide1{display:none!important}}</style><p><span class="ehide1"></span>secret</p>', "secret", "mobile", 620)).toBe(false);
+  });
+
+  it("hides what a table holds where its Email does, in a column narrower than the Email", () => {
+    const table = (
+      <Table>
+        <TableRow>
+          <TableCell>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></TableCell>
+        </TableRow>
+      </Table>
+    );
+    const { design } = toDesign(<Email width={640}><Row><Column>{table}</Column><Column><Text>Beside it</Text></Column></Row></Email>);
+    expect(hidesOn(String(blocks(design)[0].values.html), "on desktops only", "mobile", 660)).toBe(true);
+  });
+
+  it("draws an HTML block as wide as its stack gives it, so a share of it the block takes is taken once", () => {
+    for (const [root, name] of [[Email, "Email"], [Page, "Page"]] as const) {
+      const Root = root as React.FC<{ width: number; children: React.ReactNode }>;
+      const html = String(blocks(toDesign(<Root width={600}><Text style={{ width: "50%" }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text></Root>).design)[0].values.html);
+      // Half of the 600px the root gives it, as Elements draws it: in 600px, not in its own 300px.
+      expect(html, name).toContain("max-width:600px");
+      expect(html, name).toMatch(/width(="|:)50%/);
+      expect(html, name).not.toContain("max-width:300px");
+      // A Row's child is its cell, which it fills, as Elements draws it: its half is the Row's, taken already.
+      const cell = String(blocks(toDesign(<Root width={600}><Row><Text style={{ width: "50%" }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text><Text>Beside it</Text></Row></Root>).design)[0].values.html);
+      expect(cell, name).toContain("max-width:300px");
+      expect(cell, name).not.toContain("50%");
+      // A Button there fills its cell too, as it does in a Row, not as wide as its label, as it would be in a stack.
+      const button = String(blocks(toDesign(<Root width={600}><Row><Button href="https://x.test" style={{ width: "50%" }}>Buy <Span hidden={{ mobile: true }}>now</Span></Button><Text>Beside it</Text></Row></Root>).design)[0].values.html);
+      expect(button, name).toMatch(name === "Email" ? /<table [^>]*width="100%"[^>]*><tr><td align="center" bgcolor/ : /<a [^>]*style="flex:1 1 0%;/);
+      // Where its Row stays side by side on phones, its phone width is its cell's there, which a builder column has
+      // none of: not taken again inside it, and said.
+      const sideBySide = toDesign(<Root width={600}><Row stackOnMobile={false}><Text style={{ width: "50%", mobile: { width: "25%" } }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text><Text>Beside it</Text></Row></Root>);
+      const kept = String(blocks(sideBySide.design)[0].values.html);
+      expect(kept, name).not.toMatch(/50%|25%/);
+      expect(sideBySide.report, name).toContain("root.children[0].children[0]: the builder's column has no place for mobile.width: left out");
+      // A phone limit is its own there, in its cell, as Elements draws it: kept, and not said.
+      const limited = toDesign(<Root width={600}><Row stackOnMobile={false}><Text style={{ flex: 2, mobile: { maxWidth: 120 } }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text><Text>Beside it</Text></Row></Root>);
+      expect(String(blocks(limited.design)[0].values.html), name).toContain("max-width:120px!important");
+      expect(limited.report.join("\n"), name).not.toContain("left out");
+      // One that's a share: in an Email, of its cell, kept; in a Page, where it's its cell, of the Row: left out, and said.
+      const share = toDesign(<Root width={600}><Row stackOnMobile={false}><Text style={{ mobile: { maxWidth: "50%" } }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text><Text>Beside it</Text></Row></Root>);
+      const shared = String(blocks(share.design)[0].values.html);
+      if (name === "Email") {
+        expect(shared).toContain("50%!important");
+        expect(share.report.join("\n")).not.toContain("left out");
+      } else {
+        expect(shared).not.toContain("50%");
+        expect(share.report).toContain("root.children[0].children[0]: the builder's column has no place for mobile.maxWidth: left out");
+      }
+      // Where its Row stacks on phones, they're its own there, in its full-width cell, as Elements draws it; a limit in
+      // px is its own on desktop too, and one that's a share of the Row is the Row's.
+      const stacking = toDesign(<Root width={600}><Row><Text style={{ maxWidth: "50%", mobile: { maxWidth: 80 } }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text><Text>Beside it</Text></Row></Root>);
+      const own = String(blocks(stacking.design)[0].values.html);
+      expect(own, name).toContain("max-width:80px!important");
+      expect(own, name).not.toContain("50%");
+      expect(stacking.report.join("\n"), name).not.toContain("left out");
+      // Your own element there is what it renders, which takes its share of the Row where it renders it: the Row's too,
+      // and said where it's its phone width in a Row that stays side by side.
+      const Half = component({ type: "acme.Half", label: "Half", props: {}, render: () => <Text style={{ width: "50%", mobile: { width: "25%" } }}>Half of the row</Text> });
+      const custom = toDesign(<Root width={600}><Row stackOnMobile={false}><Half /><Text>Beside it</Text></Row></Root>);
+      const drawn = String(blocks(custom.design)[0].values.html);
+      expect(drawn, name).toContain("Half of the row");
+      expect(drawn, name).toContain("max-width:300px");
+      expect(drawn, name).not.toMatch(/50%|25%|max-width:150px/);
+      expect(custom.report, name).toContain("root.children[0].children[0]: the builder's column has no place for mobile.width: left out");
+    }
+  });
+
+  it("draws an HTML block in its root's direction", () => {
+    const text = <Text>مرحبا <Span hidden={{ mobile: true }}>بالعالم</Span></Text>;
+    const lockedHtml = (root: React.ReactElement) => String(blocks(toDesign(root).design)[0].values.html);
+    const email = lockedHtml(<Email dir="rtl">{text}</Email>);
+    expect(email).toMatch(/<div [^>]*dir="rtl"/);
+    expect(email).toContain("text-align:right");
+    expect(lockedHtml(<Page dir="rtl">{text}</Page>)).toContain("text-align:right");
+  });
+
+  it("switches an HTML block in a column to phones where its root does, and fills its column there", () => {
+    const text = <Text style={{ mobile: { fontSize: 30 } }}>Shown <Span hidden={{ mobile: true }}>on desktops only</Span></Text>;
+    const columns = <Row><Column>{text}</Column><Column><Text>Beside it</Text></Column></Row>;
+    for (const [root, phone] of [[<Email key="e" width={600}>{columns}</Email>, 620], [<Page key="p" width={600}>{columns}</Page>, 480]] as const) {
+      const html = String(blocks(toDesign(root).design)[0].values.html);
+      const onPhones = [...html.matchAll(/@media \(([^)]*)\)\{((?:[^{}]*\{[^{}]*\})*)\}/g)].filter(([, query]) => query === `max-width: ${phone}px`).map(([, , rules]) => rules).join("");
+      // Its phone size where its root's phone styles start, not at its own 300px.
+      expect(onPhones, `${phone}`).toMatch(/\{font-size:30px!important/);
+      expect(html, `${phone}`).not.toMatch(/@media \(max-width: 3\d\dpx\)/);
+      // Its 300px content as wide as its column there, where the columns stack.
+      const capped = /(?:<table|<main)[^>]*class="(\w+)"[^>]*style="(?:width:100%;)?max-width:300px/.exec(html)?.[1];
+      expect(onPhones, `${phone}`).toContain(`.${capped}{max-width:none!important}`);
+    }
+    // In a column narrower than a page can be (100px), the box it's drawn in fills its column there too.
+    for (const [Root, phone] of [[Email, 620], [Page, 480]] as const) {
+      const R = Root as React.FC<{ width: number; children: React.ReactNode }>;
+      const html = String(blocks(toDesign(<R width={600}><Row><Column style={{ width: 100 }}>{text}</Column><Column><Text>Beside it</Text></Column></Row></R>).design)[0].values.html);
+      const onPhones = [...html.matchAll(/@media \(([^)]*)\)\{((?:[^{}]*\{[^{}]*\})*)\}/g)].filter(([, query]) => query === `max-width: ${phone}px`).map(([, , rules]) => rules).join("");
+      const box = /class="(\w+)"[^>]*style="[^"]*width:100px/.exec(html)?.[1];
+      expect(onPhones, `${phone}`).toMatch(new RegExp(`\\.${box}\\{width:100%!important`));
+    }
+  });
+
+  it("places a block of its own width in its HTML block where its stack does, and not by a Row's alignItems, which is up and down", () => {
+    const button = <Button href="https://x.test">Buy <Span hidden={{ mobile: true }}>now</Span></Button>;
+    const lockedHtml = (root: React.ReactElement) => String(blocks(toDesign(root).design)[0].values.html);
+    // As Elements places it: in an Email, a cell aligned to that side around it; in a Page, its align-self.
+    expect(lockedHtml(<Email><Column style={{ alignItems: "end" }}>{button}</Column></Email>)).toContain('<td align="right">');
+    expect(lockedHtml(<Page><Column style={{ alignItems: "center" }}>{button}</Column></Page>)).toMatch(/<a [^>]*style="align-self:center;/);
+    expect(lockedHtml(<Page><Row style={{ alignItems: "center" }}>{button}<Text>Beside it</Text></Row></Page>)).not.toMatch(/align-self:center|align-items:center/);
+    // A stack that starts what it holds, in a root that ends what it holds: its own place, not the root's.
+    expect(lockedHtml(<Page style={{ alignItems: "end" }}><Column style={{ alignItems: "start" }}>{button}</Column></Page>)).toMatch(/<a [^>]*style="align-self:flex-start;/);
+    expect(lockedHtml(<Email style={{ alignItems: "end" }}><Column style={{ alignItems: "start" }}>{button}</Column></Email>)).not.toContain('<td align="right">');
+  });
+
+  it("keeps a text hidden on phones or on desktops as a whole as the builder's text, hidden there", () => {
+    const { design, report } = toDesign(<Email><Text hidden={{ mobile: true }}>Shown <Span style={{ fontWeight: 700 }}>on desktops</Span></Text></Email>);
+    expect(blocks(design).map((content) => [content.type, content.values._override?.mobile?.hideMobile])).toEqual([["paragraph", true]]);
+    expect(report).toEqual([]);
+  });
+
+  it("hides an HTML block where what it's drawn from is hidden, as the builder's block, so the space around it goes too", () => {
+    for (const [name, hidden, key] of [["phones", { mobile: true }, "mobile.hideMobile"], ["desktops", { desktop: true }, "desktop.hideDesktop"]] as const) {
+      const other = name === "phones" ? { desktop: true } : { mobile: true };
+      // A custom element hidden where what it renders is.
+      const Card = component({ type: "acme.HiddenCard", label: "Card", props: {}, render: () => <Text hidden={hidden}>A card</Text> });
+      const parts: Array<[string, React.ReactElement]> = [
+        ["Text", <Text key="t" hidden={hidden}>Shown <Span hidden={other}>at times</Span></Text>],
+        ["Layer", <Layer key="l" hidden={hidden} style={{ height: 40 }}><Text>Over it</Text></Layer>],
+        ["custom element", <Card key="c" />],
+      ];
+      for (const [what, part] of parts) {
+        const { design } = toDesign(<Page style={{ gap: 24 }}><Text>Before</Text>{part}<Text>After</Text></Page>);
+        const [, locked] = blocks(JSON.parse(JSON.stringify(design)));
+        const [device, flag] = key.split(".");
+        expect([locked.type, locked.values._override?.[device]?.[flag]], `${what} on ${name}`).toEqual(["html", true]);
+        // Read back hidden there, the space before it with it.
+        expect(JSON.stringify(collectTemplate(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "web" }).element).document!.root)).toContain(`"hidden":${JSON.stringify(hidden)}`);
+      }
+    }
   });
 
   it("says what it leaves out of text", () => {
@@ -1217,6 +2376,13 @@ describe("a design read back", () => {
     expect(read("text", { text: "a" }, { height: "120px" }).tree).toContain('"height":120');
     expect(read("text", { text: "a" }, { minWidth: "120px" }).tree).toContain('"minWidth":120');
     expect(read("text", { text: "a" }, { maxWidth: "200px", _override: { mobile: { maxWidth: "120px" } } }).tree).toContain('"mobile":{"maxWidth":120');
+  });
+
+  it("reads a document's margin of auto as its page size's, and a size it doesn't know as A4's, even one named like an object's own key", () => {
+    const margin = (documentSize: string) => collectTemplate(fromDesign({ body: { values: { documentSize, documentMargin: "auto" }, rows: [] } }, { displayMode: "document" }).element).document!.root.props?.margin;
+    // A5's margin is 48px, a Document's own: it sets none.
+    expect(margin("A5")).toBeUndefined();
+    for (const size of ["Letter", "B5", "constructor", "toString"]) expect(margin(size)).toEqual({ top: 96, right: 96, bottom: 96, left: 96 });
   });
 });
 
