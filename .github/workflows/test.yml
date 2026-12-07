@@ -187,13 +187,15 @@ jobs:
       # and read back (12,476 bytes more, 555,240 measured); 560,600 bytes for the room a Row's children leave as columns
       # of space, a Row's child filling its column, the Row's side lines in its edge columns, its lines on its columns where
       # it turns them off on phones, and a column's phone border read back (5,267 bytes more than main's 554,877, 560,144
-      # measured).
+      # measured); 562,200 bytes for a padded Divider's own width in a Page and a Document, a child's phone width and its
+      # phone limit that's a share of the Row left out and reported in a Row that stays side by side, and a width the
+      # template didn't write kept out of the report (1,623 bytes more, 561,767 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=560600
+          MAX_SIZE=562200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
