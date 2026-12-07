@@ -9,6 +9,8 @@ import { problemsOf } from "./check";
 import { CONTENT } from "./manifest";
 import { videoParts, type Node } from "@hyper-elements/core";
 import { obj, videoUrl, type Context } from "./reading";
+import { HtmlDefaults } from "./tool-defaults";
+import { sayUnread } from "./unread";
 import type { Values } from "./values";
 
 /** The value an HTML block carries its tool's values in. */
@@ -67,23 +69,19 @@ export function readDrawnFrom(values: Values, context: Context, read: ReadTool):
     return undefined;
   }
   // The reader leaves nothing out of the values toDesign() writes: of carried values it says it leaves something out of
-  // (a menu item's link it can't read, a hidden property that doesn't parse), the markup is what went. What it only
-  // notes (an email service's tag in a menu item's words) doesn't count, nor do the block's own settings (an anchor an
-  // editor user gave it): read alone, the carried values don't hold those.
-  const carried: string[] = [];
-  read(tool, toolsOwn(own as Values), { ...context, say: (message) => carried.push(message), note: () => {} });
-  if (carried.length) {
+  // (a menu item's link it can't read, a hidden property that doesn't parse), or that the template's check would (a
+  // menu item's words too long), the markup is what went. What it only notes doesn't count (an email service's tag in a
+  // menu item's words, an item whose link isn't set yet). They're read alone here: what the block holds for itself (a
+  // padding or an id an editor user gave it) is the block's, and is checked with the rest of the template.
+  const carried = toolsOwn(own as Values);
+  const left: string[] = [];
+  const alone = read(tool, carried, { ...context, say: (message) => left.push(message), note: () => {} });
+  if (left.length || !alone.length || alone.some((node) => problemsOf(node).length)) {
     notWritten();
     return undefined;
   }
-  const block = Object.fromEntries(Object.entries(values).filter(([key]) => CONTENT.includes(key)));
-  // What the reader says is said only where the block is read by it.
-  const said: string[] = [];
-  const nodes = read(tool, merge(toolsOwn(own as Values), block), { ...context, say: (message) => said.push(message) });
-  if (!nodes.length || nodes.some((node) => problemsOf(node).length)) {
-    notWritten();
-    return undefined;
-  }
-  for (const message of said) context.say(message);
+  const nodes = read(tool, merge(carried, Object.fromEntries(Object.entries(values).filter(([key]) => CONTENT.includes(key)))), context);
+  // What else the block holds isn't read: said, as of any HTML block.
+  sayUnread("html", Object.fromEntries(Object.entries(values).filter(([key]) => !CONTENT.includes(key))), HtmlDefaults, context.say);
   return nodes;
 }

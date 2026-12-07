@@ -492,6 +492,29 @@ describe("toDesign", () => {
     expect(email.report).toEqual(said);
   });
 
+  it("keeps a Document's Menu a Menu whatever its HTML block holds for itself, and says of it what's said of a menu block's", () => {
+    const menu = <Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />;
+    const at = "rows[0].columns[0].contents[0]";
+    for (const [set, said] of [
+      // What a template can't take is left out by its check, the Menu kept.
+      [(values: Values) => (values._meta = { htmlID: "2nav", htmlClassNames: "u_content_html" }), [`root.children[0]: its id "2nav" isn't one a template takes: left out`]],
+      [(values: Values) => (values.containerPadding = "-5px"), [`root.children[0]: its style padding {"top":-5,"right":-5,"bottom":-5,"left":-5} (top can't be less than 0, not -5) isn't one a Column takes: left out`]],
+      // What isn't read is said: a value no reader knows, the settings of a device Elements has none for.
+      [(values: Values) => Object.assign(values, { _languages: { fr: { text: "Tarifs" } }, hideTablet: true }), [`${at}: its _languages {"fr":{"text":"Tarifs"}} isn't read: left out`, `${at}: its hideTablet true isn't read: left out`]],
+      [(values: Values) => (values._override = { tablet: { hideTablet: true } }), [`${at}: its settings for tablets aren't read: left out`]],
+    ] as const) {
+      // A Document's HTML block, and an Email's menu block, which says the same.
+      for (const [root, displayMode] of [[<Document key="d">{menu}</Document>, "document"], [<Email key="e">{menu}</Email>, "email"]] as const) {
+        const design = JSON.parse(JSON.stringify(toDesign(root).design));
+        set(blocks(design)[0].values);
+        const back = fromDesign(design, { displayMode });
+        expect(back.code, displayMode).toContain(`<Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />`);
+        expect(back.code, displayMode).not.toContain("<Html");
+        expect(back.report, displayMode).toEqual(said);
+      }
+    }
+  });
+
   it("writes a Document's Menu's and Video's id once, on its HTML block, and reads it back", () => {
     const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
     const { design } = toDesign(
