@@ -104,6 +104,14 @@ describe("email HTML", () => {
     expect(outlookOnly(body)).toBe('<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" align="center"><tr><td></td></tr></table>');
   });
 
+  it("keeps a link's class of its own beside its hiding and hover classes", () => {
+    const { head, body } = render(email([{ type: "Text", children: [{ type: "Link", props: { href: "https://example.com", attrs: { class: "cta" } }, hover: { color: "#00ff00" }, hidden: { mobile: true }, children: ["Go"] }] }]));
+    const classes = /<a [^>]*class="([^"]+)"/.exec(body)![1].split(" ");
+    expect(classes).toContain("cta");
+    expect(classes.filter((name) => head.includes(`.${name}:hover,.${name}:focus-visible{color:#0f0!important}`))).toHaveLength(1);
+    expect(classes.filter((name) => head.includes(`.${name}{display:none!important}`))).toHaveLength(1);
+  });
+
   it("writes a button as a table: its colors on the cell, its padding on the link and as Outlook's cell padding", () => {
     const { body, head } = render(
       email([

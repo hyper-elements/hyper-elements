@@ -107,6 +107,14 @@ describe("web HTML", () => {
     expect(() => web(page([]), { classPrefix: "1x" })).toThrow(/class prefix/);
   });
 
+  it("keeps a Link's class of its own beside its hover and hiding classes, as a Button's", () => {
+    const { head, body } = web(page([{ type: "Text", children: [{ type: "Link", props: { href: "https://example.com", attrs: { class: "cta" } }, hover: { color: "#00ff00" }, hidden: { mobile: true }, children: ["Go"] }] }]));
+    const classes = /<a [^>]*class="([^"]+)"/.exec(body)![1].split(" ");
+    expect(classes).toContain("cta");
+    expect(classes.filter((name) => head.includes(`.${name}:hover,.${name}:focus-visible{color:#0f0!important}`))).toHaveLength(1);
+    expect(classes.filter((name) => head.includes(`.${name}{display:none!important}`))).toHaveLength(1);
+  });
+
   it("hides an Svg's shape where it's hidden: on phones, on desktop, or on both", () => {
     const shape = (hidden?: Record<string, boolean>) => ({ type: "Rect", props: { width: 10, height: 10 }, style: { fill: "#ff0000" }, ...(hidden ? { hidden } : {}) });
     const { head, body } = web(page([{ type: "Svg", props: { width: 40, height: 10 }, children: [shape(), shape({ mobile: true }), shape({ desktop: true }), shape({ mobile: true, desktop: true })] }]));
