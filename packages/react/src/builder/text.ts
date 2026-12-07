@@ -183,26 +183,27 @@ export function tooDeep(html: string): boolean {
 
 /** Whether the HTML has blocks of its own (a `<p>`, a list) rather than lines. */
 const blocky = (html: string) => /<\s*(p|ul|ol|h[1-6])\b/i.test(html);
-const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start"]);
+const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "background-color"]);
 
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
- * one: its line height without a unit the multiple CSS makes it, and its font size (px) its own.
+ * one: its line height without a unit the multiple CSS makes it, and its font size (px) its own. `images` reads an image
+ * in a paragraph as an Image in its Text (a text tool's).
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
-  const runs = (inner: string, bold = weight): Child[] => {
-    const read = parseRuns(inner, { weight: bold, links, builder: true });
+  const runs = (inner: string, bold = weight, image = false): Child[] => {
+    const read = parseRuns(inner, { weight: bold, links, builder: true, images: images && image });
     left.push(...read.left);
     return mergeTags(read.children, pages);
   };
   const NONE = { top: 0, bottom: 0 };
-  if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html) }, margin: NONE }], left };
+  if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
   const parts: TextPart[] = [];
   let inline = "";
   const flush = () => {
-    if (inline.trim()) parts.push({ node: { type: "Text", children: runs(inline) }, margin: NONE });
+    if (inline.trim()) parts.push({ node: { type: "Text", children: runs(inline, weight, true) }, margin: NONE });
     inline = "";
   };
   // The top level: `<p>`s, headings and lists as blocks, what's between them as lines.
@@ -220,7 +221,7 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     const inner = html.slice(match.index! + match[0].length, end.start);
     flush();
     if (tag === "p") {
-      const part = readParagraph(match[3], inner, runs, fontSize, left, cell);
+      const part = readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell);
       if (part) parts.push(part);
     } else if (tag[0] === "h") parts.push(readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
     else parts.push(readList(tag, match[3], inner, runs, fontSize, left));
@@ -270,7 +271,7 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
   return { node: { type: "Heading", props: { level, ...(dir ? { dir } : {}) }, style: css, children: runs(inner, weight ?? 700) }, margin: margin ?? { top: 0, bottom: 0 } };
 }
 
-/** A `<p>` as a Text: its line height, alignment, direction and indent its own, its margins none but its style's. */
+/** A `<p>` as a Text: its line height, alignment, direction, indent and background its own, its margins none but its style's. */
 function readParagraph(attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], cell = false): TextPart | undefined {
   const d = declarations(styleOf(attrs));
   const own: Record<string, Json> = {};
@@ -287,6 +288,12 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
     else left.push(`a paragraph's font size ${d["font-size"]}`);
   }
   if (d["text-align"] !== undefined) own.textAlign = d["text-align"];
+  // Its background, which its editor draws behind its words and indent (its margins and its block's padding outside).
+  if (d["background-color"] !== undefined) {
+    const value = color(d["background-color"]);
+    if (value) own.backgroundColor = value;
+    else left.push(`a paragraph's background ${d["background-color"]}`);
+  }
   const indent = d["padding-inline-start"] === undefined ? 0 : length(d["padding-inline-start"], fontSize);
   if (indent === undefined) left.push(`a paragraph's indent ${d["padding-inline-start"]}`);
   const margin = margins(d, 0, fontSize);

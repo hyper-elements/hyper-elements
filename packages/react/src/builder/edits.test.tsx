@@ -525,7 +525,7 @@ describe("an edit this adapter's review found lost", () => {
     expect(JSON.stringify(tree(back.element))).not.toContain('"textAlign":"right"');
   });
 
-  it("reads a text's own link style (its links' color and underline), and says a hover style a page draws", () => {
+  it("reads a text's own link style (its links' color and underline), and their hover where it's another", () => {
     const { design, values } = one(
       <Email>
         <Text>Hello</Text>
@@ -537,7 +537,12 @@ describe("an edit this adapter's review found lost", () => {
     expect(back.report).toEqual([]);
     expect((tree(back.element).children as Node[])[0].children).toEqual(["See ", { type: "Link", props: { href: "https://x.test" }, style: { color: "#aabbcc", textDecoration: "none" }, children: ["help"] }]);
     values.linkStyle.linkHoverColor = "#000000";
-    expect(fromDesign(design, { displayMode: "web" }).report).toEqual([expect.stringContaining("its links' hover style, which a page draws, has no place")]);
+    values.linkStyle.linkHoverUnderline = true;
+    for (const displayMode of ["email", "web"] as const) {
+      const hovered = fromDesign(design, { displayMode });
+      expect(hovered.report).toEqual([]);
+      expect((tree(hovered.element).children as Node[])[0].children![1]).toMatchObject({ type: "Link", hover: { color: "#000000", textDecoration: "underline" } });
+    }
   });
 
   it("says each value the builder draws that the template doesn't hold, and nothing for one that draws nothing", () => {

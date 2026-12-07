@@ -3,10 +3,11 @@
  * editor shows it, or `report` says what didn't.
  */
 import { readdirSync, readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Email, Heading, LineBreak, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Email, Heading, LineBreak, render, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -202,6 +203,63 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     cell.textJson = lexical([words("Hi "), mergeTag({ name: "First Name", value: "{{first_name}}" })]);
     cell.text = "<p>Hi {{first_name}}</p>";
     expect(read(holding(tool)).report).toEqual([expect.stringContaining("a table cell's rich text: its merge tags' labels and samples, which a MergeTag doesn't hold: left out")]);
+  });
+});
+
+describe("what the editor draws that Elements holds, read so (where its text was an Html block of its markup)", () => {
+  const paragraphs = (values: Record<string, unknown>) => {
+    const tool = toolOf("paragraph");
+    Object.assign(tool.values, values);
+    return read(holding(tool));
+  };
+  const block = (children: unknown[], style?: string) => ({ type: "extended-paragraph", version: 1, format: "", indent: 0, direction: null, textFormat: 0, textStyle: "", ...(style ? { style } : {}), children });
+  const rich = (...children: unknown[]) => JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children } });
+  const legacy = (text: string, type = "text") => {
+    const tool = toolOf(type === "heading" ? "heading" : "paragraph");
+    tool.type = type;
+    delete tool.values.textJson;
+    tool.values.text = text;
+    return read(holding(tool));
+  };
+
+  it("a paragraph's own background, behind its words: its block's padding is around it", () => {
+    const out = paragraphs({ textJson: rich(block([words("Shaded")], "background-color: #ffff00"), block([words("Plain")])), containerPadding: "10px" });
+    expect(out.report).toEqual([]);
+    const [shaded, plain] = out.root.children;
+    expect(shaded).toMatchObject({ type: "Column", style: { padding: { top: 10, right: 10, bottom: 0, left: 10 } }, children: [{ type: "Text", style: { backgroundColor: "#ffff00" }, children: ["Shaded"] }] });
+    expect(shaded.children[0].style.padding).toBeUndefined();
+    expect(plain).toMatchObject({ type: "Text", style: { padding: { top: 0, right: 10, bottom: 10, left: 10 } }, children: ["Plain"] });
+  });
+
+  it("a link's class, data- attributes, download and rel, in its attrs", async () => {
+    const link = { type: "extended-link", version: 1, url: "https://x.test/f.pdf", target: "_blank", rel: "nofollow", className: "cta", customAttrs: { "data-id": "7" }, download: "f.pdf", format: "", indent: 0, direction: null, children: [words("Get it")] };
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([link]));
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    expect((collectTemplate(back.element).document!.root.children![0] as any).children[0]).toMatchObject({ type: "Link", props: { attrs: { class: "cta", "data-id": "7", download: "f.pdf", rel: "nofollow" } }, children: ["Get it"] });
+    const a = new JSDOM((await render(back.element)).html).window.document.querySelector("a")!;
+    expect(["class", "data-id", "download", "rel", "target"].map((name) => a.getAttribute(name))).toEqual(["cta", "7", "f.pdf", "nofollow", "_blank"]);
+  });
+
+  it("an underline and a strike in one run's style, as a Span of each (as its format bits are read)", () => {
+    const out = paragraphs({ textJson: rich(block([{ ...words("Both"), style: "text-decoration: underline line-through;" }])) });
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0].children).toEqual([{ type: "Span", style: { textDecoration: "underline" }, children: [{ type: "Span", style: { textDecoration: "line-through" }, children: ["Both"] }] }]);
+  });
+
+  it("an image in a legacy text tool's text, as an Image in its Text (a heading's still its markup)", () => {
+    const out = legacy('<p><img src="https://x.test/a.png" width="20"></p>');
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: [{ type: "Image", props: { src: "https://x.test/a.png" }, style: { width: 20 } }] });
+    expect(legacy('<p><img src="https://x.test/a.png" width="20" onerror="x()"></p>').report.join("\n")).toContain("an image with attributes an Image doesn't take");
+    expect(legacy('<img src="https://x.test/a.png">', "heading").report.join("\n")).toContain("it's an Html block of its markup");
+  });
+
+  it("white space between a legacy text tool's paragraphs, which it doesn't draw, as nothing", () => {
+    const out = legacy("<div>\n<div>inlineFontControls</div>\n</div>");
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["inlineFontControls"] });
   });
 });
 

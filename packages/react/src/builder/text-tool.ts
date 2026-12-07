@@ -29,7 +29,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
-  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5 });
+  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text" });
   if (rich.markup) left.push(rich.markup);
   // An email service's tag ({% if %}, <%name%>) is written as it is for the service to fill in, as today's writers do.
   if (serviceTag(html)) left.push("an email service's tag, kept as written");
@@ -38,12 +38,10 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const id = givenId(values);
   const props = defined({ ...(level && level !== 1 ? { level } : {}), dir: str(values.textDirection), ...hidden.props });
   const visibility = { ...hiddenOn(values), ...hidden.hidden };
-  // Its links' style where it's its own (the builder's link style), as Elements 0.2's components read it; a hover style a page draws, said.
-  const linkStyle = linkStyleOf(values, context.mode);
-  if (linkStyle === null) context.say("its links' hover style, which a page draws, has no place: left out");
-  const links = linkStyle ?? linkStyleOf(values, "email");
+  // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
+  const links = linkStyleOf(values);
   if (left.length) {
-    if (links && Object.keys(links).length) context.say("its links' style isn't kept in its markup: left out");
+    if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out");
     context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
     // What its markup can't hold: its values on phones, its hidden properties.
     const lost = [...Object.keys(phoneText(values)).map((key) => `${key} on phones`), ...Object.keys(hidden.style).filter((key) => !(key in painted))];
@@ -56,6 +54,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const blockDir = str(values.textDirection) ?? context.dir;
   // A list toDesign() wrote has no margins of its own: its rich text can't say so.
   const margined = parts.map((part) => (part.node.type === "List" && listSpace.indent !== undefined ? { ...part, margin: { top: 0, bottom: 0 } } : part));
+  const part = (i: number) => margined[i].node;
   const nodes = margined.map((part, i) => {
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a
     // Text in its styles.
@@ -71,17 +70,19 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     const start = (dir ?? blockDir) === "rtl" ? "right" : "left";
     const space = { top: above, bottom: below, [start]: part.indent ?? 0 } as Partial<Sides>;
     const partProps = own === "List" ? part.node.props : defined({ ...props, ...(part.node.type === "Heading" ? { level: part.node.props!.level } : {}), dir: dir && dir !== blockDir ? dir : props.dir });
-    return { node: make(own, { id: i === 0 ? id : undefined, props: partProps, style: partStyle, mobile, children: part.node.children && (styled(part.node.children as never, links ?? undefined) as Node["children"]) }), space };
+    return { node: make(own, { id: i === 0 ? id : undefined, props: partProps, style: partStyle, mobile, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) }), space };
   });
-  if (boxed) {
-    // Its box's padding is its own (an indent inside it); its place's spacing is a Column's around it.
-    return nodes.map(({ node, space }, i) => {
-      const around = { ...containerPadding, top: i === 0 ? containerPadding.top + (space.top ?? 0) : (space.top ?? 0), bottom: i === nodes.length - 1 ? containerPadding.bottom + (space.bottom ?? 0) : 0 };
-      const indented = space.left || space.right ? { ...node, style: { ...node.style, padding: add((node.style?.padding as Sides | undefined) ?? ZERO, { ...ZERO, left: space.left ?? 0, right: space.right ?? 0 }) as Json } } : node;
-      return placed(indented, around, undefined, phonePadding, visibility);
-    });
-  }
+  // A block in a box of its own: its box's padding is its own (an indent inside it); its place's spacing (its margins
+  // and its block's padding) is a Column's around it.
+  const inBox = ({ node, space }: (typeof nodes)[number], i: number) => {
+    const around = { ...containerPadding, top: i === 0 ? containerPadding.top + (space.top ?? 0) : (space.top ?? 0), bottom: i === nodes.length - 1 ? containerPadding.bottom + (space.bottom ?? 0) : 0 };
+    const indented = space.left || space.right ? { ...node, style: { ...node.style, padding: add((node.style?.padding as Sides | undefined) ?? ZERO, { ...ZERO, left: space.left ?? 0, right: space.right ?? 0 }) as Json } } : node;
+    return placed(indented, around, undefined, phonePadding, visibility);
+  };
+  if (boxed) return nodes.map(inBox);
   return nodes.map(({ node, space }, i) => {
+    // A paragraph with a background of its own is in a box of its own.
+    if (part(i).style?.backgroundColor !== undefined) return inBox({ node, space }, i);
     const padding = some({ top: (i === 0 ? containerPadding.top : 0) + (space.top ?? 0), right: containerPadding.right + (space.right ?? 0), bottom: (i === nodes.length - 1 ? containerPadding.bottom : 0) + (space.bottom ?? 0), left: containerPadding.left + (space.left ?? 0) });
     return make(node.type, { ...node, style: defined({ ...node.style, padding }), mobile: defined({ ...node.mobile, padding: phonePadding }), hidden: visibility });
   });

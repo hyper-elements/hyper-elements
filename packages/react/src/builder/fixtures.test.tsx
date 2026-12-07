@@ -128,9 +128,12 @@ describe("text as the builder's editors write it", () => {
       ["https://x.test/guide", "_blank", "noopener noreferrer"],
       ["https://x.test/faq", "_self", null],
     ]);
-    // Another rel (nofollow) is one a Link doesn't write: the text is its markup.
+    // Another rel (nofollow) is the link's own, in its attrs: drawn as the editor writes it.
     design.body.rows[0].columns[0].contents[2].values.textJson = textJson.replace('"noopener noreferrer"', '"noopener nofollow"');
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup"), LABELS]);
+    const other = fromDesign(design);
+    expect(other.report).toEqual([LABELS]);
+    const rels = [...new JSDOM((await render(other.element)).html).window.document.querySelectorAll("a")].map((a) => a.getAttribute("rel"));
+    expect(rels[0]).toBe("noopener nofollow");
   });
 
   // The fourth block's (a paragraph's) rich text has links as the editor saves them (ExtendedLinkNode's JSON: an `extended-link`, one

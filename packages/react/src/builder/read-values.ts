@@ -190,15 +190,21 @@ export function hidden(values: Values): { mobile?: boolean; desktop?: boolean } 
 
 /**
  * The style legacy gives a block's links where it doesn't take the body's: their color, and no underline where it
- * says none. Null on a page where its hover style is another: for what has no place for that (a text tool read back).
+ * says none; and under the pointer, where that's another (its hover color, its hover underline).
  */
-export function linkStyleOf(values: Values, mode: "email" | "web" | "document"): Record<string, Json> | undefined | null {
+export function linkStyleOf(values: Values): { style?: Record<string, Json>; hover?: Record<string, Json> } {
   const style = values.linkStyle;
-  if (!style || style.inherit !== false) return undefined;
-  const color = typeof style.linkColor === "string" && style.linkColor ? style.linkColor : undefined;
+  if (!style || style.inherit !== false) return {};
+  const filled = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  const color = filled(style.linkColor);
   const underline = style.linkUnderline !== false;
-  if (mode === "web" && (style.linkHoverColor !== style.linkColor || (style.linkHoverUnderline !== false) !== underline)) return null;
-  return { ...(color ? { color } : {}), ...(underline ? {} : { textDecoration: "none" }) };
+  const hoverColor = filled(style.linkHoverColor);
+  const hoverUnderline = typeof style.linkHoverUnderline === "boolean" ? style.linkHoverUnderline : underline;
+  const hover = {
+    ...(hoverColor && hoverColor !== color ? { color: hoverColor } : {}),
+    ...(hoverUnderline !== underline ? { textDecoration: hoverUnderline ? "underline" : "none" } : {}),
+  };
+  return { style: { ...(color ? { color } : {}), ...(underline ? {} : { textDecoration: "none" }) }, ...(Object.keys(hover).length ? { hover } : {}) };
 }
 
 /** The links among runs in the block's link style (in what a link doesn't set itself), and under the pointer. */
@@ -207,7 +213,7 @@ export function styled(runs: Run[], style: Record<string, Json> | undefined, hov
   return runs.map((run) => {
     if (typeof run === "string") return run;
     const children = run.children && styled(run.children, style, hover);
-    if (run.type === "Link") return { ...run, style: { ...style, ...run.style }, ...(Object.keys(hover).length ? { hover } : {}), ...(children ? { children } : {}) };
+    if (run.type === "Link") return { ...run, style: { ...style, ...run.style }, ...(Object.keys(hover).length ? { hover: { ...hover, ...run.hover } } : {}), ...(children ? { children } : {}) };
     return children ? { ...run, children } : run;
   });
 }
