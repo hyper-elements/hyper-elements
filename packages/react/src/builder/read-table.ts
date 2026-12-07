@@ -68,8 +68,8 @@ export function readTable(values: Values, context: Context): Node[] {
   const footers = values.enableFooter === true ? rows(data.footers) : [];
   // Elements prints a Document's header and footer on every page a table runs to. (Only a document has pages: the
   // builder's email and web modes have no such field, and keep it on, so one left off in a document is no matter there.)
-  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to");
-  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to");
+  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
+  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
 
   // The content's fields are the Table's text styles: what its cells take, unless their row or they say otherwise.
   const own = {
@@ -172,7 +172,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (spaced) context.say("a table cell's paragraphs are lines of the cell: their own spacing, indent, alignment and line height are left out");
     // Its paragraphs' direction is the cell's, where they share one.
     const dirs = [...new Set(parts.map((piece) => piece.node.props?.dir as string | undefined))];
-    if (dirs.length > 1) context.say("a table cell's paragraphs in directions of their own are lines of the cell, in the first's direction");
+    if (dirs.length > 1) context.say("a table cell's paragraphs in directions of their own are lines of the cell, in the first's direction", "builder/written-otherwise");
     const dir = dirs[0];
     // An empty cell's paragraph (`<p><br></p>`, as the builder writes one) holds nothing: its line height and direction
     // are still the cell's. Its rich text, where it has one, says which: an empty paragraph, or a line break alone, which
@@ -182,7 +182,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (placeholder && json !== undefined && !emptyParagraph(json)) children.push({ type: "LineBreak" });
     shown.forEach((piece, i) => {
       if (i) children.push({ type: "LineBreak" });
-      if (piece.node.type !== "Text") context.say(`a ${piece.node.type === "List" ? "list" : "heading"} in a table cell, which a TableCell doesn't hold: its words are lines of the cell`);
+      if (piece.node.type !== "Text") context.say(`a ${piece.node.type === "List" ? "list" : "heading"} in a table cell, which a TableCell doesn't hold: its words are lines of the cell`, "builder/written-otherwise");
       children.push(...words(piece.node));
     });
     const line = first.lineHeight;
@@ -300,7 +300,7 @@ export function readTable(values: Values, context: Context): Node[] {
   const total = columns.reduce((sum, w) => sum + w, 0) || 1;
   // (Shares are written to a hundredth: any larger difference is a column's own width.)
   if (columns.some((w) => Math.abs(w - columns[0]) > 0.01) || (columns.length > 0 && columns.every((w) => w === 0))) {
-    if (firsts.some((first) => !first)) context.say("a column with no cell of its own (every cell in it is across columns) has no width of its own in a Table: it shares what's left");
+    if (firsts.some((first) => !first)) context.say("a column with no cell of its own (every cell in it is across columns) has no width of its own in a Table: it shares what's left", "builder/written-otherwise");
     firsts.forEach((first, column) => {
       if (!first) return;
       const [r, c] = first;
@@ -321,7 +321,7 @@ export function readTable(values: Values, context: Context): Node[] {
   const edge = (cells: Node["children"], side: string) => (cells ?? []).some((cell) => typeof cell !== "string" && obj(cell.style?.border)[side] !== undefined);
   const edges: Record<string, Node["children"]> = { top: children[0]?.children, bottom: children[children.length - 1]?.children, left: children.flatMap((row) => (row.children ?? []).slice(0, 1)), right: children.flatMap((row) => (row.children ?? []).slice(-1)) };
   if (context.mode !== "email" && lined && hiddenStyle.borderCollapse !== "separate" && Object.keys(edges).some((side) => frame[side] !== undefined && edge(edges[side], side))) {
-    context.say("the border around it and the lines of its cells at its edges are two lines in the builder's table, one in a Table whose borders collapse");
+    context.say("the border around it and the lines of its cells at its edges are two lines in the builder's table, one in a Table whose borders collapse", "builder/written-otherwise");
   }
   const style = defined({
     ...own,

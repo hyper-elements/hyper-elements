@@ -5,6 +5,7 @@
 import type { Child, Node } from "@hyper-elements/core";
 import React from "react";
 import * as primitives from "../primitives/components";
+import { note } from "./report";
 
 const PRIMITIVE = primitives.PRIMITIVE;
 
@@ -128,7 +129,7 @@ function element(node: Node, indent: string, flat: boolean, path: string, report
 /** The tree as a module: the components it uses imported, a component returning it. What it leaves out goes in `report`. */
 export function printTemplate(root: Node, name = "Template", report: string[] = []): string {
   if (!IDENTIFIER.test(name)) {
-    report.push(`the component's name ${JSON.stringify(name)} isn't one JavaScript can write: it's named Template`);
+    note(report, "", `the component's name ${JSON.stringify(name)} isn't one JavaScript can write: it's named Template`, "builder/written-otherwise");
     name = "Template";
   }
   const used = new Set<string>();

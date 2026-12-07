@@ -106,6 +106,7 @@ const { html, text } = await render(element);
 - `element` renders the builder design. `render(element)` gives HTML and a plain-text body that match the edits, ready to [send](/docs/guides/sending).
 - `code` is the same design as JSX in the new elements.
 - `report` lists what the design can't hold.
+- `issues` holds the same lines as data, in the same order, so an app can sort them without reading them: each one's `code`, its `path` (in the builder design, `rows[0].columns[1].contents[2]`) and the `id` of the row, column or tool it's about. The codes are `builder/left-out` (a value or setting is left out), `builder/block-left-out` (a whole block is), `builder/link-unset` (a link is `"#"` until one is set), `builder/written-otherwise` (kept, written another way) and `builder/markup` (a tool's text is an `Html` block). Treat a code you don't know as `builder/left-out`.
 
 Pass the `displayMode` the builder design was made in: `email` gives an `Email`, `web` a `Page`, `document` a `Document`. Without one, a builder design with a header, a footer or a page break becomes a `Document`, any other an `Email`. `name` sets the component's name in `code`. `fromDesign()` reads builder designs made by `toDesign()`, edited in the builder, or made there from scratch. The builder's own HTML blocks come back as `Html` blocks.
 

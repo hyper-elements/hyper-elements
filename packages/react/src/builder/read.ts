@@ -9,6 +9,7 @@ import { color, fontWeight, font, px, serviceTag, type Sides, type Values } from
 import type { Context } from "./blocks";
 import { readHidden } from "./hide";
 import { withoutMalformed } from "./malformed";
+import { note } from "./report";
 import { readRow } from "./rows";
 import { sayUnread } from "./unread";
 
@@ -39,7 +40,7 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   // A design made in the builder with no mode given is an Email, or a Document where it has a document's parts.
   const breaks = rows.some((row) => arr(obj(row).columns).some((column) => arr(obj(column).contents).some((content) => obj(content).type === "page_break")));
   const mode: DisplayMode = displayMode && Object.hasOwn(ROOTS, displayMode) ? displayMode : headers.length || footers.length || breaks ? "document" : "email";
-  const root = rootOf(mode, values, (message) => report.push(`body: ${message}`));
+  const root = rootOf(mode, values, (message, code) => note(report, "body", message, code));
   sayUnread("body", obj(body.values), undefined, (message) => report.push(`body: ${message}`));
   const context = (where: string): Context => ({
     inherited: { color: (root.style?.color as string | undefined) ?? "#000000", fontFamily: (root.style?.fontFamily as string | undefined) ?? "Arial, Helvetica, sans-serif", fontWeight: (root.style?.fontWeight as number | undefined) ?? 400 },
@@ -47,7 +48,7 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
     dir: (root.props?.dir as string | undefined) ?? "ltr",
     safe: (html) => (toSafeHtml ? toSafeHtml(html) : html),
     document: mode === "document",
-    say: (message) => report.push(`${where}: ${message}`),
+    say: (message, code) => note(report, where, message, code),
   });
   const children: Child[] = [];
   const place = (list: unknown[], part: string) => list.flatMap((row, r) => readRow(obj(row), `${part}[${r}]`, { context, body: values, document: mode === "document", part: mode === "document" && part !== "rows" }));
@@ -73,12 +74,12 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   const webFonts = [...new Set([values, ...items].flatMap(fontsOf).filter((family) => typeof family.url === "string" && family.url && !ownFonts.has(family.label)).map((family) => String(family.label ?? family.value)))];
   if (webFonts.length) report.push(`body: ${webFonts.join(", ")}: web fonts the builder loads from a stylesheet, which a root doesn't take (its fonts are font files): left out, so text shows in the next font of its stack`);
   const tags = [...new Set(wordsIn(all, 12).flatMap((text) => [...text.matchAll(/\[\[\s*[\w.-]+\s*\]\]/g)].map((match) => match[0])))];
-  if (tags.length) report.push(`body: ${tags.join(", ")}: design tags are filled in by the builder, from what it's given: written as they are`);
+  if (tags.length) note(report, "body", `${tags.join(", ")}: design tags are filled in by the builder, from what it's given: written as they are`, "builder/written-otherwise");
   return { ...root, children };
 }
 
 /** The root, from the body's values. */
-function rootOf(mode: DisplayMode, values: Values, say: (message: string) => void): Node {
+function rootOf(mode: DisplayMode, values: Values, say: Context["say"]): Node {
   const type = ROOTS[mode];
   const hidden = readHidden("body", type, values, say);
   const props: Record<string, Json | undefined> = {};
@@ -90,7 +91,7 @@ function rootOf(mode: DisplayMode, values: Values, say: (message: string) => voi
   if (mode === "email" && typeof values.preheaderText === "string" && values.preheaderText.trim()) props.previewText = values.preheaderText;
   // The builder's accessibility title, which its export writes as the page's <title>.
   if (typeof values.accessibilityTitle === "string" && values.accessibilityTitle.trim()) props.title = values.accessibilityTitle;
-  if (mode === "email" && typeof values.preheaderText === "string" && serviceTag(values.preheaderText)) say("its preview text has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in");
+  if (mode === "email" && typeof values.preheaderText === "string" && serviceTag(values.preheaderText)) say("its preview text has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in", "builder/written-otherwise");
   if (["ltr", "rtl", "auto"].includes(values.textDirection)) props.dir = values.textDirection;
   if (mode === "document") {
     if (SIZES.has(values.documentSize) && values.documentSize !== "A4") props.size = values.documentSize;

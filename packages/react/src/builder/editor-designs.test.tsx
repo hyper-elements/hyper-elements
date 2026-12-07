@@ -2,6 +2,8 @@
  * Designs as the builder's editor saves them, read back with fromDesign(): what each block holds comes back as the
  * editor shows it, or `report` says what didn't.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Button, Email, Heading, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
@@ -139,5 +141,60 @@ describe("rich text from before the editor's list migration", () => {
     expect(bullets).toMatchObject({ type: "List", children: [{ type: "ListItem", children: ["One"] }, { type: "ListItem", children: ["Two"] }] });
     expect(bullets.props?.type).toBeUndefined();
     expect(numbers).toMatchObject({ type: "List", props: { type: "number", start: 3 }, children: [{ type: "ListItem", children: ["Three"] }] });
+  });
+});
+
+describe("the report as data", () => {
+  /** A line of the report as text, from its data. */
+  const line = (issue: { path: string; message: string }) => (issue.path ? `${issue.path}: ${issue.message}` : issue.message);
+
+  it("each line in report's order, with its code, its place and its tool's id", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    heading.values._meta.htmlID = "title";
+    button.values.href = { name: "web", values: { href: "" } };
+    paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "text-shadow: 1px 1px 2px #000;" }]);
+    design.body.rows[0].columns[0].contents.push({ type: "survey", values: { _meta: { htmlID: "u_content_survey_1" } } } as never);
+    const out = fromDesign(design);
+    expect(out.issues.map(line)).toEqual(out.report);
+    const at = (place: number) => out.issues.filter((issue) => issue.path === `rows[0].columns[0].contents[${place}]`);
+    expect(at(0)).toEqual([]);
+    expect(at(1)).toEqual([expect.objectContaining({ code: "builder/link-unset", id: button.values._meta.htmlID })]);
+    expect(at(2)).toEqual([expect.objectContaining({ code: "builder/markup", id: paragraph.values._meta.htmlID })]);
+    expect(at(4)).toEqual([expect.objectContaining({ code: "builder/block-left-out", id: "u_content_survey_1" })]);
+    expect(out.issues.find((issue) => issue.message.includes("text-shadow"))).toBeDefined();
+  });
+
+  it("a line about a value the template doesn't hold is left out, about the whole design has no place", () => {
+    const tool = toolOf("button");
+    tool.values._languages = { fr: { text: "Bonjour" } };
+    const design = holding(tool);
+    delete (design as { body?: unknown }).body;
+    expect(fromDesign(design).issues).toEqual([{ code: "builder/left-out", path: "", message: "the design has no body: an empty template" }]);
+    const out = fromDesign(holding(tool));
+    expect(out.issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0].contents[0]", id: tool.values._meta.htmlID, message: expect.stringContaining("_languages") }]);
+  });
+
+  it("a line about what a template doesn't take of what's read: its place in the element, and the id of the node it's in", () => {
+    const tool = toolOf("paragraph");
+    tool.type = "text";
+    delete tool.values.textJson;
+    tool.values.text = '<p>Read <a href="javascript:alert(1)">this</a></p>';
+    expect(fromDesign(holding(tool)).issues).toEqual([{ code: "builder/left-out", path: "root.children[0].children[1]", id: "tx", message: expect.stringContaining("javascript:alert(1)") }]);
+  });
+
+  it("every line of the designs saved in the builder, the same as report's", () => {
+    const folder = join(__dirname, "__fixtures__", "designs");
+    for (const file of readdirSync(folder)) {
+      const design = JSON.parse(readFileSync(join(folder, file), "utf8"));
+      for (const displayMode of ["email", "web", "document"] as const) {
+        const out = fromDesign(design, { displayMode });
+        expect(out.issues.map(line), file).toEqual(out.report);
+        for (const issue of out.issues) {
+          expect(["builder/left-out", "builder/block-left-out", "builder/link-unset", "builder/written-otherwise", "builder/markup"], file).toContain(issue.code);
+          expect(issue.path === "" || /^(root|body|rows|headers|footers)\b/.test(issue.path), `${file}: ${issue.path}`).toBe(true);
+        }
+      }
+    }
   });
 });

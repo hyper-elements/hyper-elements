@@ -40,7 +40,7 @@ function blocksOf(column: Values, where: string, at: Where, slot: Omit<Slot, "co
     const { type, values } = obj(content);
     if (type === "page_break") {
       if (at.document && !at.part) return [{ type: "PageBreak" }];
-      at.context(path).say("a page break is a Document's, between its pages: left out");
+      at.context(path).say("a page break is a Document's, between its pages: left out", "builder/block-left-out");
       return [];
     }
     return readBlock(type, obj(values), at.context(path), { ...slot, column: obj(column.values) });
@@ -135,7 +135,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   const columns = arr(row.columns).map(obj).map((column) => ({ ...column, values: { ...ColumnDefaults, ...obj(column.values) } }));
   const say = at.context(where).say;
   if (!columns.length) {
-    say("a row with no columns: left out");
+    say("a row with no columns: left out", "builder/block-left-out");
     return [];
   }
   sayUnread("row", obj(row.values), undefined, say);
@@ -156,7 +156,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   const stacks = values.noStackMobile !== true && obj(obj(values._override).mobile).noStackMobile !== true;
   const contents = columns.map((column, c) => blocksOf(column, `${where}.columns[${c}]`, at, { body: at.body, row: values, cells: cells.length === columns.length ? cells : columns.map(() => 1), index: c, stacks }));
   if (layout && contents.some((blocks) => blocks.some((node) => node.type === "PageBreak"))) {
-    say("a page break in a column beside others: a page break is the Document's, between its pages: left out");
+    say("a page break in a column beside others: a page break is the Document's, between its pages: left out", "builder/block-left-out");
     contents.forEach((blocks, c) => (contents[c] = blocks.filter((node) => node.type !== "PageBreak")));
   }
 
@@ -165,7 +165,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
     if (layout) {
       const total = cells.reduce((sum, cell) => sum + cell, 0);
       const shares = columns.length > 1 && total > 0 && cells.length === columns.length;
-      if (columns.length > 1 && !shares) say("its columns' widths can't be read: they share the row equally");
+      if (columns.length > 1 && !shares) say("its columns' widths can't be read: they share the row equally", "builder/written-otherwise");
       const id = givenId(values);
       const children = columns.map((column, c) => columnOf(obj(column.values), blocks[c], shares ? `${Math.round((cells[c] / total) * 10000) / 100}%` : undefined, say));
       const row = stretched(children, stacks);

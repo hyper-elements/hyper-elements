@@ -25,7 +25,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const taken: Record<string, Json> = tool === "heading" ? { ...(HeadingDefinition.defaultStyle as Record<string, Json>), ...(HeadingDefinition.defaultStyleBy!.values as Record<string, Record<string, Json>>)[String(level)] } : {};
   const style = { ...textStyle(values, taken, context), ...hidden.style };
   const mobile = { ...phoneText(values), ...hidden.mobile };
-  if (rich.said) context.say(rich.said);
+  if (rich.said) context.say(rich.said, "builder/written-otherwise");
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
@@ -44,7 +44,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const links = linkStyle ?? linkStyleOf(values, "email");
   if (left.length) {
     if (links && Object.keys(links).length) context.say("its links' style isn't kept in its markup: left out");
-    context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`);
+    context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
     // What its markup can't hold: its values on phones, its hidden properties.
     const lost = [...Object.keys(phoneText(values)).map((key) => `${key} on phones`), ...Object.keys(hidden.style).filter((key) => !(key in painted))];
     if (lost.length) context.say(`its ${lost.join(", ")} aren't kept in its markup: left out`);

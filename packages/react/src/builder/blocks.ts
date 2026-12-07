@@ -61,9 +61,9 @@ function button(values: Values, context: Context): Node[] {
   });
   const hover = defined({ color: unless(color(colors.hoverColor), base.color), backgroundColor: unless(color(colors.hoverBackgroundColor), base.backgroundColor) });
   const href = link(values.href, context.say);
-  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set');
+  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset");
   const rich = richText(values, "button", str(values.textDirection) ?? context.dir);
-  if (rich.said) context.say(rich.said);
+  if (rich.said) context.say(rich.said, "builder/written-otherwise");
   const labelHtml = context.safe(rich.html);
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
@@ -76,8 +76,8 @@ function button(values: Values, context: Context): Node[] {
 }
 
 /** Says where text holds an email service's tag (<%name%>, {% if %}), which Elements writes escaped: the service can't fill it in. */
-function tagged(text: string, what: string, say: (message: string) => void): void {
-  if (serviceTag(text)) say(`${what} has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in`);
+function tagged(text: string, what: string, say: Context["say"]): void {
+  if (serviceTag(text)) say(`${what} has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in`, "builder/written-otherwise");
 }
 
 /** A button's width (its `size`): px or a share, where it isn't its own size. */
@@ -93,7 +93,7 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
   const src = obj(values.src);
   const url = str(src.url);
   if (!url) {
-    context.say("an image with no URL in the builder: left out");
+    context.say("an image with no URL in the builder: left out", "builder/block-left-out");
     return [];
   }
   const hidden = readHidden("image", "Image", values, context.say);
@@ -155,7 +155,7 @@ function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
   const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
-  if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set");
+  if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set", "builder/link-unset");
   for (const item of items) tagged(item.text, "a menu item's text", context.say);
   const size = px(values.fontSize ?? "14px");
   const style = defined({
@@ -180,11 +180,11 @@ function social(values: Values, context: Context): Node[] {
   const hidden = readHidden("social", "Social", values, context.say);
   const icons = (Array.isArray(obj(values.icons).icons) ? (obj(values.icons).icons as unknown[]) : []).map(obj).filter((icon) => str(icon.name) && /[A-Za-z0-9]/.test(String(icon.name)));
   if (!icons.length) {
-    context.say("a social block with no icons in the builder: left out");
+    context.say("a social block with no icons in the builder: left out", "builder/block-left-out");
     return [];
   }
   const iconType = obj(values.icons).iconType;
-  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`);
+  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`, "builder/written-otherwise");
   const props = defined({ icons: icons.map((icon) => ({ name: String(icon.name), href: str(icon.url) ? String(icon.url) : { href: "" } })) as Json, iconType: iconType === "rounded" || iconType === "squared" ? iconType : undefined, size: unless(px(values.iconSize), 32), ...hidden.props });
   const style = defined({ gap: unless(px(values.spacing), defaults.gap), justifyContent: unless(alignOf(values.align ?? "center"), defaults.justifyContent), ...hidden.style });
   const node = make("Social", { id: givenId(values), props, style, mobile: hidden.mobile });
@@ -197,7 +197,7 @@ function video(values: Values, context: Context): Node[] {
   const value = obj(values.video);
   const url = typeof value.videoId === "string" && /^[\w-]+$/.test(value.videoId) ? (typeof value.type === "string" && Object.hasOwn(VIDEO_URLS, value.type) ? VIDEO_URLS[value.type](value.videoId) : undefined) : str(value.url);
   if (!url) {
-    context.say("a video with no YouTube or Vimeo URL in the builder: left out");
+    context.say("a video with no YouTube or Vimeo URL in the builder: left out", "builder/block-left-out");
     return [];
   }
   const hidden = readHidden("video", "Video", values, context.say);
@@ -267,7 +267,7 @@ const DEFAULTS = new Map<string, Values>([
 export function readBlock(type: unknown, values: Values, context: Context, slot?: Slot): Node[] {
   const read = typeof type === "string" ? READERS.get(type) : undefined;
   if (!read) {
-    context.say(`a ${typeof type === "string" ? type : "block"} of the builder's has no element in Elements: left out`);
+    context.say(`a ${typeof type === "string" ? type : "block"} of the builder's has no element in Elements: left out`, "builder/block-left-out");
     return [];
   }
   sayUnread(type as string, values, DEFAULTS.get(type as string), context.say);
