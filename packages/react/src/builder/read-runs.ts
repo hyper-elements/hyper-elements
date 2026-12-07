@@ -256,6 +256,8 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       const [width, height] = [size(attrs.width), size(attrs.height)];
       const own = Object.keys(attrs).some((name) => !["src", "alt", "title", "width", "height"].includes(name)) || (attrs.width !== undefined && width === undefined) || (attrs.height !== undefined && height === undefined);
       if (!attrs.src || own) left.push("an image with attributes an Image doesn't take");
+      // In a styled run: a Span holds no Image (a Link does, and the paragraph).
+      if ([...stack].reverse().find((frame) => frame.node)?.node?.type === "Span") left.push("an image in a styled run");
       const props = Object.fromEntries((["src", "alt", "title"] as const).filter((name) => attrs[name] !== undefined).map((name) => [name, attrs[name]]));
       const style = { ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}) };
       top().children.push({ type: "Image", props, ...(Object.keys(style).length ? { style } : {}) });

@@ -261,6 +261,19 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(legacy('<img src="https://x.test/a.png">', "heading").report.join("\n")).toContain("it's an Html block of its markup");
   });
 
+  it("an image in a styled run, which a Span doesn't hold, keeps its paragraph as markup (one in a link is the Link's)", async () => {
+    const tool = toolOf("paragraph");
+    tool.type = "text";
+    delete tool.values.textJson;
+    tool.values.text = '<p><span style="font-weight: 700"><img src="https://x.test/a.png" width="20" alt="A"></span></p>';
+    const back = fromDesign(holding(tool));
+    expect(back.report.join("\n")).toContain("an image in a styled run");
+    expect(new JSDOM((await render(back.element)).html).window.document.querySelector("img")?.getAttribute("alt")).toBe("A");
+    const linked = legacy('<p><a href="https://x.test"><img src="https://x.test/a.png" width="20"></a></p>');
+    expect(linked.report).toEqual([]);
+    expect(linked.root.children[0]).toMatchObject({ type: "Text", children: [{ type: "Link", children: [{ type: "Image", props: { src: "https://x.test/a.png" } }] }] });
+  });
+
   it("white space between a legacy text tool's paragraphs, which it doesn't draw, as nothing", () => {
     const out = legacy("<div>\n<div>inlineFontControls</div>\n</div>");
     expect(out.report).toEqual([]);
