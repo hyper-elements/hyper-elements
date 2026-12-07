@@ -107,6 +107,16 @@ describe("web HTML", () => {
     expect(() => web(page([]), { classPrefix: "1x" })).toThrow(/class prefix/);
   });
 
+  it("hides an Svg's shape where it's hidden: on phones, on desktop, or on both", () => {
+    const shape = (hidden?: Record<string, boolean>) => ({ type: "Rect", props: { width: 10, height: 10 }, style: { fill: "#ff0000" }, ...(hidden ? { hidden } : {}) });
+    const { head, body } = web(page([{ type: "Svg", props: { width: 40, height: 10 }, children: [shape(), shape({ mobile: true }), shape({ desktop: true }), shape({ mobile: true, desktop: true })] }]));
+    const rects = [...body.matchAll(/<rect [^>]*>/g)].map((m) => /class="([^"]+)"/.exec(m[0])?.[1].split(" ") ?? []);
+    const onPhones = (name: string) => new RegExp(`@media \\(max-width: 480px\\)\\{[^@]*\\.${name}\\{display:none!important\\}`).test(head);
+    const onDesktop = (name: string) => head.includes(`@media (min-width: 481px){.${name}{display:none!important}}`);
+    const hidden = (names: string[]) => [names.some(onPhones) && "phones", names.some(onDesktop) && "desktop"].filter(Boolean).join(" ");
+    expect(rects.map(hidden)).toEqual(["", "phones", "desktop", "phones desktop"]);
+  });
+
   it("is on a phone where a wider page is when it's drawn as part of one (phoneBelow), and fills the window there past its width", () => {
     const words = [{ type: "Text", hidden: { mobile: true }, mobile: { fontSize: 20 }, children: ["Words"] }];
     const part = (children: unknown[], width: number) => ({ root: { type: "Page", props: { width, breakpoints: { mobile: 360 } }, children } });
