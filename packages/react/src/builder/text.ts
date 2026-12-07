@@ -18,6 +18,8 @@ export interface TextPart {
   margin: { top: number; bottom: number };
   /** A paragraph's indent (its `padding-inline-start`), in px. */
   indent?: number;
+  /** Where the text has blocks: the block's markup, and what of it no element holds (its share of `left`). */
+  block?: { html: string; left: string[] };
 }
 
 const TAG = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(\/?)\s*>/g;
@@ -202,8 +204,14 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
   if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
   const parts: TextPart[] = [];
   let inline = "";
+  /** A block read from its markup, with what of it isn't read. */
+  const read = (markup: string, part: () => TextPart | undefined) => {
+    const from = left.length;
+    const got = part();
+    if (got) parts.push({ ...got, block: { html: markup, left: left.slice(from) } });
+  };
   const flush = () => {
-    if (inline.trim()) parts.push({ node: { type: "Text", children: runs(inline, weight, true) }, margin: NONE });
+    if (inline.trim()) read(inline, () => ({ node: { type: "Text", children: runs(inline, weight, true) }, margin: NONE }));
     inline = "";
   };
   // The top level: `<p>`s, headings and lists as blocks, what's between them as lines.
@@ -220,11 +228,10 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     }
     const inner = html.slice(match.index! + match[0].length, end.start);
     flush();
-    if (tag === "p") {
-      const part = readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell);
-      if (part) parts.push(part);
-    } else if (tag[0] === "h") parts.push(readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
-    else parts.push(readList(tag, match[3], inner, runs, fontSize, left));
+    const markup = html.slice(match.index!, end.end);
+    if (tag === "p") read(markup, () => readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell));
+    else if (tag[0] === "h") read(markup, () => readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
+    else read(markup, () => readList(tag, match[3], inner, runs, fontSize, left));
     at = end.end;
   }
   inline += html.slice(at);

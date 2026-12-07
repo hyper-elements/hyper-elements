@@ -6,6 +6,13 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ### The builder reads designs as its editor shows them
 
+- `fromDesign()` reads a text or heading tool of several paragraphs (or a paragraph beside a list or a heading) as one
+  `Column` with the tool's `id`, its padding, its phone padding and where it's hidden, each paragraph in it with only
+  its own spacing, as it reads an HTML or a table tool. Before, each paragraph was a block of its own, the id on the
+  first and the tool's padding split between them. What's drawn is the same.
+- A paragraph of it that a `Text` doesn't hold (a `text-shadow`, a class of its own) is an `Html` block of that
+  paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
+  `Html` block. Where no paragraph of it is read, it still is.
 - `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
   Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block

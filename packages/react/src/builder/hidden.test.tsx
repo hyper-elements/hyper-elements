@@ -644,8 +644,13 @@ describe("hidden properties", () => {
       const same = { textTransform: "uppercase", maxWidth: 400 };
       expect(tree(paragraphOf('<p style="margin: 0px; text-transform: uppercase; max-width: 400px; line-height: 150%;">Words</p>').element).children).toEqual([{ type: "Text", style: { ...same, lineHeight: 1.5 }, children: ["Words"] }]);
       expect(tree(paragraphOf('<p style="margin: 0px; text-transform: uppercase; max-width: 400px;">One</p><p style="margin: 0px; text-transform: uppercase; max-width: 400px;">Two</p>').element).children).toEqual([
-        { type: "Text", style: same, children: ["One"] },
-        { type: "Text", style: same, children: ["Two"] },
+        {
+          type: "Column",
+          children: [
+            { type: "Text", style: same, children: ["One"] },
+            { type: "Text", style: same, children: ["Two"] },
+          ],
+        },
       ]);
       const painted = tree(paragraphOf('<p style="background-color: rgb(221, 221, 221); border-top: 1px solid rgb(0, 0, 0); border-radius: 4px; padding: 24px 8px 0px;">Words</p>').element).children as Node[];
       expect(painted).toEqual([{ type: "Text", style: { backgroundColor: "#dddddd", border: { top: { width: 1, style: "solid", color: "#000000" } }, borderRadius: 4, padding: { top: 24, right: 8, bottom: 0, left: 8 } }, children: ["Words"] }]);

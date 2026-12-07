@@ -139,7 +139,9 @@ describe("rich text from before the editor's list migration", () => {
     });
     const out = read(holding(tool));
     expect(out.report).toEqual([]);
-    const [bullets, numbers] = out.root.children;
+    // Its one block, as the builder's text tool: a Column, the two lists in it.
+    expect(out.root.children).toHaveLength(1);
+    const [bullets, numbers] = out.root.children[0].children;
     expect(bullets).toMatchObject({ type: "List", children: [{ type: "ListItem", children: ["One"] }, { type: "ListItem", children: ["Two"] }] });
     expect(bullets.props?.type).toBeUndefined();
     expect(numbers).toMatchObject({ type: "List", props: { type: "number", start: 3 }, children: [{ type: "ListItem", children: ["Three"] }] });
@@ -225,10 +227,13 @@ describe("what the editor draws that Elements holds, read so (where its text was
   it("a paragraph's own background, behind its words: its block's padding is around it", () => {
     const out = paragraphs({ textJson: rich(block([words("Shaded")], "background-color: #ffff00"), block([words("Plain")])), containerPadding: "10px" });
     expect(out.report).toEqual([]);
-    const [shaded, plain] = out.root.children;
-    expect(shaded).toMatchObject({ type: "Column", style: { padding: { top: 10, right: 10, bottom: 0, left: 10 } }, children: [{ type: "Text", style: { backgroundColor: "#ffff00" }, children: ["Shaded"] }] });
-    expect(shaded.children[0].style.padding).toBeUndefined();
-    expect(plain).toMatchObject({ type: "Text", style: { padding: { top: 0, right: 10, bottom: 10, left: 10 } }, children: ["Plain"] });
+    // Its block's padding a Column's, around its paragraphs: the shaded one's background only behind its words.
+    const [tool] = out.root.children;
+    expect(tool).toMatchObject({ type: "Column", style: { padding: { top: 10, right: 10, bottom: 10, left: 10 } } });
+    const [shaded, plain] = tool.children;
+    expect(shaded).toMatchObject({ type: "Text", style: { backgroundColor: "#ffff00" }, children: ["Shaded"] });
+    expect(shaded.style.padding).toBeUndefined();
+    expect(plain).toEqual({ type: "Text", children: ["Plain"] });
   });
 
   it("a link's class, data- attributes, download and rel, in its attrs", async () => {
@@ -260,6 +265,80 @@ describe("what the editor draws that Elements holds, read so (where its text was
     const out = legacy("<div>\n<div>inlineFontControls</div>\n</div>");
     expect(out.report).toEqual([]);
     expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["inlineFontControls"] });
+  });
+});
+
+describe("a text tool of several paragraphs: one block, read a paragraph at a time", () => {
+  const text = (html: string, values: Record<string, unknown> = {}) => {
+    const tool = toolOf("paragraph");
+    delete tool.values.textJson;
+    Object.assign(tool.values, { text: html, containerPadding: "12px 20px", ...values });
+    return tool;
+  };
+  /** A design of a heading, then the tool given, in one column. */
+  const besideHeading = (tool: Tool) => {
+    const design = holding(tool);
+    design.body.rows[0].columns[0].contents.unshift(toolOf("heading"));
+    return design;
+  };
+  const tools = (design: unknown) => contents(JSON.parse(JSON.stringify(design))).map((tool) => [tool.type, tool.values._meta?.htmlID, tool.values.containerPadding, tool.values._override?.mobile?.hideMobile]);
+
+  it("is one Column, the tool's id, padding and hiding on it, each paragraph in it spaced by its own margins", () => {
+    const design = besideHeading(text('<p>One</p><p style="margin-top: 8px">Two</p><p>Three</p>', { _override: { mobile: { containerPadding: "4px", hideMobile: true } } }));
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    const [, tool] = out.root.children;
+    expect(tool).toMatchObject({ type: "Column", id: "tx", style: { padding: { top: 12, right: 20, bottom: 12, left: 20 } }, mobile: { padding: { top: 4, right: 4, bottom: 4, left: 4 } }, hidden: { mobile: true } });
+    expect(tool.children).toMatchObject([
+      { type: "Text", children: ["One"] },
+      { type: "Text", style: { padding: { top: 8, right: 0, bottom: 0, left: 0 } }, children: ["Two"] },
+      { type: "Text", children: ["Three"] },
+    ]);
+    expect([tool.children[0].id, tool.children[0].style?.padding, tool.children[0].hidden]).toEqual([undefined, undefined, undefined]);
+    // Back in the builder: its paragraphs in the column it was in (not a row of their own), its id the first one's,
+    // each hidden on phones; a second trip changes nothing.
+    const back = toDesign(fromDesign(design).element);
+    expect(back.report).toEqual([]);
+    expect(back.design.body.rows).toHaveLength(1);
+    expect(tools(back.design)).toEqual([
+      ["heading", "hd", "0px", undefined],
+      ["paragraph", "tx", "12px 20px 0px", true],
+      ["paragraph", "u_content_paragraph_2", "8px 20px 0px", true],
+      ["paragraph", "u_content_paragraph_3", "0px 20px 12px", true],
+    ]);
+    expect(tools(toDesign(fromDesign(back.design).element).design)).toEqual(tools(back.design));
+  });
+
+  it("keeps a paragraph it can't read as an Html block of its own markup, and reads the others", async () => {
+    const design = holding(text('<p>One</p><p style="text-shadow: 1px 1px 2px #000000">Two</p><p>Three</p>'));
+    const back = fromDesign(design);
+    expect(back.report).toEqual(["rows[0].columns[0].contents[0]: its text's 2nd block, a paragraph, has what a Text doesn't hold (a paragraph with attributes of its own): that block is an Html block of its markup"]);
+    expect(back.issues).toEqual([{ code: "builder/markup", path: "rows[0].columns[0].contents[0]", id: "tx", message: expect.stringContaining("that block is an Html block of its markup") }]);
+    const [tool] = (collectTemplate(back.element).document!.root as any).children;
+    expect(tool).toMatchObject({ type: "Column", id: "tx" });
+    expect(tool.children.map((child: any) => [child.type, child.children ?? []])).toEqual([
+      ["Text", ["One"]],
+      ["Html", []],
+      ["Text", ["Three"]],
+    ]);
+    expect(tool.children[1].props.html).toContain('<p style="margin:0;text-shadow: 1px 1px 2px #000000">Two</p>');
+    expect((await render(back.element)).html).toContain("text-shadow: 1px 1px 2px #000000");
+    // Back in the builder: a paragraph, an HTML block and a paragraph, the tool's id the first one's.
+    expect(tools(toDesign(back.element).design).map(([type, id]) => [type, id])).toEqual([
+      ["paragraph", "tx"],
+      ["html", "u_content_html_1"],
+      ["paragraph", "u_content_paragraph_2"],
+    ]);
+  });
+
+  it("is one Html block of its markup still, where no paragraph of it is read", () => {
+    const out = read(holding(text('<p style="text-shadow: 1px 1px 2px #000000">One</p><p class="note">Two</p>')));
+    expect(out.report).toEqual([expect.stringContaining("its text has what a Text doesn't hold (a paragraph with attributes of its own): it's an Html block of its markup")]);
+    const [tool] = out.root.children;
+    const html = tool.type === "Html" ? tool : tool.children[0];
+    expect(html.type).toBe("Html");
+    expect(html.props.html).toContain("One</p>");
+    expect(html.props.html).toContain("Two</p>");
   });
 });
 

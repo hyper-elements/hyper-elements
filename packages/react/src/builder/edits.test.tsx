@@ -608,10 +608,16 @@ describe("an edit this adapter's review found lost", () => {
     values.text = '<p style="margin:100px 0">First</p><p style="margin:100px 0">Second</p><p>Third</p>';
     const back = fromDesign(design);
     expect(back.report).toEqual([]);
+    // One block, its paragraphs in it: a Column, as the builder's one text tool.
     expect(tree(back.element).children).toEqual([
-      { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["First"] },
-      { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Second"] },
-      { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Third"] },
+      {
+        type: "Column",
+        children: [
+          { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["First"] },
+          { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Second"] },
+          { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Third"] },
+        ],
+      },
     ]);
   });
 });
