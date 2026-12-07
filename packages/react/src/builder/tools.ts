@@ -29,7 +29,8 @@ export interface Place {
   report: string[];
   put<T extends { values: Values }>(made: T, values?: Values): T;
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
-  locked(node: Node, path: string, why: string, around: Sides): Block;
+  /** An HTML block of the node's own markup; `idOnBlock` where the block holds the node's id itself, so its markup is drawn without it. */
+  locked(node: Node, path: string, why: string, around: Sides, idOnBlock?: boolean): Block;
   stack(node: Node, path: string, around: Sides): Block[];
   /** The text styles a block takes from its parents that the root's don't give it. */
   textAround(path: string): Record<string, Json>;
@@ -235,7 +236,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         ...id,
       };
       const all = merge(values, hiddenOf("menu", node));
-      if (place.at("root").type === "Document") return drawnAs(place.locked(node, path, "a Menu isn't a tool of the builder's document mode", around), "menu", all, node.id, place);
+      if (place.at("root").type === "Document") return drawnAs(node, path, "a Menu isn't a tool of the builder's document mode", around, "menu", all, place);
       return place.put(block("menu", hiding), all);
     }
     case "Social": {
@@ -268,7 +269,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       if (place.at("root").type === "Document") {
         // A PDF can't play one: it's drawn as its linked thumbnail with a play icon (locked.ts), where the builder's video was.
         const drawn = thumbnailOf(node) ? "its thumbnail with a play icon, linked to it" : "a link with its title (it has no thumbnail)";
-        return drawnAs(place.locked(node, path, `a Video isn't a tool of the builder's document mode: ${drawn}`, around), "video", all, node.id, place);
+        return drawnAs(node, path, `a Video isn't a tool of the builder's document mode: ${drawn}`, around, "video", all, place);
       }
       return place.put(block("video", hiding), all);
     }
@@ -329,9 +330,15 @@ function inText(html: string, text: Record<string, Json>): string {
 
 const TOOLS: Record<string, string> = { Heading: "heading", Text: "paragraph", List: "paragraph", Button: "button", Image: "image", Link: "image", Divider: "divider", Menu: "menu", Social: "social", Video: "video", Html: "html", Table: "table" };
 
-/** A Document's Menu or Video as its HTML block: with its id, and the tool's values, which fromDesign() reads it back by. */
-const drawnAs = (made: Block, tool: "menu" | "video", values: Values, id: string | undefined, place: Place): Block =>
-  place.put(made, { ...drawnFrom(tool, values, String(made.values.html)), ...meta(id) });
+/**
+ * A Document's Menu or Video as an HTML block of its markup. Its id is the block's own, as any tool's (so it's on one
+ * element, and a block whose markup is edited keeps it), and the block carries the tool's values, which fromDesign()
+ * reads it back by.
+ */
+const drawnAs = (node: Node, path: string, why: string, around: Sides, tool: "menu" | "video", values: Values, place: Place): Block => {
+  const made = place.locked(node, path, why, around, true);
+  return place.put(made, { ...drawnFrom(tool, values, String(made.values.html)), ...meta(node.id) });
+};
 
 /** An id the template gives a block, as the builder's (its element's id). */
 const meta = (id: string | undefined, tool = "html"): Values => (id ? { _meta: { htmlID: id, htmlClassNames: `u_content_${tool}` } } : {});

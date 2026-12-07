@@ -389,8 +389,9 @@ describe("toDesign", () => {
     const asEmail = blocks(toDesign(<Email>{template.props.children}</Email>).design);
     expect(carried.map((from) => from.tool)).toEqual(asEmail.map((content) => content.type));
     carried.forEach((from, i) => expect(from.values).toEqual(Object.fromEntries(Object.entries(asEmail[i].values).filter(([key]) => key === "_override" || !CONTENT.includes(key)))));
-    // The id is the HTML block's own, so an edited block keeps it too.
+    // The id is the HTML block's own, so an edited block keeps it too, and its markup doesn't repeat it.
     expect(blocks(design)[0].values._meta).toEqual({ htmlID: "launch", htmlClassNames: "u_content_html" });
+    expect(blocks(design)[0].values.html).not.toContain("launch");
     // A second trip writes the same design.
     expect(toDesign(back.element).design).toEqual(design);
     // Read from the builder's values, as a menu or video block is, not from its markup: a sanitizer has none to see.
@@ -475,6 +476,32 @@ describe("toDesign", () => {
     blocks(nulled)[1].values._override = null;
     blocks(nulled)[1].values._drawnFrom.values._override = {};
     expect(fromDesign(nulled, { displayMode: "document" }).code).toContain(`<Video src="https://vimeo.com/76979871"`);
+  });
+
+  it("writes a Document's Menu's and Video's id once, on its HTML block, and reads it back", () => {
+    const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const { design } = toDesign(
+      <Document>
+        <Menu id="nav" items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />
+        <Video id="launch" src={youtube} title="Launch" />
+        <Video id="tour" src="https://vimeo.com/76979871" title="Tour" />
+        <Layer>
+          <Image src={{ src: "https://x.test/a.png", width: 600, height: 200 }} alt="" />
+          <Video id="inside" src={youtube} title="Inside" />
+        </Layer>
+      </Document>
+    );
+    const [menu, launch, tour, layer] = blocks(design);
+    for (const [block, id] of [[menu, "nav"], [launch, "launch"], [tour, "tour"]] as const) {
+      // The builder writes a block's id on the element around it: in its markup too, two elements would have it.
+      expect(block.values._meta).toEqual({ htmlID: id, htmlClassNames: "u_content_html" });
+      expect(block.values.html).not.toContain(` id="`);
+    }
+    // A Video inside another HTML block has no block of its own: its id is in that markup, once.
+    expect(layer.values.html.match(/ id="[^"]*"/g)).toEqual([` id="inside"`]);
+    const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+    for (const element of [`<Menu id="nav" `, `<Video id="launch" `, `<Video id="tour" `]) expect(back.code).toContain(element);
+    expect(back.report).toEqual([]);
   });
 
   it("writes a Document with no room between its margins: its Menu, Video and Layer are HTML blocks all the same", () => {

@@ -145,7 +145,7 @@ export function raise(element: React.ReactElement): Raised {
     report,
     put,
     sayLeftOut,
-    locked: (node, path, why, around) => {
+    locked: (node, path, why, around, idOnBlock) => {
       report.push(`${path}: ${why}: ${LOCKED}${root.type === "Document" ? `; ${NOT_DRAWN_BY_OLDER_EDITORS}` : ""}`);
       const own = at(path);
       // In a stack, it's drawn as wide as the stack gives it, its block's width in the builder, and placed across it by
@@ -168,7 +168,9 @@ export function raise(element: React.ReactElement): Raised {
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);
       // Hidden where it is as the builder's block too, so the space around it goes with it (its markup hides it as well):
       // as laid out, where what a custom element renders is hidden too.
-      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
+      // An id its block holds itself isn't in its markup too: an id is one element's.
+      const { id: _id, ...unnamed } = node;
+      return put({ ...lockedHtml(idOnBlock ? unnamed : node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,
