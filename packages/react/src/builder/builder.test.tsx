@@ -568,6 +568,40 @@ describe("toDesign", () => {
     }
   });
 
+  it("reads a Document's Menu and Video back as themselves where white space was added at the ends of their markup, which a key in the builder's HTML field adds and nothing is drawn for", () => {
+    const template = (
+      <Document>
+        <Video id="film" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Brand film" />
+        <Menu id="links" items={[{ text: "Terms", href: "https://a.test/terms" }, { text: "Privacy", href: "https://a.test/privacy" }]} />
+      </Document>
+    );
+    const { design } = toDesign(template);
+    const untouched = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+    expect(untouched.code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Video", "<Menu"]);
+    expect(untouched.report).toEqual([]);
+    const changed = (change: (html: string) => string) => {
+      const saved = JSON.parse(JSON.stringify(design));
+      for (const block of blocks(saved)) block.values.html = change(block.values.html);
+      return fromDesign(saved, { displayMode: "document" });
+    };
+    // Enter at the end of the HTML field adds a line break after the last tag; other keys add a space or a tab, at
+    // either end.
+    for (const [before, after] of [["", "\n"], ["", "\r\n"], ["", " \t\n\f"], ["\n  ", ""], [" ", "\n\n"]]) {
+      const back = changed((html) => before + html + after);
+      expect(back.code, JSON.stringify([before, after])).toBe(untouched.code);
+      expect(back.report, JSON.stringify([before, after])).toEqual([]);
+    }
+    // White space that's drawn (a non-breaking space), or anywhere else in the markup, is an edit like any other.
+    for (const change of [(html: string) => `${html}\u00a0`, (html: string) => html.replace("><", ">\n<")]) {
+      const back = changed(change);
+      expect(back.code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Html", "<Html"]);
+      expect(back.report).toEqual([
+        "rows[0].columns[0].contents[0]: its markup, drawn for a Video, was edited: read as an Html block",
+        "rows[0].columns[0].contents[1]: its markup, drawn for a Menu, was edited: read as an Html block",
+      ]);
+    }
+  });
+
   it("keeps a Document's Menu a Menu whatever its HTML block holds for itself, and says of it what's said of a menu block's", () => {
     const menu = <Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />;
     const at = "rows[0].columns[0].contents[0]";

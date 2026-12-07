@@ -184,16 +184,16 @@ jobs:
       # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured); 562,100 bytes for a Document's Menu and Video as HTML blocks
+      # and read back (12,476 bytes more, 555,240 measured); 562,400 bytes for a Document's Menu and Video as HTML blocks
       # that come back as themselves by the builder's values each carries, while those and its markup are unchanged,
       # every Video in a Document's HTML blocks its thumbnail linked to it with a play icon clicks go through, and the
-      # editor version said for a Document's HTML blocks (6,620 bytes more, 561,860 measured).
+      # editor version said for a Document's HTML blocks (6,917 bytes more, 562,157 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=562100
+          MAX_SIZE=562400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

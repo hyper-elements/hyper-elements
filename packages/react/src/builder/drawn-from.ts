@@ -3,8 +3,10 @@
  * video tool), which carries the values the builder's tool for it would hold, under `_drawnFrom`, with a hash of the
  * markup and one of those values. The builder keeps values its tools don't show, as it keeps hidden properties.
  * fromDesign() reads the block back as the Menu or Video while both are as toDesign() wrote them, and as an Html block
- * once either is changed. The hashes tell a change, they don't stop one: a design made by hand can carry values that
- * aren't its markup's, so what comes back is held to what a menu or video block of the builder's could give.
+ * once either is changed. White space at the markup's ends isn't a change: a key in the builder's HTML field adds it
+ * (Enter after the last tag), and nothing is drawn for it. The hashes tell a change, they don't stop one: a design made
+ * by hand can carry values that aren't its markup's, so what comes back is held to what a menu or video block of the
+ * builder's could give.
  */
 import { merge } from "./hide";
 import { problemsOf } from "./check";
@@ -40,6 +42,21 @@ function hashOf(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
+/** HTML's white space: a space, a tab, a line break. A no-break space isn't one: it's drawn. */
+const SPACE = " \t\n\f\r";
+
+/**
+ * Markup without the white space at its ends, which draws nothing there: what's hashed of a block's markup. Walked
+ * from each end, not matched: a design made by hand can hold any run of it.
+ */
+function withoutEndSpace(html: string): string {
+  let start = 0;
+  let end = html.length;
+  while (start < end && SPACE.includes(html[start])) start++;
+  while (end > start && SPACE.includes(html[end - 1])) end--;
+  return html.slice(start, end);
+}
+
 /** A value with every object's keys in order: its JSON is then the same however a store orders them (a database's JSON column sorts them). */
 const inOrder = (value: unknown): unknown =>
   Array.isArray(value) ? value.map(inOrder) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, inOrder((value as Values)[key])])) : value;
@@ -62,7 +79,7 @@ const toolsOwn = (values: Values): Values => Object.fromEntries(Object.entries(v
 /** What an HTML block of `html` carries for the tool it's drawn from: the tool's own values, the rest being the block's. */
 export function drawnFrom(tool: "menu" | "video", values: Values, html: string): Values {
   const own = toolsOwn(values);
-  return { [DRAWN_FROM]: { tool, values: own, htmlHash: hashOf(html), valuesHash: valuesHash(tool, own) } };
+  return { [DRAWN_FROM]: { tool, values: own, htmlHash: hashOf(withoutEndSpace(html)), valuesHash: valuesHash(tool, own) } };
 }
 
 /**
@@ -101,7 +118,7 @@ export function readDrawnFrom(values: Values, context: Context, read: ReadTool):
     notWritten();
     return undefined;
   }
-  if (typeof values.html !== "string" || hashOf(values.html) !== htmlHash) {
+  if (typeof values.html !== "string" || hashOf(withoutEndSpace(values.html)) !== htmlHash) {
     context.say(`its markup, drawn for a ${DRAWN[tool]}, was edited: read as an Html block`);
     return undefined;
   }
