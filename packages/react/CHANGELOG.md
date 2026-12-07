@@ -230,6 +230,9 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 - **A fragment `readFragment()` read, given to `snapshot()`.** `snapshot()` checked it again, as it checks one from
   anywhere else (about 0.7 ms of a 12 ms frame in an editor). It now takes it as read, as it takes one
   `captureFragment()` made.
+- **A fragment changed after `snapshot()` took it.** The snapshot kept the fragment's diagnostics as they were given,
+  so changing one afterwards (a warning made an error) changed a snapshot already taken, and `render()` threw on it.
+  A snapshot now keeps its own copy.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow

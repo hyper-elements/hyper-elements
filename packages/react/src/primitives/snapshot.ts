@@ -272,7 +272,8 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
   let refused = false;
   for (const [slot, fragment] of fragments) {
     const at = marks.get(slot) ?? [];
-    for (const d of fragment.diagnostics) diagnostics.push(d.path === "jsx" || d.path === "fragment" || d.path.startsWith("fragment") ? { ...d, path: `values.${slot}` } : d);
+    // Each a copy: the snapshot keeps it, and the capture stays its caller's to change.
+    for (const d of fragment.diagnostics) diagnostics.push({ ...d, ...(d.clients ? { clients: [...d.clients] } : {}), ...(d.path === "jsx" || d.path.startsWith("fragment") ? { path: `values.${slot}` } : {}) });
     if (fragment.aborted || fragment.diagnostics.some((d) => d.severity === "error")) refused = true;
     if (options.preflight) {
       const host = at.length === 1 ? { node: at[0].parent, path: at[0].path } : null;
