@@ -115,10 +115,43 @@ function normalizeLinkValue(value: unknown): Record<string, any> | undefined {
     const inner = v.values && typeof v.values === "object" ? (v.values as Record<string, any>) : {};
     const attrs = v.attrs && typeof v.attrs === "object" ? (v.attrs as Record<string, any>) : {};
     const { href: attrsHref, target: attrsTarget, ...customAttrs } = attrs;
+    // The builder's link types (an email, a phone, an anchor) keep their URL as a template filled in from their values,
+    // which the builder fills in as it draws the link: `mailto:{{email}}?subject={{subject}}&body={{body}}`. A design
+    // saved without the template has its type's own.
+    const template = typeof attrsHref === "string" && attrsHref.includes("{{") ? attrsHref : typeof v.name === "string" && !attrsHref && !inner.href ? LINK_TEMPLATES[v.name] : undefined;
+    if (template) return { url: filledLink(template, inner), target: inner.target || attrsTarget || "_blank", ...customAttrs };
     // `||`, not `??`: the builder's default is `values: { href: "" }`, which `attrs`' href is read past.
     return { url: inner.href || attrsHref || "", target: inner.target || attrsTarget || "_blank", ...customAttrs };
   }
   return undefined;
+}
+
+/** The URL template of each of the builder's own link types that keeps its URL as its values (its web link keeps `href`). */
+const LINK_TEMPLATES: Record<string, string> = {
+  email: "mailto:{{email}}?subject={{subject}}&body={{body}}",
+  phone: "tel:{{phone}}",
+  sms: "sms:{{phone}}",
+  anchor: "#{{href}}",
+};
+
+/**
+ * A link's URL template filled in from its values, as the builder fills it in: a value after the template's `?` or
+ * `&` URI-encoded (its braces kept, so a merge tag stays one), an email's empty fields left out, and no `?` or `&` at
+ * the end. A placeholder with no value is left as it is; an anchor or a web link with none is no link.
+ */
+function filledLink(template: string, values: Record<string, any>): string {
+  const text = (value: unknown) => (typeof value === "number" ? String(value) : value && typeof value === "object" && "value" in value ? String((value as { value: unknown }).value ?? "") : typeof value === "string" ? value : "");
+  const encoded = (value: string) => Array.from(value, (c) => (c === "{" || c === "}" ? c : encodeURIComponent(c))).join("");
+  const query = template.indexOf("?");
+  const amp = template.search(/&(?!amp;)/);
+  let url = template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string, at: number) => {
+    if (!Object.hasOwn(values, key)) return placeholder;
+    const value = text(values[key]);
+    return (query >= 0 && at > query) || (amp >= 0 && at > amp) ? encoded(value) : value;
+  });
+  if (url.startsWith("mailto:")) url = url.replace(/([?&]?)(\w+)=(&|$)/g, "$1");
+  url = url.replace(/[?&]$/, "");
+  return url === "#" || /^#?\{\{(href|url)\}\}$/.test(url) ? "" : url;
 }
 
 /**

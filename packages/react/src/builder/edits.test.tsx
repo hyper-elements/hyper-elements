@@ -452,7 +452,7 @@ describe("an edit this adapter's review found lost", () => {
     expect((tree(fromDesign(design).element).children as Node[])[3].children).toEqual(["Rich words"]);
   });
 
-  it("reads a link in every shape today's writers read: its URL in attrs, an email's", () => {
+  it("reads a link in every shape today's writers read: its URL in attrs, an email's and a phone's filled in from their values", () => {
     const design = designOf(
       <Email>
         <Button href="https://x.test">Go</Button>
@@ -471,8 +471,8 @@ describe("an edit this adapter's review found lost", () => {
     expect(back.report).toEqual([]);
     const [b, i, m] = tree(back.element).children as Node[];
     expect((b.type === "Button" ? b : (b.children![0] as Node)).props).toEqual({ href: { href: "https://x.test/attrs", target: "_blank" } });
-    expect((i.type === "Link" ? i : (i.children![0] as Node)).props).toEqual({ href: "mailto:{{email}}?subject={{subject}}&body={{body}}" });
-    expect((m.type === "Menu" ? m : (m.children![0] as Node)).props).toEqual({ items: [{ text: "Docs", href: "tel:{{phone}}" }] });
+    expect((i.type === "Link" ? i : (i.children![0] as Node)).props).toEqual({ href: "mailto:a@b.test?subject=Hi" });
+    expect((m.type === "Menu" ? m : (m.children![0] as Node)).props).toEqual({ items: [{ text: "Docs", href: "tel:+15551234" }] });
   });
 
   it("says a link that holds what a link in Elements can't (a click handler), and isn't empty", () => {
