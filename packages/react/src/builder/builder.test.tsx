@@ -1045,6 +1045,31 @@ describe("a Table", () => {
     expect(back.code).toBe(fromDesign(without).code);
   });
 
+  it("lists in a table's own font the weight of a part in a font with no list, whichever part it is", () => {
+    // A part in a system font has no list of its own, so builders before 1.547.0 offer its weight only from the table's
+    // own font: without it there, selecting the table saves that part at 400 or 700.
+    const faces = [{ family: "Geist", src: "https://fonts.example/geist-300.woff2", weight: 300 }];
+    const geist = { fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 };
+    const arial = { fontFamily: "Arial, sans-serif", fontWeight: 500 };
+    for (const part of ["header", "content", "footer"]) {
+      const style = (of: string) => (of === part ? arial : geist);
+      // The content's font is the table's own.
+      const { design } = toDesign(
+        <Email fonts={faces}>
+          <Table style={style("content")}>
+            <TableRow header style={style("header")}><TableCell>Item</TableCell></TableRow>
+            <TableRow><TableCell>Words</TableCell></TableRow>
+            <TableRow footer style={style("footer")}><TableCell>Total</TableCell></TableRow>
+          </Table>
+        </Email>
+      );
+      const [held] = tables(design);
+      // The part is at 500 in Arial, which gets no list, and no other part or face is at 500.
+      expect([part, held.values[`${part}FontWeight`], held.values[`${part}FontFamily`].weights]).toEqual([part, 500, undefined]);
+      expect([part, held.values.fontFamily.weights]).toEqual([part, [300, 400, 500, 700]]);
+    }
+  });
+
   it("comes back from the builder as the Table it was", () => {
     const { design } = toDesign(lineItems);
     const { code, report } = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
