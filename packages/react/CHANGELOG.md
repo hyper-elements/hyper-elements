@@ -6,6 +6,30 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ### The builder reads designs as its editor shows them
 
+- `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the
+  editor does. Before, a button's, an image's or a menu item's link came back as its template
+  (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a
+  link saved with its values and no `attrs` as `#`.
+- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), it reads
+  `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
+- Rich text saved before the editor's list migration (`bulletlist`, `numberedlist`) is read as Lists. Before, the tool
+  was an `Html` block holding bare `<li>`s.
+- `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
+  (`builder/left-out`, `builder/block-left-out`, `builder/link-unset`, `builder/written-otherwise` or
+  `builder/markup`), its `path` in the design or in the element read, the `id` of the row, column or tool it's about,
+  and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`.
+- A tab is a tab character, a run in the code format is its words, and a line break last in a paragraph, heading or
+  list item is an empty line, as the editor's export draws them. Before, the tab or the code run made the tool an
+  `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
+  as none, for the same reason.
+- `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a merge tag's label and
+  sample, and a checklist's checked items.
+- What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
+  left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link
+  hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and a `rel` other than noopener and
+  noreferrer (the `Link`'s `attrs`); an underline and a strike in one run's style (a `Span` of each); an image in a
+  legacy text tool's paragraph (an `Image` in its `Text`). White space between a legacy text tool's paragraphs is
+  nothing, as the editor draws it.
 - `fromDesign()` reads a text or heading tool of several paragraphs (or a paragraph beside a list or a heading) as one
   `Column` with the tool's `id`, its padding, its phone padding and where it's hidden, each paragraph in it with only
   its own spacing, as it reads an HTML or a table tool. Before, each paragraph was a block of its own, the id on the
@@ -198,6 +222,10 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **A shape in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
+  and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
+- **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone
+  values and where it's hidden, so those weren't drawn. Both are now written, as for a `Button`.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow
