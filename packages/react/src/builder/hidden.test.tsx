@@ -289,15 +289,32 @@ describe("what's hidden on a device in a Section: the space around what shows th
     ]);
     // With a Column in it, or nothing, or anything but a padding and a gap, it stays an HTML block, which holds it all:
     // with nothing drawn in it, its space (44px above C on desktops, 12px on phones); with an empty Column beside a Text,
-    // the gap between them; a phone padding that's another at its sides, its own or a Column's in it; its id, which a
-    // link can point to; its alignment; its text style; a phone value.
+    // the gap between them; a phone padding that's another at its sides, its own or a Column's in it; its alignment; its
+    // text style; a phone value.
     const locked = "root.children[0].children[0]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)";
     for (const inside of [[<Column key="empty" style={{ padding: 8 }} />, <Text key="a">A</Text>], [<Text key="a">A</Text>, <Column key="empty" style={{ padding: 8 }} />]]) {
       expect(written(<Page><Column><Column hidden={{ mobile: true }} style={{ padding: 4, gap: 16 }}>{inside}</Column></Column></Page>)).toEqual({ report: [locked], blocks: [["html", "0px", { mobile: { hideMobile: true } }]] });
     }
     expect(written(<Page><Column><Column hidden={{ desktop: true }}><Column style={{ padding: 8, mobile: { padding: 24 } }}><Text>A</Text></Column></Column></Column></Page>)).toEqual({ report: [locked], blocks: [["html", "0px", { desktop: { hideDesktop: true } }]] });
+    // Its id, which a link can point to, is its first block's, as a text of several paragraphs fromDesign() reads is one
+    // Column, its id the text tool's.
+    const promo = toDesign(<Page><Column><Column id="promo" hidden={{ mobile: true }} style={{ padding: 8 }}><Text>Promotion</Text><Text>Today</Text></Column></Column></Page>);
+    expect(promo.report).toEqual([]);
+    const [first, second] = JSON.parse(JSON.stringify(promo.design)).body.rows[0].columns[0].contents;
+    expect([first.type, first.values._meta.htmlID, first.values.containerPadding, first.values._override]).toEqual(["paragraph", "promo", "8px 8px 0px", { mobile: { hideMobile: true } }]);
+    expect([second.values._meta.htmlID, second.values._override]).toEqual(["u_content_paragraph_2", { mobile: { hideMobile: true } }]);
+    // At the top too: its blocks in the row of what's beside it, not a row of its own.
+    const top = toDesign(<Email><Text>A</Text><Column hidden={{ mobile: true }} style={{ padding: 8 }}><Text>B</Text><Text>C</Text></Column></Email>);
+    expect(top.report).toEqual([]);
+    const rows = JSON.parse(JSON.stringify(top.design)).body.rows;
+    expect(rows.map((row: any) => row.columns[0].contents.map((content: any) => [content.values.containerPadding, content.values._override?.mobile?.hideMobile]))).toEqual([
+      [
+        ["0px", undefined],
+        ["8px 8px 0px", true],
+        ["0px 8px 8px", true],
+      ],
+    ]);
     for (const hidden of [
-      <Column key="id" id="promo" hidden={{ mobile: true }} style={{ padding: 8 }}><Text>Promotion</Text></Column>,
       <Column key="align" hidden={{ mobile: true }} style={{ alignItems: "end" }}><Divider style={{ width: 100 }} /></Column>,
       <Column key="color" hidden={{ mobile: true }} style={{ padding: 8, color: "#cc0000" }}><Text>A</Text></Column>,
       <Column key="phone" hidden={{ mobile: true }} style={{ mobile: { fontSize: 24 } }}><Text>A</Text></Column>,
@@ -308,9 +325,13 @@ describe("what's hidden on a device in a Section: the space around what shows th
       report: [locked],
       blocks: [["html", "12px 12px 0px", { mobile: { hideMobile: true } }], ["paragraph", "16px 12px 12px", { mobile: { containerPadding: "12px" } }]],
     });
+    // A phone padding of its own (at its sides too) is its blocks', on phones: 12px around it and 24px its own.
     expect(written(<Page><Column style={{ padding: 12, gap: 16 }}><Column hidden={{ desktop: true }} style={{ padding: 8, mobile: { padding: 24 } }}><Text>A</Text></Column><Text>C</Text></Column></Page>)).toEqual({
-      report: [locked],
-      blocks: [["html", "12px 12px 0px", { desktop: { hideDesktop: true } }], ["paragraph", "12px", { mobile: { containerPadding: "16px 12px 12px" } }]],
+      report: [],
+      blocks: [
+        ["paragraph", "20px 20px 8px", { desktop: { hideDesktop: true }, mobile: { containerPadding: "36px 36px 24px" } }],
+        ["paragraph", "12px", { mobile: { containerPadding: "16px 12px 12px" } }],
+      ],
     });
   });
 
@@ -384,14 +405,15 @@ describe("a Section's or a plain Column's own padding and gap on phones", () => 
     expect([empty.values.padding, empty.values._override?.mobile?.padding]).toEqual(["40px 0px", "10px 0px"]);
   });
 
-  it("says where it's another at its sides, which the builder has no place for on phones", () => {
+  it("says where a Section's is another at its sides, which the builder's row has no place for on phones; a plain Column's is its blocks'", () => {
     expect(spacing(<Email><Section style={{ padding: 48, mobile: { padding: 16 } }}><Text>A</Text></Section></Email>)).toEqual({
       rows: [{ row: "0px", blocks: ["48px / 16px 48px"] }],
       report: ["root.children[0]: the builder's row has no place for mobile.padding at its sides: left out"],
     });
-    expect(spacing(<Email><Section><Column style={{ padding: 20, mobile: { padding: 4 } }}><Text>A</Text></Column></Section></Email>).report).toEqual([
-      "root.children[0].children[0]: the builder has no phone values for a plain Column (padding at its sides): left out",
-    ]);
+    expect(spacing(<Email><Section><Column style={{ padding: 20, mobile: { padding: 4 } }}><Text>A</Text><Text>B</Text></Column></Section></Email>)).toEqual({
+      rows: [{ row: "0px", blocks: ["20px 20px 0px / 4px 4px 0px", "0px 20px 20px / 0px 4px 4px"] }],
+      report: [],
+    });
   });
 
   for (const [name, element, displayMode] of [

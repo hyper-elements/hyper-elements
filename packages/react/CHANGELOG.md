@@ -4,6 +4,13 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### The builder reads designs as its editor shows them
+
+- `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
+  Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
+  of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
+  in a `Column`, and at the top a row of its own.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
@@ -20,8 +27,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   on that device the next one sat against the Section's edge, and a gap could show next to nothing.
 - A `Section`'s or a plain `Column`'s own padding and gap on phones (`mobile.padding`, `mobile.gap`), and a `Row`'s
   phone padding, are held there, as their padding and gap are: the padding at its top and bottom. Before, they were
-  left out, and `report` said so; it still says so for a phone padding that differs at the sides, which the builder
-  has no place for on phones.
+  left out, and `report` said so; it still says so for a `Row`'s or a `Section`'s phone padding that differs at the
+  sides, which the builder's row has no place for on phones. A plain `Column`'s is held at its sides too, in its
+  blocks' phone padding.
 - `fromDesign()` reads a one-column row whose blocks include one hidden on a device, or one with a phone padding of its
   own, as a `Column` around them that holds the row's and the column's space. Before, it folded that space into the
   first and the last block, where a device that hid them, or their phone padding, dropped it.

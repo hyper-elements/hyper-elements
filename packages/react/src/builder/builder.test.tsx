@@ -2094,7 +2094,7 @@ describe("what the builder can't hold", () => {
   it("says a Row's and a Section's border on phones, and a plain Column's phone values, are left out", () => {
     expect(said(<Email><Row style={{ mobile: { border: "1px solid #000" } }}><Column><Text>a</Text></Column></Row></Email>)).toContain("no border on phones");
     expect(said(<Email><Section style={{ mobile: { border: "1px solid #000" } }}><Text>a</Text></Section></Email>)).toContain("no border on phones");
-    expect(said(<Email><Column><Column style={{ mobile: { padding: 4 } }}><Text>a</Text></Column></Column></Email>)).toContain("no phone values");
+    expect(said(<Email><Column><Column style={{ mobile: { fontSize: 20 } }}><Text>a</Text></Column></Column></Email>)).toContain("no phone values for a plain Column (fontSize)");
   });
 
   it("takes what it can: a header's background, a Column's corners and the ids of rows and columns", () => {

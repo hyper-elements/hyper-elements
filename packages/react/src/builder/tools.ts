@@ -5,6 +5,8 @@
  */
 import { phoneSidesDiffer } from "./spacing";
 import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { wrapsBlocks } from "./columns";
+import { sides } from "./read-values";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
 import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
@@ -280,14 +282,32 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       // A plain stack (a Column without a box of its own) is its blocks, in the same column.
       const plain = (node.type === "Column" || node.type === "Section") && !Object.keys(node.style ?? {}).some((key) => !["padding", "gap", "alignItems", ...TEXT_STYLES].includes(key));
       // Its phone padding and gap are held where its padding and gap are, on phones (spacing.ts), but its padding's sides.
-      const phone = plain ? Object.keys(node.mobile ?? {}).flatMap((key) => (key === "gap" ? [] : key !== "padding" ? [key] : phoneSidesDiffer(node) ? ["padding at its sides"] : [])) : [];
+      // (Its phone padding at its sides is each block's in it, below.)
+      const phone = plain ? Object.keys(node.mobile ?? {}).filter((key) => key !== "gap" && key !== "padding") : [];
       // A hidden Column as fromDesign() writes one around a hidden block's own space (a padding and a gap, blocks only in
       // it) is its blocks, each hidden where it is: their padding holds its space, which goes with them. Any other hidden
-      // one (an id, an alignment, a text style, a phone value, a Column in it) is an HTML block, which holds it all.
+      // one (an alignment, a text style, a phone value, a Column in it) is an HTML block, which holds it all.
       if (plain && (!node.hidden || (node.type === "Column" && wrapsBlocks(node)))) {
         if (phone.length) place.report.push(`${path}: the builder has no phone values for a plain ${node.type} (${phone.join(", ")}): left out`);
         const blocks = place.stack(node, path, around);
         if (node.hidden) for (const made of blocks) made.hiding = { hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
+        // Its phone padding at its sides, where it's another than its padding's, in each block's phone padding (its
+        // ends are given on each device as its padding's are, spacing.ts).
+        if (phoneSidesDiffer(node)) {
+          const [pad, onPhones] = [padding(node), node.mobile!.padding as Sides];
+          for (const made of blocks) {
+            const own = sides(made.values._override?.mobile?.containerPadding) ?? sides(made.values.containerPadding);
+            if (own) made.values._override = { ...made.values._override, mobile: { ...made.values._override?.mobile, containerPadding: cssSides({ ...own, left: own.left - pad.left + onPhones.left, right: own.right - pad.right + onPhones.right }) } };
+          }
+        }
+        // Its id is its first block's (as fromDesign() reads a text tool of several paragraphs: one Column, its id the
+        // tool's), where that block has none of its own; else it's said. (Not an id the builder names its rows and
+        // columns with, which fromDesign() gives a Column a row is read as: the row it's in is named so again.)
+        if (node.id && !ROW_IDS.test(node.id)) {
+          const first = blocks[0];
+          if (first && !(first.values._meta as { htmlID?: string } | undefined)?.htmlID) first.values = { ...first.values, ...meta(node.id, first.tool) };
+          else place.report.push(`${path}: its id ${node.id}, where its first block has one of its own or there's none: left out`);
+        }
         return blocks;
       }
       return place.locked(node, path, `a ${node.type} isn't a tool of the builder's`, around);
@@ -295,12 +315,6 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
   }
 }
 
-/** Only a padding and a gap, and blocks in it (no Column or Section): nothing a stack of its blocks can lose. */
-function wrapsBlocks(node: Node): boolean {
-  const inside = (node.children ?? []).filter((child): child is Node => typeof child !== "string");
-  const values = !node.id && !Object.keys(node.mobile ?? {}).length && Object.keys(node.style ?? {}).every((key) => key === "padding" || key === "gap");
-  return values && inside.length > 0 && !inside.some((child) => child.type === "Column" || child.type === "Section");
-}
 
 /** The tool each block is, for its id's class (`u_content_text`). */
 /** Markup in the text styles it takes from around it: the builder's HTML block has none of its own, and an edit there leaves them. */
@@ -318,6 +332,8 @@ function inText(html: string, text: Record<string, Json>): string {
 const TOOLS: Record<string, string> = { Heading: "heading", Text: "paragraph", List: "paragraph", Button: "button", Image: "image", Link: "image", Divider: "divider", Menu: "menu", Social: "social", Video: "video", Html: "html", Table: "table" };
 
 /** An id the template gives a block, as the builder's (its element's id). */
+/** The ids the builder names its rows and columns with (design.ts). */
+const ROW_IDS = /^u_(row|header|footer|column)_\d+$/;
 const meta = (id: string | undefined, tool = "html"): Values => (id ? { _meta: { htmlID: id, htmlClassNames: `u_content_${tool}` } } : {});
 
 const TEXT_STYLES = ["color", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textAlign", "textTransform"];
