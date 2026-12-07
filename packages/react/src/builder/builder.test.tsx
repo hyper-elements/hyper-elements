@@ -661,6 +661,57 @@ describe("a Row whose children leave room", () => {
     expect(line(<Email width={600}>{row({ width: "50%", padding: 20 })}</Email>)).toBe("100%");
     expect(line(<Page width={600}>{row({ width: "50%" })}</Page>)).toBe("100%");
   });
+
+  it("leaves out a child's width on phones where its Row stays side by side there, and says so: its column keeps its share of the row", () => {
+    const template = (stackOnMobile?: boolean) => (
+      <Page width={600}>
+        <Row stackOnMobile={stackOnMobile}>
+          <Button href="https://x.test" style={{ width: 300, mobile: { width: "100%" } }}>Go</Button>
+        </Row>
+      </Page>
+    );
+    const beside = toDesign(template(false));
+    expect(beside.design.body.rows[0].cells).toEqual([300, 300]);
+    const button = beside.design.body.rows[0].columns[0].contents[0].values;
+    expect(button.size).toEqual({ autoWidth: false, width: "100%" });
+    // Not taken again inside its column, which is half of the row on phones too.
+    expect(button._override?.mobile?.size).toBeUndefined();
+    expect(beside.report).toEqual(["root.children[0].children[0]: the builder's column has no place for mobile.width: left out"]);
+    // Where the Row stacks, the room is hidden on phones and its width there is its own, in a column as wide as the screen.
+    const stacked = toDesign(template());
+    expect(stacked.report).toEqual([]);
+    expect(stacked.design.body.rows[0].columns[0].contents[0].values._override.mobile.size).toEqual({ autoWidth: false, width: "100%" });
+    // A Divider's in its padding is its line's length, not its share of the Row: kept, and nothing said.
+    const divider = toDesign(
+      <Email width={600}>
+        <Row stackOnMobile={false}>
+          <Divider style={{ width: "50%", padding: 20, mobile: { width: "25%" } }} />
+          <Text>Beside</Text>
+        </Row>
+      </Email>
+    );
+    expect(divider.report).toEqual([]);
+    expect(divider.design.body.rows[0].columns[0].contents[0].values._override.mobile.width).toBe("25%");
+  });
+
+  it("leaves out a child's phone limit that's a share of its Row where the Row stays side by side there, in a Page, and says so", () => {
+    const button = (Root: typeof Page | typeof Email, maxWidth: number | string, stackOnMobile?: boolean) => {
+      const { design, report } = toDesign(
+        <Root width={600}>
+          <Row stackOnMobile={stackOnMobile}>
+            <Button href="https://x.test" style={{ width: 300, mobile: { maxWidth } }}>Go</Button>
+          </Row>
+        </Root>
+      );
+      return { report, limit: design.body.rows[0].columns[0].contents[0].values._override?.mobile?.maxWidth };
+    };
+    // Half of the Row on phones in Elements, and its column is half of the row there already: not taken again inside it.
+    expect(button(Page, "50%", false)).toEqual({ report: ["root.children[0].children[0]: the builder's column has no place for mobile.maxWidth: left out"], limit: undefined });
+    // One in px is its own in its column, an Email's is a share of its cell, and where the Row stacks it's alone on phones.
+    expect(button(Page, 120, false)).toEqual({ report: [], limit: "120px" });
+    expect(button(Email, "50%", false)).toEqual({ report: [], limit: "50%" });
+    expect(button(Page, "50%")).toEqual({ report: [], limit: "50%" });
+  });
 });
 
 /** A border as the builder's column has it: each side's width, style and color. */

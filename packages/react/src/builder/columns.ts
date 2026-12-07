@@ -141,12 +141,24 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     const columnOwn = isColumn ? at(childPath) : own;
     // A child the builder's tools draw reads it filling its cell; an HTML block draws it as it's written, in its cell
     // (raise.ts `locked`), where your own element takes only the sizes it was given.
-    // A Divider in a padded box keeps its line's length in it, in a Page and a Document.
+    // A Divider in a padded box keeps its line's length in it: in a Page and a Document, on phones in any root.
     const boxed = child.type === "Divider" && at(childPath)?.style.padding !== undefined;
-    const cell = { ownLine: boxed && !email };
+    const cell: Cell = { ownLine: boxed && !email, phoneShare: !stacks && !boxed, phoneLimit: !stacks && !email };
     const filled = isColumn ? child : inCell(child, cell);
-    const inItsCell: Place = { ...place, at: (at) => (at === childPath ? inCell(place.at(at), cell) : place.at(at)), locked: (node, at, why, around) => place.locked(node === filled ? child : node, at, why, around) };
+    let html = false;
+    const inItsCell: Place = {
+      ...place,
+      at: (at) => (at === childPath ? inCell(place.at(at), cell) : place.at(at)),
+      locked: (node, at, why, around) => {
+        html ||= at === childPath;
+        return place.locked(node === filled ? child : node, at, why, around);
+      },
+    };
     const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(filled, childPath, own, ZERO, inItsCell, room));
+    // What of its phone sizes is its share of the Row, where the Row stays side by side there, a builder column has no
+    // place for: left out (inCell), and said, as an HTML block says of its own (raise.ts `locked`).
+    const leftOut = isColumn || html ? [] : rowsOnPhones(at(childPath)?.mobile, cell);
+    if (leftOut.length) place.report.push(`${childPath}: the builder's column has no place for ${leftOut.map((key) => `mobile.${key}`).join(", ")}: left out`);
     const element = columnWith(
       {
         padding: cssSides(columnPadding),
@@ -202,19 +214,48 @@ const spacer = (put: Writer["put"], lines: Record<string, Json> = {}) =>
     put(block("divider"), { border: builderBorder({ top: { width: 1, style: "solid", color: "transparent" } }), width: "100%", textAlign: "center", containerPadding: "0px" }),
   ]);
 
+/** How a Row's child that isn't a Column is held in its column (`inCell`). */
+interface Cell {
+  /** A padded Divider in a Page or a Document: its width is its line's length inside its box. */
+  ownLine: boolean;
+  /** Its Row stays side by side on phones, where its width is its share of the Row. */
+  phoneShare: boolean;
+  /** And in a Page or a Document, where a phone limit that's a share is the Row's too. */
+  phoneLimit: boolean;
+}
+
+const isShare = (value: Json | undefined) => typeof value === "string" && value.trim().endsWith("%");
+
+/**
+ * What of a Row's child's phone sizes is the Row's, in a Row that stays side by side on phones: its width, its share of
+ * the Row there (core's phoneWidthInRow), and in a Page and a Document a limit that's a share (core's drawnInCell; in
+ * an Email it's a share of its cell, its own). A builder column is one share of its row on every screen.
+ */
+const rowsOnPhones = (mobile: Record<string, Json> | undefined, { phoneShare, phoneLimit }: Cell) =>
+  Object.keys(mobile ?? {}).filter((key) => mobile![key] !== undefined && ((phoneShare && key === "width") || (phoneLimit && (key === "minWidth" || key === "maxWidth") && isShare(mobile![key]))));
+
 /**
  * A Row's child that isn't a Column as its column holds it, in the template and as laid out. Its column is as wide as
  * the Row makes the child, so where the Row sizes it, it fills that column: it takes none of the sizes the Row gave its
  * column by (its width and flex, a limit that's a share of the Row), as core draws a Row's child in its cell
- * (writers/shared/part.ts). Its phone sizes are its own. A Divider in a padded box keeps its width in a Page and a
- * Document (`ownLine`), whose writers draw its line that long inside the box (writers/page/Divider.tsx).
+ * (writers/shared/part.ts). Its phone sizes are its own, but those that are the Row's (`rowsOnPhones`). A Divider in a
+ * padded box keeps its width in a Page and a Document (`ownLine`), whose writers draw its line that long inside the
+ * box (writers/page/Divider.tsx).
  */
-function inCell<T extends { style?: Record<string, Json> }>(node: T, { ownLine }: { ownLine: boolean }): T {
+function inCell<T extends { style?: Record<string, Json>; mobile?: Record<string, Json> }>(node: T, cell: Cell): T {
   const style = node.style ?? {};
-  const sizedByRow = (key: string, value: Json | undefined) => (key === "width" && !ownLine) || key === "flex" || ((key === "minWidth" || key === "maxWidth") && typeof value === "string" && value.trim().endsWith("%"));
-  if (!Object.entries(style).some(([key, value]) => sizedByRow(key, value))) return node;
-  const fills = ownLine && style.width !== undefined ? {} : { width: "100%" };
-  return { ...node, style: { ...Object.fromEntries(Object.entries(style).filter(([key, value]) => !sizedByRow(key, value))), ...fills } };
+  const sizedByRow = (key: string, value: Json | undefined) => (key === "width" && !cell.ownLine) || key === "flex" || ((key === "minWidth" || key === "maxWidth") && isShare(value));
+  const sized = Object.entries(style).some(([key, value]) => sizedByRow(key, value));
+  const gone = rowsOnPhones(node.mobile, cell);
+  if (!sized && !gone.length) return node;
+  const fills = cell.ownLine && style.width !== undefined ? {} : { width: "100%" };
+  const out = { ...node, ...(sized ? { style: { ...Object.fromEntries(Object.entries(style).filter(([key, value]) => !sizedByRow(key, value))), ...fills } } : {}) };
+  if (gone.length) {
+    const phone = Object.fromEntries(Object.entries(node.mobile!).filter(([key]) => !gone.includes(key)));
+    if (Object.keys(phone).length) out.mobile = phone;
+    else delete out.mobile;
+  }
+  return out;
 }
 
 /** A border's lines that are there: a side with none isn't a line. */
