@@ -549,6 +549,25 @@ describe("toDesign", () => {
     expect(back.report).toEqual([]);
   });
 
+  it("reads a Document's Menu back as a Menu in a font the Document has: its stylesheet is in what the block carries when that's hashed", () => {
+    const face = { family: "Geist", src: "https://fonts.example/geist.woff2", format: "woff2", weight: "100 900" } as const;
+    const items = [{ text: "Pricing", href: "https://a.test/pricing" }];
+    const geist = { fontFamily: "Geist, Arial, sans-serif" };
+    for (const [name, root] of [
+      ["the Menu's own font", <Document fonts={[face]}><Menu items={items} style={geist} /></Document>],
+      ["the root's font", <Document fonts={[face]} style={geist}><Menu items={items} /></Document>],
+    ] as const) {
+      const { design } = toDesign(root);
+      // The builder loads a font from its stylesheet's URL, written on every font of the design once its blocks are:
+      // on the one the HTML block carries too, as on an Email's menu block.
+      expect(blocks(design)[0].values._drawnFrom.values.fontFamily, name).toMatchObject({ label: "Geist", url: expect.stringMatching(/^data:text\/css/) });
+      const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+      expect(back.code, name).toContain("<Menu items={[{ text: \"Pricing\", href: \"https://a.test/pricing\" }]}");
+      expect(back.code, name).not.toContain("<Html");
+      expect(back.report, name).toEqual([]);
+    }
+  });
+
   it("keeps a Document's Menu a Menu whatever its HTML block holds for itself, and says of it what's said of a menu block's", () => {
     const menu = <Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />;
     const at = "rows[0].columns[0].contents[0]";

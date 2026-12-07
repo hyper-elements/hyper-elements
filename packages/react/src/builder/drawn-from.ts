@@ -8,6 +8,7 @@
  */
 import { merge } from "./hide";
 import { problemsOf } from "./check";
+import type { Design } from "./design";
 import { CONTENT } from "./manifest";
 import { videoParts, type Node } from "@hyper-elements/core";
 import { obj, videoUrl, type Context } from "./reading";
@@ -62,6 +63,21 @@ const toolsOwn = (values: Values): Values => Object.fromEntries(Object.entries(v
 export function drawnFrom(tool: "menu" | "video", values: Values, html: string): Values {
   const own = toolsOwn(values);
   return { [DRAWN_FROM]: { tool, values: own, htmlHash: hashOf(html), valuesHash: valuesHash(tool, own) } };
+}
+
+/**
+ * A design, just written, with each such block's hash of what it carries taken of those values as the design holds
+ * them: the last step of writing one. What's added to every block's values once they're all written (a font's
+ * stylesheet, fonts.ts) is added to the carried ones too, after the hash taken with the block.
+ */
+export function withValuesHashes(design: Design): Design {
+  for (const row of [...(design.body.headers ?? []), ...design.body.rows, ...(design.body.footers ?? [])])
+    for (const column of row.columns)
+      for (const content of column.contents) {
+        const drawn = content.values[DRAWN_FROM] as { tool: string; values: Values; valuesHash?: string } | undefined;
+        if (drawn) drawn.valuesHash = valuesHash(drawn.tool, drawn.values);
+      }
+  return design;
 }
 
 /** A block's tool read from its values, in a context: a tool's reader (blocks.ts). */
