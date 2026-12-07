@@ -149,6 +149,8 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     const inItsCell: Place = {
       ...place,
       at: (at) => (at === childPath ? inCell(place.at(at), cell) : place.at(at)),
+      // The width inCell() gives it is its column's, not one the template wrote that the tool has no place for.
+      sayLeftOut: (tool, node, at, fields) => place.sayLeftOut(tool, node, at, at === childPath && child.style?.width === undefined ? [...fields, "style.width"] : fields),
       locked: (node, at, why, around) => {
         html ||= at === childPath;
         return place.locked(node === filled ? child : node, at, why, around);

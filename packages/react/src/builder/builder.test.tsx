@@ -712,6 +712,23 @@ describe("a Row whose children leave room", () => {
     expect(button(Email, "50%", false)).toEqual({ report: [], limit: "50%" });
     expect(button(Page, "50%")).toEqual({ report: [], limit: "50%" });
   });
+
+  it("says nothing of a width for a Link around an Image that the Row sizes by its flex", () => {
+    const { design, report } = toDesign(
+      <Email width={600}>
+        <Row>
+          <Link href="https://x.test" style={{ flex: 1 }}>
+            <Image src={{ src: "https://x.test/a.png", width: 100, height: 100 }} alt="" />
+          </Link>
+          <Column style={{ width: "25%" }}><Text>B</Text></Column>
+        </Row>
+      </Email>
+    );
+    // The Link is its column, which the Row sizes: 450px of the row, and no width of the template's left out.
+    expect(design.body.rows[0].cells).toEqual([450, 150]);
+    expect(design.body.rows[0].columns[0].contents[0].type).toBe("image");
+    expect(report).toEqual([]);
+  });
 });
 
 /** A border as the builder's column has it: each side's width, style and color. */
