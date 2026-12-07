@@ -651,6 +651,8 @@ describe("toDesign", () => {
       <Row key="w"><Video src={youtube} style={{ width: 600 }} /><Video src={youtube} style={{ width: 600 }} /></Row>,
     ]) {
       const videos = blocks(toDesign(<Document>{row}</Document>).design).filter((content) => content.type === "html");
+      // Each Video is an HTML block: one beside the text, two side by side.
+      expect(videos).toHaveLength(row.key === "p" ? 1 : 2);
       for (const video of videos) {
         // The block is as wide as its column (349px of the 698px Row), and nothing in it sets the Video's width again.
         expect(video.values.html).toMatch(/max-width:349px/);
