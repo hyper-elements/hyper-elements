@@ -3,7 +3,7 @@
  * other output), text in the font a stack names that's given (else the first given), images from their bytes, an
  * Svg's shapes as a drawing. No engine is named here: an engine's adapter draws what this writes (satori.ts).
  */
-import { assetParts, fontStack, htmlText, lineHeightPx, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
+import { assetParts, fontStack, htmlText, lineHeightPx, videoTitle, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
 import type { Block, DrawnCanvas, Font, Picture, Run, Shape, Style } from "./model";
 
 export interface WriteContext {
@@ -168,7 +168,7 @@ class Writer {
         return { kind: "text", style: aligned({ display: "flex", ...this.text(node), ...placed }), runs: [htmlText(node)] };
       case "Video":
         // An image can't play a video: its title, as an email or a PDF without its thumbnail shows it.
-        return { kind: "text", style: aligned({ display: "flex", ...this.text(node), ...this.box(node), ...placed }), runs: [String(node.props.title ?? "Video")] };
+        return { kind: "text", style: aligned({ display: "flex", ...this.text(node), ...this.box(node), ...placed }), runs: [videoTitle(node.props.title)] };
       case "Section":
       case "Column":
         return {

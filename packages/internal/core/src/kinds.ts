@@ -949,11 +949,15 @@ export function videoParts(url: string): { provider: VideoProvider; id: string; 
   return undefined;
 }
 
+/** Characters that draw nothing: spaces, soft hyphens, zero-width and direction marks. */
+const UNSEEN = /[\s\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
+
 /**
  * What a video is called where it's drawn (a link's words, a thumbnail's alternate text, a player's title): its title,
- * or "Video" where it's empty, so a link or a player always has a name a screen reader can say.
+ * or "Video" where it's empty or only characters that draw nothing, so a link or a player always has a name a screen
+ * reader can say.
  */
-export const videoTitle = (title: unknown): string => (typeof title === "string" && title.trim() ? title : "Video");
+export const videoTitle = (title: unknown): string => (typeof title === "string" && title.replace(UNSEEN, "") ? title : "Video");
 
 export function video(): Kind<string, string> {
   const accepts = "a YouTube or Vimeo video's https link";

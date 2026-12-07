@@ -22,8 +22,9 @@ one your own `defineElement()` renders is still its player there. An `Email`'s a
 holds the values the builder's menu or video would (`_drawnFrom`), which the editor keeps, and they're read while its
 markup is the one `toDesign()` drew. Once its markup is edited, it's an `Html` block, and `report` says so.
 
-A `Video` whose title is empty is named "Video", as one without a title is: its link's words, its thumbnail's alternate
-text and its player's title, in an `Email`, a `Page`, a PDF and the builder.
+A `Video` whose title is empty, or only characters that draw nothing (a zero-width space), is named "Video", as one
+without a title is: its link's words, its thumbnail's alternate text and its player's title, in an `Email`, a `Page`,
+a PDF, an image and the builder.
 
 ### The builder keeps what's hidden on phones or desktops
 

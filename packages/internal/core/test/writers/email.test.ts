@@ -711,6 +711,10 @@ describe("email HTML", () => {
     expect(untitled.body).toContain('<a href="https://vimeo.com/76979871">Video</a>');
     expect(untitled.text).toBe("Video (https://vimeo.com/76979871)");
     expect(render(email([{ type: "Video", props: { src: "https://youtu.be/dQw4w9WgXcQ", title: "  " } }])).body).toMatch(/<a href="https:\/\/youtu\.be\/dQw4w9WgXcQ" title="Video"><img [^>]*alt="Video"/);
+    // So is one of characters that draw nothing (a zero-width space, a byte order mark): a link of them has no name either.
+    for (const title of ["\u200b", " \u200b\ufeff"]) {
+      expect(render(email([{ type: "Video", props: { src: "https://vimeo.com/76979871", title } }])).body, JSON.stringify(title)).toContain('<a href="https://vimeo.com/76979871">Video</a>');
+    }
     expect(vimeo.diagnostics.map((d) => [d.code, d.path])).toContainEqual(["email/video-thumbnail", "root.children[0].props.thumbnail"]);
     // In a Grid, at its place in the template, not in the Rows the Grid lays it out in.
     const text = { type: "Text", children: ["a"] };
