@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Email, Heading, LineBreak, MergeTag, render, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Email, Heading, LineBreak, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -221,6 +221,23 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
       { type: "MergeTag", props: { name: "city" } },
     ]);
     expect(button.children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+  });
+
+  it("writes a raised or lowered merge tag as its text, its label and sample left out, so it stays raised", () => {
+    const written = toDesign(
+      <Email>
+        <Text>
+          x<Span style={{ verticalAlign: "super" }}>
+            <MergeTag name="power" label="Power" sample="2" />
+          </Span>
+        </Text>
+      </Email>
+    );
+    expect(written.report).toEqual([expect.stringContaining("the builder's text holds no merge tag's label or sample in a superscript or a subscript: left out")]);
+    const back = fromDesign(written.design);
+    expect(back.report).toEqual([]);
+    const text = (collectTemplate(back.element).document!.root as any).children[0];
+    expect(text.children).toEqual(["x", { type: "Span", style: { verticalAlign: "super" }, children: [{ type: "MergeTag", props: { name: "power" } }] }]);
   });
 
   it("says a merge tag's label and sample are left out where it isn't read as a MergeTag, or another of its name has others", () => {

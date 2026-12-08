@@ -91,6 +91,7 @@ type Item = Record<string, Json | undefined>;
 
 /** Lexical's bitmask for a raised run. */
 const RAISED: Record<string, number> = { sub: 32, super: 64 };
+const RAISED_FORMATS = 32 | 64;
 const unescaped = (value: string) => value;
 /** Two styles as one: where both set something, the second's, as an inner style's is over an outer's. */
 const within = (outer: string, inner: string) => {
@@ -115,7 +116,12 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
         const tag = `{{${String(child.props?.name ?? "")}}}`;
         const { label, sample } = (child.props ?? {}) as { label?: string; sample?: string };
         // With a label or a sample, the editor's merge tag, which shows its label (its name where it has only a sample).
+        // Raised or lowered, its text: the editor's merge tag is neither.
         if (label === undefined && sample === undefined) return [textItem(tag, own, format)];
+        if (format & RAISED_FORMATS) {
+          lost.push("merge tag's label or sample in a superscript or a subscript");
+          return [textItem(tag, own, format)];
+        }
         return [{ ...textItem(tag, own, format), type: "merge_tag", properties: { name: label ?? String(child.props?.name ?? ""), value: tag, ...(sample !== undefined ? { sample } : {}) } }];
       }
       case "PageNumber":
