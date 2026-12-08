@@ -138,14 +138,17 @@ jobs:
       # on filling their page, and a Row's column with nothing on a page kept as its room (690 bytes more, 355,590
       # measured); 357,700 bytes for a plan's page numbers measured as the widest they get (Plan's `numbers`, cut by in
       # writers/page/flowed.ts) and a plan drawn only for the Document it was made from (designPrint() and the
-      # render/plan warning: 1,568 bytes more, 357,158 measured); 360,000 bytes for the two together (359,554 measured).
+      # render/plan warning: 1,568 bytes more, 357,158 measured); 360,000 bytes for the two together (359,554 measured);
+      # 362,200 bytes for every paragraph on a planned page drawn at its PDF's line breaks (a merge tag the PDF breaks
+      # between lines drawn once), a table's footer rows at the foot of each page, and a plan checked before it's drawn
+      # (render/plan's error: 1,895 bytes more, 361,728 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=360000
+          MAX_SIZE=362200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -198,13 +201,16 @@ jobs:
       # 527,382 measured); 529,500 bytes for a plan's page numbers measured as the widest they get and a plan drawn only
       # for the Document it was made from, in the writers it shares (1,571 bytes more, 528,953 measured); 531,500 bytes
       # for fromDesign()'s parts, the part of the design each node of the template it reads stands for (1,845 bytes
-      # more, 531,175 measured); 564,700 bytes for all of them together (564,234 measured).
+      # more, 531,175 measured); 564,700 bytes for all of them together (564,234 measured); 566,900 bytes for every
+      # paragraph on a planned page drawn at its PDF's line breaks (a merge tag the PDF breaks between lines drawn once),
+      # a table's footer rows at the foot of each page, and a plan checked before it's drawn, in the writers it shares
+      # (1,909 bytes more, 566,422 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=564700
+          MAX_SIZE=566900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
