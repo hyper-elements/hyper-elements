@@ -17,6 +17,7 @@ import { reportDeclared } from "../../declared";
 import { Diagnostics, type Diagnostic } from "../../diagnostics";
 import { templatePathsOf, type TemplatePaths } from "../../expand";
 import { opaqueRgb } from "../../kinds";
+import { htmlText } from "../../markup";
 import { isNode, type ElementsDocument, type Json, type Node } from "../../model";
 import type { Registry } from "../../registry";
 import { directed, passedText, stylesOfText, toPx, type ResolvedNode, type ResolvedText } from "../../resolve";
@@ -169,16 +170,20 @@ interface Contents {
 
 /**
  * A letter of a script written right to left (Hebrew, Arabic and others), which an image draws left to right, its
- * letters reversed. Not their digits, which run left to right.
+ * letters reversed. Not their digits, which run left to right, nor the signs written in their numbers (Arabic's
+ * percent sign and its decimal and thousands separators, U+066A to U+066C).
  */
-export const RIGHT_TO_LEFT = /[\u0590-\u065f\u066a-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+export const RIGHT_TO_LEFT = /[\u0590-\u065f\u066d-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
 const TAG_LIKE = /\{\{[^}]*\}\}|\{%[^%]*%\}|\*\|[A-Za-z0-9_:]+\|\*|%%[^%\s]+%%/;
 
 function contents(node: Node, path: string, out: Contents = { words: 0, links: [], mergeTags: [], tagLike: [], rightToLeft: [] }): Contents {
   if (node.type === "Link" || node.type === "Button") out.links.push(path);
   if (node.type === "MergeTag") out.mergeTags.push(path);
-  let backwards = false;
+  // What a picture draws from props, as the drawer reads it (drawnText): an Html block's text, a Video's title.
+  const drawn = node.type === "Html" ? htmlText({ props: node.props ?? {} }) : node.type === "Video" ? String(node.props?.title ?? "") : "";
+  let backwards = RIGHT_TO_LEFT.test(drawn);
+  if (backwards) out.rightToLeft.push({ path, text: drawn });
   node.children?.forEach((child, index) => {
     const at = `${path}.children[${index}]`;
     if (isNode(child)) contents(child, at, out);

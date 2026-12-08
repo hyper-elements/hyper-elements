@@ -371,8 +371,11 @@ describe("what a picture can't do, said where it is", () => {
   it("refuses text in a script written right to left, which a picture draws left to right, but not its digits", () => {
     expect(codes([card({}, [{ type: "Text", children: ["Hello ", { type: "Span", children: ["שלום"] }] }])])).toEqual([["image/direction", "error", "root.children[0].children[0].children[1]"]]);
     expect(codes([card({}, [{ type: "Text", children: ["مرحبا"] }])])).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
-    // Arabic-Indic and Persian digits run left to right.
-    expect(codes([card({}, [{ type: "Text", children: ["Sale ٥٠ ۵۰"] }])])).toEqual([]);
+    // Arabic-Indic and Persian digits run left to right, and so do the signs in their numbers.
+    expect(codes([card({}, [{ type: "Text", children: ["Sale ٥٠ ۵۰ ٥٠٫٢٥ ١٬٠٠٠ ٪١٠"] }])])).toEqual([]);
+    // Text it draws from props too: an Html block's, a Video's title.
+    expect(codes([card({}, [{ type: "Html", props: { html: "<b>&#x05e9;&#x05dc;&#x05d5;&#x05dd;</b>" } }])]).filter(([code]) => code === "image/direction")).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
+    expect(codes([card({}, [{ type: "Video", props: { src: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "שלום" } }])]).filter(([code]) => code === "image/direction")).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
   });
 
   it("says a link in it can't be clicked", () => {
