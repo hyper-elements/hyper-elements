@@ -39,9 +39,10 @@
     "u_row": 5,
     "u_column": 8,
     "u_content_paragraph": 3,
-    "u_content_divider": 2,
+    "u_content_divider": 1,
     "u_content_heading": 1,
-    "u_content_button": 5
+    "u_content_button": 5,
+    "u_content_html": 1
    },
    "body": {
     "rows": [
@@ -529,7 +530,7 @@
            },
            "size": {
             "autoWidth": false,
-            "width": "100%"
+            "width": "120px"
            },
            "fontSize": "15px",
            "lineHeight": "120%",
@@ -591,7 +592,7 @@
            },
            "size": {
             "autoWidth": false,
-            "width": "100%"
+            "width": "120px"
            },
            "fontSize": "15px",
            "lineHeight": "120%",
@@ -648,19 +649,13 @@
        {
         "contents": [
          {
-          "type": "divider",
+          "type": "html",
           "values": {
            "containerPadding": "0px",
-           "width": "100%",
-           "border": {
-            "borderTopWidth": "1px",
-            "borderTopStyle": "solid",
-            "borderTopColor": "transparent"
-           },
-           "textAlign": "center",
+           "html": "<div style=\"height:0;line-height:0;font-size:0\"></div>",
            "_meta": {
-            "htmlID": "u_content_divider_2",
-            "htmlClassNames": "u_content_divider"
+            "htmlID": "u_content_html_1",
+            "htmlClassNames": "u_content_html"
            },
            "selectable": true,
            "draggable": true,

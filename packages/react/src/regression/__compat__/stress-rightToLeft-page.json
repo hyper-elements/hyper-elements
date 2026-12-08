@@ -71,7 +71,7 @@
         ],
         "values": {
          "backgroundColor": "",
-         "padding": "0px 0px 0px 32px",
+         "padding": "0px 32px 0px 0px",
          "border": {},
          "borderRadius": "0px",
          "_meta": {
@@ -121,7 +121,7 @@
         ],
         "values": {
          "backgroundColor": "",
-         "padding": "0px 32px 0px 0px",
+         "padding": "0px 0px 0px 32px",
          "border": {},
          "borderRadius": "0px",
          "_meta": {
@@ -499,7 +499,7 @@
         ],
         "values": {
          "backgroundColor": "#e6e3d8",
-         "padding": "12px 19px 12px 46px",
+         "padding": "12px 46px 12px 19px",
          "border": {},
          "borderRadius": "0px",
          "_meta": {
@@ -588,7 +588,7 @@
         ],
         "values": {
          "backgroundColor": "#e6e3d8",
-         "padding": "12px 46px 12px 19px",
+         "padding": "12px 19px 12px 46px",
          "border": {},
          "borderRadius": "0px",
          "_meta": {
