@@ -745,6 +745,30 @@ describe("toDesign", () => {
     for (const html of htmls(<Email>{box}{layer}</Email>)) expect(html).toContain("@media (max-width: 620px){");
   });
 
+  it("writes a Document's direction on its HTML blocks' markup, so the builder draws a right-to-left one's Menu and Video where Elements does", () => {
+    const children = [
+      <Menu key="m" items={[{ text: "A", href: "https://a.test" }]} />,
+      <Video key="v" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" style={{ width: 300 }} />,
+      <Layer key="l"><Image src={{ src: "https://x.test/a.png", width: 600, height: 200 }} alt="" /><Text>Over</Text></Layer>,
+    ];
+    const mains = (template: React.ReactElement): string[] => blocks(toDesign(template).design).map((content) => /<main[^>]*>/.exec(String(content.values.html))![0]);
+    for (const dir of ["rtl", "ltr"] as const) {
+      const written = mains(<Document dir={dir}>{children}</Document>);
+      expect(written).toHaveLength(3);
+      for (const main of written) expect(main, dir).toMatch(new RegExp(`^<main dir="${dir}"( class="\\w+")? style="width:100%;`));
+    }
+    // None where the Document says none: the builder's own direction is the block's.
+    for (const main of mains(<Document>{children}</Document>)) expect(main).toMatch(/^<main( class="\w+")? style="width:100%;/);
+    // A Page's blocks are as they were.
+    const page = toDesign(<Page dir="rtl">{children[2]}</Page>).design;
+    expect(String(blocks(page)[0].values.html)).toMatch(/<main( class="\w+")? style="width:100%;/);
+    // And it comes back: the Menu and the Video as themselves.
+    const { design } = toDesign(<Document dir="rtl">{children}</Document>);
+    const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+    expect(back.code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Menu", "<Video", "<Html"]);
+    expect(back.code).toContain(`<Document dir="rtl"`);
+  });
+
   it("names a Video with an empty title \"Video\" in a Document's HTML block, so its link has words a screen reader can say", () => {
     for (const [src, link] of [
       ["https://vimeo.com/76979871", /<a [^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*>Video<\/a>/],

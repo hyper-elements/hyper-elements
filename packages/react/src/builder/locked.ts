@@ -83,8 +83,10 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   const { head, body } = renderTemplate(theme ? { root: shown, theme, merged: true } : { root: shown }, { components: components as never, ...part });
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
+  // A Document's has its direction too (the page writer puts it on <html>, which a block has none of), so the builder
+  // draws a right-to-left one's block as Elements does whatever direction the builder itself runs in.
   // Its play icons let clicks through to their video's link.
-  const filled = clickThrough(body.replace(/^<main( class="[^"]*")? style="/, '<main$1 style="width:100%;'));
+  const filled = clickThrough(body.replace(/^<main( class="[^"]*")? style="/, `<main${document && dir.dir ? ` dir="${dir.dir}"` : ""}$1 style="width:100%;`));
   return withParagraphMargin(style + filled, "margin-top:1em;margin-bottom:1em");
 }
 
