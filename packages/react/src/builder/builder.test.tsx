@@ -349,6 +349,45 @@ describe("toDesign", () => {
     expect(back.code).toMatch(/<Email [^\n]*style=\{\{ fontFamily: "\\"Brother's Hand\\", Arial, sans-serif" \}\}/);
   });
 
+  /** A design read back with its body's font set to a stack by hand. */
+  const readWithBodyFont = (value: string) => {
+    const { design } = toDesign(
+      <Email>
+        <Text>Words</Text>
+      </Email>
+    );
+    const held = JSON.parse(JSON.stringify(design));
+    held.body.values.fontFamily = { label: "Hand", value };
+    return fromDesign(held);
+  };
+
+  it("leaves a root's font with a quote left open as it is, so it's reported and not read as a family", () => {
+    // Only a family in a closed ' quote goes back in " quotes: one left open stays, and the stack isn't one Elements takes.
+    for (const [value, kept] of [
+      ["'Brother\\'s Hand", "'Brother\\'s Hand"],
+      ["'Brother\\'s Hand\\", "'Brother\\'s Hand\\"],
+      ["'Brother\\'s Hand', 'Other\\'s", "\"Brother's Hand\", 'Other\\'s"],
+      // A backslash before a line break is a pair like any other, not where the quote stops and an apostrophe closes it.
+      ["'Brother\\'s Own\\'s\\\n", "'Brother\\'s Own\\'s\\\n"],
+    ]) {
+      const back = readWithBodyFont(value);
+      expect([value, back.code.match(/<Email[^\n]*/)?.[0]]).toEqual([value, "<Email>"]);
+      expect(back.report).toEqual([expect.stringContaining(`not ${JSON.stringify(kept)})`)]);
+    }
+  });
+
+  it("reads a root's font with a quote left open in time that grows with its length, not its square", () => {
+    // Each escaped apostrophe after a quote left open used to start the search again from there: these 64,000 took 12
+    // seconds, and now take a few milliseconds.
+    // With a backslash at the stack's end too, which no quote or end follows unless it's matched apart.
+    for (const end of ["", "\\"]) {
+      const started = performance.now();
+      const back = readWithBodyFont(`'${"\\'".repeat(64000)}${end}`);
+      expect([end, performance.now() - started < 1000]).toEqual([end, true]);
+      expect(back.report).toHaveLength(1);
+    }
+  }, 60_000);
+
   it("lists on each web font the weights its faces have and its blocks are at, as the builder offers them", () => {
     // The builder offers a web font's own weights only from its `weights`, and before its 1.547.0 put a selected block
     // at a weight the list hasn't got back to 400: the faces' 300 and 600, and a Button's 500 that no face has.

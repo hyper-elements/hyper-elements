@@ -69,9 +69,11 @@ export const font = (value: unknown): string | undefined =>
 /**
  * The body's font, as a stack Elements takes: toDesign() writes it as the builder's exporters quote a family, in ' with
  * an apostrophe in it escaped (`'Brother\'s Hand', Arial`), which isn't one, so such a family goes back in " quotes.
+ * A quote left open is matched to the stack's end and kept as it is: left to fail, the search would start again at each
+ * escaped apostrophe in it, which takes the square of their number.
  */
 export const bodyFont = (value: unknown): string | undefined =>
-  font(value)?.replace(/'((?:[^'\\]|\\.)*)'/g, (quoted, name: string) => (name.includes("\\'") ? `"${name.replace(/\\'/g, "'")}"` : quoted));
+  font(value)?.replace(/'((?:[^'\\]|\\[\s\S])*)\\?('|$)/g, (quoted, name: string, end: string) => (end && name.includes("\\'") ? `"${name.replace(/\\'/g, "'")}"` : quoted));
 
 /** Letter spacing in px: legacy's em of the font size, or px. */
 export function letterSpacing(value: unknown, fontSize: number | undefined): number | undefined {

@@ -106,10 +106,11 @@ function rootOf(mode: DisplayMode, values: Values, say: (message: string) => voi
     props.margin = margin && !(margin.top === 48 && margin.right === 48 && margin.bottom === 48 && margin.left === 48) ? margin : undefined;
   }
   const { margin: _margin, ...rest } = hidden.props;
+  const stack = bodyFont(values.fontFamily);
   const style = defined({
     backgroundColor: color(values.backgroundColor),
     color: typeof values.textColor === "string" && values.textColor && values.textColor.toLowerCase() !== "#000000" ? values.textColor : undefined,
-    fontFamily: bodyFont(values.fontFamily) !== "Arial, Helvetica, sans-serif" ? bodyFont(values.fontFamily) : undefined,
+    fontFamily: stack !== "Arial, Helvetica, sans-serif" ? stack : undefined,
     fontWeight: fontWeight(values.fontWeight) !== 400 ? fontWeight(values.fontWeight) : undefined,
   });
   const node: Node = { type };
