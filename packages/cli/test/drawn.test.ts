@@ -176,6 +176,13 @@ export default template({
     expect(picture).toMatch(PICTURE);
     expect(pngSize(readFileSync(join(dir, "out/assets", picture)))).toEqual({ width: 240, height: 160 });
     expect(lines(ran)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset")).toEqual([]);
+
+    // Another file at the same path beside the template: the picture is drawn as before, and that's said.
+    cpSync(join(dir, "images/tide.png"), join(dir, "templates/art.png"));
+    const again = await cli(dir, ["render", "work", "--json", "--out", "again", "--assets-url", URL]);
+    expect(again.code, again.stdout + again.stderr).toBe(0);
+    expect(readdirSync(join(dir, "again/assets"))).toEqual([picture]);
+    expect(lines(again)[0].diagnostics).toContainEqual(expect.objectContaining({ code: "cli/asset", severity: "warning", message: "./art.png is a file beside the values file and another beside the template: a picture draws the one beside the values file, where the design's checks read it" }));
   });
 
   it("render won't write a picture where another design's output goes, and writes the rest (exit 2)", async () => {

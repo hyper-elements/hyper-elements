@@ -224,10 +224,25 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
   for (const src of sources.images) {
     // The renderers read a data: URI themselves.
     if (/^data:/i.test(src) || src in images) continue;
-    const bytes = await bytesOf(src, "the image", false, options.imageFolders?.get(src));
+    const from = options.imageFolders?.get(src);
+    const bytes = await bytesOf(src, "the image", false, from);
     if (bytes) images[src] = bytes;
+    // The same path names a values file's image and another file beside the template: one src, one file in a picture.
+    if (bytes && from !== undefined && otherFileAt(folder, src, bytes)) {
+      diagnostics.push(cliDiagnostic("asset", "warning", `${named(src)} is a file beside the values file and another beside the template: a picture draws the one beside the values file, where the design's checks read it`, "rename one of them, so that each path names one file"));
+    }
   }
   return { fonts, images, diagnostics };
+}
+
+/** Whether `folder` holds another file than these bytes at a src's path. */
+function otherFileAt(folder: string, src: string, bytes: Uint8Array): boolean {
+  if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(src)) return false;
+  try {
+    return !Buffer.from(bytes).equals(readFileSync(resolve(folder, urlPath(src))));
+  } catch {
+    return false;
+  }
 }
 
 /** Whether loading left a template unable to render: an http(s) source not in the cache with `--offline`. */
