@@ -769,6 +769,30 @@ describe("toDesign", () => {
     expect(back.code).toContain(`<Document dir="rtl"`);
   });
 
+  it("lets clicks through a play icon in a Document's HTML block only: an Email's or a Page's own image is as it was", () => {
+    // The icon toDesign() draws on a Document's Video.
+    const [video] = blocks(toDesign(<Document><Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" /></Document>).design);
+    const icon = /<img src="(data:image\/svg\+xml,[^"]*)" alt="" [^>]*style="pointer-events:none;/.exec(String(video.values.html))![1];
+    // The same picture as a template's own image, in a box no tool shows.
+    const own = (
+      <Row>
+        <Column>
+          <Text>Beside</Text>
+        </Column>
+        <Column>
+          <Column style={{ backgroundColor: "#eeeeee", padding: 8 }}>
+            <Image src={{ src: icon, width: 64, height: 64 }} alt="" />
+          </Column>
+        </Column>
+      </Row>
+    );
+    for (const Root of [Email, Page]) {
+      const html = String(blocks(toDesign(<Root>{own}</Root>).design).find((content) => content.type === "html")!.values.html);
+      expect(html).toContain(`<img src="${icon}" alt=""`);
+      expect(html).not.toContain("pointer-events");
+    }
+  });
+
   it("names a Video with an empty title \"Video\" in a Document's HTML block, so its link has words a screen reader can say", () => {
     for (const [src, link] of [
       ["https://vimeo.com/76979871", /<a [^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*>Video<\/a>/],
