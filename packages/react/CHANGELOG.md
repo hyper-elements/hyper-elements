@@ -17,9 +17,10 @@ The editor's document mode has no menu or video tool, so a `Document`'s `Menu` a
 but didn't show, and `report` said nothing. They're now HTML blocks of their own markup, and `report` says so: a `Menu`
 its links, and a `Video` its thumbnail linked to it with a play icon over it (a link with its title where it has no
 thumbnail), with its width and alignment. Each one's block fills its column in the editor, the one it's written in or
-one an editor user moves it to, as the `Menu` or `Video` fills its place once it's read back. It's drawn in the text
-styles it comes back in: the `Document`'s color, font and weight, and its own, not a line height, a size or a case it
-only inherits, so the template `fromDesign()` returns is written as the same design again. A `Menu`'s block names its
+one an editor user moves it to, as the `Menu` or `Video` fills its place once it's read back; one a `Column` of a width
+or a limit of its own is around keeps that width. It's drawn as Elements draws it, in the text styles and the theme it
+inherits. `fromDesign()` returns those the builder holds (the `Document`'s color, font and weight, and the block's own),
+not a line height, a size or a case it only inherits. A `Menu`'s block names its
 font, so the editor loads a web font no other block is in. Elements' own PDF of a `Document` draws the thumbnail
 without the icon. A `Video` inside another HTML block of a `Document` (a box in a column, a `Layer`) is its thumbnail
 too, not a player, and so is one your own `defineElement()` renders. A `Document` has no phone layout, so its HTML
