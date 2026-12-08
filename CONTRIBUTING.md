@@ -185,9 +185,11 @@ Once the issue is agreed, follow "Adding a component" in `packages/internal/core
 ### How Review Works
 
 1. On a PR from a fork, CI waits until a maintainer approves the run.
-2. A maintainer reviews the PR, and approves it or asks for changes.
-3. A second person from the team reviews it, and it goes through QA. We comment on the PR when it reaches this step.
-4. A maintainer merges it and picks the release with a label: `release:patch` (the default) for fixes,
+2. A maintainer is assigned to the PR and stays with it until it's merged. They review it, and approve it or ask for
+   changes.
+3. Once they approve it, it goes through QA. We comment on the PR when it reaches QA, and pass on there anything QA
+   finds.
+4. The maintainer merges it and picks the release with a label: `release:patch` (the default) for fixes,
    `release:minor` for new features, `release:major` for breaking changes.
 
 CI runs the type checks, the tests, the bundle budgets and the browser checks that `AGENTS.md` lists under "CI gates".
