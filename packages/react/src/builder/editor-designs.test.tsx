@@ -297,6 +297,10 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(shaded).toMatchObject({ type: "Text", style: { backgroundColor: "#ffff00" }, children: ["Shaded"] });
     expect(shaded.style.padding).toBeUndefined();
     expect(plain).toEqual({ type: "Text", children: ["Plain"] });
+    // A transparent background is none: the paragraph stays a Text, with nothing said.
+    const clear = paragraphs({ textJson: rich(block([words("Clear")], "background-color: transparent"), block([words("Plain")])) });
+    expect(clear.report).toEqual([]);
+    expect(clear.root.children[0].children[0]).toEqual({ type: "Text", children: ["Clear"] });
   });
 
   it("a link's class, data- attributes, download and rel, in its attrs", async () => {

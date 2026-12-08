@@ -316,11 +316,9 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   }
   if (d["text-align"] !== undefined) own.textAlign = d["text-align"];
   // Its background, which its editor draws behind its words and indent (its margins and its block's padding outside).
-  if (d["background-color"] !== undefined) {
-    const value = color(d["background-color"]);
-    if (value) own.backgroundColor = value;
-    else left.push(`a paragraph's background ${d["background-color"]}`);
-  }
+  // (None, or a transparent one, is no background.)
+  const background = color(d["background-color"]);
+  if (background) own.backgroundColor = background;
   const indent = d["padding-inline-start"] === undefined ? 0 : length(d["padding-inline-start"], fontSize);
   if (indent === undefined) left.push(`a paragraph's indent ${d["padding-inline-start"]}`);
   const margin = margins(d, 0, fontSize);
