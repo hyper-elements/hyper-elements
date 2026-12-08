@@ -133,7 +133,8 @@ jobs:
       # 352,600 bytes for a design drawn as part of a wider one (the builder's HTML blocks), on a phone where that one
       # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured);
       # 352,800 bytes for a Video with an empty title, or one of only characters that draw nothing, named "Video" by
-      # every writer (212 bytes more, 352,598 measured).
+      # every writer (212 bytes more, 352,598 measured), and a part of a design of one size written without phone rules
+      # (19 bytes more, 352,617 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
@@ -186,16 +187,17 @@ jobs:
       # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured); 562,400 bytes for a Document's Menu and Video as HTML blocks
-      # that come back as themselves by the builder's values each carries, while those and its markup are unchanged,
-      # every Video in a Document's HTML blocks its thumbnail linked to it with a play icon clicks go through, and the
-      # editor version said for a Document's HTML blocks (6,918 bytes more, 562,158 measured).
+      # and read back (12,476 bytes more, 555,240 measured); 563,300 bytes for a Document's Menu and Video as HTML blocks
+      # that come back as themselves by the builder's values each carries, while those and its markup are unchanged (an
+      # empty value kept as null or left out isn't a change), every Video in a Document's HTML blocks its thumbnail
+      # linked to it with a play icon clicks go through, a Document's HTML blocks without phone rules and with its
+      # direction, and the editor version said for them (8,090 bytes more than `main` builds, 554,877; 562,967 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=562400
+          MAX_SIZE=563300
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
