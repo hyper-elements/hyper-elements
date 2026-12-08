@@ -126,6 +126,8 @@ const { html, files } = await render(<Launch />, {
   whose file isn't given is drawn in the first font given, with a warning (`image/font-family`). Text in a script
   written right to left (Hebrew, Arabic) is an error too (`image/direction`), which `validate()` gives as well: an
   image draws it left to right. Its digits aren't: they run left to right.
+- `templateAssets()` of `@hyper-elements/react/image` takes an Email too: the fonts and images its pictures are drawn
+  with, each once, to load and pass to `emailImages()`. The CLI draws them with it.
 - Each file is named by the SHA-256 of what's drawn and what draws it (the scale, the fonts' and images' bytes, the
   template's theme, and the versions of this package, Satori and resvg), so the same picture is the same HTML and the
   same file everywhere, on Node and Bun, and a name never changes what it shows. Where a version can't be read (an app

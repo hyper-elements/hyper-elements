@@ -232,25 +232,42 @@ function decide(pending: Pending, diagnostics: Diagnostic[]): void {
 }
 
 export interface TemplateAssets {
-  /** The Canvas's own font faces (its `fonts` prop), as it gives them: a file for each goes in renderImage's `fonts`, by its family, weight and style. */
+  /**
+   * The Canvas's own font faces (its `fonts` prop), as it gives them: a file for each goes in renderImage's `fonts`
+   * (an Email's pictures': emailImages()'s), by its family, weight and style.
+   */
   fonts: FontFace[];
   /** Each Image's URL as the template gives it, once, in the order they're drawn: its file goes in renderImage's `images`, by that URL. */
   images: string[];
 }
 
+/** Given to prepare(): an Email's pictures, each laid out as the Canvas it's drawn as. */
+const PICTURES = Symbol.for("hyper-elements.email-pictures");
+
 /**
  * The font and image sources renderImage() looks for in a Canvas, from the walks it makes itself: what a tool loads and
  * gives it in `fonts` and `images`. A data: URI is read as it is (a font's, where no file is given in `fonts` for its
- * family). Rejects a template as renderImage() does: with errors, or with a root other than a Canvas.
+ * family). For an Email, its pictures' (each Canvas in it, and each Svg on its own): their own fonts, then the Email's,
+ * and the images in them, for emailImages(). Rejects a template as renderImage() does: with errors, or with a root
+ * other than a Canvas or an Email.
  */
 export function templateAssets(element: ReactElement | Snapshot): TemplateAssets {
-  const { root } = canvasOf(element);
+  const prepared = prepare(element, { [DECIDES]: true, [PICTURES]: true } as never) as ReturnType<typeof prepare> & { [PICTURES]?: ResolvedNode[] };
+  if (prepared.root?.type === "Email") {
+    readable(prepared.layout, "image");
+    const pictures = prepared[PICTURES] ?? [];
+    // Each face once: every picture's fonts end with the Email's.
+    const faces = new Map<string, FontFace>();
+    for (const root of pictures) for (const face of facesOf(root)) faces.set(JSON.stringify(face), face);
+    return { fonts: [...faces.values()], images: [...new Set(pictures.flatMap((root) => imagesOf(root).map(({ src }) => src)))] };
+  }
+  const { root } = canvasOf(element, prepared);
   return { fonts: [...facesOf(root)], images: [...new Set(imagesOf(root).map(({ src }) => src))] };
 }
 
 /** The Canvas a template is, with prepare()'s diagnostics and what its template left to decide; a template with errors, or another root, throws. */
-function canvasOf(element: ReactElement | Snapshot): { root: ResolvedNode; diagnostics: Diagnostic[]; pending: Pending } {
-  const prepared = prepare(element, { [DECIDES]: true } as never) as ReturnType<typeof prepare> & { [DECIDES]?: Array<{ rule: string; format?: string }> };
+function canvasOf(element: ReactElement | Snapshot, given?: ReturnType<typeof prepare>): { root: ResolvedNode; diagnostics: Diagnostic[]; pending: Pending } {
+  const prepared = (given ?? prepare(element, { [DECIDES]: true } as never)) as ReturnType<typeof prepare> & { [DECIDES]?: Array<{ rule: string; format?: string }> };
   const { root, diagnostics, layout } = prepared;
   const pending: Pending = { rules: [...(prepared[DECIDES] ?? [])], ...(prepared.template ? { template: prepared.template } : {}) };
   readable(layout, "image");

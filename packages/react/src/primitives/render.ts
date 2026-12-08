@@ -19,6 +19,8 @@ import { collectTemplate, snapshotData, withFound, type CollectedTemplate } from
 
 /** Given to prepare() by the entry that decides a template's measured rules: they're handed over, not refused. */
 const DECIDES = Symbol.for("hyper-elements.decides-measured");
+/** Given to prepare() by /image's templateAssets(): an Email's pictures, each laid out as the Canvas it's drawn as. */
+const PICTURES = Symbol.for("hyper-elements.email-pictures");
 import { outlineOf } from "./outline";
 import type { Snapshot } from "./snapshot";
 
@@ -174,9 +176,10 @@ export function prepare(
   if (!document || diagnostics.some((d) => d.severity === "error")) return { root: null, diagnostics: [...diagnostics, ...moved], layout: LAYOUT_VERSION, ...used(from) };
   const prepared = prepareTemplate(document, { components });
   const root = prepared.resolved?.root ?? null;
+  const pictures = (options as Record<symbol, unknown> | undefined)?.[PICTURES] && prepared.pictures?.length ? { [PICTURES]: prepared.pictures.flatMap((picture) => prepareTemplate(picture.document).resolved?.root ?? []) } : {};
   // A Document is prepared for its PDF and a Canvas for its image: what they can't show that the HTML can.
   const paged = root?.type === "Document" ? pagedSupport(root, "pdf") : root?.type === "Canvas" ? pagedSupport(root, "image") : [];
-  return { root, diagnostics: [...withFound(diagnostics, [...prepared.diagnostics, ...paged], fields), ...moved], layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}) };
+  return { root, diagnostics: [...withFound(diagnostics, [...prepared.diagnostics, ...paged], fields), ...moved], layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}), ...pictures };
 }
 
 export type { RenderOptions, RenderResult, ResolvedNode };

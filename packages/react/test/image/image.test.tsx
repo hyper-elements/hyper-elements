@@ -25,9 +25,11 @@ import {
   List,
   ListItem,
   Menu,
+  Page,
   Text,
   prepare,
   Rect,
+  render,
   Row,
   Section,
   Social,
@@ -41,7 +43,7 @@ import {
 } from "@hyper-elements/react";
 import type { ReactElement, ReactNode } from "react";
 import { writeCanvas } from "@hyper-elements/core/image";
-import { renderImage, templateAssets } from "../../src/image";
+import { emailImages, renderImage, templateAssets } from "../../src/image";
 
 /** What prepare() gives, where a test gives another layout version (another copy of Elements, newer or older). */
 const other = vi.hoisted(() => ({ prepared: undefined as { layout?: number } | undefined }));
@@ -49,9 +51,9 @@ vi.mock("@hyper-elements/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hyper-elements/react")>();
   return {
     ...actual,
-    prepare: (element: ReactElement) => {
-      if (!other.prepared) return actual.prepare(element);
-      const { layout: _, ...prepared } = actual.prepare(element);
+    prepare: (element: ReactElement, options?: Record<string, never>) => {
+      if (!other.prepared) return actual.prepare(element, options);
+      const { layout: _, ...prepared } = actual.prepare(element, options);
       return { ...prepared, ...other.prepared };
     },
   };
@@ -466,14 +468,47 @@ describe("templateAssets", () => {
     expect(size(image)).toEqual([400, 300]);
   });
 
+  // An Email's pictures: each Canvas in it, with its own fonts, and an Svg on its own; text and an image outside them.
+  const brand = { family: "Brand", src: "https://fonts.acme.test/brand.ttf", weight: 400 };
+  const own = { family: "Brand", src: "fonts/brand-bold.ttf", weight: 700 };
+  const email = (
+    <Email fonts={[brand]} style={{ fontFamily: "Brand" }}>
+      <Text>Beside the pictures</Text>
+      <Image src={{ src: "/hero.png", width: 20, height: 20 }} alt="Outside" />
+      <Canvas width={200} height={60} alt="Bold" fonts={[own]}>
+        <Text style={{ fontWeight: 700 }}>Bold</Text>
+        <Image src={{ src: "https://cdn.acme.test/photo.png", width: 20, height: 20 }} alt="Photo" />
+      </Canvas>
+      <Canvas width={200} height={60} alt="Regular" style={{ backgroundColor: "#ffffff" }}>
+        <Text>Regular</Text>
+      </Canvas>
+      <Svg width={20} height={20} title="Box">
+        <Rect width={20} height={20} style={{ fill: "#16a34a" }} />
+      </Svg>
+    </Email>
+  );
+
+  it("lists an Email's pictures' sources, for emailImages(): their own fonts, then the Email's, and the images in them, each once", () => {
+    expect(templateAssets(email)).toEqual({ fonts: [own, brand], images: ["https://cdn.acme.test/photo.png"] });
+    expect(templateAssets(<Email><Text>No pictures</Text></Email>)).toEqual({ fonts: [], images: [] });
+  });
+
+  it("is all emailImages() needs for an Email: given exactly what it lists, it says nothing of a font or an image", async () => {
+    const { fonts: faces, images } = templateAssets(email);
+    const draw = emailImages({ fonts: faces.map((face) => ({ family: face.family, src: load(face.src), weight: face.weight as number })), images: Object.fromEntries(images.map((src) => [src, load(src)])) });
+    const { files, diagnostics } = await render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw } });
+    expect(files!.length).toBe(3);
+    expect(diagnostics.filter((d) => d.code.startsWith("image/"))).toEqual([]);
+  });
+
   it("rejects a template as renderImage() does", () => {
-    const email = (
-      <Email>
+    const page = (
+      <Page>
         <Column>
           <Text>Hi</Text>
         </Column>
-      </Email>
+      </Page>
     );
-    expect(() => templateAssets(email)).toThrow(expect.objectContaining({ diagnostics: [expect.objectContaining({ code: "image/root" })] }));
+    expect(() => templateAssets(page)).toThrow(expect.objectContaining({ diagnostics: [expect.objectContaining({ code: "image/root" })] }));
   });
 });
