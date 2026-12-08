@@ -212,8 +212,9 @@ describe("an Email's Svg on its own", () => {
     expect(await pixel(png!.bytes, 180, 60)).toEqual([0xfd, 0xe6, 0x8a, 255]);
   });
 
-  it("keeps what shows in a fractional viewBox, and draws a far translucent shape without ending the process", () => {
-    // resvg ends the process (SIGABRT) on a layer far outside the canvas: run where that can't stop the tests.
+  it("keeps what shows in a fractional viewBox, and draws see-through shapes outside it without ending the process", () => {
+    // resvg ends the process (SIGABRT) on a see-through layer far outside what it draws: run where that can't stop the
+    // tests.
     const run = spawnSync(
       process.execPath,
       [
@@ -222,17 +223,27 @@ describe("an Email's Svg on its own", () => {
         `
         import assert from "node:assert/strict";
         import { createElement as h } from "react";
-        import { Email, Rect, Svg, render } from "@hyper-elements/react";
-        import { emailImages } from "@hyper-elements/react/image";
+        import { Canvas, Circle, Email, G, Rect, Svg, render } from "@hyper-elements/react";
+        import { emailImages, renderImage } from "@hyper-elements/react/image";
         const assets = { baseUrl: "https://cdn.example.com/email/", draw: emailImages() };
         // A visible shape in the letterbox margin of a 600 x 20.51 drawing.
         const margin = await render(h(Email, null, h(Svg, { width: 600, height: 20.51, viewBox: "0 0 400 20.51" }, h(Rect, { x: 495, width: 2, height: 20.51, style: { fill: "#d40852" } }))), { assets });
         const bytes = margin.files[0].bytes;
         assert.ok(bytes.length > 0);
-        // A distant translucent shape in a drawing less than a pixel tall.
-        const far = await render(h(Email, null, h(Svg, { width: 40, height: 0.4, viewBox: "0 0 40 20" }, h(Rect, { width: 40, height: 20 }), h(Rect, { x: 20000, width: 40, height: 20, style: { opacity: 0.5 } }))), { assets });
-        assert.equal(far.files.length, 1);
-        process.stdout.write(Buffer.from(bytes).toString("base64"));
+        // See-through shapes far outside a drawing: past it, moved there by their own transform or a group's, and
+        // beside a near one in a group (kept, drawn).
+        const svgs = [
+          h(Svg, { width: 40, height: 40 }, h(Circle, { cx: 90, cy: 20, r: 5, style: { opacity: 0.5 } })),
+          h(Svg, { width: 40, height: 20, viewBox: "0 0 40 20" }, h(Rect, { width: 40, height: 20 }), h(Rect, { x: 20000, width: 40, height: 20, style: { opacity: 0.5 } })),
+          h(Svg, { width: 40, height: 40 }, h(Rect, { width: 10, height: 10, transform: "translate(-300 0)", style: { opacity: 0.5 } })),
+          h(Svg, { width: 40, height: 40 }, h(G, { transform: "translate(0 300)" }, h(Rect, { width: 10, height: 10, style: { opacity: 0.5 } }))),
+          h(Svg, { width: 40, height: 40, style: { backgroundColor: "#ffffff" } }, h(G, { transform: "scale(2)" }, h(Rect, { width: 10, height: 10, style: { fill: "#ff0000", opacity: 0.5 } }), h(Rect, { x: 200, width: 10, height: 10, style: { opacity: 0.5 } }))),
+        ];
+        const drawn = [];
+        for (const svg of svgs) drawn.push((await render(h(Email, null, svg), { assets })).files[0].bytes);
+        // In a Canvas of its own too.
+        await renderImage(h(Canvas, { width: 40, height: 40 }, svgs[0]));
+        process.stdout.write(JSON.stringify({ margin: Buffer.from(bytes).toString("base64"), near: Buffer.from(drawn[4]).toString("base64") }));
       `,
       ],
       { cwd: fileURLToPath(new URL("../..", import.meta.url)), encoding: "utf8", timeout: 20_000 }
@@ -240,10 +251,15 @@ describe("an Email's Svg on its own", () => {
     expect(run.signal, run.stderr).toBeNull();
     expect(run.status, run.stderr).toBe(0);
     return (async () => {
-      const bytes = Uint8Array.from(Buffer.from(run.stdout, "base64"));
+      const out = JSON.parse(run.stdout) as { margin: string; near: string };
+      const bytes = Uint8Array.from(Buffer.from(out.margin, "base64"));
       // The rect at x 495 of 400 units, centered in 600 px at 1.5 px a unit: shown at 2x, about x 1191.
       const found = await Promise.all(Array.from({ length: 12 }, (_, i) => pixel(bytes, 1186 + i, 20)));
       expect(found.some(([r, g, b, a]) => r === 0xd4 && g === 0x08 && b === 0x52 && a === 255)).toBe(true);
+      // The near see-through square, scaled by its group: half red on white, 20 px at 2x is 40.
+      const near = Uint8Array.from(Buffer.from(out.near, "base64"));
+      expect(await pixel(near, 30, 30)).toEqual([255, 127, 127, 255]);
+      expect(await pixel(near, 50, 50)).toEqual([255, 255, 255, 255]);
     })();
   });
 });

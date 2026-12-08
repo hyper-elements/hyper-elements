@@ -29,6 +29,53 @@ const run = (item: Run, key: number): ReactNode => {
 /** A shape as an SVG element; a group with what it holds. */
 const drawn = (shape: Shape, key: number): ReactElement => createElement(shape.kind, { key, ...shape.attributes }, ...(shape.children ?? []).map(drawn));
 
+/** A shape's opening and closing tags, its attributes in SVG's spelling (strokeWidth is stroke-width). */
+function tags(shape: Shape): [string, string] {
+  const attributes = Object.entries(shape.attributes)
+    .filter(([, value]) => value !== undefined && value !== null)
+    .map(([name, value]) => ` ${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`)
+    .join("");
+  return [`<${shape.kind}${attributes}>`, `</${shape.kind}>`];
+}
+
+const markup = (shape: Shape): string => {
+  const [open, close] = tags(shape);
+  return `${open}${(shape.children ?? []).map(markup).join("")}${close}`;
+};
+
+/** A see-through shape, or a group that holds one: what resvg draws in a layer of its own. */
+const translucent = (shape: Shape): boolean => (shape.children ? shape.children.some(translucent) : Number(shape.attributes.opacity ?? 1) < 1);
+
+/**
+ * A drawing's shapes without the see-through ones wholly outside it. resvg draws a see-through shape in a layer of its
+ * own, limited to the drawing and twice its size on every side, and panics, ending the process, for one wholly beyond
+ * that (as withinReach says of a canvas's layers). A shape wholly outside the drawing isn't seen, so the picture is the
+ * same. Each is measured by resvg with its groups' transforms, in the viewBox's units; only where a see-through shape is.
+ */
+function visibleShapes(drawing: Extract<Block, { kind: "drawing" }>): Shape[] {
+  const { width, height, shapes } = drawing;
+  if (!shapes.some(translucent) || !(width > 0) || !(height > 0)) return shapes;
+  // A viewBox resvg can't read is left out, as a browser does: its units are then px.
+  const given = drawing.viewBox.trim().split(/[\s,]+/).map(Number);
+  const [x, y, w, h] = given.length === 4 && given.every(Number.isFinite) && given[2]! > 0 && given[3]! > 0 ? given : [0, 0, width, height];
+  // A pixel's margin on every side, for antialiasing.
+  const [mx, my] = [w! / width, h! / height];
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${w} ${h}">`;
+  const outside = (body: string) => {
+    const box = new Resvg(`${open}${body}</svg>`, { font: { loadSystemFonts: false } }).getBBox();
+    return !!box && (box.x >= x! + w! + mx || box.y >= y! + h! + my || box.x + box.width <= x! - mx || box.y + box.height <= y! - my);
+  };
+  // In a group, measured inside its tags: its transform applies.
+  const kept = (shape: Shape, around: [string, string]): Shape | undefined => {
+    if (!translucent(shape)) return shape;
+    if (!shape.children) return outside(`${around[0]}${markup(shape)}${around[1]}`) ? undefined : shape;
+    const [open, close] = tags(shape);
+    const children = shape.children.flatMap((child) => kept(child, [`${around[0]}${open}`, `${close}${around[1]}`]) ?? []);
+    return children.length ? { ...shape, children } : undefined;
+  };
+  return shapes.flatMap((shape) => kept(shape, ["", ""]) ?? []);
+}
+
 /** Each block as a Satori element, keyed by its node's path where it has one (what a layout reads back its box by). */
 const block = (item: Block, index?: number): ReactElement => {
   const key = item.key ?? index;
@@ -40,7 +87,7 @@ const block = (item: Block, index?: number): ReactElement => {
     case "image":
       return picture(item, index);
     case "drawing":
-      return createElement("svg", { key, width: item.width, height: item.height, viewBox: item.viewBox, xmlns: "http://www.w3.org/2000/svg" }, ...item.shapes.map(drawn));
+      return createElement("svg", { key, width: item.width, height: item.height, viewBox: item.viewBox, xmlns: "http://www.w3.org/2000/svg" }, ...visibleShapes(item).map(drawn));
   }
 };
 
