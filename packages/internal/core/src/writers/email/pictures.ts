@@ -181,6 +181,9 @@ function contents(node: Node, path: string, out: Contents = { words: 0, links: [
   return out;
 }
 
+/** Whether a background color shows: not "transparent", nor one wholly see-through (as read, rgba(r, g, b, 0)). */
+const shows = (color: Json | undefined) => color !== undefined && color !== "transparent" && !/^rgba\(.*,\s*0(?:\.0+)?\s*\)$/i.test(String(color));
+
 /** More words than this in a Canvas in an Email is body copy, which is best as Text (it shows with images off). */
 const BODY_COPY_WORDS = 30;
 
@@ -291,10 +294,10 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
     for (const path of found.links) {
       report({ code: "email/canvas-link", severity: "warning", message: `A link in a ${kind} is drawn into its picture: it can't be clicked`, fix: `put the ${kind} in a Link, so the picture links there`, at: path }, node.id);
     }
-    if (found.words > 0 && !alt) {
+    if (found.words > 0 && !alt?.trim()) {
       report({ code: "email/canvas-alt", severity: "warning", message: `This ${kind} has text, and no ${svg ? "title" : "alt"}: where images don't load (classic Outlook doesn't, by default) and for screen readers, its text is lost`, fix: `give it ${svg ? "a title" : "alt"} that says what it says`, at }, node.id);
     }
-    if (found.words > 0 && background === undefined) {
+    if (found.words > 0 && !shows(background)) {
       report({ code: "email/canvas-background", severity: "warning", message: `This ${kind} has text and no background: its picture is transparent, and in a dark mode its text can be dark on dark`, fix: "give it a backgroundColor", at }, node.id);
     }
     if (found.words > BODY_COPY_WORDS) {

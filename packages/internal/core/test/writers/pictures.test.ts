@@ -368,6 +368,10 @@ describe("what a picture can't do, said where it is", () => {
   it("says text needs an alt and a background, and that body copy is best as Text", () => {
     expect(codes([card({ props: { width: 300, height: 100 } })])).toEqual([["email/canvas-alt", "warning", "root.children[0]"]]);
     expect(codes([card({ style: {} })])).toEqual([["email/canvas-background", "warning", "root.children[0]"]]);
+    // A blank alt is none, and a background that doesn't show is none.
+    expect(codes([card({ props: { width: 300, height: 100, alt: "   " } })])).toEqual([["email/canvas-alt", "warning", "root.children[0]"]]);
+    for (const backgroundColor of ["transparent", "rgba(30, 27, 75, 0)", "#1e1b4b00"]) expect(codes([card({ style: { backgroundColor } })]), backgroundColor).toEqual([["email/canvas-background", "warning", "root.children[0]"]]);
+    expect(codes([card({ style: { backgroundColor: "rgba(30, 27, 75, 0.5)" } })])).toEqual([]);
     const long = Array.from({ length: 31 }, (_, i) => `word${i}`).join(" ");
     expect(codes([card({ props: { width: 600, height: 400, alt: "x" } }, [{ type: "Text", children: [long] }])])).toEqual([["email/canvas-text", "info", "root.children[0]"]]);
     // A drawing with no text needs neither.
