@@ -12,7 +12,7 @@ Thanks for your interest in contributing! This guide will help you get set up an
 ```bash
 # Clone the repo
 git clone https://github.com/hyper-elements/hyper-elements.git
-cd elements
+cd hyper-elements
 
 # Install dependencies
 pnpm install
@@ -28,17 +28,29 @@ pnpm test
 
 ```
 packages/
-  react/       → Published package (@hyper-elements/react), with a Document written as a PDF (/pdf) and a
-                 Canvas as PNG or SVG (/image) as entries of their own
-  core/        → Element definitions, validation, layout, and the writers (src/writers/: email, page and print
-                 HTML, plain text; src/pdf/ and src/image/: the PDF and image writers, with their own entries);
-                 bundled into react, not published
-  migrate/     → The migration CLI (@hyper-elements/migrate), with the React Email converter (src/react-email/) and what
-                 converters share (src/convert/)
-examples/      → The demo application (demo/) and runnable examples
+  react/                 → @hyper-elements/react: the elements and render(), with a Document written as a PDF (/pdf)
+                           and a Canvas as PNG or SVG (/image) as entries of their own
+  cli/                   → @hyper-elements/cli: the hyper-elements command, which renders, checks and previews designs
+  email-clients/         → @hyper-elements/email-clients: the email client checks, and previews of an email as classic
+                           Outlook, Outlook.com, Gmail and Apple Mail draw it
+  lint/                  → @hyper-elements/lint: the lint plugin, for what makes an email or a page hard to read
+  migrate/               → @hyper-elements/migrate: the migration CLI, with the React Email converter (src/react-email/)
+                           and what converters share (src/convert/)
+  internal/              → Not published: bundled into the packages above
+    core/                → Element definitions, validation, layout, and the writers (src/writers/: email, page and
+                           print HTML, plain text; src/pdf/ and src/image/: the PDF and image writers, with their own
+                           entries); bundled into react
+    template-loader/     → What loading a template needs; bundled into migrate and cli
+templates/               → The templates, <emails|pages|documents|images>/<name>/, each with its designs
+apps/website/            → hyperelements.dev
+skills/                  → The agent skills
+examples/                → The demo application (demo/) and runnable examples
 tests/
-  nextjs-integration/  → Integration test with Next.js 15 + Server Components (next14-, next16-, jest-integration/: more consumers)
+  nextjs-integration/    → Integration test with Next.js 15 + Server Components (next14-, next16-, jest-integration/:
+                           more consumers)
 ```
+
+`AGENTS.md`'s "Layout" table says more about each.
 
 ## Development Workflow
 
