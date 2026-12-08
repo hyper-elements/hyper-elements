@@ -515,7 +515,7 @@ export const Video = defineComponent({
       label: "Thumbnail",
       description: "The image an email shows, linked to the video. A YouTube video's own where there's none; a Vimeo video's can't be found without the network.",
     }),
-    title: prop(text(), { support: WRITTEN, label: "Title", description: "The player's title on a page, the thumbnail's alternate text in an email.", default: "Video" }),
+    title: prop(text(), { support: WRITTEN, label: "Title", description: "The player's title on a page, the thumbnail's alternate text in an email. An empty one, or one of only characters that draw nothing, is \"Video\".", default: "Video" }),
   },
   style: { ...pick(boxStyle, "width", "maxWidth"), ...placementStyle },
   children: {},

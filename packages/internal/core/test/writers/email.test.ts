@@ -2,7 +2,10 @@ import { JSDOM } from "jsdom";
 import { renderTemplate } from "../../src/writers";
 
 const email = (children: unknown[], extra: Record<string, unknown> = {}) => ({ root: { type: "Email", props: { width: 600 }, children, ...extra } });
-const render = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
+// A part's options (writers/shared/part.ts) are given apart from the caller's own.
+const PART = ["phoneBelow", "fixed", "cell", "clicksThrough", "rendered"];
+const split = (options: Record<string, unknown>) => [Object.fromEntries(Object.entries(options).filter(([key]) => !PART.includes(key))), Object.fromEntries(Object.entries(options).filter(([key]) => PART.includes(key)))] as const;
+const render = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, ...split(options));
 
 /** Classic Outlook's table of the content's width, around each run of content. */
 const OUTLOOK_WIDTH = (width = 600) => `<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${width}" align="center"><tr><td><![endif]-->`;
@@ -714,11 +717,11 @@ describe("email HTML", () => {
     // So is one of characters that draw nothing (a zero-width space, a byte order mark): a link of them has no name either.
     // Whichever they are: the braille pattern of no dots, Hangul's fillers, a joiner, a variation selector, a next-line
     // character, a tag character.
-    for (const title of ["\u200b", " \u200b\ufeff", "\u2800", "\u3164", "\u115f\u1160\uffa0", "\u034f", "\ufe0f", "\u0085", "\u{e0020}", "\u2800 \u3164\u200b"]) {
+    for (const title of ["\u200b", " \u200b\ufeff", "\u2800", "\u3164", "\u115f\u1160\uffa0", "\u034f", "\ufe0f", "\u0085", "\u{e0020}", "\u2800 \u3164\u200b", "\ufff9", "\ufffa\ufffb", "\ufffc", "\u{16fe4}", "\u{1d159}", "\u{1d159} \ufffc"]) {
       expect(render(email([{ type: "Video", props: { src: "https://vimeo.com/76979871", title } }])).body, JSON.stringify(title)).toContain('<a href="https://vimeo.com/76979871">Video</a>');
     }
     // A title with one character that draws is kept as given, those characters too (a sign and its variation selector).
-    for (const title of ["\u2800Launch", "\u25b6\ufe0f", "\u3164.", "\u0301"]) {
+    for (const title of ["\u2800Launch", "\u25b6\ufe0f", "\u3164.", "\u0301", "\ufffd", "\u{1d15a}", "\u{16fe3}", "\u0600"]) {
       expect(render(email([{ type: "Video", props: { src: "https://vimeo.com/76979871", title } }])).body, JSON.stringify(title)).toContain(`<a href="https://vimeo.com/76979871">${title}</a>`);
     }
     expect(vimeo.diagnostics.map((d) => [d.code, d.path])).toContainEqual(["email/video-thumbnail", "root.children[0].props.thumbnail"]);
