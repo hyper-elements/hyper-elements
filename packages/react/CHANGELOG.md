@@ -8,8 +8,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 The Unlayer editor's document mode draws and exports HTML blocks from version 1.544.0, so `toDesign()`'s `report` no
 longer says it doesn't. For what `toDesign()` writes as an HTML block in a `Document`, `report` says an editor user can
-move it, not edit it, and that editor versions before 1.544.0 keep it but don't draw or export it. For an `Html` block,
-it says only the second. Code that matches `report`'s lines needs the new wording.
+move it and no tool edits it, and that editor versions before 1.544.0 keep it but don't draw or export it. For an `Html`
+block, it says only the second. In every root, an HTML block's line now ends "(it can be moved; no tool edits it)", not
+"(it can be moved, not edited)": the builder's HTML field shows its markup, and what's typed there is saved. Code that
+matches `report`'s lines needs the new wording.
 
 The editor's document mode has no menu or video tool, so a `Document`'s `Menu` and `Video` were blocks the editor kept
 but didn't show, and `report` said nothing. They're now HTML blocks of their own markup, and `report` says so: a `Menu`

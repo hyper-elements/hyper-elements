@@ -1610,19 +1610,19 @@
   },
   "report": [
    "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[0].children[0]: a Row whose children take their own width (a line of links): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+   "root.children[0].children[0]: a Row whose children take their own width (a line of links): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
    "root.children[1]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[1].children[0].children[0].children[3]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+   "root.children[1].children[0].children[0].children[3]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
    "root.children[2]: the builder's row has no place for mobile.padding at its sides: left out",
    "root.children[3]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[3].children[1]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+   "root.children[3].children[1]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
    "root.children[4]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[4].children[1].children[0]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
-   "root.children[4].children[1].children[1]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+   "root.children[4].children[1].children[0]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
+   "root.children[4].children[1].children[1]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
    "root.children[5]: the builder's row has no place for mobile.padding at its sides: left out",
    "root.children[5].children[0].children[1]: the builder's column has no place for mobile.width: left out",
    "root.children[6]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[6].children[0]: a Row whose children take their own width (a line of links): it's an HTML block of its own markup in the builder (it can be moved, not edited)"
+   "root.children[6].children[0]: a Row whose children take their own width (a line of links): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)"
   ]
  }
 }

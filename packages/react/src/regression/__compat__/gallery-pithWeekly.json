@@ -1683,9 +1683,9 @@
    "root.children[1]: the builder's row has no place for mobile.padding at its sides: left out",
    "root.children[2]: the builder's row has no place for mobile.padding at its sides: left out",
    "root.children[3]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[3].children[1]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+   "root.children[3].children[1]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
    "root.children[4]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[4].children[0]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+   "root.children[4].children[0]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
    "root.children[5]: the builder's row has no place for mobile.padding at its sides: left out"
   ]
  }

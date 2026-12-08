@@ -385,8 +385,8 @@
    "schemaVersion": 27
   },
   "report": [
-   "root.children[0].children[1].children[0]: a acme.ProductCard isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
-   "root.children[0].children[1].children[1]: a acme.ProductCard isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)"
+   "root.children[0].children[1].children[0]: a acme.ProductCard isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
+   "root.children[0].children[1].children[1]: a acme.ProductCard isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)"
   ]
  }
 }

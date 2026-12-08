@@ -479,8 +479,8 @@ describe("toDesign", () => {
     expect(blocks(design)[0].values.fontFamily).toMatchObject({ weights: [200, 300, 400, 500, 600, 700, 800, 900] });
   });
 
-  it("says a Document's HTML blocks can be moved, not edited, and that editors before 1.544.0 don't draw them", () => {
-    const locked = "it's an HTML block of its own markup in the builder (it can be moved, not edited)";
+  it("says a Document's HTML blocks can be moved and that no tool edits them, and that editors before 1.544.0 don't draw them", () => {
+    const locked = "it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)";
     const older = "editor versions before 1.544.0 keep it in a document but don't draw or export it";
     const layer = (
       <Layer>
@@ -522,7 +522,7 @@ describe("toDesign", () => {
     expect(link.values.html).toMatch(/<a [^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*>Tour<\/a>/);
     // No thumbnail, no icon: a link with the title is all there is.
     expect(link.values.html).not.toContain("data:image/svg+xml");
-    const said = ": it's an HTML block of its own markup in the builder (it can be moved, not edited); editor versions before 1.544.0 keep it in a document but don't draw or export it";
+    const said = ": it's an HTML block of its own markup in the builder (it can be moved; no tool edits it); editor versions before 1.544.0 keep it in a document but don't draw or export it";
     expect(report).toEqual([
       `root.children[0]: a Menu isn't a tool of the builder's document mode${said}`,
       `root.children[1]: a Video isn't a tool of the builder's document mode: its thumbnail with a play icon, linked to it${said}`,
@@ -1662,7 +1662,7 @@ describe("a Table", () => {
     expect(code).not.toMatch(/height: 1\b/);
     expect(tableLines(report)).toEqual(["root.children[0].children[1]: an empty cell is a line tall in the builder's table and as tall as its padding in the Table, so the row is taller in the builder's"]);
     // In an Email, the row as tall as a line of its own is drawn as it is: the one with no height is the HTML block's reason.
-    expect(toDesign(<Email>{blank}</Email>).report).toEqual(["root.children[0]: the builder's table doesn't draw it as it is (an empty cell, a line tall in the builder's): it's an HTML block of its own markup in the builder (it can be moved, not edited)"]);
+    expect(toDesign(<Email>{blank}</Email>).report).toEqual(["root.children[0]: the builder's table doesn't draw it as it is (an empty cell, a line tall in the builder's): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)"]);
     // An empty cell of a larger size beside words is taller than they are in the builder.
     const beside = (
       <Table>
@@ -1832,7 +1832,7 @@ describe("a Table", () => {
       </Table>
     );
     expect(toDesign(<Page>{endless}</Page>).report).toEqual([
-      "root.children[0]: the builder's table doesn't draw it as it is (a cell across more than 1000 columns): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+      "root.children[0]: the builder's table doesn't draw it as it is (a cell across more than 1000 columns): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
     ]);
     expect(tableLines(toDesign(<Document>{endless}</Document>).report)).toEqual(["root.children[0].children[0].children[0]: a cell across more than 1000 columns is across 1000 in the builder's table, which has no more"]);
     // Without one, the builder's table keeps no widths but its cells'.
@@ -1895,7 +1895,7 @@ describe("a Table", () => {
           <Section style={{ alignItems: "center" }}>{lined({ maxWidth: 300 })}</Section>
         </Email>,
       ).report,
-    ).toEqual(["root.children[0].children[0]: the builder's table doesn't draw it as it is (a width, away from the left of its place): it's an HTML block of its own markup in the builder (it can be moved, not edited)"]);
+    ).toEqual(["root.children[0].children[0]: the builder's table doesn't draw it as it is (a width, away from the left of its place): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)"]);
   });
 
   it("counts a border of none around a Table as no border, which draws no line", () => {
@@ -2191,7 +2191,7 @@ describe("a Table", () => {
       </Email>
     );
     expect(report).toEqual([
-      "root.children[0].children[0]: the builder's table doesn't draw it as it is (a half-transparent background): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+      "root.children[0].children[0]: the builder's table doesn't draw it as it is (a half-transparent background): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
     ]);
     expect(design.body.rows[0].cells).toEqual([300, 300]);
     const html = blocks(design).find((block) => block.type === "html")!.values.html as string;
@@ -2214,7 +2214,7 @@ describe("a Table", () => {
       </Email>
     );
     expect(report).toEqual([
-      "root.children[0].children[0]: the builder's table doesn't draw it as it is (a half-transparent background): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+      "root.children[0].children[0]: the builder's table doesn't draw it as it is (a half-transparent background): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
     ]);
   });
 
@@ -2254,7 +2254,7 @@ describe("a Table", () => {
       </Table>
     );
     expect(toDesign(<Page>{framed}</Page>).report).toEqual([
-      "root.children[0]: the builder's table doesn't draw it as it is (a border around it that collapses with its cells' lines): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+      "root.children[0]: the builder's table doesn't draw it as it is (a border around it that collapses with its cells' lines): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
     ]);
     const email = toDesign(<Email>{framed}</Email>);
     expect(email.report).toEqual([]);
@@ -2289,7 +2289,7 @@ describe("a Table", () => {
     for (const [style, where] of [[{ alignItems: "center" }, "in its middle"], [{ textAlign: "right" }, "at its right"]] as const) {
       for (const Root of [Email, Page]) {
         expect(toDesign(<Root><Column style={style}>{narrow}</Column></Root>).report, where).toEqual([
-          "root.children[0].children[0]: the builder's table doesn't draw it as it is (a width, away from the left of its place): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+          "root.children[0].children[0]: the builder's table doesn't draw it as it is (a width, away from the left of its place): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
         ]);
       }
       expect(tableLines(toDesign(<Document><Column style={style}>{narrow}</Column></Document>).report)).toEqual([`root.children[0].children[0]: a table narrower than its place is at its left in the builder's, not ${where}`]);
@@ -2304,7 +2304,7 @@ describe("a Table", () => {
     );
     for (const width of [800, "120%"]) {
       expect(toDesign(<Page width={600}>{wide(width)}</Page>).report, String(width)).toEqual([
-        "root.children[0]: the builder's table doesn't draw it as it is (a width wider than its place): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
+        "root.children[0]: the builder's table doesn't draw it as it is (a width wider than its place): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
       ]);
     }
     expect(tableLines(toDesign(<Document>{wide("120%")}</Document>).report)).toEqual(["root.children[0]: a table wider than its place is as wide as its place in the builder's, which doesn't let it run out of it"]);
@@ -2324,7 +2324,7 @@ describe("a Table", () => {
     );
     for (const width of [500, "500px"]) {
       const { design, report } = toDesign(<Page width={600}>{sized({ width })}</Page>);
-      expect(report, String(width)).toEqual(["root.children[0]: the builder's table doesn't draw it as it is (a px width with no max width): it's an HTML block of its own markup in the builder (it can be moved, not edited)"]);
+      expect(report, String(width)).toEqual(["root.children[0]: the builder's table doesn't draw it as it is (a px width with no max width): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)"]);
       expect(blocks(design)[0].type).toBe("html");
     }
     // With a max width, or a percentage, it shrinks as the builder's does.
@@ -2368,7 +2368,7 @@ describe("a Table", () => {
       for (const root of [<Email key="e">{table}</Email>, <Page key="p">{table}</Page>]) {
         const { design, report } = toDesign(root);
         expect(blocks(design).map((content) => content.type), why).toEqual(["html"]);
-        expect(report, why).toEqual([`root.children[0]: the builder's table doesn't draw it as it is (${why}): it's an HTML block of its own markup in the builder (it can be moved, not edited)`]);
+        expect(report, why).toEqual([`root.children[0]: the builder's table doesn't draw it as it is (${why}): it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)`]);
       }
     }
   });
@@ -2401,7 +2401,7 @@ describe("a Table", () => {
       for (const root of [<Email key="e">{hidden}</Email>, <Page key="p">{hidden}</Page>]) {
         const { design, report } = toDesign(root);
         expect(blocks(design).map((content) => content.type)).toEqual(["html"]);
-        expect(report).toEqual(["root.children[0]: a table row, cell or words in a cell hidden on phones or on desktops isn't something the builder's table holds: it's an HTML block of its own markup in the builder (it can be moved, not edited)"]);
+        expect(report).toEqual(["root.children[0]: a table row, cell or words in a cell hidden on phones or on desktops isn't something the builder's table holds: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)"]);
       }
     }
   });
@@ -3094,7 +3094,7 @@ describe("what the builder can't hold", () => {
             const { design, report } = toDesign(root);
             expect(blocks(design)[0].type, at).toEqual("html");
             expect(hidesOn(html(design), words, device, phone), at).toBe(true);
-            expect(report, at).toEqual([`${path}: ${why(tool)}: it's an HTML block of its own markup in the builder (it can be moved, not edited)`]);
+            expect(report, at).toEqual([`${path}: ${why(tool)}: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)`]);
           }
         }
       }

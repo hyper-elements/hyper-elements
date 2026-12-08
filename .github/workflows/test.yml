@@ -203,7 +203,7 @@ jobs:
       # 569,400 bytes for a Document's Menu and Video drawn as they come back (their font on the block, the text styles
       # the body holds, a Video placed as it's read, a Row's child in the Column it comes back in), read through what a
       # store does to a value that reads alike, a custom element's Video as its thumbnail, and an HTML block's markup
-      # in a <div> (2,925 bytes more, 569,079 measured).
+      # in a <div> (2,931 bytes more, 569,085 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"

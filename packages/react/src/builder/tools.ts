@@ -19,7 +19,7 @@ type Sides = { top: number; right: number; bottom: number; left: number };
 type TextAlign = "left" | "center" | "right" | "justify";
 
 /** What an HTML block is in the builder. */
-export const LOCKED = "it's an HTML block of its own markup in the builder (it can be moved, not edited)";
+export const LOCKED = "it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)";
 /** What an HTML block in a Document needs said: the builder's document mode draws and exports one from editor 1.544.0. */
 export const NOT_DRAWN_BY_OLDER_EDITORS = "editor versions before 1.544.0 keep it in a document but don't draw or export it";
 

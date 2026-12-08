@@ -298,7 +298,7 @@ describe("what's hidden on a device in a Section: the space around what shows th
     // with nothing drawn in it, its space (44px above C on desktops, 12px on phones); with an empty Column beside a Text,
     // the gap between them; a phone padding that's another at its sides, its own or a Column's in it; its id, which a
     // link can point to; its alignment; its text style; a phone value.
-    const locked = "root.children[0].children[0]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)";
+    const locked = "root.children[0].children[0]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)";
     for (const inside of [[<Column key="empty" style={{ padding: 8 }} />, <Text key="a">A</Text>], [<Text key="a">A</Text>, <Column key="empty" style={{ padding: 8 }} />]]) {
       expect(written(<Page><Column><Column hidden={{ mobile: true }} style={{ padding: 4, gap: 16 }}>{inside}</Column></Column></Page>)).toEqual({ report: [locked], blocks: [["html", "0px", { mobile: { hideMobile: true } }]] });
     }
