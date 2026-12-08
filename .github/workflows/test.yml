@@ -200,10 +200,9 @@ jobs:
       # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
       # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
       # more: 554,877 measured before, 557,907 with them); 566,400 bytes for the two together (566,154 measured);
-      # 569,400 bytes for a Document's Menu and Video drawn as they come back (their font on the block, the text styles
-      # the body holds, a Video placed as it's read, a Row's child in the Column it comes back in), read through what a
-      # store does to a value that reads alike, a custom element's Video as its thumbnail, and an HTML block's markup
-      # in a <div> (2,931 bytes more, 569,085 measured).
+      # 569,400 bytes for a Document's Menu and Video (their font on the block, a Row's child in the Column it comes
+      # back in, a width the template keeps them to), read through what a store does to a value, a custom element's
+      # Video as its thumbnail, and an HTML block's markup in a <div> (2,841 bytes more, 568,995 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"

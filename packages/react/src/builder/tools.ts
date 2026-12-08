@@ -45,7 +45,7 @@ const add = (a: Sides, b: Partial<Sides>): Sides => ({ top: a.top + (b.top ?? 0)
 const padding = (node: { style?: Record<string, Json> }): Sides => (node.style?.padding as Sides | undefined) ?? ZERO;
 const ALIGN: Record<string, TextAlign> = { start: "left", center: "center", end: "right", stretch: "left" };
 /** Where something of its own size sits in a stack: its alignItems, else its text's alignment. */
-export const alignIn = (stack: ResolvedNode): TextAlign => (stack.style.alignItems ? ALIGN[String(stack.style.alignItems)] : stack.text.textAlign);
+const alignIn = (stack: ResolvedNode): TextAlign => (stack.style.alignItems ? ALIGN[String(stack.style.alignItems)] : stack.text.textAlign);
 const length = (value: Json | undefined) => (value === undefined ? undefined : typeof value === "number" ? cssPx(value) : String(value));
 
 /** A text block with a box of its own: its padding is inside the box, apart from its place's spacing. */
@@ -256,10 +256,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       };
       const all = merge(values, hiddenOf("menu", node));
       if (place.at("root").type === "Document") {
-        // Drawn in the font, size, weight and letter spacing its values hold, its own or what it inherits: they come
-        // back on the Menu, where what's around it doesn't give them.
-        const held = { fontFamily: String(style.fontFamily ?? text.fontFamily), fontSize: Number(style.fontSize ?? text.fontSize), fontWeight: Number(style.fontWeight ?? text.fontWeight), letterSpacing: Number(style.letterSpacing ?? text.letterSpacing ?? 0) };
-        return drawnAs({ ...node, style: { ...node.style, ...held } }, path, "a Menu isn't a tool of the builder's document mode", around, "menu", all, place);
+        return drawnAs(node, path, "a Menu isn't a tool of the builder's document mode", around, "menu", all, place);
       }
       return place.put(block("menu", hiding), all);
     }

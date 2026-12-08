@@ -20,8 +20,6 @@ export function lockedHtml(node: Node, width: number, root: Node, components: un
   return { ...block("html"), values: { html: renderSubtree(node, width, root, components, inherited, where), containerPadding: cssSides(around) } };
 }
 
-/** The root's text styles the builder's body holds, which come back on the root: its color, font and weight. */
-const BODY_TEXT = ["color", "fontFamily", "fontWeight"];
 
 /** Where a node is in its template, which its markup drawn on its own keeps. */
 export interface Where {
@@ -46,20 +44,14 @@ export interface Where {
   /**
    * It's read back as itself (a Document's Menu or Video), and then fills its place as any Menu or Video does: its
    * block has no width of its own either, so in a column an editor user moves it to the builder draws it as wide as
-   * Elements will. And it's drawn in the text styles it's read back in: the root's that the builder's body holds (its
-   * color, font and weight), not the root's others nor its ancestors', which don't come back around it (a text block
-   * holds them itself; its tool's values hold a Menu's font, size, weight and letter spacing, tools.ts). So the builder
-   * draws it as Elements draws what fromDesign() returns, and that template is written as the same design again.
+   * Elements will. Not where the template itself keeps it narrower than its column (a Column's width or limit around
+   * it, which no builder column holds): raise.ts leaves this out there, and the block keeps that width.
    */
   fills?: boolean;
 }
 
 /** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet. */
 function renderSubtree(node: Node, width: number, root: Node, components: unknown, given: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, fills }: Where): string {
-  const inherited = fills ? {} : given;
-  // Nor in its theme's tokens, which a design doesn't hold: its own styles hold their values already (the theme is
-  // merged in), and the template that comes back has those.
-  if (fills) [theme, scopes] = [undefined, []];
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
@@ -75,7 +67,7 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
     n.type === "PageNumber" ? { type: "MergeTag", props: { name: n.props?.total ? "page_count" : "page_number" } } : n.children ? { ...n, children: n.children.map((child) => (typeof child === "string" ? child : tokens(child))) } : n;
   const own = tokens(node);
   const inCell: Node = cell ? { type: "Row", children: [own] } : own;
-  const around = { ...inherited, ...(narrow ? { width: drawn } : {}), ...(alignItems !== undefined ? { alignItems } : {}) };
+  const around = { ...given, ...(narrow ? { width: drawn } : {}), ...(alignItems !== undefined ? { alignItems } : {}) };
   const wrapped = Object.keys(around).length > 0;
   // That Column fills its block on phones, as the page does.
   const phone = narrow && phoneWidth !== undefined ? { mobile: { width: "100%" } } : {};
@@ -88,12 +80,11 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // the block, so the block painting the body's over them would hide a Section's own. Nor its alignItems, which places
   // the root's own children only: the stack the block is in gives it its place (`alignItems`, above).
   const { backgroundColor: _, alignItems: _alignItems, ...rootText } = root.style ?? {};
-  const rootStyle = fills ? Object.fromEntries(Object.entries(rootText).filter(([key]) => BODY_TEXT.includes(key))) : rootText;
   // Its root's direction, which its text and its place in its stack run in (a Document's too: it's drawn as a Page).
   // A Document's "auto" too: each block's is then its own text's, as the page's is its text's.
   const document = root.type === "Document";
   const dir: Record<string, Json> = root.props?.dir === "rtl" || root.props?.dir === "ltr" || (document && root.props?.dir === "auto") ? { dir: root.props.dir } : {};
-  const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
+  const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootText, children: [placed] };
   // A Document's PDF can't play a video: each Video in the block as a PDF can show it, in the Video's place (its theme
   // is merged in already). So is one a custom element renders, which the template doesn't hold: core expands it, after
   // this, and gives what it renders to `rendered`.

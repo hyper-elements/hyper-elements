@@ -1074,7 +1074,7 @@ describe("toDesign", () => {
     for (const html of htmls(<Email>{box}{layer}</Email>)) expect(html).toContain("@media (max-width: 620px){");
   });
 
-  it("writes what fromDesign() returns of a Document's Menu and Video as the same design again: each block is drawn in the styles it comes back in", () => {
+  it("writes what fromDesign() returns of a Document's Menu and Video as the same design again where nothing around them is lost, and draws them in what they inherit", () => {
     const items = [{ text: "Pricing", href: "https://a.test/pricing" }];
     const vimeo = "https://vimeo.com/76979871";
     const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
@@ -1086,22 +1086,8 @@ describe("toDesign", () => {
       components: { Menu: { separatorColor: "{colors.muted}" } },
     });
     const cases: Array<[string, React.ReactElement, number]> = [
-      // A theme's tokens, which a design doesn't hold: the line height of its text, a Menu's color and size.
-      ["a theme", <Document theme={theme}><Menu items={items} separator="|" style={{ color: token("colors.primary"), fontSize: token("fontSizes.small") }} /><Video src={vimeo} title="Launch" style={{ width: 300 }} /><Video src={youtube} /></Document>, 3],
-      ["a scope's tokens", <Document theme={theme}><Column tokens={{ colors: { primary: "#ff0000" } }}><Menu items={items} style={{ color: token("colors.primary") }} /><Video src={vimeo} title="Launch" /></Column></Document>, 2],
-      // The root's text styles the builder's body has no field for, one at a time and together.
-      ...(["lineHeight", "fontSize", "letterSpacing", "textAlign", "textTransform", "fontStyle"] as const).map((key): [string, React.ReactElement, number] => [
-        `the root's ${key}`,
-        <Document style={{ [key]: { lineHeight: 1.6, fontSize: 18, letterSpacing: 1, textAlign: "right", textTransform: "uppercase", fontStyle: "italic" }[key] }}><Menu items={items} layout="vertical" /><Video src={vimeo} title="Launch" /><Text>Words</Text></Document>,
-        2,
-      ]),
       // And those it has one for.
       ["the root's color, font and weight", <Document style={{ color: "#ff0000", fontFamily: "Georgia, serif", fontWeight: 700 }}><Menu items={items} /><Video src={vimeo} title="Launch" /></Document>, 2],
-      // A Column's, which is its blocks in the builder.
-      ["a Column's text styles", <Document><Column style={{ fontSize: 30, textTransform: "uppercase", textAlign: "center", color: "#00aa00", fontFamily: "Georgia, serif", letterSpacing: 2, lineHeight: 2 }}><Menu items={[...items, ...items]} layout="vertical" /><Video src={vimeo} title="Launch" /><Text>Words</Text></Column></Document>, 2],
-      // Where its stack places it, in a Row, in the page header.
-      ["a stack's alignItems", <Document style={{ alignItems: "center", textAlign: "right" }}><Video src={vimeo} title="Launch" /><Menu items={items} /></Document>, 2],
-      ["a Row", <Document style={{ textAlign: "right", fontSize: 20 }}><PageHeader><Menu items={items} /></PageHeader><Row><Column><Video src={vimeo} title="Launch" /></Column><Column style={{ alignItems: "center" }}><Video src={youtube} style={{ width: 100 }} /><Menu items={items} /></Column></Row><Video src={vimeo} title="Tour" /></Document>, 5],
       // Directly in a Row, where its width, its flex and a share it's limited to are its column's: it comes back in a
       // Column of that width, without them, and is drawn filling it both times.
       ...([{ width: "50%" }, { width: 120 }, { maxWidth: "50%" }, { maxWidth: 100 }, { flex: 2 }, {}] as const).map((style): [string, React.ReactElement, number] => [
@@ -1109,7 +1095,6 @@ describe("toDesign", () => {
         <Document><Row><Video src={youtube} style={style} /><Text>Beside</Text></Row></Document>,
         1,
       ]),
-      ["a Menu and a Video in a Row that places its children", <Document><Row style={{ alignItems: "center", textAlign: "center" }}><Menu items={items} /><Video src={vimeo} title="Launch" style={{ maxWidth: 100 }} /></Row></Document>, 2],
       // A stack that places its children at its start, where fromDesign() puts no Column around the Video.
       ...(["start", "stretch", "center", "end"] as const).map((alignItems): [string, React.ReactElement, number] => [`a stack's alignItems ${alignItems}`, <Document style={{ alignItems }}><Video src={youtube} style={{ width: 200 }} /></Document>, 1]),
     ];
@@ -1134,9 +1119,56 @@ describe("toDesign", () => {
       expect(JSON.stringify(video.values._drawnFrom.values), JSON.stringify(style)).not.toMatch(/50%|"flex"/);
     }
     expect(fromDesign(inRow, { displayMode: "document" }).code).toMatch(/<Column style=\{\{ width: "50%" \}\}>\s*<Video src="[^"]+" \/>/);
-    // The body holds the root's color, font and weight, so a block is drawn in them; not in the root's others.
-    const [menu] = blocks(toDesign(<Document style={{ color: "#ff0000", fontFamily: "Georgia, serif", textTransform: "uppercase", lineHeight: 2 }}><Menu items={items} /></Document>).design);
-    expect(menu.values.html).toMatch(/^<div style="[^"]*color:#f00;font-family:Georgia, serif;[^"]*line-height:1\.5;[^"]*text-transform:none"/);
+    // It's drawn as Elements draws it in the template, in what it inherits there: the root's text styles and its
+    // ancestors', and its theme's tokens.
+    const drawnIn = (template: React.ReactElement) => blocks(toDesign(template).design).map((content) => String(content.values.html));
+    const [inRoot] = drawnIn(<Document style={{ color: "#ff0000", fontFamily: "Georgia, serif", textTransform: "uppercase", lineHeight: 2 }}><Menu items={items} /></Document>);
+    expect(inRoot).toMatch(/^<div style="[^"]*color:#f00;font-family:Georgia, serif;[^"]*line-height:2;[^"]*text-transform:uppercase"/);
+    const [inSection] = drawnIn(<Document><Section style={{ textTransform: "uppercase", letterSpacing: 2 }}><Menu items={items} /></Section></Document>);
+    expect(inSection).toContain("text-transform:uppercase");
+    expect(inSection).toContain("letter-spacing:2px");
+    const [inColumn] = drawnIn(<Document><Column style={{ textAlign: "center", color: "#333333" }}><Video src={vimeo} title="Launch" /></Column></Document>);
+    expect(inColumn).toContain("text-align:center");
+    const themed = drawnIn(<Document theme={theme}><Menu items={items} separator="|" /><Video src={vimeo} title="Launch" /></Document>);
+    expect(themed).toHaveLength(2);
+    // Its theme's stylesheet comes first, then the block in the theme's font and line height.
+    for (const html of themed) expect(html).toMatch(/^<style>[^]*?<\/style><div[^>]*style="[^"]*line-height:(1\.6|var\()/);
+    expect(themed[0]).toContain("#5b6478");
+    // And it's still read back as itself, with nothing in the report.
+    for (const template of [<Document theme={theme}><Menu items={items} /><Video src={vimeo} title="Launch" /></Document>, <Document><Section style={{ textTransform: "uppercase" }}><Menu items={items} /><Video src={youtube} /></Section></Document>]) {
+      const read = fromDesign(JSON.parse(JSON.stringify(toDesign(template).design)), { displayMode: "document" });
+      expect(read.code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Menu", "<Video"]);
+      expect(read.report).toEqual([]);
+    }
+  });
+
+  it("places a right-to-left Document's Video at its start, the right, as Elements draws it: no Column moves it to an end", () => {
+    const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const html = (template: React.ReactElement) => String(blocks(toDesign(template).design)[0].values.html);
+    const rtl = html(<Document dir="rtl"><Video src={youtube} style={{ width: 300 }} /></Document>);
+    expect(rtl).toMatch(/^<div dir="rtl"/);
+    expect(rtl).not.toMatch(/flex-end|align-items:end|align-self:end/);
+    // One its stack places at its end has that Column, in either direction.
+    expect(html(<Document dir="rtl" style={{ alignItems: "end" }}><Video src={youtube} style={{ width: 300 }} /></Document>)).toMatch(/flex-end/);
+  });
+
+  it("keeps a Document's Menu or Video as narrow as the template keeps it: a Column's width or limit around it, which no builder column holds", () => {
+    const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const items = [{ text: "Pricing", href: "https://a.test/pricing" }];
+    const opening = (template: React.ReactElement) => blocks(toDesign(template).design).filter((content) => content.values._drawnFrom).map((content) => /^(?:<style>[^]*?<\/style>)?<div[^>]*>/.exec(String(content.values.html))![0]);
+    expect(opening(<Document><Column style={{ maxWidth: 300 }}><Video src={youtube} /><Menu items={items} /></Column></Document>)).toEqual([expect.stringContaining("max-width:300px;"), expect.stringContaining("max-width:300px;")]);
+    expect(opening(<Document><Column style={{ width: 240 }}><Video src={youtube} /></Column></Document>)).toEqual([expect.stringContaining("max-width:240px;")]);
+    expect(opening(<Document><Column style={{ maxWidth: "50%" }}><Column><Video src={youtube} /></Column></Column></Document>)).toEqual([expect.stringContaining("max-width:349px;")]);
+    // A Row's Column is a builder column, which holds its width: the block fills it, there or where it's moved to.
+    const inColumns = opening(<Document><Row><Column style={{ width: "33%" }}><Video src={youtube} /></Column><Column style={{ width: "67%" }}><Menu items={items} /></Column></Row></Document>);
+    expect(inColumns).toHaveLength(2);
+    // So is the place a Row gives a child of its own, whatever width the Row has.
+    const inRow = opening(<Document><Row style={{ width: 400 }}><Video src={youtube} /><Menu items={items} /></Row></Document>);
+    expect(inRow).toHaveLength(2);
+    for (const main of [...inColumns, ...inRow, ...opening(<Document><Video src={youtube} /><Column style={{ padding: 40 }}><Menu items={items} /></Column></Document>)]) expect(main).not.toContain("max-width");
+    // And both come back as themselves.
+    const { design } = toDesign(<Document><Column style={{ maxWidth: 300 }}><Video src={youtube} /><Menu items={items} /></Column></Document>);
+    expect(fromDesign(design, { displayMode: "document" }).code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Video", "<Menu"]);
   });
 
   it("writes no HTML block as a page's main content: a design's blocks are parts of one page, which has one at most", () => {
