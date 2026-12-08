@@ -48,7 +48,7 @@ import { reactPdf, SourceCache, sourcesKept, writeDocument, type Block } from "@
 import { images } from "./operators";
 import { png } from "./png";
 import { createPaginator, layoutDocument, paginate, renderPdf, templateAssets, type DocumentNode } from "../../src/pdf";
-import { arabicFonts, arabicSentences } from "./arabic";
+import { arabicFonts, arabicGiven, arabicSentences } from "./arabic";
 import { toWoff, toWoff2 } from "./woff";
 
 /** What prepare() gives, where a test gives another layout version (another copy of Elements, newer or older). */
@@ -724,6 +724,25 @@ describe("renderPdf", () => {
     const marker = items.find((item) => item.str === "1.")!;
     const first = items.filter((item) => item.str.startsWith("Elements"))[1];
     expect(first.transform[4] - marker.transform[4]).toBeCloseTo(18, 1);
+  });
+
+  it("draws a list item's marker on the side its text starts, written right to left: on its right, its number read 1.", async () => {
+    const { pdf } = await renderPdf(
+      <Document dir="rtl" style={{ fontFamily: "Noto Arabic" }}>
+        <List type="number">
+          <ListItem>{arabicSentences(1)}</ListItem>
+        </List>
+      </Document>,
+      { fonts: arabicGiven }
+    );
+    const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+    const items = (await (await document.getPage(1)).getTextContent()).items.filter((item): item is { str: string; width: number; transform: number[] } & typeof item => "str" in item && item.str.trim() !== "");
+    // The item's number as pdf.js reads it ("1.", not ".1"), on its own.
+    const marker = items.find((item) => /^(\d+\.|\.\d+)$/.test(item.str.trim()))!;
+    expect(marker.str.trim()).toBe("1.");
+    // Its text ends where its marker's indent starts, at its right.
+    const text = items.filter((item) => item !== marker);
+    expect(marker.transform[4]).toBeGreaterThanOrEqual(Math.max(...text.map((item) => item.transform[4] + item.width)) - 0.5);
   });
 
   it("places a Button by its own alignSelf, over its stack's alignItems", () => {

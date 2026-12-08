@@ -377,17 +377,16 @@ class Writer {
       kind: "box",
       splits: "children",
       style: { ...boxStyle(node), ...placed, flexDirection: "column", ...gap(node) },
-      children: nodes(node).map((item, i): Block => ({
-        kind: "box",
-        path: item.path,
-        style: { flexDirection: "row" },
-        children: [
-          { kind: "text", style: { ...this.text(item), width: pt(indent), textAlign: "left" }, runs: [node.props.type === "number" ? `${start + i}.` : "•"] },
-          // Its text laid out at the room beside its marker: with a basis of its own, react-pdf's flexbox would lay it out
-          // as wide as the item first and keep those lines, past the page's right margin.
-          { kind: "box", style: { flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }, children: this.itemParts(item) },
-        ],
-      })),
+      children: nodes(node).map((item, i): Block => {
+        // Its marker in its indent, on the side its text starts (the right, written right to left), as the HTML's list
+        // draws it; its number written left to right ("1."), as on a page written either way.
+        const rtl = this.rtl.has(item.path);
+        const marker: Block = { kind: "text", style: { ...textStyle(item, this.context.families), width: pt(indent), textAlign: rtl ? "right" : "left" }, runs: [node.props.type === "number" ? `${start + i}.` : "•"] };
+        // Its text laid out at the room beside its marker: with a basis of its own, react-pdf's flexbox would lay it out
+        // as wide as the item first and keep those lines, past the page's right margin.
+        const text: Block = { kind: "box", style: { flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }, children: this.itemParts(item) };
+        return { kind: "box", path: item.path, style: { flexDirection: "row" }, children: rtl ? [text, marker] : [marker, text] };
+      }),
     };
   }
 
