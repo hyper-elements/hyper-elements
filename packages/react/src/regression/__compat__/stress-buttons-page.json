@@ -20,12 +20,11 @@
   "design": {
    "counters": {
     "u_row": 5,
-    "u_column": 8,
+    "u_column": 7,
     "u_content_paragraph": 3,
     "u_content_divider": 1,
     "u_content_heading": 1,
-    "u_content_button": 5,
-    "u_content_html": 1
+    "u_content_button": 5
    },
    "body": {
     "rows": [
@@ -488,8 +487,7 @@
      {
       "cells": [
        156,
-       124,
-       320
+       156
       ],
       "columns": [
        {
@@ -513,7 +511,7 @@
            },
            "size": {
             "autoWidth": false,
-            "width": "100%"
+            "width": "120px"
            },
            "fontSize": "15px",
            "lineHeight": "120%",
@@ -575,7 +573,7 @@
            },
            "size": {
             "autoWidth": false,
-            "width": "100%"
+            "width": "120px"
            },
            "fontSize": "15px",
            "lineHeight": "120%",
@@ -618,43 +616,11 @@
         ],
         "values": {
          "backgroundColor": "",
-         "padding": "0px 0px 0px 4px",
+         "padding": "0px 32px 0px 4px",
          "border": {},
          "borderRadius": "0px",
          "_meta": {
           "htmlID": "u_column_6",
-          "htmlClassNames": "u_column"
-         },
-         "deletable": true,
-         "locked": false
-        }
-       },
-       {
-        "contents": [
-         {
-          "type": "html",
-          "values": {
-           "containerPadding": "0px",
-           "html": "<div style=\"height:0;line-height:0;font-size:0\"></div>",
-           "_meta": {
-            "htmlID": "u_content_html_1",
-            "htmlClassNames": "u_content_html"
-           },
-           "selectable": true,
-           "draggable": true,
-           "duplicatable": true,
-           "deletable": true,
-           "hideable": true
-          }
-         }
-        ],
-        "values": {
-         "backgroundColor": "",
-         "padding": "0px",
-         "border": {},
-         "borderRadius": "0px",
-         "_meta": {
-          "htmlID": "u_column_7",
           "htmlClassNames": "u_column"
          },
          "deletable": true,
@@ -696,8 +662,7 @@
        },
        "cells": [
         156,
-        124,
-        320
+        156
        ]
       }
      },
@@ -766,7 +731,7 @@
          "border": {},
          "borderRadius": "0px",
          "_meta": {
-          "htmlID": "u_column_8",
+          "htmlID": "u_column_7",
           "htmlClassNames": "u_column"
          },
          "deletable": true,
@@ -866,6 +831,7 @@
   },
   "report": [
    "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out",
+   "root.children[0].children[5]: the builder's row has no room beside its columns here (a Row that stays side by side on phones): its columns fill the row",
    "root.children[0].children[6]: the builder's button has no place for style.alignSelf, mobile.alignSelf: left out"
   ]
  }
