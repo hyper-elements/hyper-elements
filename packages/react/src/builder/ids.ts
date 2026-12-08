@@ -36,6 +36,47 @@ const NUMBERED = /^u_(row|header|footer|column|body|content_[a-z0-9_]+)_?\d*$/;
 /** An id a template takes: a letter, then letters, digits, `-` and `_`. */
 const VALID = /^[A-Za-z][\w-]*$/;
 
+/** A start tag in markup: its name, then its attributes (a quoted value may hold `>`). */
+const TAG = /(<[A-Za-z][^\s/<>]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/g;
+/** An attribute in a tag: its name, and its value, quoted or not. */
+const ATTRIBUTE = /([^\s"'<>/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const NAMED: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", num: "#", nbsp: "\u00a0" };
+/** An attribute's value as a browser reads it: its character references (`&#35;`, `&num;`) as the characters. */
+const decoded = (value: string) =>
+  value.replace(/&(?:#(\d+);?|#x([\da-f]+);?|(amp|quot|apos|lt|gt|num|nbsp);)/gi, (all, decimal?: string, hex?: string, name?: string) => {
+    if (name) return NAMED[name.toLowerCase()];
+    const code = decimal !== undefined ? Number(decimal) : parseInt(hex!, 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
+  });
+
+/**
+ * Markup with the value of each attribute in its tags (not in its text) as `change` gives it: it's given the
+ * attribute's name in lower case and its value as a browser reads it, and gives back a new value, or none to keep it.
+ */
+export function withAttributes(html: string, change: (name: string, value: string) => string | undefined): string {
+  if (!html.includes("<")) return html;
+  return html.replace(TAG, (tag, open: string, attributes: string) => {
+    const changed = attributes.replace(ATTRIBUTE, (all, name: string, equals?: string, double?: string, single?: string, bare?: string) => {
+      if (equals === undefined) return all;
+      const made = change(name.toLowerCase(), decoded(double ?? single ?? bare ?? ""));
+      if (made === undefined) return all;
+      const quote = double !== undefined ? '"' : single !== undefined ? "'" : "";
+      return `${name}${equals}${quote}${made}${quote}`;
+    });
+    return changed === attributes ? tag : `${open}${changed}>`;
+  });
+}
+
+/** The ids markup's tags give, as a browser reads them. */
+export function markupIds(html: string): string[] {
+  const ids: string[] = [];
+  withAttributes(html, (name, value) => {
+    if (name === "id" && value.trim()) ids.push(value.trim());
+    return undefined;
+  });
+  return ids;
+}
+
 /** The ids of a design's rows, columns and blocks in the template, and the links to change with them. */
 export interface DesignIds {
   /** An item's id in the template, from its values: its own, else its anchor. */
@@ -76,7 +117,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
       if (key === "id" || key === "htmlID" || key === "anchor") reserved.add(value.trim());
       if (meta) continue;
       for (const match of value.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
-      for (const match of value.matchAll(/(?<![\w-])id\s*=\s*["']?([A-Za-z][\w-]*)/gi)) reserved.add(match[1]);
+      for (const id of markupIds(value)) reserved.add(id);
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
@@ -161,13 +202,8 @@ export function withRenamedLinks(root: Node, renamed: ReadonlyMap<string, string
     if (held && typeof held === "object") return Object.fromEntries(Object.entries(held).map(([key, item]) => [key, value(item, key === "href")]));
     return held;
   };
-  // An href attribute's value, quoted or not (not a data-href's).
-  const markup = (html: string) =>
-    html.replace(/(?<![\w-])(href\s*=\s*)(?:"#([^"]*)"|'#([^']*)'|#([^\s"'=<>`]+))/gi, (all, before: string, double?: string, single?: string, bare?: string) => {
-      const fragment = double ?? single ?? bare ?? "";
-      const quote = double !== undefined ? '"' : single !== undefined ? "'" : "";
-      return target(fragment) ? `${before}${quote}#${target(fragment)}${quote}` : all;
-    });
+  // A tag's href (not a data-href, nor words in its text that look like one).
+  const markup = (html: string) => withAttributes(html, (name, held) => (name === "href" && held.startsWith("#") && target(held.slice(1)) ? `#${target(held.slice(1))}` : undefined));
   const visit = (node: Node): Node => ({
     ...node,
     ...(node.props ? { props: Object.fromEntries(Object.entries(node.props).map(([key, held]) => [key, node.type === "Html" && key === "html" && typeof held === "string" ? markup(held) : value(held, key === "href")])) } : {}),

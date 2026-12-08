@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Email, Heading, LineBreak, Link, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Email, Heading, Html, LineBreak, Link, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -539,7 +539,7 @@ describe("a design's ids, where the editor writes them", () => {
     heading.values._meta.htmlID = "9intro";
     paragraph.values._meta.htmlID = "my intro";
     button.values.href = { name: "web", values: { href: "#9intro" } };
-    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#my%20intro">Jump</a></p>' } }, { type: "html", values: { html: '<a href="#9intro">Up</a> <a href=#9intro data-href="#9intro">Top</a>' } });
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#my%20intro">Jump</a></p>' } }, { type: "html", values: { html: '<a href="#9intro">Up</a> <a href=#9intro data-href="#9intro">Top</a> <a href="&#35;9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } });
     const out = read(design);
     expect(out.report).toEqual([
       'rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro", and the design\'s links to it are too',
@@ -552,7 +552,7 @@ describe("a design's ids, where the editor writes them", () => {
       ["Table", "tb"],
     ]);
     expect(linksIn(out.root)).toEqual(["#id-9intro", "#my-intro"]);
-    expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a> <a href=#id-9intro data-href="#9intro">Top</a>' } }] });
+    expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a> <a href=#id-9intro data-href="#9intro">Top</a> <a href="#id-9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } }] });
   });
 
   it("a changed id is none the design has already: a table cell's, or one in an Html block's markup", () => {
@@ -568,14 +568,14 @@ describe("a design's ids, where the editor writes them", () => {
       </Email>
     ).design;
     contents(design)[0].values._meta.htmlID = "9intro";
-    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<p id="id-9intro-2">Markup</p>' } });
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<p id="id-9intro-2">Markup</p><h2 id="id-9intro&#45;3">More</h2>' } });
     const out = read(design);
-    expect(out.report).toEqual(['rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro-3", and the design\'s links to it are too']);
+    expect(out.report).toEqual(['rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro-4", and the design\'s links to it are too']);
     expect(idsIn(out.root)).toEqual([
-      ["Heading", "id-9intro-3"],
+      ["Heading", "id-9intro-4"],
       ["TableCell", "id-9intro"],
     ]);
-    expect(linksIn(out.root)).toEqual(["#id-9intro-3"]);
+    expect(linksIn(out.root)).toEqual(["#id-9intro-4"]);
   });
 
   it("toDesign() numbers its blocks past the ids a template has, and its counters from there", () => {
@@ -586,9 +586,11 @@ describe("a design's ids, where the editor writes them", () => {
         </Text>
         <Text id="u_content_paragraph_1">Introduction</Text>
         <Text id="u_content_paragraph_7">The end</Text>
+        <Html html="<p>Earlier</p>" />
+        <Html html='<h2 id="u_content_html_1">Its markup has an id</h2>' />
       </Email>
     ).design;
-    expect(contents(design).map((tool) => tool.values._meta.htmlID)).toEqual(["u_content_paragraph_2", "u_content_paragraph_1", "u_content_paragraph_7"]);
+    expect(contents(design).map((tool) => tool.values._meta.htmlID)).toEqual(["u_content_paragraph_2", "u_content_paragraph_1", "u_content_paragraph_7", "u_content_html_2", "u_content_html_3"]);
     expect(design.counters.u_content_paragraph).toBe(7);
   });
 
