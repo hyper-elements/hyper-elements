@@ -133,14 +133,16 @@ jobs:
       # 352,600 bytes for a design drawn as part of a wider one (the builder's HTML blocks), on a phone where that one
       # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured);
       # 352,900 bytes for a Link's own class beside its hover and hiding classes, and an Svg's shape hidden where it's
-      # hidden (268 bytes more, 352,654 measured).
+      # hidden (268 bytes more, 352,654 measured); 364,100 bytes for an Html block's markup closed at its end as a
+      # browser's parser closes it (10,218 bytes), a MergeTag's label and sample, a Span's line height and the _parent
+      # and _top link targets (11,288 bytes more, 364,026 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=352800
+          MAX_SIZE=364100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -191,13 +193,15 @@ jobs:
       # rich text where they differ, lists from before its list migration, the report as data (issues), a tab, a code run
       # and a last line break, a link's attrs and hover, an image in a legacy text tool, a paragraph's background, a text
       # of several paragraphs as one Column read a paragraph at a time, and a plain Column's id and phone padding at its
-      # sides given to its blocks (11,957 bytes more, 567,197 measured).
+      # sides given to its blocks (11,957 bytes more, 567,197 measured); 581,800 bytes for the main entry's additions
+      # above, reading and writing them, and a raised merge tag with a label written as its text (13,471 bytes more,
+      # 581,728 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=568300
+          MAX_SIZE=581800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
