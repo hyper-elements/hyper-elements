@@ -94,12 +94,10 @@ describe("text as the builder's editors write it", () => {
   // A text of several paragraphs: one Column, its padding the block's, each paragraph in it with its own spacing.
   const tool = (children: Node[]): Node => ({ type: "Column", style: { padding: padding(10, 10) }, children });
   const part = (children: Node["children"], style: Record<string, unknown> = {}, indent = 0): Node => ({ type: "Text", style: { fontSize: 14, lineHeight: 1.4, ...style, ...(indent ? { padding: { top: 0, right: 0, bottom: 0, left: indent } } : {}) } as never, children });
-  // Its fifth block's merge tag has the label the editor shows it with, which a MergeTag doesn't hold: said.
-  const LABELS = "rows[0].columns[0].contents[4]: its merge tags' labels and samples, which a MergeTag doesn't hold: left out";
 
   it("reads each paragraph as a Text, spaced as the builder spaces them: by their margins, none unless their own, in one Column", () => {
     const back = fromDesign(fixture("paragraphs.builder-editor"));
-    expect(back.report).toEqual([LABELS]);
+    expect(back.report).toEqual([]);
     expect((tree(back.element).children as Node[]).slice(0, 2)).toEqual([
       tool([part(["First line"]), part([{ type: "Span", style: { fontWeight: 700 }, children: ["Second"] }, " line"], { textAlign: "center" }), part(["\u200b"]), part(["Indented"], {}, 40)]),
       tool([part(["One"]), part(["\u00a0"]), part(["Two"])]),
@@ -113,7 +111,7 @@ describe("text as the builder's editors write it", () => {
     const textJson = design.body.rows[0].columns[0].contents[2].values.textJson;
     expect(generateHtmlFromTextJson(textJson)).toContain('<a href="https://x.test/guide" target="_blank" rel="noopener noreferrer">guide</a>');
     const back = fromDesign(design);
-    expect(back.report).toEqual([LABELS]);
+    expect(back.report).toEqual([]);
     const text = (tree(back.element).children as Node[])[2];
     expect(text).toEqual(
       line(["Read the ", { type: "Link", props: { href: { href: "https://x.test/guide", target: "_blank" } }, children: ["guide"] }, " or ", { type: "Link", props: { href: { href: "https://x.test/faq", target: "_self" } }, children: ["FAQ"] }], 10, 10)
@@ -129,7 +127,7 @@ describe("text as the builder's editors write it", () => {
     // Another rel (nofollow) is the link's own, in its attrs: drawn as the editor writes it.
     design.body.rows[0].columns[0].contents[2].values.textJson = textJson.replace('"noopener noreferrer"', '"noopener nofollow"');
     const other = fromDesign(design);
-    expect(other.report).toEqual([LABELS]);
+    expect(other.report).toEqual([]);
     const rels = [...new JSDOM((await render(other.element)).html).window.document.querySelectorAll("a")].map((a) => a.getAttribute("rel"));
     expect(rels[0]).toBe("noopener nofollow");
   });
@@ -140,7 +138,7 @@ describe("text as the builder's editors write it", () => {
   it("reads the editor's links in rich text (extended-link, autolink) as Links, with their href, target, title and style", () => {
     const design = fixture("paragraphs.builder-editor");
     const back = fromDesign(design);
-    expect(back.report).toEqual([LABELS]);
+    expect(back.report).toEqual([]);
     expect((tree(back.element).children as Node[])[3]).toEqual(
       line(
         [
@@ -159,7 +157,7 @@ describe("text as the builder's editors write it", () => {
     // What a Link can't hold that the editor draws on one (a click handler) keeps the text as markup, as for any link.
     const values = design.body.rows[0].columns[0].contents[3].values;
     values.textJson = values.textJson.replace('"onClick":""', '"onClick":"track()"');
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup"), LABELS]);
+    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup")]);
   });
 
   // The fifth block's (a paragraph's) rich text has the editor's own nodes, as their exportJSON shapes them: a merge tag
@@ -169,11 +167,11 @@ describe("text as the builder's editors write it", () => {
   it("reads the editor's own nodes in rich text (a merge tag, a heading, a list) as MergeTag, Heading and List", async () => {
     const design = fixture("paragraphs.builder-editor");
     const back = fromDesign(design);
-    expect(back.report).toEqual([LABELS]);
+    expect(back.report).toEqual([]);
     const pad = (top: number, bottom: number) => ({ top, right: 0, bottom, left: 0 });
     expect((tree(back.element).children as Node[]).slice(4)).toEqual([
       tool([
-        part(["Hi ", { type: "Span", style: { fontWeight: 700 }, children: [{ type: "MergeTag", props: { name: "first_name" } }] }, ","]),
+        part(["Hi ", { type: "Span", style: { fontWeight: 700 }, children: [{ type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } }] }, ","]),
         // An h2 as the browser draws one in 14px text at 140%: 1.5 times its size, bold, its margins 0.83em of its own,
         // its line the text's (19.6px).
         { type: "Heading", props: { level: 2 }, style: { fontSize: 21, fontWeight: 700, lineHeight: "19.6px", padding: pad(17.43, 0) }, children: ["Your order"] },
@@ -201,16 +199,20 @@ describe("text as the builder's editors write it", () => {
     values.textJson = JSON.stringify(json);
     const custom = fromDesign(design);
     // Its paragraph only (the heading and the list beside it are read).
-    expect(custom.report).toEqual([LABELS, expect.stringContaining("its text's 1st block, a paragraph, has what a Text doesn't hold (<span>): that block is an Html block of its markup")]);
+    expect(custom.report).toEqual([expect.stringContaining("its text's 1st block, a paragraph, has what a Text doesn't hold (<span>): that block is an Html block of its markup")]);
     expect(JSON.stringify(tree(custom.element))).toContain('<span data-segment=\\"vip\\">VIP</span>');
     // A node it doesn't know: the block's text (the builder's export of its rich text) where it has one, else its
     // markup without that node; said either way.
     words.splice(-1, 1, { type: "equation", version: 1, equation: "x^2", inline: true });
     values.textJson = JSON.stringify(json);
     values.text = "<p>Hi {{first_name}}, x²</p>";
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("its rich text has nodes Elements doesn't read (equation): its text, the builder's export of it, is read"), LABELS]);
+    // Read from its text, its merge tag has no label or sample: said.
+    expect(fromDesign(design).report).toEqual([
+      expect.stringContaining("its rich text has nodes Elements doesn't read (equation): its text, the builder's export of it, is read"),
+      "rows[0].columns[0].contents[4]: its merge tags' labels and samples, which its text doesn't hold: left out",
+    ]);
     delete values.text;
-    expect(fromDesign(design).report).toEqual([LABELS, expect.stringContaining("rich text nodes Elements doesn't read (equation), left out of it): it's an Html block of its markup")]);
+    expect(fromDesign(design).report).toEqual([expect.stringContaining("rich text nodes Elements doesn't read (equation), left out of it): it's an Html block of its markup")]);
   });
 });
 

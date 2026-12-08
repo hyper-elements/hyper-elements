@@ -401,6 +401,9 @@ export const MergeTag = defineComponent({
   categories: ["inline"],
   props: {
     name: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Name", required: true }),
+    // Data for editors, never written (each output shows them as asked: not at all).
+    label: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Label", description: "What an editor shows in its place (\"First name\"). Never written: the tag is." }),
+    sample: prop(text({ maxLength: 1000 }), { support: WRITTEN, label: "Sample", description: "An example of its value (\"Ana\"), for an editor or a preview to show. Never written: the tag is." }),
   },
   style: {},
   children: {},

@@ -58,6 +58,8 @@ export function runsHtml(node: Node, lost: string[] = []): string {
         case "LineBreak":
           return "<br>";
         case "MergeTag":
+          // A heading's or a button's text, written as markup: its name only.
+          if (child.props?.label !== undefined || child.props?.sample !== undefined) lost.push("merge tag's label or sample in a heading or a button");
           return `{{${escapeHtml(String(child.props?.name ?? ""))}}}`;
         case "PageNumber":
           // The builder has no page numbers: its tokens in their place, read back as them in a Document.
@@ -108,8 +110,13 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
     switch (child.type) {
       case "LineBreak":
         return [{ type: "linebreak", version: 1 }];
-      case "MergeTag":
-        return [textItem(`{{${String(child.props?.name ?? "")}}}`, own, format)];
+      case "MergeTag": {
+        const tag = `{{${String(child.props?.name ?? "")}}}`;
+        const { label, sample } = (child.props ?? {}) as { label?: string; sample?: string };
+        // With a label or a sample, the editor's merge tag, which shows its label (its name where it has only a sample).
+        if (label === undefined && sample === undefined) return [textItem(tag, own, format)];
+        return [{ ...textItem(tag, own, format), type: "merge_tag", properties: { name: label ?? String(child.props?.name ?? ""), value: tag, ...(sample !== undefined ? { sample } : {}) } }];
+      }
       case "PageNumber":
         // The builder has no page numbers: its tokens in their place, read back as them in a Document.
         return [textItem(child.props?.total ? "{{page_count}}" : "{{page_number}}", own, format)];

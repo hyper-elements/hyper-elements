@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Email, Heading, LineBreak, render, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Email, Heading, LineBreak, MergeTag, render, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -182,12 +182,53 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     expect(paragraphOf(<Text>line<LineBreak /><LineBreak /></Text>)).toEqual(["extended-text", "linebreak"]);
   });
 
-  it("says a merge tag's label and sample are left out: a MergeTag holds its name", () => {
+  it("a merge tag's label and sample, on its MergeTag, never written, and written back as the editor's merge tag", async () => {
     const out = paragraph(words("Hi "), mergeTag({ name: "First Name", value: "{{first_name}}", sample: "Ana" }));
-    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["Hi ", { type: "MergeTag", props: { name: "first_name" } }] });
-    expect(out.report).toEqual([expect.stringContaining("its merge tags' labels and samples, which a MergeTag doesn't hold: left out")]);
-    // One with neither: nothing to say.
-    expect(paragraph(words("Hi "), mergeTag({ value: "{{first_name}}" })).report).toEqual([]);
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["Hi ", { type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } }] });
+    expect(out.root.children[0].children[1].props).toEqual({ name: "first_name", label: "First Name", sample: "Ana" });
+    // One with neither, or a label that's its name: its name only.
+    expect(paragraph(words("Hi "), mergeTag({ value: "{{first_name}}" })).root.children[0].children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+    expect(paragraph(words("Hi "), mergeTag({ name: "first_name", value: "{{first_name}}" })).root.children[0].children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+    const element = (
+      <Email>
+        <Text id="tx">
+          Hi <MergeTag name="first_name" label="First Name" sample="Ana" />, <MergeTag name="plan" sample="Pro" /> and <MergeTag name="city" />
+        </Text>
+        <Button href="https://x.test">
+          Go, <MergeTag name="first_name" label="First Name" />
+        </Button>
+      </Email>
+    );
+    const html = (await render(element)).html;
+    expect(html).toContain("{{first_name}}");
+    expect(html).not.toMatch(/First Name|Ana|Pro/);
+    const written = toDesign(element);
+    // A button's text is markup, which holds a merge tag's name only.
+    expect(written.report).toEqual([expect.stringContaining("the builder's text holds no merge tag's label or sample in a heading or a button: left out")]);
+    const design = written.design;
+    const items = JSON.parse(contents(design).find((tool) => tool.type === "paragraph")!.values.textJson).root.children[0].children;
+    expect(items.filter((item: { type: string }) => item.type === "merge_tag").map((item: { properties: unknown }) => item.properties)).toEqual([
+      { name: "First Name", value: "{{first_name}}", sample: "Ana" },
+      { name: "plan", value: "{{plan}}", sample: "Pro" },
+    ]);
+    const back = fromDesign(design);
+    expect(back.report).toEqual([]);
+    const [text, button] = (collectTemplate(back.element).document!.root as any).children;
+    expect(text.children.filter((child: unknown) => typeof child !== "string")).toEqual([
+      { type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } },
+      { type: "MergeTag", props: { name: "plan", sample: "Pro" } },
+      { type: "MergeTag", props: { name: "city" } },
+    ]);
+    expect(button.children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+  });
+
+  it("says a merge tag's label and sample are left out where it isn't read as a MergeTag, or another of its name has others", () => {
+    const other = { ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" };
+    expect(paragraph(words("Hi "), other).report).toEqual([expect.stringContaining("the labels and samples of its merge tags not written {{name}}, which are read as their text: left out")]);
+    const out = paragraph(mergeTag({ name: "First Name", value: "{{first_name}}" }), words(" "), mergeTag({ name: "Given name", value: "{{first_name}}" }));
+    expect(out.report).toEqual([expect.stringContaining("a merge tag's label or sample other than the first's of its name: left out")]);
+    expect(out.root.children[0].children.map((child: { props?: unknown }) => child.props ?? child)).toEqual([{ name: "first_name", label: "First Name" }, " ", { name: "first_name", label: "First Name" }]);
   });
 
   it("says a checklist's checked items are left out: it's read as a List", () => {
@@ -199,12 +240,17 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     expect(out.report).toEqual([expect.stringContaining("its checklist's checked items, which a List doesn't hold: left out")]);
   });
 
-  it("says the same of a table cell's rich text", () => {
+  it("reads a table cell's merge tag with its label, and says what its rich text holds that's left out", () => {
     const tool = toolOf("table");
     const cell = tool.values.table.rows[0].cells[0];
     cell.textJson = lexical([words("Hi "), mergeTag({ name: "First Name", value: "{{first_name}}" })]);
     cell.text = "<p>Hi {{first_name}}</p>";
-    expect(read(holding(tool)).report).toEqual([expect.stringContaining("a table cell's rich text: its merge tags' labels and samples, which a MergeTag doesn't hold: left out")]);
+    const out = read(holding(tool));
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0].children[0].children[0].children).toEqual(["Hi ", { type: "MergeTag", props: { name: "first_name", label: "First Name" } }]);
+    cell.textJson = lexical([words("Hi "), { ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" }]);
+    cell.text = "<p>Hi *|FNAME|*</p>";
+    expect(read(holding(tool)).report).toEqual([expect.stringContaining("a table cell's rich text: the labels and samples of its merge tags not written {{name}}, which are read as their text: left out")]);
   });
 });
 

@@ -22,8 +22,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   list item is an empty line, as the editor's export draws them. Before, the tab or the code run made the tool an
   `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
   as none, for the same reason.
-- `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a merge tag's label and
-  sample, and a checklist's checked items. A tool's translations (`_languages`) are said by their languages ("its
+- `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a checklist's checked items,
+  and the label and sample of a merge tag it doesn't read as a `MergeTag` (`*|FNAME|*`). A tool's translations (`_languages`) are said by their languages ("its
   translations (fr, pt-BR) aren't read"), where the line quoted each language's text whole.
 - What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
   left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link
@@ -49,6 +49,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   frame, the link opens in the frame's parent or the whole window. Outside a frame they open where `"_self"` does.
   `fromDesign()` reads a link with either target into its `href`, where it made the tool an `Html` block (in rich text)
   or left the link out (a button's, an image's or a menu item's), and `toDesign()` writes it back.
+- A `MergeTag` takes a `label` (what an editor shows in its place, "First name") and a `sample` (an example of its
+  value, "Ana"). Neither is ever written: every output writes the tag. `fromDesign()` reads an editor's merge tag's
+  label and sample into them, where `report` said they were left out, and `toDesign()` writes them back in a text tool,
+  a list or a table cell. A heading's or a button's text is markup, which holds the tag's name only: `report` says so.
 
 ### The builder keeps what's hidden on phones or desktops
 

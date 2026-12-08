@@ -29,7 +29,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
-  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text" });
+  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags });
   const boxed = boxOf(hidden);
   // Text of several blocks, some of them read and the others each holding what it doesn't read: each such block is an
   // Html block of its own markup, the others are read. (Not where what isn't read is the text's as a whole: rich text

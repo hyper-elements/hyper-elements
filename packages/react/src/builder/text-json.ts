@@ -7,7 +7,8 @@
  *
  * - a link (`extended-link`, an `autolink`): a `link` with its URL, target and rel, and its title, style, class, click
  *   handler, download and own attributes; an automatic link its writer unlinked is its words;
- * - a merge tag (`merge_tag`): its text, the tag as the editor writes it (`{{first_name}}`), in its format and style;
+ * - a merge tag (`merge_tag`): its text, the tag as the editor writes it (`{{first_name}}`), in its format and style,
+ *   and its label (`properties.name`) and sample in `tags`, by its name, for its MergeTag;
  * - a list (`extended-list`, and `bulletlist` and `numberedlist` from before the editor's list migration) and its
  *   items (`extended-listitem`): a `list` of its type with its start, marker and direction, and `listitem`s with their
  *   direction and alignment (one holding only a nested list shows no marker);
@@ -20,8 +21,10 @@
  *   export writes it, so it's an empty line there;
  * - a run's code format (16), which the editor's export doesn't write: its words.
  *
- * A merge tag's label and sample and a checklist's checked items, which Elements' MergeTag and List don't hold, are
- * said in `lost`. Any other node is said in `unread`. Pure: the JSON isn't changed.
+ * A checklist's checked items, which Elements' List doesn't hold, are said in `lost`, as are the label and sample of a
+ * merge tag that isn't read as a MergeTag (one in another syntax, `*|FNAME|*`, is its text), and of one whose name
+ * another has with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
+ * `unread`. Pure: the JSON isn't changed.
  */
 import { generateHtmlFromTextJson } from "./lexical";
 
@@ -43,7 +46,7 @@ const MARK = (i: number) => `${i}`;
 /** The generator's HTML: a passthrough of something other than a string (`{"__html": 42}`) is none. */
 const generated = (json: string): TextJsonHtml => {
   const html: unknown = generateHtmlFromTextJson(json);
-  return typeof html === "string" ? { html, unread: [], lost: [] } : { html: "", unread: [NOT_RICH_TEXT], lost: [] };
+  return typeof html === "string" ? { html, unread: [], lost: [], tags: {} } : { html: "", unread: [NOT_RICH_TEXT], lost: [], tags: {} };
 };
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -51,8 +54,16 @@ const attribute = (name: string, value: unknown) => (text(value) && /^[A-Za-z_:]
 const attributes = (pairs: Array<[string, unknown]>) => pairs.map(([name, value]) => attribute(name, value)).join("");
 const own = (value: unknown): Array<[string, unknown]> => (value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value as Item) : []);
 
+/** A merge tag's label and sample, as the editor keeps them. */
+export type TagLabels = { label?: string; sample?: string };
+
+/** A merge tag written as Elements reads one (`{{name}}`), its name. */
+const TAG_NAME = /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/;
+
 export interface TextJsonHtml {
   html: string;
+  /** Each merge tag's label and sample (where it has either), by its name. */
+  tags: Record<string, TagLabels>;
   /** The node types the editor's export writes that this doesn't, left out. */
   unread: string[];
   /** What the editor keeps that Elements doesn't hold (a merge tag's label), left out. */
@@ -63,6 +74,7 @@ export interface TextJsonHtml {
 export function textJsonHtml(textJson: string): TextJsonHtml {
   const unread = new Set<string>();
   const lost = new Set<string>();
+  const tags: Record<string, TagLabels> = {};
   try {
     const parsed = JSON.parse(textJson) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || "__html" in parsed || textJson.includes("")) return generated(textJson);
@@ -75,9 +87,18 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       const item = node as Item;
       const type = String(item.type);
       if (type === "merge_tag") {
-        if (own(item.properties).some(([key, value]) => (key === "name" || key === "sample") && text(value))) lost.add("its merge tags' labels and samples, which a MergeTag doesn't hold");
+        const properties = Object.fromEntries(own(item.properties));
+        const written = text(item.text) ?? text(properties.value) ?? "";
+        const name = TAG_NAME.exec(written)?.[1];
+        // Its label is what the editor shows; one that's its name says nothing more (toDesign() writes that where it has a sample only).
+        const labels: TagLabels = { ...(text(properties.name) && properties.name !== name ? { label: properties.name as string } : {}), ...(text(properties.sample) ? { sample: properties.sample as string } : {}) };
+        if (Object.keys(labels).length) {
+          if (!name) lost.add("the labels and samples of its merge tags not written {{name}}, which are read as their text");
+          else if (!tags[name]) tags[name] = labels;
+          else if (tags[name].label !== labels.label || tags[name].sample !== labels.sample) lost.add("a merge tag's label or sample other than the first's of its name");
+        }
         // Its text in its bold, italic, underline and strike (its export writes those), and its style.
-        return { type: "extended-text", text: text(item.text) ?? text(own(item.properties).find(([key]) => key === "value")?.[1]) ?? "", format: Number(item.format) & 15, style: item.style };
+        return { type: "extended-text", text: written, format: Number(item.format) & 15, style: item.style };
       }
       // A tab: its character, in its run's format and style.
       if (type === "tab") return { type: "extended-text", version: 1, detail: 0, format: item.format ?? 0, mode: "normal", style: item.style ?? "", text: "\t" };
@@ -130,7 +151,7 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       return `${open}${added[kind][at[kind]++] ?? ""}`;
     });
     html = html.replace(/(\d+)/g, (_, i: string) => custom[Number(i)] ?? "");
-    return { html, unread: [...unread], lost: [...lost] };
+    return { html, unread: [...unread], lost: [...lost], tags };
   } catch {
     // JSON that isn't, or nested too deep to walk: as the generator reads it.
     return generated(textJson);

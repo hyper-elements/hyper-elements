@@ -9,7 +9,7 @@ import type { Child, Json, Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
 import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
-import { textJsonHtml } from "./text-json";
+import { textJsonHtml, type TagLabels } from "./text-json";
 
 export interface TextPart {
   /** A Text's runs, or a List. */
@@ -102,17 +102,20 @@ function margins(d: Record<string, string>, given: number, fontSize: number): { 
   return out;
 }
 
-/** Text with merge tags (`{{name}}`) as MergeTags; a Document's page tokens as PageNumbers, where `pages`. */
-export function mergeTags(runs: Run[], pages: boolean): Child[] {
+/**
+ * Text with merge tags (`{{name}}`) as MergeTags, each with its label and sample from `tags` (the editor's, by name); a
+ * Document's page tokens as PageNumbers, where `pages`.
+ */
+export function mergeTags(runs: Run[], pages: boolean, tags: Record<string, TagLabels> = {}): Child[] {
   return runs.flatMap((run): Child[] => {
-    if (typeof run !== "string") return [{ ...(run as Node), ...(run.children ? { children: mergeTags(run.children, pages) } : {}) }];
+    if (typeof run !== "string") return [{ ...(run as Node), ...(run.children ? { children: mergeTags(run.children, pages, tags) } : {}) }];
     const out: Child[] = [];
     let last = 0;
     for (const match of run.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)) {
       if (match.index! > last) out.push(run.slice(last, match.index));
       const name = match[1];
       if (pages && (name === "page_number" || name === "page_count")) out.push({ type: "PageNumber", ...(name === "page_count" ? { props: { total: true } } : {}) });
-      else out.push({ type: "MergeTag", props: { name } });
+      else out.push({ type: "MergeTag", props: { name, ...(Object.hasOwn(tags, name) ? tags[name] : {}) } });
       last = match.index! + match[0].length;
     }
     if (last < run.length) out.push(run.slice(last));
@@ -133,16 +136,17 @@ export type TextToolName = "text" | "paragraph" | "heading" | "button";
 export function richText(values: Record<string, unknown>, tool: TextToolName, dir: string): RichText {
   const text = typeof values.text === "string" ? values.text : undefined;
   if (typeof values.textJson !== "string" || (tool === "text" && text)) return { html: text ?? "" };
-  const { html, unread, lost } = textJsonHtml(values.textJson);
+  const { html, unread, lost, tags } = textJsonHtml(values.textJson);
   const kept = lost.length ? { lost } : {};
+  const labeled = Object.keys(tags).length ? { tags } : {};
   // A node the editor saves that isn't read is never dropped: its `text` (the editor's own export of it), else its
   // markup as written, without that node.
   const nodes = unread.join(", ");
-  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...kept };
+  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...(Object.keys(tags).length ? { lost: [...lost, "its merge tags' labels and samples, which its text doesn't hold"] } : kept) };
   // A heading's or a button's text its rich text doesn't hold is what the editor shows: on loading a design it drops
   // rich text its `text` isn't the export of (one an older editor changed, or rich text it never wrote).
   if ((tool === "heading" || tool === "button") && text !== undefined && wordsOf(text) !== wordsOf(html)) return { html: text };
-  return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept };
+  return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept, ...labeled };
 }
 
 /**
@@ -158,6 +162,8 @@ export interface RichText {
   markup?: string;
   /** What its rich text holds that Elements doesn't, left out. */
   lost?: string[];
+  /** Its merge tags' labels and samples, by name, for their MergeTags. */
+  tags?: Record<string, TagLabels>;
 }
 
 /** Says what's said of a tool's text, and what of its rich text is left out. */
@@ -204,15 +210,15 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
  * one: its line height without a unit the multiple CSS makes it, and its font size (px) its own. `images` reads an image
- * in a paragraph as an Image in its Text (a text tool's).
+ * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels> } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
     const read = parseRuns(inner, { weight: bold, links, builder: true, images: images && image });
     left.push(...read.left);
-    return mergeTags(read.children, pages);
+    return mergeTags(read.children, pages, tags);
   };
   const NONE = { top: 0, bottom: 0 };
   if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
