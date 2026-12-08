@@ -315,6 +315,9 @@ function fontsOf(root: ResolvedNode, given: ImageFont[], found: Diagnostic[], st
   const level = strict ? ("error" as const) : ("warning" as const);
   const drawn = (family: string, bytes: ArrayBuffer | Uint8Array) => {
     if (!woff2(bytes)) return true;
+    // An Email's picture: a family no text in it is in isn't drawn, so its file's format is nothing to say (the Email's
+    // web fonts, which templateAssets() lists for every picture, are often WOFF2).
+    if (used && !used.has(family.toLowerCase())) return false;
     found.push({ code: "image/font", severity: level, message: `${family}'s file is WOFF2: an image draws TTF, OTF and WOFF files. Its text is drawn in another font meanwhile`, path: "root.props.fonts" });
     return false;
   };

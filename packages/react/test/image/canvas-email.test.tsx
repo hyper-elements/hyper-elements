@@ -200,6 +200,27 @@ describe("an Email's Svg on its own", () => {
     expect((refused as ElementsError).diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toContain("image/font");
   });
 
+  it("is drawn beside text in the Email's WOFF2 web font, that font's file given, where nothing in it is in that font", async () => {
+    // templateAssets() lists the Email's fonts for its pictures, and a web font is often WOFF2, which an image can't draw.
+    const woff2 = Uint8Array.from([0x77, 0x4f, 0x46, 0x32, 0, 1, 0, 0]);
+    const given = emailImages({ fonts: [...fonts, { family: "Body", src: woff2 }] });
+    const email = (inside: string) => (
+      <Email fonts={[{ family: "Body", src: "https://fonts.example.com/body.woff2" }]}>
+        <Text style={{ fontFamily: "Body" }}>Beside the picture</Text>
+        <Canvas width={200} height={60} alt="Launch night" style={{ backgroundColor: "#1e1b4b", fontFamily: inside }}>
+          <Text>Launch night</Text>
+        </Canvas>
+      </Email>
+    );
+    const drawn = await render(email("Liberation Sans"), { assets: { baseUrl: BASE, draw: given } });
+    expect(drawn.files!.length).toBe(1);
+    expect(drawn.diagnostics.filter((d) => d.code.startsWith("image/"))).toEqual([]);
+    // Its text in that font: refused, the file being one an image can't draw.
+    const refused = await render(email("Body"), { assets: { baseUrl: BASE, draw: given } }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ElementsError);
+    expect((refused as ElementsError).diagnostics.filter((d) => d.severity === "error").map((d) => d.message.split(":")[0])).toContain("Body's file is WOFF2");
+  });
+
   it("draws its groups' and shapes' transforms into its picture", async () => {
     const turned = (
       <Email>
