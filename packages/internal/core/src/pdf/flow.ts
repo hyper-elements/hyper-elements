@@ -329,9 +329,11 @@ class Planner {
 
 /**
  * A page's content as planned pages, from its blocks as written and as measured at full height, its content's room
- * that tall; `from`, the page's index. Undefined where a block wasn't measured.
+ * that tall; `from`, the page's index. Undefined where a block wasn't measured. `whole`: the page fits as its engine
+ * laid it out (give or take its rounding), so it's one page, each block whole on it with its lines, rather than planned
+ * again against its room here, where a hair past it would go on to another page the PDF doesn't have.
  */
-export function flowPage(page: Page, measured: MeasuredPage, from: number): PlannedPage[] | undefined {
+export function flowPage(page: Page, measured: MeasuredPage, from: number, whole = false): PlannedPage[] | undefined {
   const byPath = new Map(measured.blocks.map((block) => [block.path, block]));
   const pieces: Piece[] = [];
   for (const block of page.content) {
@@ -339,6 +341,7 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number): Plan
     if (!piece) return undefined;
     pieces.push(piece);
   }
+  if (whole) return [{ from, parts: pieces.map(entire) }];
   const room = measured.room.bottom - measured.room.top;
   // The page's content as a stack of its own: its gap between, no edges.
   const top = measured.room.top;

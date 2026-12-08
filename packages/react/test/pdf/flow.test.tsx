@@ -968,6 +968,25 @@ describe("a Document's content at a page's edge", () => {
     expect(await over(1026.75)).toBe(0);
     expect(await over(1028)).toBe(1);
   });
+
+  it("plans a Document that fits, give or take its engine's rounding, on the pages its PDF has", async () => {
+    // Two Columns 0.23px taller together than an A4 page's room: the PDF draws both on its one page, as it always did.
+    const design = (
+      <Document>
+        <Column style={{ height: 500 }}>
+          <Text>First section</Text>
+        </Column>
+        <Column style={{ height: 526.75 }}>
+          <Text>Second section</Text>
+        </Column>
+      </Document>
+    );
+    const { pdf, plan, diagnostics } = await renderPdf(design);
+    expect(diagnostics).toEqual([]);
+    expect(await words(pdf)).toEqual(["First section Second section"]);
+    expect(plan.pages).toHaveLength(1);
+    expect((await render(design, { plan })).html.match(/class="elements-page"/g)).toHaveLength(1);
+  });
 });
 
 describe("a builder design's parts on each page", () => {

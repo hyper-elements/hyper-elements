@@ -112,11 +112,12 @@ export function flowDocument(root: ResolvedNode, context: WriteContext, document
 /**
  * A Document's pages as written (`document`, as an engine laid them out: `placed`), planned: each page's content on as
  * many pages as it needs, each block placed whole with its lines (flow.ts). A page that fits is one page, as written.
+ * `fits`: every page fits as laid out (the engine drew no more pages), so each is planned as one, whatever its room.
  */
-export function planPages(document: DrawnDocument, placed: PlacedPage[]): { planned: PlannedPage[]; measured: MeasuredPage[] } {
+export function planPages(document: DrawnDocument, placed: PlacedPage[], fits = false): { planned: PlannedPage[]; measured: MeasuredPage[] } {
   const measured = measure(document, placed);
   const planned: PlannedPage[] = document.pages.flatMap((page, i) => {
-    const pages = measured[i] ? flowPage(page, measured[i], i) : undefined;
+    const pages = measured[i] ? flowPage(page, measured[i], i, fits) : undefined;
     // A page that couldn't be planned (a block that wasn't measured) stays as it was written.
     return pages ?? [{ from: i, parts: page.content.map((block) => ({ path: block.path!, part: 0, first: true, last: true })) }];
   });
