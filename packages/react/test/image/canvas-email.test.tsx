@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Canvas, Circle, defineElement, ElementsError, Email, G, Html, Image, Rect, Section, Svg, Text, render } from "@hyper-elements/react";
+import { Canvas, Circle, defineElement, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, render, validate } from "@hyper-elements/react";
 import { emailImages, renderImage, type ImageFont } from "../../src/image";
 import { pixel, pngSize } from "./png";
 
@@ -285,6 +285,25 @@ describe("an Email's picture, as the Canvas it is", () => {
     const alone = await renderImage(canvas, { fonts, scale: 2 });
     const { files } = await render(<Email>{canvas}</Email>, { assets: { baseUrl: BASE, draw: emailImages({ fonts }) } });
     expect(Buffer.from(files![0]!.bytes).equals(Buffer.from(alone.image))).toBe(true);
+  });
+
+  it("holds a Grid whose last row isn't full, drawn as the Canvas on its own is", async () => {
+    // A Grid is its Rows of Columns, the last Row's empty cells hidden on phones: in a Canvas, nothing is for phones.
+    for (const style of [{}, { gap: 8, rowGap: 4 }]) {
+      const canvas = (
+        <Canvas width={120} height={80} style={{ fontFamily: "Liberation Sans", backgroundColor: "#ffffff" }}>
+          <Grid style={style}>
+            <Text>a</Text>
+            <Text>b</Text>
+            <Text>c</Text>
+          </Grid>
+        </Canvas>
+      );
+      expect(validate(<Email>{canvas}</Email>).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const alone = await renderImage(canvas, { fonts, scale: 2 });
+      const { files } = await render(<Email>{canvas}</Email>, { assets: { baseUrl: BASE, draw: emailImages({ fonts }) } });
+      expect(Buffer.from(files![0]!.bytes).equals(Buffer.from(alone.image))).toBe(true);
+    }
   });
 
   it("starts its text on its own direction's side, in an Email of the other", async () => {

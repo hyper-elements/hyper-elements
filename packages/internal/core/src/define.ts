@@ -173,9 +173,10 @@ export interface ComponentDefinition<P extends PropSpecs = PropSpecs, S extends 
   responsive?: boolean;
   /**
    * A built-in that lays its children out with other components (a Grid's Rows of Columns): its node as those,
-   * before layout. Its children (and their ids) are kept as they are.
+   * before layout. Its children (and their ids) are kept as they are. `responsive`: whether the root it's under has a
+   * phone width; under one that hasn't (a Canvas, in an Email too), it adds nothing for phones.
    */
-  arrange?: (node: Node) => Node;
+  arrange?: (node: Node, where: { responsive: boolean }) => Node;
   /** Where it renders; a target left out is a diagnostic. */
   targets: Partial<Record<Target, TargetSupport>>;
   /**

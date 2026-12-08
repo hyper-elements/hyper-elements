@@ -96,7 +96,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     // Its own children keep their places in the template, wherever it puts them.
     const origins = new Map<Node, string>();
     given.children?.forEach((child, index) => isNode(child) && origins.set(child, `${path}.children[${index}]`));
-    return walk(arrange(given), path, self, depth, under, environment, origins, own);
+    return walk(arrange(given, { responsive: !!(under ?? rootDefinition)?.responsive }), path, self, depth, under, environment, origins, own);
   };
 
   /** A node's children expanded; inside an arranged node, what it adds around the children it was given is it (`self`). */
