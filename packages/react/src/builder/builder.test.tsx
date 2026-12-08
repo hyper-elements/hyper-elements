@@ -858,6 +858,32 @@ describe("toDesign", () => {
     }
   });
 
+  it("leaves a Document's own markup that holds the play icon's address as it is, however much of it there is", () => {
+    const [video] = blocks(toDesign(<Document><Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" /></Document>).design);
+    const icon = /<img src="(data:image\/svg\+xml,[^"]*)" alt="" [^>]*style="pointer-events:none;/.exec(String(video.values.html))![1];
+    // The start of the icon's tag, as the page writer writes it, in markup of the template's own (an Html in a Layer).
+    // The page writer gives the icon its style: that markup is never read for it.
+    const start = `<img src="${icon}" alt="" `;
+    const written = (html: string) => String(blocks(toDesign(<Document><Layer><Text>Over</Text><Html html={html} /></Layer></Document>).design)[0].values.html);
+    // In an attribute's words, before another element's style: that style is the element's own, and stays its own.
+    const paragraph = written(`<p title='${start}' style="color:red"><a href="https://a.test">x</a></p>`);
+    expect(paragraph).toContain(`<p title='${start}' style="margin-top:1em;margin-bottom:1em;color:red">`);
+    expect(paragraph).not.toContain("pointer-events");
+    // The same with a quote of each kind after it, which reads as one more attribute of the icon's.
+    const quotes = written(`<p title='${start}data-x="'" style="color:red"><a href="https://a.test">x</a></p>`);
+    expect(quotes).toContain(`${start}data-x="'"`);
+    expect(quotes).not.toContain("pointer-events");
+    // The whole tag, written by hand as the page writer writes the icon's, is as given.
+    const whole = `${start}width="64" style="width:64px">`;
+    expect(written(whole)).toContain(whole);
+    // Thousands of the tag's start in one comment take what any markup takes: searching from each start to the
+    // comment's end took seconds.
+    const comment = `<!-- ${start.repeat(8000)} -->`;
+    const started = performance.now();
+    expect(written(`${comment}<p>x</p>`)).toContain(comment);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it("names a Video with an empty title \"Video\" in a Document's HTML block, so its link has words a screen reader can say", () => {
     for (const [src, link] of [
       ["https://vimeo.com/76979871", /<a [^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*>Video<\/a>/],

@@ -78,16 +78,21 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // theme is merged in already; one a custom element renders is its player, as before: core expands it, after this.)
   const shown = document ? printVideos(page) : page;
   // A Document is of one size whatever the window, and so is its block (`fixed`): no phone rules, which a narrow page
-  // or window would switch on (a Menu's separators hidden at 480px of content).
-  const part = { ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}), ...(document ? { fixed: true } : {}), ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}) };
+  // or window would switch on (a Menu's separators hidden at 480px of content). And its play icons let clicks through
+  // to their video's link (`clicksThrough`): the page writer writes that on each icon, so the template's own markup
+  // in the block is never read for it.
+  const part = {
+    ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}),
+    ...(document ? { fixed: true, clicksThrough: PLAY_ICON_SRC } : {}),
+    ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}),
+  };
   const { head, body } = renderTemplate(theme ? { root: shown, theme, merged: true } : { root: shown }, { components: components as never, ...part });
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
   // A Document's has its direction too (the page writer puts it on <html>, which a block has none of), so the builder
   // draws a right-to-left one's block as Elements does whatever direction the builder itself runs in.
   const filled = body.replace(/^<main( class="[^"]*")? style="/, `<main${document && dir.dir ? ` dir="${dir.dir}"` : ""}$1 style="width:100%;`);
-  // A Document's play icons let clicks through to their video's link.
-  return withParagraphMargin(style + (document ? clickThrough(filled) : filled), "margin-top:1em;margin-bottom:1em");
+  return withParagraphMargin(style + filled, "margin-top:1em;margin-bottom:1em");
 }
 
 /** A Video's thumbnail: its own, else a YouTube video's (a Vimeo video's can't be found without the network). */
@@ -105,19 +110,11 @@ const PLAY_ICON_SRC = `data:image/svg+xml,${encodeURIComponent(PLAY_ICON_SVG)}`;
 
 /**
  * The play icon, 64px wide but no wider than a quarter of the thumbnail, so a small video's isn't covered by it. It's
- * only drawn: no alternate text, so screen readers read the one link under it, and its markup lets clicks through to
- * that link (`clickThrough`).
+ * only drawn: no alternate text, so screen readers read the one link under it, and it lets clicks through to that link:
+ * `pointer-events: none`, which no style of a template's gives, written by the page writer on a Document's block's
+ * image of this address (the part's `clicksThrough`). The video's one link then takes a click anywhere on it.
  */
 const PLAY_ICON: Node = { type: "Image", props: { src: PLAY_ICON_SRC, alt: "" }, style: { width: 64, maxWidth: "25%" } };
-
-/**
- * Markup whose play icons let clicks through to the thumbnail's link under each: `pointer-events: none`, which no
- * style of Elements' writes, at the start of each icon image's style (its other attributes, a width among them, are
- * as the page writer writes them). The video's one link then takes a click anywhere on it.
- */
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const ICON_STYLE = new RegExp(`(<img src="${escaped(PLAY_ICON_SRC)}" alt=""[^>]*? style=")`, "g");
-const clickThrough = (html: string): string => html.replace(ICON_STYLE, "$1pointer-events:none;");
 
 /**
  * A Video as a PDF can show it: its thumbnail linked to it, with a play icon in its middle, else a link with its title.
