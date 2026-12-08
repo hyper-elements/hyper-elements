@@ -49,6 +49,16 @@ describe("a Canvas in an Email", () => {
     expect(written.diagnostics).toEqual([]);
   });
 
+  it("leaves a see-through or rounded background off its Image, where it would show twice", () => {
+    // The background is in the picture: under a see-through one it shows again (darker), and under rounded corners,
+    // square. An opaque color on square corners shows the same, and stays for where images don't load.
+    const svg = (style: Record<string, unknown>) => ({ type: "Svg", props: { width: 80, height: 40, title: "Sale" }, style });
+    const backgrounds = images(
+      renderTemplate(email([svg({ backgroundColor: "#ff0000", borderRadius: 20 }), svg({ backgroundColor: "#ff0000", borderRadius: [0, 0, 8, 0] }), svg({ backgroundColor: "rgba(0, 0, 0, 0.5)" }), svg({ backgroundColor: "#ff0000" }), card({ style: { backgroundColor: "rgba(30, 27, 75, 0.9)" } })]), { assets: assets() }).html
+    ).map((img) => /background-color:([^;]+)/.exec(img.getAttribute("style")!)?.[1]);
+    expect(backgrounds).toEqual([undefined, undefined, undefined, "#f00", undefined]);
+  });
+
   it("takes the name a part drawn on its own gives its place (pictureNames), and its own where it gives none", () => {
     // Three alike: the first two named by their places, each its own file; the third by what it draws.
     const names: Record<string, string> = { "root.children[0]": "first-2x.png", "root.children[1]": "second-2x.png" };

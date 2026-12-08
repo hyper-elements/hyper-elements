@@ -16,6 +16,7 @@
 import { reportDeclared } from "../../declared";
 import { Diagnostics, type Diagnostic } from "../../diagnostics";
 import { templatePathsOf, type TemplatePaths } from "../../expand";
+import { opaqueRgb } from "../../kinds";
 import { isNode, type ElementsDocument, type Json, type Node } from "../../model";
 import type { Registry } from "../../registry";
 import { directed, passedText, stylesOfText, toPx, type ResolvedNode, type ResolvedText } from "../../resolve";
@@ -293,13 +294,18 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       report({ code: "email/canvas-text", severity: "info", message: `This ${kind} holds ${found.words} words: in a picture, text doesn't show where images don't load, can't be selected or found, and scores worse with spam filters`, fix: "keep body copy in Text, and the picture for what it draws", at }, node.id);
     }
 
+    // Its background is in its picture. The Image takes it too, for where images don't load, only where it shows the
+    // same under the picture: an opaque color and square corners. A see-through one shows twice (darker), and a
+    // rounded picture's corners would show it square.
+    const rounded = Number((svg ? node.style : canvas.style)?.borderRadius ?? 0) !== 0;
+    const underneath = typeof background === "string" && opaqueRgb(background) !== undefined && !rounded ? background : undefined;
     const image: Node = {
       ...(node.id ? { id: node.id } : {}),
       type: "Image",
       props: { src: { src: assets ? pictureUrl(assets.baseUrl, name) : name, width, height }, alt: alt ?? "" },
       style: {
         width,
-        ...(background !== undefined ? { backgroundColor: background } : {}),
+        ...(underneath !== undefined ? { backgroundColor: underneath } : {}),
       },
       ...(node.hidden ? { hidden: node.hidden } : {}),
     };
