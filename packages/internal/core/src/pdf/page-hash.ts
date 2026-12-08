@@ -1,8 +1,9 @@
 /**
  * A page as painted, as a hash (PlannedPage's `hash`): its paper, margins and background, and every block of its
- * header, content and footer (kinds, styles, text, images, drawings), and where its parts are in their blocks (a split
- * text's characters, counted from its start: an edit on a page before moves them). The same where nothing drawn on it
- * changed and nothing on it moved in its text, so a page view keeps a page it drew, and its carets.
+ * header, content and footer (kinds, styles, text, images, drawings), and where its parts are in their blocks (each of
+ * a text's lines on it, by its characters counted from the text's start: an edit before it on the page, or on a page
+ * before, moves them, though a space at a line's end draws nothing). The same where nothing drawn on it changed and
+ * nothing on it moved in its text, so a page view keeps a page it drew, and its carets.
  */
 import { hasher, type PlannedPart } from "../plan";
 import { fingerprint } from "./bytes";
@@ -31,9 +32,9 @@ const fileOf = (src: string): string => {
 export function pageHash(page: Page, fonts = "", parts: readonly PlannedPart[] = []): string {
   const hash = hasher();
   hash.add(fonts);
-  // Which part of its block each is, and where a split text's part starts in its text (its characters' offsets).
+  // Which part of its block each is, and where each of its lines is in its text (its characters' offsets).
   const part = (item: PlannedPart): void => {
-    hash.add(`${item.path}#${item.part}${item.first ? "<" : ""}${item.last ? ">" : ""}${item.lines && !item.first ? `@${item.lines[0]?.start}` : ""}(${item.children?.length ?? 0}`);
+    hash.add(`${item.path}#${item.part}${item.first ? "<" : ""}${item.last ? ">" : ""}${item.lines ? `@${item.lines.map((line) => `${line.start}-${line.end}`).join(",")}` : ""}(${item.children?.length ?? 0}`);
     item.children?.forEach(part);
   };
   parts.forEach(part);

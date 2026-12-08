@@ -217,7 +217,7 @@ style.textContent = fontFaces(fonts);
 view.innerHTML = svg!.join("");
 ```
 
-For a long Document, ask for the pages a view shows: `paginate(design, { layout: { pages: [4, 5] }, svg: { pages: [4, 5] } })` lays out and draws those only, and the plan is still all of it. Each plan page has a `hash` of what's drawn on it and where its text starts in its paragraphs (its carets' offsets): draw and lay out again only the pages whose hash changed. With `svg: { shareImages: true }`, each image is defined once in `svgImages`, which goes in the page before them, and the pages draw it from there.
+For a long Document, ask for the pages a view shows: `paginate(design, { layout: { pages: [4, 5] }, svg: { pages: [4, 5] } })` lays out and draws those only, and the plan is still all of it. Each plan page has a `hash` of what's drawn on it and where each of its lines is in its paragraph (its carets' offsets): draw and lay out again only the pages whose hash changed. With `svg: { shareImages: true }`, each image is defined once in `svgImages`, which goes in the page before them, and the pages draw it from there.
 
 ### A builder design's pages
 

@@ -406,6 +406,25 @@ describe("a paginator's layout with its lines", () => {
     expect(after.plan.pages[1].hash).not.toBe(before.plan.pages[1].hash);
   });
 
+  it("hashes a page by where each of its lines is in its text: a space at a line's end draws nothing but moves the lines after it", async () => {
+    // A space after line 3 of a paragraph that goes on to page 2: page 1 draws the same, and line 4 on starts a
+    // character further into the paragraph, so a page view that kept page 1's layout would put a caret a character off.
+    const design = (trailing: string) => (
+      <Document size="A5" margin={{ top: 300, bottom: 300, left: 48, right: 48 }}>
+        <Text>{Array.from({ length: 16 }, (_, i) => `Line ${i + 1}${i === 2 ? trailing : ""}`).join("\n")}</Text>
+      </Document>
+    );
+    const paginator = await createPaginator();
+    const before = paginator.paginate(design(""), { layout: true, svg: true, diagnostics: false });
+    const after = paginator.paginate(design(" "), { layout: true, svg: true, diagnostics: false });
+    expect(after.plan.pages).toHaveLength(2);
+    expect(after.svg![0]).toBe(before.svg![0]);
+    const line = after.layout!.nodes.find((node) => node.page === 1)!.lineBoxes![3];
+    const point = { page: 1, x: line.x + line.width / 2, y: line.y + line.height / 2 };
+    expect(caretAt(after.layout!, point)!.offset).toBe(caretAt(before.layout!, point)!.offset + 1);
+    expect(after.plan.pages[0].hash).not.toBe(before.plan.pages[0].hash);
+  });
+
   it("hashes a page by what's drawn on it, in any process: its images' bytes and its fonts' files, not what was seen before", async () => {
     const uri = "https://example.test/logo.png";
     const design = (
