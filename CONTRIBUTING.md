@@ -184,7 +184,7 @@ Once the issue is agreed, follow "Adding a component" in `packages/internal/core
 
 ### How Review Works
 
-1. On a PR from a fork, CI waits until a maintainer approves the run.
+1. Until you've had a PR merged here, CI on a PR from your fork waits until a maintainer approves each run.
 2. A maintainer is assigned to the PR and stays with it until it's merged. They review it, and approve it or ask for
    changes.
 3. Once they approve it, it goes through QA. We comment on the PR when it reaches QA, and pass on there anything QA
