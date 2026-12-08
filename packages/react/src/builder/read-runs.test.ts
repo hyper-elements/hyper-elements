@@ -120,5 +120,10 @@ describe("parseRuns()", () => {
     }
     // Without the option, as legacy is read, any rel fails closed.
     expect(link("noopener", { builder: false }).left).toEqual(["a link with no href, or with attributes a Link doesn't take"]);
+    // On a link opening in its frame's parent or the whole window, it's kept: Elements writes no rel there.
+    for (const target of ["_parent", "_top"]) {
+      const kept = parseRuns(`<a href="https://x.test" target="${target}" rel="noreferrer">x</a>`, { builder: true });
+      expect(kept).toEqual({ children: [{ type: "Link", props: { href: { href: "https://x.test", target }, attrs: { rel: "noreferrer" } }, children: ["x"] }], left: [] });
+    }
   });
 });
