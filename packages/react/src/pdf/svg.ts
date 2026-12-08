@@ -19,7 +19,12 @@ const STANDARD: Record<string, string> = {
   "times-roman": "'Times New Roman', Times, serif",
   courier: "'Courier New', Courier, monospace",
 };
-const family = (name: string) => STANDARD[name.toLowerCase()] ?? `'${name.replace(/'/g, "\\'")}'`;
+/**
+ * A name as a CSS string: quoted, with each character that could end it, its rule or the markup it's in (a quote, a
+ * backslash, a line break, an angle bracket) as an escape, so a family's name is only ever a name.
+ */
+const cssString = (name: string) => `'${[...name].map((char) => (char < " " || char === "\x7f" || `\\'"<>&`.includes(char) ? `\\${char.charCodeAt(0).toString(16)} ` : char)).join("")}'`;
+const family = (name: string) => STANDARD[name.toLowerCase()] ?? cssString(name);
 
 const DASHES: Record<string, (width: number) => string> = { dashed: (w) => `${n(w * 3)} ${n(w * 3)}`, dotted: (w) => `${n(w)} ${n(w)}` };
 
@@ -142,7 +147,8 @@ export function fontFaces(fonts: readonly PdfFont[]): string {
     .map((font) => {
       const bytes = font.src instanceof ArrayBuffer ? new Uint8Array(font.src) : font.src;
       const kind = format(bytes);
-      return `@font-face{font-family:'${font.family.replace(/'/g, "\\'")}';src:url(data:font/${kind === "opentype" ? "otf" : kind === "truetype" ? "ttf" : kind};base64,${base64(bytes)}) format('${kind}');font-weight:${font.weight ?? 400};font-style:${font.style ?? "normal"}}`;
+      const weight = Number(font.weight ?? 400);
+      return `@font-face{font-family:${cssString(font.family)};src:url(data:font/${kind === "opentype" ? "otf" : kind === "truetype" ? "ttf" : kind};base64,${base64(bytes)}) format('${kind}');font-weight:${Number.isFinite(weight) ? weight : 400};font-style:${font.style === "italic" ? "italic" : "normal"}}`;
     })
     .join("\n");
 }

@@ -47,7 +47,7 @@ import {
 import { reactPdf, SourceCache, sourcesKept, writeDocument, type Block } from "@hyper-elements/core/pdf";
 import { images } from "./operators";
 import { png } from "./png";
-import { createPaginator, layoutDocument, paginate, renderPdf, templateAssets, type DocumentNode } from "../../src/pdf";
+import { createPaginator, fontFaces, layoutDocument, paginate, renderPdf, templateAssets, type DocumentNode } from "../../src/pdf";
 import { arabicFonts, arabicGiven, arabicSentences } from "./arabic";
 import { toWoff, toWoff2 } from "./woff";
 
@@ -305,6 +305,21 @@ describe("renderPdf", () => {
     });
     expect(Math.min(...xs), path).toBeGreaterThanOrEqual(box.x * 0.75 - 0.01);
     expect(Math.max(...xs), path).toBeLessThanOrEqual((box.x + box.width) * 0.75 + 0.01);
+  });
+
+  it("writes each family in fontFaces() as a name only: a quote, a backslash, a line break or markup in it can't end its rule or its style", async () => {
+    const src = new Uint8Array([0, 1, 0, 0]);
+    const names = ["It's </style><img src=x onerror=alert(1)>", "Back\\", "Line\nbreak", 'Q"uote; } body { color: red'];
+    const css = fontFaces([...names.map((family) => ({ family, src })), { family: "Plain", src, weight: "700;color:red" as never, style: "oblique}" as never }]);
+    // Nothing in it that ends a <style> it's put in.
+    expect(css).not.toMatch(/[<>]/);
+    // Each rule's name a CSS string of plain characters and escapes, the name read back from it.
+    const rules = css.split("\n");
+    expect(rules).toHaveLength(names.length + 1);
+    const read = rules.map((rule) => /^@font-face\{font-family:'((?:[^'\\\n]|\\[0-9a-f]+ )*)';src:url\([^)]*\) format\('truetype'\);font-weight:(\d+);font-style:(normal|italic)\}$/.exec(rule));
+    expect(read.every(Boolean), css).toBe(true);
+    expect(read.map((match) => match![1].replace(/\\([0-9a-f]+) /g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16))))).toEqual([...names, "Plain"]);
+    expect(read[names.length]!.slice(2)).toEqual(["400", "normal"]);
   });
 
   it("defines every image of the Document in svgImages, not only those on the pages drawn now", async () => {
