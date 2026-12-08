@@ -59,6 +59,8 @@ export interface LoadedAssets {
 export interface AssetOptions {
   /** The template's file (absolute). */
   template: string;
+  /** Images read from another folder than the template's, by src: an Email template design's values' (beside its values file). */
+  imageFolders?: ReadonlyMap<string, string>;
   /** The run's folder, for the paths messages show. */
   cwd: string;
   /** `--public`, absolute. */
@@ -168,7 +170,7 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
   let readOnlySaid = false;
 
   /** A source's bytes (and its type, where fetched), or undefined with a diagnostic said. */
-  const bytesOf = async (src: string, what: string, font: boolean): Promise<Uint8Array | undefined> => {
+  const bytesOf = async (src: string, what: string, font: boolean, from = folder): Promise<Uint8Array | undefined> => {
     const leftOut = (why: string, fix?: string) => {
       diagnostics.push(cliDiagnostic("asset", "warning", `Couldn't load ${what} ${named(src)}: ${why}. It's left out`, fix));
       return undefined;
@@ -201,7 +203,7 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
       path = resolve(publicDir, `.${urlPath(src)}`);
       if (path !== publicDir && !path.startsWith(publicDir.endsWith(sep) ? publicDir : publicDir + sep)) return leftOut(`it leads out of the public folder ${display(options.cwd, publicDir)}`);
     } else {
-      path = resolve(folder, urlPath(src));
+      path = resolve(from, urlPath(src));
     }
     try {
       return new Uint8Array(readFileSync(path));
@@ -222,7 +224,7 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
   for (const src of sources.images) {
     // The renderers read a data: URI themselves.
     if (/^data:/i.test(src) || src in images) continue;
-    const bytes = await bytesOf(src, "the image", false);
+    const bytes = await bytesOf(src, "the image", false, options.imageFolders?.get(src));
     if (bytes) images[src] = bytes;
   }
   return { fonts, images, diagnostics };

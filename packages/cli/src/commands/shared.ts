@@ -25,6 +25,11 @@ export interface TemplateContext {
   emailClients?: EmailClientsModule;
   /** inspect()'s result, which the child reads the root from. */
   inspection: { root: string | null; valid: boolean; diagnostics: Diagnostic[] };
+  /**
+   * An Email template design's images, by src, and the folder each is read from: its values file's. Its HTML keeps them
+   * as written; its pictures draw them from there, as its files are checked.
+   */
+  imageFolders?: ReadonlyMap<string, string>;
   /** A template's design (a values file, a template module): drawn strict (Decision 19). */
   strict?: boolean;
   /** A template format's scale, where `--scale` gives none. */

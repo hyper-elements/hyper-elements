@@ -7,7 +7,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, withFixtures, WITH_ENGINES, type Server } from "./helpers";
+import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, withFixtures, WITH_ENGINES, type Server } from "./helpers";
 
 const FONTS = `[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }, { family: "Inter", src: "../fonts/Inter-Bold.ttf", weight: 700 }]`;
 const codes = (line: { diagnostics: Array<{ code: string }> }) => line.diagnostics.map((d) => d.code);
@@ -140,6 +140,42 @@ describe("an Email's pictures", () => {
       expect(html).toContain(`./assets/${picture}`);
       expect(html).not.toContain("http://a/");
     }
+  });
+
+  it("draws a template Email's picture with the values file's image, found beside it, and the template's font, beside the template", async () => {
+    const template = `import { Canvas, Email, Image, Text } from "@hyper-elements/react";
+import { field, template } from "@hyper-elements/react/template";
+
+export default template({
+  id: "acme.Picture",
+  version: "1.0.0",
+  label: "Picture",
+  root: "Email",
+  fields: { art: field.image({ label: "Art", required: true }) },
+  example: { art: { src: "../images/flag.png", width: 32, height: 32 } },
+  render(v) {
+    return (
+      <Email>
+        <Text>Beside the picture</Text>
+        <Canvas width={120} height={80} alt="Artwork" fonts={[{ family: "Inter", src: "../fonts/Inter-Regular.ttf" }]} style={{ fontFamily: "Inter" }}>
+          <Image field="art" src={v.art} alt="Artwork" />
+          <Text>Art</Text>
+        </Canvas>
+      </Email>
+    );
+  },
+});
+`;
+    // Deeper than the template, so that each is found from its own folder only.
+    const dir = withFixtures(project({ "templates/picture.tsx": template, "work/deep/launch.values.json": valuesFile("../../templates/picture.tsx", { art: { src: "./art.png", width: 32, height: 32 } }, { id: "acme.Picture", formats: null }) }, { modules: WITH_ENGINES }));
+    cpSync(join(dir, "images/flag.png"), join(dir, "work/deep/art.png"));
+    const ran = await cli(dir, ["render", "work", "--json", "--assets-url", URL]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(0);
+    const [picture, ...others] = readdirSync(join(dir, "out/assets"));
+    expect(others).toEqual([]);
+    expect(picture).toMatch(PICTURE);
+    expect(pngSize(readFileSync(join(dir, "out/assets", picture)))).toEqual({ width: 240, height: 160 });
+    expect(lines(ran)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset")).toEqual([]);
   });
 });
 

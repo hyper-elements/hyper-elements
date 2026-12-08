@@ -203,7 +203,9 @@ const unique = (diagnostics: Diagnostic[]): Diagnostic[] => {
 async function runFormat(run: TemplateRun, checked: ReturnType<TemplateObject["check"]>, format: string | undefined, folder: string): Promise<CommandResult & { layout?: TemplateLayout; filesRead?: string[]; decided?: string[] }> {
   const snapshot = checked.snapshots[format ?? "default"];
   const inspection = run.inspect(snapshot);
-  const context: TemplateContext = { ...run.context, element: snapshot, root: run.tpl.root as TemplateContext["root"], inspection, strict: true, ...(format !== undefined && run.tpl.formats?.[format]?.scale !== undefined ? { scale: run.tpl.formats[format].scale } : {}) };
+  // A design whose images are kept as written (an Email's): its pictures read them from `folder`, as checkFiles() does.
+  const imageFolders = readsImages(run.tpl.root) ? undefined : new Map(imageValues(checked.values).flatMap(({ value }) => (local(value.src) ? [[value.src, folder] as const] : [])));
+  const context: TemplateContext = { ...run.context, element: snapshot, root: run.tpl.root as TemplateContext["root"], inspection, strict: true, ...(imageFolders?.size ? { imageFolders } : {}), ...(format !== undefined && run.tpl.formats?.[format]?.scale !== undefined ? { scale: run.tpl.formats[format].scale } : {}) };
   if (run.command === "render") {
     // A Canvas is measured first, as check measures it: one its template's checks fail isn't drawn (Decision 25).
     if (run.tpl.root !== "Canvas") {
