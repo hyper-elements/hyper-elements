@@ -876,6 +876,33 @@ describe("a Document's content that doesn't fit its page", () => {
     expect((await paginate(design)).plan).toEqual(drawn.plan);
   });
 
+  it("measures a table's footer row with its page number as drawn on each page it's on, so it isn't cut off where it grows a digit", async () => {
+    // A footer row drawn at the foot of each page the table goes on to: "Page 1" fits its cell, "Page 10" wraps, a line
+    // taller than the row measured with page 1's number, on a page full with it.
+    const design = (
+      <Document size="A5" margin={{ top: 300, bottom: 300, left: 48, right: 48 }}>
+        <Table style={{ width: 62, fontFamily: "Courier" }}>
+          {Array.from({ length: 11 }, (_, i) => (
+            <TableRow key={i} style={{ height: i === 10 ? 120 : 168 }}>
+              <TableCell>{`Row ${i + 1}`}</TableCell>
+            </TableRow>
+          ))}
+          <TableRow footer>
+            <TableCell id="numbered-footer">
+              Page <PageNumber />
+            </TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    const layout = await layoutDocument(design);
+    expect(layout.pages.length).toBeGreaterThanOrEqual(10);
+    expect(layout.nodes.filter((node) => node.cut)).toEqual([]);
+    const { pdf, plan } = await renderPdf(design);
+    expect((await words(pdf)).join(" ").match(/Row \d+/g)).toHaveLength(11);
+    expect((await paginate(design)).plan).toEqual(plan);
+  });
+
   it("draws a merge tag the PDF breaks between lines once in the print HTML, on the first of them, with no hyphen", async () => {
     const tag = "{{customer_account_reference_number}}";
     const design = (

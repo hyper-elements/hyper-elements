@@ -402,7 +402,14 @@ interface Numbering {
   numbered?: Map<string, PageNumbers>;
 }
 
-/** Each text with a page number in a Document's pages, by its path, and the numbers it holds: those of the first page it's on. */
+/** How many digits a page's numbers take. */
+const digits = ({ number, total }: PageNumbers) => String(number).length + String(total).length;
+
+/**
+ * Each text with a page number in a Document's pages, by its path, and the numbers it holds: those of the first page
+ * it's on, or, for one on several pages (a table's header or footer row, drawn again on each), the first of them with
+ * the most digits, the widest it's drawn ("Page 10" wraps where "Page 9" fits).
+ */
 function numbersIn(document: DrawnDocument, of: (page: number) => PageNumbers): Map<string, PageNumbers> {
   const out = new Map<string, PageNumbers>();
   document.pages.forEach((page, i) => {
@@ -411,7 +418,10 @@ function numbersIn(document: DrawnDocument, of: (page: number) => PageNumbers): 
     const visit = (block: Block, around: string | undefined) => {
       const at = block.path ?? (block.kind === "text" ? block.of : undefined) ?? around;
       if (block.kind === "text") {
-        if (at !== undefined && markedRuns(block.runs) && !out.has(at)) out.set(at, of(i));
+        if (at !== undefined && markedRuns(block.runs)) {
+          const was = out.get(at);
+          if (!was || digits(of(i)) > digits(was)) out.set(at, of(i));
+        }
       } else if (block.kind === "box" || block.kind === "link") block.children.forEach((child) => visit(child, at));
     };
     page.content.forEach((block) => visit(block, undefined));
