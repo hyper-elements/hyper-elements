@@ -9,6 +9,7 @@ import type { Insets, Json, ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { prepare } from "../../primitives/render";
 import { linesOf } from "../columns";
+import { NO_HEIGHT } from "../design";
 
 export interface Seen {
   kind: string;
@@ -179,8 +180,9 @@ export function seen(element: React.ReactElement, { markup = new Set<string>() }
     const here = { ...hidden, ...node.hidden };
     const paint = (node.style.backgroundColor as string | undefined) ?? behind;
     const visible = here.mobile || here.desktop ? { hidden: here } : {};
-    // A column of the builder's that only keeps space has an invisible line in it.
+    // A column of the builder's that only keeps space has an invisible line in it, or a block with no height.
     if (node.type === "Divider" && (node.style.borderTop as { color?: string } | undefined)?.color === "transparent") return;
+    if (node.type === "Html" && node.props.html === NO_HEIGHT) return;
     // What the builder holds as an HTML block of its markup (`markup`, the paths toDesign() said) is read as one.
     const locked = markup.has(node.path);
     const linkOfWords = node.type === "Link" && !node.children.some((c) => typeof c !== "string" && c.type === "Image");
@@ -249,20 +251,22 @@ export function seen(element: React.ReactElement, { markup = new Set<string>() }
     } else {
       // Side by side: each child starts after the one before it and the room the Row's justifyContent puts there (none
       // between them in an Email, whose Row starts them at the left for space-between); after it, the most any of them
-      // leaves below.
+      // leaves below. One that draws nothing and takes no height (a column that only keeps space) leaves what's above
+      // the Row to the others.
       const start = pending;
-      let after = 0;
+      let after: number | undefined;
       const room = children.every((child) => child.width !== null) ? Math.max(0, inner.room - children.reduce((sum, child) => sum + (child.width ?? 0), 0) - gap * Math.max(0, children.length - 1)) : 0;
       const justify = node.style.justifyContent;
       const between = justify === "space-between" && root.type !== "Email" && children.length > 1 ? room / (children.length - 1) : 0;
       let left = inner.x + (justify === "center" ? room / 2 : justify === "end" ? room : 0);
       for (const child of children) {
         pending = start;
+        const drawn = out.length;
         walk(child, left, child.width ?? inner.room, paint, here, node);
-        after = Math.max(after, pending);
+        if (out.length > drawn || pending !== start) after = Math.max(after ?? 0, pending);
         left += (child.width ?? 0) + gap + between;
       }
-      pending = after;
+      pending = after ?? start;
     }
     pending += p.bottom + (lines ? 0 : line(node, "bottom"));
     if (lines?.bottom) drawLine(lines.bottom);

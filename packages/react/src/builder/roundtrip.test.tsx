@@ -11,7 +11,7 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import * as primitives from "../primitives";
 import { collectTemplate } from "../primitives/collect";
-import { generate, toElement, type Root } from "../primitives/testing/templates";
+import { generate, random, toElement, type Root, type Tree } from "../primitives/testing/templates";
 import { airbnb, brew, digest, luma, menu, mercury, nike, notion, phone, social, spotify, stripe, video, warby } from "../primitives/testing/examples";
 import {
   airbnb as codemodAirbnb,
@@ -304,22 +304,82 @@ describe("to the builder and back", () => {
   });
 
   describe("templates put together at random", () => {
+    /**
+     * Each seed's template to the builder and back, and again: the seeds a reader gets something else from (but where
+     * `read` says the reader can't tell), or that a second trip changes (but where `settles` says it isn't to).
+     */
+    const failedOf = (template: (seed: number) => Tree, read: (tree: Tree) => boolean = () => true, settles: (tree: Tree) => boolean = () => true) => {
+      const failed: string[] = [];
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        const made = template(seed);
+        const element = toElement(made, primitives, React.createElement) as React.ReactElement;
+        try {
+          const once = trip(element);
+          const diffs = read(made) ? differences(seen(element, { markup: once.locked }), seen(once.element)) : [];
+          const twice = trip(once.element);
+          if (diffs.length || (settles(made) && twice.code !== once.code)) failed.push(`seed ${seed}: ${diffs.slice(0, 3).join("; ") || "a second trip changes it"}`);
+        } catch (error) {
+          failed.push(`seed ${seed}: ${(error as Error).message.split("\n")[0]}`);
+        }
+      }
+      return failed;
+    };
+
     for (const root of ["Email", "Page", "Document"] as Root[]) {
       it(`draws ${SEEDS} ${root}s as they went`, () => {
-        const failed: string[] = [];
-        for (let seed = 1; seed <= SEEDS; seed++) {
-          const element = toElement(generate(seed, root), primitives, React.createElement) as React.ReactElement;
-          try {
-            const once = trip(element);
-            const diffs = differences(seen(element, { markup: once.locked }), seen(once.element));
-            const twice = trip(once.element);
-            if (diffs.length || twice.code !== once.code) failed.push(`seed ${seed}: ${diffs.slice(0, 3).join("; ") || "a second trip changes it"}`);
-          } catch (error) {
-            failed.push(`seed ${seed}: ${(error as Error).message.split("\n")[0]}`);
-          }
-        }
-        expect(failed).toEqual([]);
+        expect(failedOf((seed) => generate(seed, root))).toEqual([]);
         // (A longer run, ROUNDTRIP_SEEDS=1000, takes its time: about 5ms a template.)
+      }, Math.max(5000, SEEDS * 20));
+    }
+
+    /**
+     * A root of Rows whose children leave room: one to three children of a width each, together narrower than the
+     * Row, placed by any justifyContent, with a gap, side padding or a border or none, stacking on phones or not, in
+     * a root that runs either way.
+     */
+    const withRoom = (seed: number, root: Root): Tree => {
+      const r = random(seed);
+      const text = (words: string): Tree => ({ type: "Text", children: [words] });
+      const child = (i: number): Tree => {
+        const width = r.pick([90, 120, 150, "15%", "25%"] as const);
+        switch (r.pick(["Column", "Column", "Text", "Button", "Divider", "Table"] as const)) {
+          case "Column":
+            return { type: "Column", style: { width, ...(r.chance(0.3) ? { backgroundColor: "#eeeeee" } : {}) }, children: [text(`c${i}`)] };
+          case "Text":
+            return { type: "Text", style: { width }, children: [`t${i}`] };
+          case "Button":
+            return { type: "Button", props: { href: "https://example.test" }, style: { width }, children: [`b${i}`] };
+          case "Divider":
+            return { type: "Divider", style: { width } };
+          case "Table":
+            return { type: "Table", style: { width }, children: [{ type: "TableRow", children: [{ type: "TableCell", children: [`a${i}`] }] }] };
+        }
+      };
+      const row = (): Tree => ({
+        type: "Row",
+        props: r.chance(0.5) ? { stackOnMobile: false } : {},
+        style: {
+          ...(r.chance(0.7) ? { justifyContent: r.pick(["start", "center", "end", "space-between"] as const) } : {}),
+          ...(r.chance(0.4) ? { gap: 12 } : {}),
+          ...(r.chance(0.4) ? { padding: r.pick([[0, 16], [0, 16], [12, 16]] as const) } : {}),
+          ...(r.chance(0.3) ? { border: { width: 2, style: "solid", color: "#333333" } } : {}),
+        },
+        children: Array.from({ length: r.int(1, 3) }, (_, i) => child(i)),
+      });
+      return { type: root, props: { ...(root === "Document" ? {} : { width: 600 }), ...(r.chance(0.4) ? { dir: "rtl" } : {}) }, children: [text("before"), ...Array.from({ length: r.int(1, 3) }, row), text("after")] };
+    };
+    for (const root of ["Email", "Page", "Document"] as Root[]) {
+      it(`draws ${SEEDS} ${root}s of Rows whose children leave room as they went, in a root that runs either way`, () => {
+        // The reader places blocks left to right, reads a Row's border as the Row's alone (the builder's columns share
+        // it, and so does the template that comes back) and a Divider's % width as a share of its own cell: with one of
+        // those, only that a second trip changes nothing is checked. The examples in builder.test.tsx say what each
+        // is drawn as. A second trip isn't checked for a Row with a border whose columns never stack (it stays side by
+        // side, or it's in a Document): read back, its lines above and below are the Row's, and written again they're
+        // Dividers in rows of their own, as main writes them for such a Row of two Columns.
+        const text = (made: Tree) => JSON.stringify(made);
+        const reads = (made: Tree) => made.props?.dir !== "rtl" && !text(made).includes('"border"') && !/"Divider","style":\{"width":"/.test(text(made));
+        const settles = (made: Tree) => !(made.children ?? []).some((row) => typeof row !== "string" && row.style?.border !== undefined && (root === "Document" || row.props?.stackOnMobile === false));
+        expect(failedOf((seed) => withRoom(seed, root), reads, settles)).toEqual([]);
       }, Math.max(5000, SEEDS * 20));
     }
   });
