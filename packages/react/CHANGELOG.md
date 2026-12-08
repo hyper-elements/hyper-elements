@@ -43,8 +43,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   writes none in an email. Before, it left out every id that looked numbered, so a link to one went nowhere. A row's or
   a tool's anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id.
   Before, an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does
-  (`id-9intro`, `my-intro`), and the design's links to it change with it: `report` says so. Before, `9intro` was left
-  out and `my intro` became `myintro`, its links unchanged. A block's id is on the box its padding is in (a `Column`
+  (`id-9intro`, `my-intro`) that the design doesn't have already, and the design's links to it change with it, in an
+  `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro` became `myintro`, its links
+  unchanged. Where nothing written holds an id or an anchor (an empty paragraph's), `report` says links to it go
+  nowhere. A block's id is on the box its padding is in (a `Column`
   around an `Image` or a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on
   the block, inside that padding. `report` says the body's own id is left out: a root has no id.
 - `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.

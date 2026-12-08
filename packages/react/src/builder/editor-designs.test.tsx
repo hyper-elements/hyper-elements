@@ -539,7 +539,7 @@ describe("a design's ids, where the editor writes them", () => {
     heading.values._meta.htmlID = "9intro";
     paragraph.values._meta.htmlID = "my intro";
     button.values.href = { name: "web", values: { href: "#9intro" } };
-    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#my%20intro">Jump</a></p>' } }, { type: "html", values: { html: '<a href="#9intro">Up</a>' } });
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#my%20intro">Jump</a></p>' } }, { type: "html", values: { html: '<a href="#9intro">Up</a> <a href=#9intro data-href="#9intro">Top</a>' } });
     const out = read(design);
     expect(out.report).toEqual([
       'rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro", and the design\'s links to it are too',
@@ -552,7 +552,36 @@ describe("a design's ids, where the editor writes them", () => {
       ["Table", "tb"],
     ]);
     expect(linksIn(out.root)).toEqual(["#id-9intro", "#my-intro"]);
-    expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a>' } }] });
+    expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a> <a href=#id-9intro data-href="#9intro">Top</a>' } }] });
+  });
+
+  it("a changed id is none the design has already: a table cell's, or one in an Html block's markup", () => {
+    const design = toDesign(
+      <Email>
+        <Heading id="hd">Introduction</Heading>
+        <Button href="#9intro">Read it</Button>
+        <Table>
+          <TableRow>
+            <TableCell id="id-9intro">Cell words</TableCell>
+          </TableRow>
+        </Table>
+      </Email>
+    ).design;
+    contents(design)[0].values._meta.htmlID = "9intro";
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<p id="id-9intro-2">Markup</p>' } });
+    const out = read(design);
+    expect(out.report).toEqual(['rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro-3", and the design\'s links to it are too']);
+    expect(idsIn(out.root)).toEqual([
+      ["Heading", "id-9intro-3"],
+      ["TableCell", "id-9intro"],
+    ]);
+    expect(linksIn(out.root)).toEqual(["#id-9intro-3"]);
+  });
+
+  it("says an id or an anchor nothing written holds (an empty paragraph's): links to it go nowhere", () => {
+    const design = written();
+    design.body.rows[0].columns[0].contents.push({ type: "paragraph", values: { text: "<p></p>", anchor: "details" } }, { type: "paragraph", values: { text: '<p><a href="#details">The details</a></p>' } });
+    expect(read(design).report).toEqual(['rows[0].columns[0].contents[4]: its anchor "details" is on nothing that\'s written: left out, and links to it go nowhere']);
   });
 
   it("says a body's own id is left out: a root has none", () => {
