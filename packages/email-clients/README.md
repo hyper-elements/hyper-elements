@@ -140,6 +140,8 @@ what the client changed. To show a preview, write the files and open them in you
 - `skipped`: what wasn't previewed, and why (a client with no model to draw with, a dark mode not measured).
 - `diagnostics`: `render()`'s, with the plugin's checks for the clients previewed (unless you passed your own
   `emailClients()` in `plugins`, which is used as it is).
+- `files`: with `assets`, `render()`'s `files`, the PNG of each Canvas and Svg the email links to. Upload them under
+  `assets.baseUrl`; the previews show them from there.
 
 A preview isn't an email: what you send is `render()`'s `html`.
 

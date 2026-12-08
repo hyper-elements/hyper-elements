@@ -4,7 +4,7 @@
  * markup, and a CSP that lets no script run but the models and the runtime.
  */
 import React from "react";
-import { Button, Canvas, Document, Email, Html, Page, render, Text, type ElementsPlugin } from "@hyper-elements/react";
+import { Button, Canvas, Document, Email, Html, Page, Rect, render, Svg, Text, type ElementsPlugin, type PictureDrawer } from "@hyper-elements/react";
 import { SCRIPT_SHA256 } from "@hyper-elements/email-client-models";
 import { checkCore, checkProtocol, CORE_RANGE, loadCore, MODEL_PROTOCOLS } from "../src/core";
 import { forgetModelsPackage, loadModelsPackage } from "../src/models";
@@ -92,6 +92,23 @@ describe("renderInEmailClients()", () => {
     const broken = await renderInEmailClients(<Email width={600}><Text style={{ marginBottom: 4 } as never}>Hi</Text></Email>).catch((e: unknown) => e);
     expect((broken as { diagnostics: Array<{ code: string }> }).diagnostics.map((d) => d.code)).toContain("style/unknown");
     await expect(renderInEmailClients(welcome, { emailClients: ["hotmail" as never] })).rejects.toThrow(TypeError);
+  });
+
+  it("returns the files render() draws for an Email's pictures, drawing each once", async () => {
+    let drawn = 0;
+    const draw: PictureDrawer = { key: "test", suffix: "2x", extension: "png", contentType: "image/png", draw: async () => (drawn++, { bytes: new Uint8Array([137, 80, 78, 71]), diagnostics: [] }) };
+    const assets = { baseUrl: "https://cdn.example.test/email/", draw };
+    const pictured = (
+      <Email width={600}>
+        <Svg width={40} height={40}><Rect width={40} height={40} style={{ fill: "#0000ff" }} /></Svg>
+      </Email>
+    );
+    const { files, previews } = await renderInEmailClients(pictured, { emailClients: ["gmail"], computers: ["windows"], assets });
+    expect(drawn).toBe(1);
+    expect(files).toEqual((await render(pictured, { assets })).files);
+    expect(files).toHaveLength(1);
+    expect(previews[0]!.html).toContain(`https://cdn.example.test/email/${files![0]!.name}`);
+    expect((await renderInEmailClients(welcome, { emailClients: ["gmail"], computers: ["windows"] })).files).toBeUndefined();
   });
 
   it("embeds the email as data, so markup in it can't end its script or run", async () => {
