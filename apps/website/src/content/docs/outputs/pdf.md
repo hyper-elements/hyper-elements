@@ -52,7 +52,7 @@ await writeFile("invoice.pdf", pdf);
 ## Install
 
 ```bash
-npm install @hyper-elements/react @react-pdf/renderer react react-dom
+npm install @hyper-elements/react @react-pdf/renderer @react-pdf/textkit react react-dom
 ```
 
 | Peer dependency | Version | Why |
@@ -62,7 +62,7 @@ npm install @hyper-elements/react @react-pdf/renderer react react-dom
 
 `/pdf` is an entry of `@hyper-elements/react`. Its engine is an optional peer dependency, so a project that doesn't import `/pdf` installs nothing for it, and the main entry never loads it.
 
-It runs in Node.js only. If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderPdf()` throws an `ElementsError` (`pdf/version`) rather than drawing the design wrong.
+`renderPdf()` runs in Node.js: it draws the PDF with react-pdf's Node build. A paginator (`createPaginator()`, below) runs in Node, in a browser and in a Worker. If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderPdf()` throws an `ElementsError` (`pdf/version`) rather than drawing the design wrong.
 
 ## The Document
 
@@ -141,6 +141,8 @@ A `Video` shows its thumbnail where its file is given (its own, or a YouTube vid
 |------|----------|------|
 | `pdf/root` | error | The design isn't a Document |
 | `pdf/version` | error | A second copy of `@hyper-elements/react` lays the design out in another version |
+| `pdf/page` | error | The Document's margins leave no room on its page |
+| `pdf/textkit` | error | `createPaginator()` can't load `@react-pdf/textkit`, or it isn't the version `@react-pdf/renderer` lays text out with |
 | `pdf/image` | error | An image isn't given, or its file isn't a PNG or JPEG |
 | `pdf/image` | warning | An image is SVG: its alt text is shown in its box (in a line of text, its room is left empty) |
 | `pdf/font` | warning | A font in the Document's `fonts` isn't given, a file given is WOFF2, or text in a standard PDF font has characters it can't draw |
@@ -158,22 +160,22 @@ A `Video` shows its thumbnail where its file is given (its own, or a YouTube vid
 Content that doesn't fit its page goes on to the next, with the `PageHeader` and `PageFooter` on each page and each `PageNumber` numbered for the pages there are:
 
 - **Text** splits between its lines, leaving two lines at least on each side. Text written right to left is laid out right to left and splits the same way.
-- **A Section, a Column and a List** split between and inside what they hold. A Section's top padding and border stay on its first part, its bottom ones on its last. A part that goes on to the next page fills the rest of its page, its background down to the page's foot.
+- **A Section and a Column** split between and inside what they hold, **a List** between its items. A Section's top padding and border stay on its first part, its bottom ones on its last. A part that goes on to the next page fills the rest of its page, its background down to the page's foot.
 - **A Row of Columns** that fits on a page goes on to the next whole. One taller than a page goes on by its columns, each in its own place, a column that has ended keeping its room empty.
-- **A Table** splits between its rows, and its header rows start each page it goes on to.
-- **A Heading** isn't left last on a page: it goes on with what follows it.
+- **A Table** splits between its rows. Its header rows start each page it goes on to, and its footer rows end each page it goes on from.
+- **A Heading** isn't left last on a page: it goes on with what follows it, and a Section or a Column it opens goes on with it.
 - **A `Document.Page`** that's too long goes on to pages after it, with its background. A `PageBreak` still starts a new page.
 
 A Document whose pages fit is drawn once, as written. One that doesn't is drawn a second time, flowed.
 
-For print HTML with the same pages, draw it from the PDF's plan:
+For print HTML with the same pages, draw it from the PDF's plan. Each paragraph is broken into lines where the PDF breaks it, so a browser's own line breaks can't leave a line past its page:
 
 ```tsx
 const { pdf, plan } = await renderPdf(design, { fonts });
 const { html } = await render(design, { plan });
 ```
 
-`paginate(design, { fonts })` gives the plan alone, measured without drawing the PDF: install `@react-pdf/textkit` beside `@react-pdf/renderer` for that (without it, `paginate()` draws the PDF to measure it). A plan is drawn only for the Document it was made from: `render()` draws one made from another version of it as written, with a `render/plan` warning.
+`paginate(design, { fonts })` gives the plan alone, measured without drawing the PDF: install `@react-pdf/textkit` beside `@react-pdf/renderer` for that (without it, `paginate()` draws the PDF to measure it). A plan is drawn only for the Document it was made from: `render()` draws one made from another version of it, or one without its `design`, as written, with a `render/plan` warning. Something that isn't a plan is a `render/plan` error.
 
 ### Pages as a Document is edited
 
@@ -195,10 +197,12 @@ A paginator's `paginate(design, { layout: true })` also gives its `layout`: `lay
 ```tsx
 import { caretAt, caretBox, selectionBoxes } from "@hyper-elements/react/pdf";
 
-const { layout } = paginator.paginate(design, { layout: true });
-const caret = caretAt(layout, { page: 1, x: 120, y: 300 }); // the nearest: { path, offset, page, affinity }
-const box = caretBox(layout, caret); // where it's drawn: { page, x, y, height }
-const boxes = selectionBoxes(layout, { path: caret.path, start: 0, end: 20 });
+const layout = paginator.paginate(design, { layout: true }).layout!;
+const caret = caretAt(layout, { page: 1, x: 120, y: 300 }); // the nearest, if the page has text: { path, offset, page, affinity }
+if (caret) {
+  const box = caretBox(layout, caret); // where it's drawn: { page, x, y, height }
+  const boxes = selectionBoxes(layout, { path: caret.path, start: 0, end: 20 });
+}
 ```
 
 Each character is where the PDF draws its glyph. Text written right to left runs from its right, a caret never goes inside a character, and `affinity` says where an offset in two places goes: the end of a line or the start of the next. `caretAt()` gives the side it found, so `caretBox()` of it is where it was found. An empty text, and the end of one that ends in a line break, have a caret too, where the first character would go.
@@ -210,14 +214,14 @@ A paginator's `paginate(design, { svg: true })` gives each page drawn as an SVG 
 ```tsx
 const { svg } = paginator.paginate(design, { svg: true });
 style.textContent = fontFaces(fonts);
-view.innerHTML = svg.join("");
+view.innerHTML = svg!.join("");
 ```
 
-For a long Document, ask for the pages a view shows: `paginate(design, { layout: { pages: [4, 5] }, svg: { pages: [4, 5] } })` lays out and draws those only, and the plan is still all of it. Each plan page has a `hash` of what's drawn on it: draw again only the pages whose hash changed. With `svg: { shareImages: true }`, each image is defined once in `svgImages`, which goes in the page before them, and the pages draw it from there.
+For a long Document, ask for the pages a view shows: `paginate(design, { layout: { pages: [4, 5] }, svg: { pages: [4, 5] } })` lays out and draws those only, and the plan is still all of it. Each plan page has a `hash` of what's drawn on it and where its text starts in its paragraphs (its carets' offsets): draw and lay out again only the pages whose hash changed. With `svg: { shareImages: true }`, each image is defined once in `svgImages`, which goes in the page before them, and the pages draw it from there.
 
 ### A builder design's pages
 
-A Document made in the Unlayer editor can follow the same plan, so the editor shows the PDF's pages. `fromDesign()` returns `parts`, the part of the builder design each node of its `element` stands for, and `designPages(plan, parts)` lists each page's parts of the design: where each is in the design's body (`at`) and its id there, in the order they're drawn, each with whether it starts (`first`) and ends (`last`) on the page. A row or a column is listed where the template has a node for it: a plain one-column row is its blocks, so they're listed without the row and its column (each block's `at` still names them).
+A Document made in the Unlayer editor can follow the same plan, so the editor shows the PDF's pages. `fromDesign()` returns `parts`, the part of the builder design each node of its `element` stands for, and `designPages(plan, parts)` lists each page's parts of the design: where each is in the design's body (`at`) and its id there, in the order they're drawn, each with whether it starts (`first`) and ends (`last`) on the page. A table's header and footer rows are on each page it runs to. A row or a column is listed where the template has a node for it: a plain one-column row is its blocks, so they're listed without the row and its column (each block's `at` still names them).
 
 ```tsx
 import { fromDesign } from "@hyper-elements/react/builder";
@@ -249,8 +253,9 @@ It draws the PDF to measure it, so it takes as long as `renderPdf()`.
 
 ## Limits
 
-- **Some blocks stay whole.** An image, an `Svg`, a Button, a block with a set height, and a Row whose columns sit at its middle or end (or wrap) don't split between pages. One taller than a page is cut off where it is, and you get `document/overflow`, measured.
+- **Some blocks stay whole.** An image, an `Svg`, a Button, a block with a set height, a Row whose columns sit at its middle or end (or wrap), a list item, a table row and an `Html` block don't split between pages. One taller than a page is cut off where it is, and you get `document/overflow`, measured.
 - **Text that changes direction across a line break** (Arabic quoted in an English paragraph, broken inside the quote) can sit up to a space's width from where the whole paragraph would set it, when the paragraph is split between pages.
+- **A link in a paragraph split between pages** has a link box for each word (or run of words) in the PDF, not one for each line: the spaces between its words don't click.
 - **The print HTML flows only when it's drawn from a plan.** Plain `render()` has no font files to measure with, so its pages hold what they're given.
 - **WOFF2 isn't drawn.** react-pdf would embed its letters blank. Give TTF, OTF or WOFF.
 - **SVG images aren't drawn.** Give a PNG or JPEG. An `Svg` element is drawn as vectors.
