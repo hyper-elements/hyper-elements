@@ -147,6 +147,23 @@ describe("web HTML", () => {
     expect(head).toMatch(/<style>\.\w+\{display:none!important\}<\/style>/);
   });
 
+  it("lets clicks through the image a part says is only drawn over what's under it (clicksThrough), and reads no markup of the template's own for it", () => {
+    const icon = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%2F%3E";
+    const image = (src: string, alt: string) => ({ type: "Image", props: { src, alt }, style: { width: 64 } });
+    // The same tag, written by hand in an Html.
+    const raw = `<img src="${icon}" alt="" width="64" style="width:64px">`;
+    const part = page([image(icon, ""), image(icon, "Play"), image("https://example.com/a.png", ""), { type: "Html", props: { html: raw } }]);
+    const tags = (options: Record<string, unknown>) => web(part, options).body.match(/<img [^>]*>/g)!;
+    // The image of that address with no alternate text, first in its style; not one with words to read, nor another
+    // image, nor the Html's, which is as given.
+    const told = tags({ clicksThrough: icon });
+    expect(told.map((tag) => tag.includes("pointer-events"))).toEqual([true, false, false, false]);
+    expect(told[0]).toContain(' style="pointer-events:none;');
+    expect(told[3]).toBe(raw);
+    // Not told, or told another address: none.
+    for (const options of [{}, { clicksThrough: "https://example.com/a.png#other" }]) expect(tags(options).join("")).not.toContain("pointer-events");
+  });
+
   it("says where each root is on a phone (phoneWidth), as its writer puts its phone styles", () => {
     const rootOf = (type: string, props: Record<string, unknown> = {}) => prepareTemplate({ root: { type, props, children: [{ type: "Text", children: ["Words"] }] } }).resolved!.root;
     // An Email's width and 20px, a Page's breakpoint, none for a Document.

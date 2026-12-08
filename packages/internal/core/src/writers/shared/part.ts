@@ -29,6 +29,13 @@ export interface PartOptions {
    * Page, where it is its cell, one that's a share of the Row is the Row's too.
    */
   cell?: { path: string; stacksOnPhones: boolean };
+  /**
+   * The address of an image that's only drawn over what's under it: an Image of that address with no alternate text
+   * lets clicks through to what's under it (`pointer-events: none`, which no style of a template's gives). The play
+   * icon the builder draws over a Document's video thumbnail, so a click on the icon follows the thumbnail's link.
+   * Written by the page writer on the Image itself: markup of the template's own (an `Html`) isn't read for it.
+   */
+  clicksThrough?: string;
 }
 
 /** What sizes a Row's child: what its Row gives it its cell by. */
