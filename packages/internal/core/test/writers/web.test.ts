@@ -551,6 +551,14 @@ describe("web HTML", () => {
       ["<style>p { color: red }", "<style>p { color: red }</style>"],
       ['Text <b class="x', "Text "],
       ["<a href=/x title=it's>link", "<a href=/x title=it's>link</a>"],
+      // What the browser closes itself, and what's open in it, isn't closed again: a list item's end tag, the next
+      // item or cell, a comment's `--!>`, an HTML tag in an SVG.
+      ["<ul><li><div>hello</li>", "<ul><li><div>hello</li></ul>"],
+      ["<ul><li><div>a<li>b", "<ul><li><div>a<li>b</ul>"],
+      ["<table><tr><td><div>a<td>b", "<table><tr><td><div>a<td>b</table>"],
+      ["<table><tr><td>a<tr><td><div>b", "<table><tr><td>a<tr><td><div>b</div></table>"],
+      ["<!-- a --!><b>x", "<!-- a --!><b>x</b>"],
+      ["<svg><g><div>x", "<svg><g><div>x</div>"],
     ];
     for (const [markup, written] of cases) {
       const body = at(markup);
@@ -561,8 +569,8 @@ describe("web HTML", () => {
       expect(after!.innerHTML).toBe("After");
     }
     // Markup with nothing left open is written as it is: what HTML closes itself (a paragraph, a list item, a cell),
-    // void and self-closed elements, empty comments, a quote in a quoted value.
-    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>']) {
+    // void and self-closed elements, empty comments, a quote in a quoted value, a quote in an unquoted one.
+    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>']) {
       expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
     }
   });
