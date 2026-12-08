@@ -210,7 +210,10 @@ class Planner {
     const { from } = piece.text!;
     const lines = measured.lines!;
     const top = from === 0 ? measured.y : lines[from].top;
-    const bottom = (to: number) => lines[to - 1].top + lines[to - 1].height - top;
+    // Its first part's top edge, where its lines were measured from inside its padding only: its engine sets a block of
+    // text's lines over its top border, which a part drawn line by line has above them (paint.ts).
+    const lead = from === 0 ? Math.max(0, edgeTop(styleOf(piece.block)) - (lines[0].top - measured.y)) : 0;
+    const bottom = (to: number) => lines[to - 1].top + lines[to - 1].height - top + lead;
     const fits = (to: number) => bottom(to) <= room + SLACK;
     let to = -1;
     // The most lines that fit (they're as tall as they go on: found by halves), then back from there past a line broken

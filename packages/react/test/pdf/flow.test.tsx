@@ -885,6 +885,24 @@ describe("a Document's content at a page's edge", () => {
     expect(section.diagnostics.map(({ code }) => code)).toContain("document/overflow");
     expect((await paginate(padded)).plan).toEqual(section.plan);
   });
+
+  it("splits a paragraph with a top border inside its page: its lines below the border, none past the room", async () => {
+    const text = sentences(200, "one long paragraph");
+    const design = (
+      <Document>
+        <Text style={{ border: { top: { width: 60, style: "solid", color: "#000000" } } }}>{text}</Text>
+      </Document>
+    );
+    const { pdf, diagnostics } = await renderPdf(design);
+    expect(diagnostics).toEqual([]);
+    expect((await words(pdf)).join(" ")).toBe(text);
+    const { nodes, pages } = await layoutDocument(design);
+    expect(nodes.map(({ page, cut }) => ({ page, cut }))).toEqual([
+      { page: 1, cut: undefined },
+      { page: 2, cut: undefined },
+    ]);
+    expect(nodes[0].y + nodes[0].height).toBeLessThanOrEqual(pages[0].room.bottom + 0.5);
+  });
 });
 
 describe("a builder design's parts on each page", () => {
