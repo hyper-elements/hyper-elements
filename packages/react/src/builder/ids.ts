@@ -43,11 +43,15 @@ const VALID = /^[A-Za-z][\w-]*$/;
 const TAG = /(<[A-Za-z][^\s/<>]*)((?:[\s/](?:[^<>"']|"[^"]*"|'[^']*')*)?)>/g;
 /** An attribute in a tag: its name, and its value, quoted or not. */
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const NAMED: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", num: "#", nbsp: "\u00a0" };
+/**
+ * The named references a browser reads (its names' case its own) that give markup's own characters, `#` or `_`: no
+ * other gives a character a template's id or a link's `#` holds.
+ */
+const NAMED = new Map(Object.entries({ amp: "&", AMP: "&", quot: '"', QUOT: '"', apos: "'", lt: "<", LT: "<", gt: ">", GT: ">", num: "#", nbsp: "\u00a0", lowbar: "_", UnderBar: "_" }));
 /** An attribute's value as a browser reads it: its character references (`&#35;`, `&num;`) as the characters. */
 const decoded = (value: string) =>
-  value.replace(/&(?:#(\d+);?|#x([\da-f]+);?|(amp|quot|apos|lt|gt|num|nbsp);)/gi, (all, decimal?: string, hex?: string, name?: string) => {
-    if (name) return NAMED[name.toLowerCase()];
+  value.replace(/&(?:#(\d+);?|#x([\da-f]+);?|([A-Za-z]+);)/gi, (all, decimal?: string, hex?: string, name?: string) => {
+    if (name) return NAMED.get(name) ?? all;
     const code = decimal !== undefined ? Number(decimal) : parseInt(hex!, 16);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
   });

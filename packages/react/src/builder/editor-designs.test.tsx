@@ -587,6 +587,15 @@ describe("a design's ids, where the editor writes them", () => {
       ["TableCell", "id-9intro"],
     ]);
     expect(linksIn(out.root)).toEqual(["#id-9intro-4"]);
+    // `&lowbar;` is a `_` to a browser too: `9_intro` doesn't become the id the markup has already.
+    const under = toDesign(
+      <Email>
+        <Heading>Introduction</Heading>
+      </Email>
+    ).design;
+    contents(under)[0].values._meta.htmlID = "9_intro";
+    under.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<h2 id="id-9&lowbar;intro">Other heading</h2>' } });
+    expect(idsIn(read(under).root)).toEqual([["Heading", "id-9_intro-2"]]);
   });
 
   it("toDesign() numbers its blocks past the ids a template has, and its counters from there", () => {
@@ -599,9 +608,10 @@ describe("a design's ids, where the editor writes them", () => {
         <Text id="u_content_paragraph_7">The end</Text>
         <Html html="<p>Earlier</p>" />
         <Html html='<h2 id="u_content_html_1">Its markup has an id</h2>' />
+        <Html html='<h2 id="u&lowbar;content&UnderBar;html_4">So does this one, as a browser reads it</h2>' />
       </Email>
     ).design;
-    expect(contents(design).map((tool) => tool.values._meta.htmlID)).toEqual(["u_content_paragraph_2", "u_content_paragraph_1", "u_content_paragraph_7", "u_content_html_2", "u_content_html_3"]);
+    expect(contents(design).map((tool) => tool.values._meta.htmlID)).toEqual(["u_content_paragraph_2", "u_content_paragraph_1", "u_content_paragraph_7", "u_content_html_2", "u_content_html_3", "u_content_html_5"]);
     expect(design.counters.u_content_paragraph).toBe(7);
   });
 
