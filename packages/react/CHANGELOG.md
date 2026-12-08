@@ -16,14 +16,18 @@ but didn't show, and `report` said nothing. They're now HTML blocks of their own
 its links, and a `Video` its thumbnail linked to it with a play icon over it (a link with its title where it has no
 thumbnail), with its width and alignment. Elements' own PDF of a `Document` draws the thumbnail without the icon. A
 `Video` inside another HTML block of a `Document` (a box in a column, a `Layer`) is its thumbnail too, not a player;
-one your own `defineElement()` renders is still its player there. An `Email`'s and a `Page`'s are unchanged.
+one your own `defineElement()` renders is still its player there. A `Document` has no phone layout, so its HTML
+blocks are written without phone rules, and with its `dir`, so the editor draws a right-to-left one's where Elements
+does. An `Email`'s and a `Page`'s are unchanged.
 
 `fromDesign()` reads a `Document`'s `Menu` and `Video` back as a `Menu` and a `Video`, as before: their HTML block
 holds the values the builder's menu or video would (`_drawnFrom`), which the editor keeps, and they're read while its
 markup and those values are as `toDesign()` wrote them (white space at the markup's ends, which a key in the builder's
-HTML field adds, doesn't count). Once its markup is edited, or those values are changed, it's an `Html` block of the
-markup the builder shows, and `report` says so. An id on one is its HTML block's own, so the builder's export has it
-once.
+HTML field adds, doesn't count, nor does an empty value a store keeps as `null` or leaves out). Once its markup is
+edited, or those values are changed, it's an `Html` block of the markup the builder shows, and `report` says so. An id
+on one is its HTML block's own, so the builder's export has it once. Store the design whole: a store that leaves
+`_drawnFrom` out gives an `Html` block with no line in `report`. And read a design with the version that wrote it, or a
+later one: an earlier version reads these blocks as `Html` blocks, and says `_drawnFrom` isn't read.
 
 A `Video` whose title is empty, or only characters that draw nothing (a zero-width space), is named "Video", as one
 without a title is: its link's words, its thumbnail's alternate text and its player's title, in an `Email`, a `Page`,
