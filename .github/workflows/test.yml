@@ -185,12 +185,15 @@ jobs:
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
       # and read back (12,476 bytes more, 555,240 measured).
+      # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
+      # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
+      # more: 554,877 measured before, 557,907 with them).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=555500
+          MAX_SIZE=558200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
