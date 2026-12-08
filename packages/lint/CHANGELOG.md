@@ -8,6 +8,10 @@
   only where it's enabled. Findings, codes and options are unchanged.
 - **`video-title`** reports a Video whose title is empty too (no characters, or only ones that draw nothing), with a
   message of its own.
+- Text of only characters with nothing to read is blank by Unicode's own lists: its white space, the characters it
+  says to draw nothing for (a zero-width space, a Hangul filler, a variation selector) and the braille pattern of no
+  dots. The list was shorter. In HTML, `image-alt`, `heading-empty` and `title` now report a link, a heading and a
+  `<title>` of only such characters, as they did one of only zero-width spaces.
 - Works with `@hyper-elements/react` 0.4 and 0.5.
 
 ## 0.1.0

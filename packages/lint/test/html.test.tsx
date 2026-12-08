@@ -59,6 +59,18 @@ describe("lintHtml()", () => {
     expect(ids("<h2>&emsp;&zwj;</h2><h3><img src=a.png alt=Logo></h3>")).toEqual(["lint/heading-empty"]);
   });
 
+  it("counts a link, a heading and a title of only characters with nothing to read as having no words", () => {
+    // As a zero-width space is: the braille pattern of no dots, a Hangul filler, the spacer emails end their preview
+    // text with (a joiner, a non-joiner and a no-break space), a variation selector.
+    for (const none of ["​", "⠀", "ㅤ", "&#847;&zwnj;&nbsp;", "️"]) {
+      expect(ids(`<a href="https://example.test">${none}</a>`), JSON.stringify(none)).toEqual(["lint/image-alt"]);
+      expect(ids(`<h2>${none}</h2>`), JSON.stringify(none)).toEqual(["lint/heading-empty"]);
+      expect(ids(doc("<p>x</p>", { title: `<title>${none}</title>` })), JSON.stringify(none)).toEqual(["lint/title"]);
+    }
+    // One character that draws beside them is words.
+    expect(ids(doc('<h1>⠀Shipped</h1><p><a href="https://example.test">▶️</a></p>', { title: "<title>ㅤ.</title>" }))).toEqual([]);
+  });
+
   it("on a whole document only: heading order, one <h1>, lang and title", () => {
     const fragment = "<h1>A</h1><h3>B</h3><h1>C</h1>";
     expect(ids(fragment)).toEqual([]);
