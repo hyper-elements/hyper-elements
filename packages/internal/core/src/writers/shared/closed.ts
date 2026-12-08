@@ -13,46 +13,45 @@
  * before: a closing tag is written only for what's surely open, since one for an element already closed would close
  * what holds the block. Markup with nothing left open is returned as it is.
  */
-const VOID = new Set(["area", "base", "basefont", "bgsound", "br", "col", "embed", "hr", "image", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr"]);
+/** A set of the names in a list, a space between each. */
+const names = (list: string) => new Set(list.split(" "));
+const VOID = names("area base basefont bgsound br col embed hr image img input keygen link meta param source track wbr");
 /** Elements whose end tag HTML leaves optional: taken as open to know what closes them, never closed here. */
-const OPTIONAL = new Set(["p", "li", "dt", "dd", "option", "optgroup", "rb", "rt", "rp", "rtc", "tr", "td", "th", "thead", "tbody", "tfoot", "caption", "colgroup"]);
+const OPTIONAL = names("p li dt dd option optgroup rb rt rp rtc tr td th thead tbody tfoot caption colgroup");
 /** Elements whose text runs to their end tag, markup and all. */
-const RAW = new Set(["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes"]);
+const RAW = names("script style textarea title xmp iframe noembed noframes");
 /** Start tags a browser ignores in a page's body. */
-const IGNORED = new Set(["html", "head", "body", "frame", "frameset"]);
+const IGNORED = names("html head body frame frameset");
 /** Elements a list item's or a definition's start doesn't look past for an open one to close (HTML's "special" ones but an address, a div or a paragraph). */
-const SPECIAL = new Set([
-  "applet", "area", "article", "aside", "base", "basefont", "bgsound", "blockquote", "body", "br", "button", "caption", "center", "col", "colgroup", "dd", "details",
-  "dir", "dl", "dt", "embed", "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header",
-  "hgroup", "hr", "html", "iframe", "img", "input", "keygen", "li", "link", "listing", "main", "marquee", "menu", "meta", "nav", "noembed", "noframes", "noscript",
-  "object", "ol", "param", "plaintext", "pre", "script", "search", "section", "select", "source", "style", "summary", "table", "tbody", "td", "template", "textarea",
-  "tfoot", "th", "thead", "title", "tr", "track", "ul", "wbr", "xmp",
-]);
+const SPECIAL = names("applet area article aside base basefont bgsound blockquote body br button caption center col colgroup dd details dir dl dt embed fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html iframe img input keygen li link listing main marquee menu meta nav noembed noframes noscript object ol param plaintext pre script search section select source style summary table tbody td template textarea tfoot th thead title tr track ul wbr xmp");
 /** Start tags that close an open paragraph. */
-const CLOSES_P = new Set([
-  "address", "article", "aside", "blockquote", "center", "details", "dialog", "dir", "div", "dl", "fieldset", "figcaption", "figure", "footer", "header", "hgroup",
-  "main", "menu", "nav", "ol", "p", "search", "section", "summary", "ul", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "listing", "form", "table", "hr", "xmp", "li", "dd", "dt",
-]);
-/** What a paragraph's closing doesn't look past (HTML's button scope). */
-const BUTTON_SCOPE = new Set(["applet", "caption", "html", "table", "td", "th", "marquee", "object", "template", "button"]);
-const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+const CLOSES_P = names("address article aside blockquote center details dialog dir div dl fieldset figcaption figure footer header hgroup main menu nav ol p search section summary ul h1 h2 h3 h4 h5 h6 pre listing form table hr xmp li dd dt");
+/** What an element's closing doesn't look past (HTML's scope), and a paragraph's (its button scope). */
+const SCOPE = names("applet caption html table td th marquee object template");
+const BUTTON_SCOPE = new Set([...SCOPE, "button"]);
+const BUTTON = names("button");
+const HEADINGS = names("h1 h2 h3 h4 h5 h6");
 /** A table's own parts, which a cell's or a row's start closes back to. */
-const TABLE_PARTS = new Set(["table", "tbody", "thead", "tfoot", "tr"]);
-const CELLS = new Set(["td", "th", "caption"]);
+const TABLE_PARTS = names("table tbody thead tfoot tr");
+const CELLS = names("td th caption");
 /** Start tags of a table's parts. */
-const PARTS = new Set(["td", "th", "tr", "tbody", "thead", "tfoot", "caption", "colgroup", "col"]);
+const PARTS = names("td th tr tbody thead tfoot caption colgroup col");
 const TABLE_OR_CELL = new Set([...TABLE_PARTS, ...CELLS]);
-const TEMPLATE = new Set(["template"]);
-const P = new Set(["p"]);
-/** Where an SVG or MathML holds HTML again. */
-const INTEGRATION = new Set(["foreignobject", "desc", "title", "mi", "mo", "mn", "ms", "mtext"]);
-/** HTML start tags that end an SVG or MathML they're in. */
-const BREAKOUT = new Set([
-  "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img",
-  "li", "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var",
-]);
+const TEMPLATE = names("template");
+const P = names("p");
+/** Where an SVG or a MathML holds HTML again (and a MathML's `annotation-xml` of HTML). */
+const ISLANDS = { svg: names("foreignobject desc title"), math: names("mi mo mn ms mtext") };
+/** HTML start tags that end an SVG or MathML they're in (a font, too, with a color, a face or a size). */
+const BREAKOUT = names("b big blockquote body br center code dd div dl dt em embed h1 h2 h3 h4 h5 h6 head hr i img li listing menu meta nobr ol p pre ruby s small span strong strike sub sup table tt u ul var");
+/**
+ * End tags that, with none of their name open in the markup, can close what holds the block (a Page's `<div>`, an
+ * Email's cell): markup with one is left as it is.
+ */
+const HOLDERS = names("address article aside blockquote center details dialog dir div dl fieldset figcaption figure footer header hgroup listing main menu nav ol pre search section summary ul table tbody thead tfoot tr td th");
+/** A table's tags, which close a select in it. */
+const TABLE_TAGS = names("caption table tbody tfoot thead tr td th");
 /** A tag's start: `/` for an end tag, and its name. */
-const START = /<(\/?)([a-zA-Z][^\s/>]*)/y;
+const START = /<(\/?)([a-zA-Z][^\t\n\f\r />]*)/y;
 
 const space = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
 
@@ -88,7 +87,14 @@ function tagEnd(html: string, from: number): { end: number; selfClosed: boolean 
   }
 }
 
-type Open = { name: string; foreign: boolean };
+/** An open element: its name, whether it's an SVG's or a MathML's, and whether it holds HTML again. */
+type Open = { name: string; foreign?: "svg" | "math"; island?: boolean };
+
+/** An SVG's or MathML's element, holding HTML again or not. */
+function foreignElement(name: string, foreign: "svg" | "math", attributes: string): Open {
+  const island = ISLANDS[foreign].has(name) || (foreign === "math" && name === "annotation-xml" && /[\t\n\f\r /]encoding[\t\n\f\r ]*=[\t\n\f\r ]*["']?(text\/html|application\/xhtml\+xml)["'\t\n\f\r />]/i.test(attributes));
+  return { name, foreign, island };
+}
 
 const closers = (open: Open[]) =>
   open
@@ -100,14 +106,26 @@ const closers = (open: Open[]) =>
 export function closedMarkup(html: string): string {
   const open: Open[] = [];
   const top = () => open[open.length - 1];
-  /** The latest open element of these names, not looking past those `until` names: its index, or -1. */
+  /**
+   * The latest open HTML element of these names, not looking past those `until` names or where an SVG or MathML holds
+   * HTML again (as HTML's scopes don't): its index, or -1.
+   */
   const latest = (names: Set<string>, until: Set<string>) => {
     for (let index = open.length - 1; index >= 0; index--) {
-      if (open[index].foreign) return -1;
-      if (names.has(open[index].name)) return index;
-      if (until.has(open[index].name)) return -1;
+      const element = open[index];
+      if (element.foreign) {
+        if (element.island) return -1;
+        continue;
+      }
+      if (names.has(element.name)) return index;
+      if (until.has(element.name)) return -1;
     }
     return -1;
+  };
+  /** The open select a browser reads tags in as a select's (most it leaves out): its index, and whether a table holds it. */
+  const selecting = () => {
+    for (let index = open.length - 1; index >= 0; index--) if (open[index].name === "select" && !open[index].foreign) return { index, table: open.slice(0, index).some((element) => element.name === "table" && !element.foreign) };
+    return undefined;
   };
   const closeP = () => {
     const p = latest(P, BUTTON_SCOPE);
@@ -157,22 +175,56 @@ export function closedMarkup(html: string): string {
     if (!ended) return html.slice(0, lt) + closers(open);
     at = ended.end;
     const name = tag[2].toLowerCase();
-    if (tag[1]) {
-      // A heading's end tag closes any heading.
-      const index = HEADINGS.has(name) ? latest(HEADINGS, new Set()) : open.map((element) => element.name).lastIndexOf(name);
-      if (index >= 0) open.length = index;
+    const select = selecting();
+    const attributes = html.slice(START.lastIndex, at);
+    // In an SVG or MathML (but for a start tag where it holds HTML again: a MathML's mglyph and malignmark aside, in its text), its own tags.
+    const current = top();
+    const foreign = !!current?.foreign && (!current.island || !!tag[1] || (current.foreign === "math" && !current.name.startsWith("annotation") && (name === "mglyph" || name === "malignmark")));
+    // An HTML tag that ends it: a font with a color, face or size, and a paragraph's or a line break's end tag too.
+    if (foreign && (tag[1] ? (name === "p" || name === "br") && !current!.island : BREAKOUT.has(name) || (name === "font" && /[\t\n\f\r /](color|face|size)[\t\n\f\r />=]/i.test(attributes)))) {
+      while (top()?.foreign && !top().island) open.pop();
+    } else if (foreign && !tag[1]) {
+      if (!ended.selfClosed) open.push(foreignElement(name, current!.foreign!, attributes));
       continue;
     }
-    // In an SVG or MathML (not where it holds HTML again): its elements, until an HTML one ends it.
-    if (top()?.foreign && !INTEGRATION.has(top().name)) {
-      if (!BREAKOUT.has(name)) {
-        if (!ended.selfClosed) open.push({ name, foreign: true });
+    if (tag[1]) {
+      // In a select, a browser reads only its own end tags (and, in a table, a table's, which close it).
+      if (select) {
+        if (name === "select") {
+          open.length = select.index;
+          continue;
+        }
+        if (name === "option" || name === "optgroup") {
+          const index = open.map((element) => element.name).lastIndexOf(name);
+          if (index > select.index) open.length = index;
+          continue;
+        }
+        if (name !== "template" && !(select.table && TABLE_TAGS.has(name))) continue;
+        if (name !== "template") open.length = select.index;
+      }
+      // A heading's end tag closes any heading; a form's, the form only.
+      const index = HEADINGS.has(name) ? latest(HEADINGS, new Set()) : open.map((element) => element.name).lastIndexOf(name);
+      // None of its name open: it may close what holds the block, which a closing tag after it would close again.
+      if (index < 0 && HOLDERS.has(name)) return html;
+      if (index >= 0 && name === "form" && !open[index].foreign) open.splice(index, 1);
+      else if (index >= 0) open.length = index;
+      continue;
+    }
+    if (select) {
+      // In a select, a browser keeps an option, an option group and a rule (closing the option or group open), and a
+      // script or template; another select, an input, a textarea (and, in a table, a table's tag) closes it; it leaves
+      // out every other tag.
+      if (name === "option" || name === "optgroup" || name === "hr") {
+        while (top().name === "option" || (name !== "option" && top().name === "optgroup")) open.pop();
+        if (name !== "hr") open.push({ name });
         continue;
       }
-      while (top()?.foreign && !INTEGRATION.has(top().name)) open.pop();
+      if (name === "select" || name === "input" || name === "keygen" || name === "textarea" || (select.table && TABLE_TAGS.has(name))) open.length = select.index;
+      if (name === "select") continue;
+      else if (open.length > select.index && name !== "script" && name !== "template") continue;
     }
     if (name === "svg" || name === "math") {
-      if (!ended.selfClosed) open.push({ name, foreign: true });
+      if (!ended.selfClosed) open.push({ name, foreign: name });
       continue;
     }
     if (IGNORED.has(name)) continue;
@@ -201,13 +253,17 @@ export function closedMarkup(html: string): string {
       const item = latest(items, unless);
       if (item >= 0) open.length = item;
       closeP();
+    } else if (name === "button") {
+      // A button closes one it's in, and what's open in it.
+      const button = latest(BUTTON, SCOPE);
+      if (button >= 0) open.length = button;
     } else if (CLOSES_P.has(name)) {
       closeP();
       if (HEADINGS.has(name) && HEADINGS.has(top()?.name ?? "") && !top().foreign) open.pop();
     }
     if (VOID.has(name)) continue;
     if (RAW.has(name)) {
-      const ends = new RegExp(`</${name}[\\s/>]`, "ig");
+      const ends = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "ig");
       ends.lastIndex = at;
       const found = ends.exec(html);
       if (!found) return html + `</${name}>` + closers(open);
@@ -217,7 +273,7 @@ export function closedMarkup(html: string): string {
       at = done.end;
       continue;
     }
-    open.push({ name, foreign: false });
+    open.push({ name });
   }
   return open.length ? html + closers(open) : html;
 }

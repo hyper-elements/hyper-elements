@@ -543,7 +543,8 @@ describe("web HTML", () => {
   });
 
   it("closes what an Html block's markup leaves open at its end, so what follows isn't in it", () => {
-    const at = (markup: string) => web(page([{ type: "Html", id: "raw", props: { html: markup } }, { type: "Text", id: "after", children: ["After"] }])).body;
+    // In a Column, so that closing what the browser already closed would close the Column, and what follows it.
+    const at = (markup: string) => web(page([{ type: "Column", id: "column", children: [{ type: "Html", id: "raw", props: { html: markup } }, { type: "Text", id: "after", children: ["After"] }] }])).body;
     const cases: Array<[string, string]> = [
       ['<b id="in">open', '<b id="in">open</b>'],
       ["<div><table><tr><td>cell", "<div><table><tr><td>cell</table></div>"],
@@ -559,18 +560,24 @@ describe("web HTML", () => {
       ["<table><tr><td>a<tr><td><div>b", "<table><tr><td>a<tr><td><div>b</div></table>"],
       ["<!-- a --!><b>x", "<!-- a --!><b>x</b>"],
       ["<svg><g><div>x", "<svg><g><div>x</div>"],
+      // A button closes the button it's in, a select ignores a div, and a desc in MathML holds no HTML.
+      ["<button><svg><div/><button>Label", "<button><svg><div/><button>Label</button>"],
+      ["<select><option>a<div>b", "<select><option>a<div>b</select>"],
+      ["<math><desc><div>x", "<math><desc><div>x</div>"],
     ];
     for (const [markup, written] of cases) {
       const body = at(markup);
       expect(body).toContain(`<div id="raw">${written}</div>`);
       const document = new JSDOM(body).window.document;
       const after = document.getElementById("after");
-      expect(after?.parentElement).toBe(document.getElementById("raw")!.parentElement);
+      expect([markup, document.getElementById("raw")?.parentElement?.id, after?.parentElement?.id]).toEqual([markup, "column", "column"]);
       expect(after!.innerHTML).toBe("After");
     }
     // Markup with nothing left open is written as it is: what HTML closes itself (a paragraph, a list item, a cell),
-    // void and self-closed elements, empty comments, a quote in a quoted value, a quote in an unquoted one.
-    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>']) {
+    // void and self-closed elements, empty comments, a quote in a quoted value, a quote in an unquoted one, a
+    // heading's end tag past MathML, a select in a select, and a textarea's text that only looks like its end tag.
+    // So is markup with a stray end tag that closes what holds the block: closing more wouldn't put it back.
+    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>', "<h1><div><math><desc></h2>", "<select><a><div/><select>", '<textarea>Hello</textarea x=">World</textarea>', "</div><div><pre>x"]) {
       expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
     }
   });
