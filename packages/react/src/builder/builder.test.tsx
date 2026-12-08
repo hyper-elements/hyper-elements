@@ -1,7 +1,7 @@
 /** toDesign(): a template as the builder's design JSON, every block a tool where one shows it, and what it can't hold said. */
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { Button, Canvas, Column, component, Divider, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, render, Row, Span, Section, Svg, Table, TableCell, TableRow } from "../primitives";
+import { Button, Canvas, Column, component, defineElement, Divider, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, render, Row, Span, Section, Svg, Table, TableCell, TableRow, token } from "../primitives";
 import { airbnb, stripe } from "../primitives/testing/codemod-examples";
 import { collectTemplate } from "../primitives/collect";
 import { withParagraphMargin } from "./text";
@@ -15,6 +15,7 @@ type Values = Record<string, any>;
 const blocks = (design: any): Array<{ type: string; values: Values }> => design.body.rows.flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
 /** A report without the line every Document's has about its page, which its own tests check. */
 const withoutPage = (report: string[]) => report.filter((line) => !line.startsWith("root: the page ("));
+const noRoom = (why: string, path = "root.children[0]") => `${path}: the builder's row has no room beside its columns here (${why}): its columns fill the row`;
 
 /** Each `@media` rule's query and the display it gives elements of a class. */
 function mediaDisplays(html: string, className: string): Array<[string, string]> {
@@ -440,18 +441,42 @@ describe("a Row whose children leave room", () => {
   };
   /** A column of only space: a block with nothing to draw and no height, as the builder needs something in an empty column. */
   const isSpace = (column: any) => column.contents.length === 1 && column.contents[0].type === "html" && column.contents[0].values.html === NO_HEIGHT && column.contents[0].values.containerPadding === "0px";
-  /** How wide the builder draws a row's columns, as their share of the content width: inside its padding for a column of blocks, all of it for a column of space. */
+  /**
+   * Where the builder draws a row's columns, as their shares of the content width: a column of blocks as how wide it is
+   * inside its padding and where that starts from the row's left ("280 at 20"), a column of space as its whole share.
+   */
   const drawn = (design: any, r = 0) => {
     const row = design.body.rows[r];
     const width = parseFloat(design.body.values.contentWidth);
     const total = row.cells.reduce((sum: number, cell: number) => sum + cell, 0);
+    let x = 0;
     return row.columns.map((column: any, c: number) => {
       const share = (width * row.cells[c]) / total;
       const { left, right } = sidesOf(column.values.padding);
-      return isSpace(column) ? `space ${Math.round(share)}` : Math.round(share - left - right);
+      const start = x;
+      x += share;
+      return isSpace(column) ? `space ${Math.round(share)}` : `${Math.round(share - left - right)} at ${Math.round(start + left)}`;
     });
   };
-  const line = { width: 1, style: "solid", color: "#000000" };
+  /** A builder row as written: its cells, and each column's padding, what it has on phones and on desktops only, and its blocks (a column of space's as "space"). */
+  const written = (design: any, r = 0) => {
+    const row = design.body.rows[r];
+    const size = (values: any) => values.size?.width ?? values.width ?? (values.src ? (values.src.autoWidth ? "auto" : values.src.maxWidth) : "fills");
+    return {
+      cells: row.cells,
+      columns: row.columns.map((column: any) => ({
+        padding: column.values.padding,
+        ...(Object.keys(column.values.border ?? {}).length ? { border: column.values.border } : {}),
+        ...(column.values._override ? { override: column.values._override } : {}),
+        blocks: column.contents.map((block: any) => (isSpace(column) ? "space" : `${block.type} ${size(block.values)}`)),
+      })),
+    };
+  };
+  /** A line of a border. */
+  const line = { width: 1, style: "solid", color: "#000000" } as const;
+  /** A width for a root that takes one: a Document is as wide as its page. */
+  const wide = (Root: unknown) => (Root === Document ? {} : { width: 600 });
+  const half = <Column style={{ width: "50%" }}><Text>A</Text></Column>;
   const table = (
     <Table>
       <TableRow>
@@ -461,607 +486,441 @@ describe("a Row whose children leave room", () => {
     </Table>
   );
 
-  it("keeps the room as a column of space, so the builder draws each child as wide as Elements does, a Table in a Column too", () => {
-    const cases: Array<[React.ReactElement, Array<number | string>]> = [
-      [<Email width={600}><Row><Column style={{ width: "50%" }}>{table}</Column></Row></Email>, [300, "space 300"]],
-      [<Page width={600}><Row><Column style={{ width: "50%" }}>{table}</Column></Row></Page>, [300, "space 300"]],
-      [<Document><Row><Column style={{ width: "50%" }}>{table}</Column></Row></Document>, [349, "space 349"]],
-      [<Email width={600}><Row><Column style={{ width: "25%" }}>{table}</Column><Column style={{ width: "25%" }}><Text>B</Text></Column></Row></Email>, [150, 150, "space 300"]],
-      [<Email width={600}><Row style={{ gap: 20 }}><Column style={{ width: 200 }}><Text>A</Text></Column><Column style={{ width: 200 }}><Text>B</Text></Column></Row></Email>, [200, 200, "space 180"]],
-      [<Email width={600}><Row><Text style={{ width: "50%" }}>B</Text></Row></Email>, [300, "space 300"]],
-      // The Row's padding at the side of the room is the column of space's, so a painted Column doesn't paint it.
-      [<Email width={600}><Row style={{ padding: 20 }}><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Email>, [280, "space 300"]],
-    ];
-    for (const [template, columns] of cases) {
-      const { design, report } = toDesign(template);
-      expect(withoutPage(report)).toEqual([]);
-      expect(drawn(design)).toEqual(columns);
-    }
-  });
-
-  it("puts the room where the Row's justifyContent does: after its children, before them, either side, or between them on a Page and a Document (an Email draws them at the start)", () => {
-    const row = (Root: typeof Email | typeof Page, justifyContent?: "start" | "center" | "end" | "space-between") => (
-      <Root width={600}>
-        <Row style={{ justifyContent }}>
-          <Column style={{ width: 200 }}><Text>A</Text></Column>
-          <Column style={{ width: 201 }}><Text>B</Text></Column>
-        </Row>
-      </Root>
-    );
-    expect(drawn(toDesign(row(Email)).design)).toEqual([200, 201, "space 199"]);
-    expect(drawn(toDesign(row(Email, "start")).design)).toEqual([200, 201, "space 199"]);
-    expect(drawn(toDesign(row(Email, "end")).design)).toEqual(["space 199", 200, 201]);
-    expect(drawn(toDesign(row(Email, "center")).design)).toEqual(["space 99", 200, 201, "space 100"]);
-    expect(drawn(toDesign(row(Page, "space-between")).design)).toEqual([200, "space 199", 201]);
-    expect(drawn(toDesign(row(Email, "space-between")).design)).toEqual([200, 201, "space 199"]);
-    const document = toDesign(<Document><Row style={{ justifyContent: "space-between" }}><Column style={{ width: 200 }}><Text>A</Text></Column><Column style={{ width: 200 }}><Text>B</Text></Column></Row></Document>);
-    expect(drawn(document.design)).toEqual([200, "space 298", 200]);
-  });
-
-  it("leaves the room no height where the Row stacks, with no phone value of its own, the Row's sides around its child there, and keeps it beside the child where the Row stays side by side", () => {
-    const template = (stackOnMobile?: boolean) => (
-      <Email width={600}>
-        <Row stackOnMobile={stackOnMobile} style={{ padding: [0, 20] }}>
-          <Column style={{ width: "50%", padding: 8 }}><Text>B</Text></Column>
-        </Row>
-      </Email>
-    );
-    const [child, space] = toDesign(template()).design.body.rows[0].columns;
-    expect(isSpace(space)).toBe(true);
-    // Stacked under its child it's no taller than nothing, on a phone and wherever else the builder stacks a row: it
-    // needs no hiding, which only an editor with phone values does, and a block put in it later is drawn on phones too.
-    expect(space.values.padding).toBe("0px");
-    expect(space.values._override).toBeUndefined();
-    expect(sidesOf(child.values.padding)).toEqual({ top: 8, right: 8, bottom: 8, left: 28 });
-    expect(sidesOf(child.values._override.mobile.padding)).toEqual({ top: 8, right: 28, bottom: 8, left: 28 });
-    const beside = toDesign(template(false)).design.body.rows[0];
-    expect(beside.values._override.mobile.noStackMobile).toBe(true);
-    expect(beside.columns.map((column: any) => column.values._override)).toEqual([undefined, undefined]);
-  });
-
-  it("reads the room back as nothing a reader of the plain text gets: the same words, no line", async () => {
-    for (const [mode, Root] of [["email", Email], ["web", Page]] as const) {
-      const template = (
-        <Root width={600}>
-          <Text>Before</Text>
-          <Row style={{ justifyContent: "center" }}><Column style={{ width: 300 }}><Text>Middle</Text></Column></Row>
-          <Text>After</Text>
-        </Root>
-      );
-      const { design } = toDesign(template);
-      expect(design.body.rows[1].columns).toHaveLength(3);
-      const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: mode }).element;
-      const words = (await render(template)).text;
-      expect(words).toBe("Before\n\nMiddle\n\nAfter");
-      expect((await render(back)).text).toBe(words);
-    }
-  });
-
-  it("keeps no room where none of the Row's children shows on desktop, and hides the room on phones where none shows there", () => {
-    const hiddenOn = (design: any) => design.body.rows[0].columns.map((column: any) => column.values._override);
-    for (const Root of [Email, Page]) {
-      for (const stackOnMobile of [true, false]) {
-        // Nothing of the Row shows on desktop, where a child's width is kept: its column is the whole row, on phones too.
-        const phones = toDesign(<Root width={600}><Row stackOnMobile={stackOnMobile}><Column hidden={{ desktop: true }}><Text>P</Text></Column></Row></Root>);
-        expect(phones.report).toEqual([]);
-        expect(phones.design.body.rows[0].cells).toEqual([1]);
-        expect(hiddenOn(phones.design)).toEqual([{ desktop: { hideDesktop: true } }]);
-        const two = toDesign(<Root width={600}><Row stackOnMobile={stackOnMobile}><Column hidden={{ desktop: true }}><Text>P</Text></Column><Text hidden={{ desktop: true }}>Q</Text></Row></Root>);
-        expect(two.design.body.rows[0].cells).toEqual([1, 1]);
-        expect(two.design.body.rows[0].columns.some(isSpace)).toBe(false);
+  describe("a plain Row", () => {
+    it("keeps the room as a column of space, so the builder draws each child where Elements does and as wide, a Table in a Column too", () => {
+      const cases: Array<[React.ReactElement, string[], number?]> = [
+        [<Email width={600}><Row><Column style={{ width: "50%" }}>{table}</Column></Row></Email>, ["300 at 0", "space 300"]],
+        [<Page width={600}><Row><Column style={{ width: "50%" }}>{table}</Column></Row></Page>, ["300 at 0", "space 300"]],
+        [<Document><Row><Column style={{ width: "50%" }}>{table}</Column></Row></Document>, ["349 at 0", "space 349"]],
+        [<Email width={600}><Row><Column style={{ width: "25%" }}>{table}</Column><Column style={{ width: "25%" }}><Text>B</Text></Column></Row></Email>, ["150 at 0", "150 at 150", "space 300"]],
+        [<Email width={600}><Row style={{ gap: 20 }}><Column style={{ width: 200 }}><Text>A</Text></Column><Column style={{ width: 200 }}><Text>B</Text></Column></Row></Email>, ["200 at 0", "200 at 220", "space 180"]],
+        [<Email width={600}><Row><Text style={{ width: "50%" }}>B</Text></Row></Email>, ["300 at 0", "space 300"]],
+        // An Email and a Document are as wide on every screen: a px width keeps its room there.
+        [<Document><Row><Column style={{ width: 200 }}><Text>A</Text></Column></Row></Document>, ["200 at 0", "space 498"]],
+        // The Row's side padding is its end children's, as in a Row its children fill: the room's column is the room alone.
+        [<Email width={600}><Row style={{ padding: 20 }}>{half}</Row></Email>, ["280 at 20", "space 280"]],
+        [<Page width={600}><Row style={{ padding: [0, 16], gap: 20 }}><Column style={{ width: "25%" }}><Text>A</Text></Column><Column style={{ width: "25%" }}><Text>B</Text></Column></Row></Page>, ["142 at 16", "142 at 178", "space 264"]],
+        // So is the space around the Row, a Section's padding and a plain Column's.
+        [<Email width={600}><Section style={{ padding: 24 }}><Row>{half}</Row></Section></Email>, ["276 at 24", "space 276"]],
+        [<Email width={600}><Column style={{ padding: [0, 10] }}><Row>{half}</Row><Row><Column><Text>B</Text></Column></Row></Column></Email>, ["290 at 10", "space 290"]],
+        // Lines above and below the Row are rows of their own, holding a Divider: none is the column of space's.
+        [<Email width={600}><Row style={{ border: { top: line, bottom: line } }}>{half}</Row></Email>, ["300 at 0", "space 300"], 1],
+      ];
+      for (const [template, columns, row] of cases) {
+        const { design, report } = toDesign(template);
+        expect(withoutPage(report)).toEqual([]);
+        expect(drawn(design, row)).toEqual(columns);
       }
-      // Beside a child that shows on desktop, one that doesn't leaves its room there.
-      expect(drawn(toDesign(<Root width={600}><Row><Column style={{ width: "50%" }}><Text>A</Text></Column><Column hidden={{ desktop: true }}><Text>P</Text></Column></Row></Root>).design)).toEqual([300, 1, "space 299"]);
-      // In a Row that stays side by side, the room beside children all hidden on phones is hidden there with them: the
-      // Row draws nothing on phones, and keeps each child's width on desktop.
-      const desktops = toDesign(
-        <Root width={600}>
-          <Row stackOnMobile={false}>
-            <Column style={{ width: "25%" }} hidden={{ mobile: true }}><Text>D</Text></Column>
-            <Column style={{ width: "25%" }} hidden={{ mobile: true }}><Text>E</Text></Column>
-          </Row>
-        </Root>
-      );
-      expect(desktops.report).toEqual([]);
-      expect(drawn(desktops.design)).toEqual([150, 150, "space 300"]);
-      expect(hiddenOn(desktops.design)).toEqual([{ mobile: { hideMobile: true } }, { mobile: { hideMobile: true } }, { mobile: { hideMobile: true } }]);
-      // Beside one that shows on phones, it stays.
-      const beside = toDesign(<Root width={600}><Row stackOnMobile={false}><Column style={{ width: "25%" }}><Text>A</Text></Column><Column style={{ width: "25%" }} hidden={{ mobile: true }}><Text>D</Text></Column></Row></Root>);
-      expect(drawn(beside.design)).toEqual([150, 150, "space 300"]);
-      expect(hiddenOn(beside.design)).toEqual([undefined, { mobile: { hideMobile: true } }, undefined]);
-    }
-  });
+    });
 
-  it("keeps a Row's border round the whole row: its sides on the outer columns, the column of space's too, and on its child where the room is hidden on phones", () => {
-    const { design, report } = toDesign(
-      <Email width={600}>
-        <Row style={{ border: { top: line, right: line, bottom: line, left: line }, justifyContent: "end" }}>
-          <Column style={{ width: "50%" }}><Text>B</Text></Column>
-        </Row>
-      </Email>
-    );
-    expect(report).toEqual([]);
-    const [space, child] = design.body.rows[0].columns;
-    expect(isSpace(space)).toBe(true);
-    expect(space.values.border).toEqual(builderBorderOf({ top: line, bottom: line, left: line }));
-    expect(child.values.border).toEqual(builderBorderOf({ top: line, bottom: line, right: line }));
-    expect(child.values._override.mobile.border).toEqual(builderBorderOf({ top: line, right: line, bottom: line, left: line }));
-  });
-
-  it("leaves the room shown on phones where the Row's border draws no line, so a block put in it shows there", () => {
-    for (const border of [{ width: 1, style: "none", color: "#000000" }, { width: 0, style: "solid", color: "#ff0000" }]) {
-      const { design } = toDesign(<Page width={600}><Row style={{ border }}><Column style={{ width: 200 }}><Text>A</Text></Column></Row></Page>);
-      const space = design.body.rows[0].columns.find(isSpace);
-      expect(space).toBeDefined();
-      expect(space.values._override).toBeUndefined();
-    }
-    // A line that draws is hidden with its column there.
-    const drawn = toDesign(<Page width={600}><Row style={{ border: line }}><Column style={{ width: 200 }}><Text>A</Text></Column></Row></Page>).design;
-    expect(drawn.body.rows[0].columns.find(isSpace).values._override).toEqual({ mobile: { hideMobile: true } });
-  });
-
-  it("keeps the Row's side on its child on phones where the child has a border of its own there", () => {
-    const thick = { width: 4, style: "solid", color: "#ff0000" };
-    const { design } = toDesign(
-      <Email width={600}>
-        <Row style={{ border: { right: line, left: line }, justifyContent: "end" }}>
-          <Column style={{ width: "50%", mobile: { border: { top: thick } } }}><Text>B</Text></Column>
-        </Row>
-      </Email>
-    );
-    const [space, child] = design.body.rows[0].columns;
-    expect(isSpace(space)).toBe(true);
-    expect(child.values._override.mobile.border).toEqual(builderBorderOf({ top: thick, right: line, left: line }));
-  });
-
-  it("draws a bordered Row read back as it drew it, its lines on its columns, none around the stack on phones", () => {
-    for (const template of [
-      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: 300 }}><Text>A</Text></Column></Row></Email>,
-      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: "50%" }}><Text>A</Text></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Email>,
-      // A column's own border on phones, over the Row's lines there.
-      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: 300, mobile: { border: { top: { width: 3, style: "solid", color: "#ff0000" } } } }}><Text>A</Text></Column><Column><Text>B</Text></Column></Row></Email>,
-      // One that turns a line off on phones, and draws another.
-      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column style={{ width: "50%", mobile: { border: { top: "none", bottom: { width: 4, style: "solid", color: "#ff0000" } } } }}><Text>A</Text></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Email>,
-    ]) {
-      const first = toDesign(template);
-      const read = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode: "email" });
-      const second = toDesign(read.element);
-      expect(second.report).toEqual([]);
-      // What the builder draws on phones: its phone border merged into the desktop one, side by side.
-      const onPhones = (values: any) => (values._override?.mobile?.hideMobile ? "hidden" : { ...values.border, ...values._override?.mobile?.border });
-      const shape = (design: any) => design.body.rows.map((row: any) => ({ cells: row.cells, columns: row.columns.map((column: any) => ({ border: column.values.border, phone: onPhones(column.values) })) }));
-      expect(shape(second.design)).toEqual(shape(first.design));
-      expect(fromDesign(JSON.parse(JSON.stringify(second.design)), { displayMode: "email" }).code).toBe(read.code);
-    }
-    // A Row that turns its lines off on phones, its columns with no border there of their own: they draw none there.
-    const off = { width: 1, style: "none", color: "#000000" };
-    const { design, report } = toDesign(
-      <Email width={600}>
-        <Row style={{ border: { top: line, bottom: line }, mobile: { border: { top: off, bottom: off } } }}>
-          <Column style={{ width: "50%" }}><Text>A</Text></Column>
-          <Column style={{ width: "50%" }}><Text>B</Text></Column>
-        </Row>
-      </Email>
-    );
-    expect(report).toEqual([]);
-    expect(design.body.rows).toHaveLength(1);
-    for (const column of design.body.rows[0].columns) {
-      expect(column.values.border).toEqual(builderBorderOf({ top: line, bottom: line }));
-      expect(column.values._override.mobile.border).toMatchObject({ borderTopWidth: "0px", borderBottomWidth: "0px" });
-    }
-  });
-
-  it("keeps a Row's line in a row of its own, though it's off on phones, where a Column in it has its own line on that side", () => {
-    const off = { width: 1, style: "none", color: "#000000" };
-    const thick = { width: 4, style: "solid", color: "#ff0000" };
-    for (const own of [off, thick]) {
-      const { design } = toDesign(
+    it("puts the room where the Row's justifyContent does: after its children, before them, either side, or between them on a Page and a Document (an Email draws them at the start)", () => {
+      const row = (justifyContent?: "start" | "center" | "end" | "space-between", padding?: [number, number]) => (
         <Email width={600}>
-          <Row style={{ border: { top: line }, mobile: { border: { top: off } } }}>
-            <Column style={{ border: { top: own } }}><Text>A</Text></Column>
+          <Row style={{ justifyContent, padding }}>
+            <Column style={{ width: 200 }}><Text>A</Text></Column>
+            <Column style={{ width: 201 }}><Text>B</Text></Column>
           </Row>
         </Email>
       );
-      const [above, row] = design.body.rows;
-      expect(above.columns[0].contents[0].type).toBe("divider");
-      expect(above.columns[0].contents[0].values.border).toEqual(builderBorderOf({ top: line }));
-      expect(row.columns[0].values.border).toMatchObject({ borderTopWidth: own === off ? "0px" : "4px", borderTopColor: own.color });
-    }
-  });
+      expect(drawn(toDesign(row()).design)).toEqual(["200 at 0", "201 at 200", "space 199"]);
+      expect(drawn(toDesign(row("start")).design)).toEqual(["200 at 0", "201 at 200", "space 199"]);
+      expect(drawn(toDesign(row("end")).design)).toEqual(["space 199", "200 at 199", "201 at 399"]);
+      expect(drawn(toDesign(row("center")).design)).toEqual(["space 99", "200 at 99", "201 at 299", "space 100"]);
+      expect(drawn(toDesign(row("space-between")).design)).toEqual(["200 at 0", "201 at 200", "space 199"]);
+      // With the Row's side padding, its children are in from the Row's ends by it, the room outside them.
+      expect(drawn(toDesign(row("end", [0, 16])).design)).toEqual(["space 167", "200 at 183", "201 at 383"]);
+      expect(drawn(toDesign(row("center", [0, 16])).design)).toEqual(["space 83", "200 at 99", "201 at 299", "space 84"]);
+      const between = (Root: typeof Page | typeof Document, width: number | `${number}%`, padding?: [number, number]) =>
+        drawn(toDesign(<Root {...wide(Root)}><Row style={{ justifyContent: "space-between", padding }}><Column style={{ width }}><Text>A</Text></Column><Column style={{ width }}><Text>B</Text></Column></Row></Root>).design);
+      expect(between(Page, "25%")).toEqual(["150 at 0", "space 300", "150 at 450"]);
+      expect(between(Page, "25%", [0, 20])).toEqual(["140 at 20", "space 280", "140 at 440"]);
+      expect(between(Document, 200)).toEqual(["200 at 0", "space 298", "200 at 498"]);
+      // Room that doesn't share out evenly: each child is within half a px of where Elements puts it (47.4px apart).
+      const six = toDesign(<Page width={600}><Row style={{ justifyContent: "space-between" }}>{["10%", "10%", "10%", "10%", "10%", "10.5%"].map((width, i) => <Column key={i} style={{ width: width as `${number}%` }}><Text>{String(i)}</Text></Column>)}</Row></Page>);
+      expect(drawn(six.design).filter((column: string) => !column.startsWith("space"))).toEqual(["60 at 0", "60 at 107", "60 at 215", "60 at 322", "60 at 430", "63 at 537"]);
+    });
 
-  it("adds no column where the children take the whole Row", () => {
-    for (const template of [
-      <Email width={600}><Row><Column><Text>B</Text></Column></Row></Email>,
-      <Email width={600}><Row><Column style={{ width: "50%" }}>{table}</Column><Text>B</Text></Row></Email>,
-      <Email width={600}><Row style={{ gap: 20, padding: [0, 10] }}><Column style={{ width: 280 }}><Text>A</Text></Column><Column style={{ width: 280 }}><Text>B</Text></Column></Row></Email>,
-      <Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}><Column><Text>B</Text></Column></Row></Email>,
-      // A px or less is what rounding widths leaves (a flexible child's, laid out in whole px), not room.
-      <Email width={600}><Row><Column style={{ width: 599 }}><Text>B</Text></Column></Row></Email>,
-    ]) {
-      expect(toDesign(template).design.body.rows[0].columns.some(isSpace)).toBe(false);
-    }
-  });
+    it("writes no phone value and hides no column for a Row of one child, whatever padding is around it: the room's column takes no height where they stack", () => {
+      for (const [Root, justifyContent] of [[Email, undefined], [Email, "end"], [Email, "center"], [Page, undefined], [Page, "end"], [Document, "center"]] as const) {
+        for (const template of [
+          <Root {...wide(Root)}><Section style={{ padding: 24 }}><Row style={{ justifyContent }}>{half}</Row></Section></Root>,
+          <Root {...wide(Root)}><Row style={{ padding: [0, 20], justifyContent }}><Column style={{ width: "50%", padding: 8 }}><Text>B</Text></Column></Row></Root>,
+          <Root {...wide(Root)}><Row style={{ padding: [0, 20], justifyContent }}><Button href="https://x.test" style={{ width: "50%" }}>Go</Button></Row></Root>,
+        ]) {
+          const { design, report } = toDesign(template);
+          expect(withoutPage(report)).toEqual([]);
+          const [row] = design.body.rows;
+          expect(row.values._override).toBeUndefined();
+          expect(row.columns.filter(isSpace)).toHaveLength(justifyContent === "center" ? 2 : 1);
+          for (const column of row.columns) {
+            expect(column.values._override).toBeUndefined();
+            for (const block of column.contents) expect(block.values._override).toBeUndefined();
+            // A column of space has no padding and no border of its own.
+            if (isSpace(column)) expect(column.values).toMatchObject({ padding: "0px", border: {} });
+          }
+        }
+      }
+      // Its column has the Row's sides on every screen, with its own padding.
+      const [child] = toDesign(<Email width={600}><Row style={{ padding: [0, 20] }}><Column style={{ width: "50%", padding: 8 }}><Text>B</Text></Column></Row></Email>).design.body.rows[0].columns;
+      expect(sidesOf(child.values.padding)).toEqual({ top: 8, right: 28, bottom: 8, left: 28 });
+      // A Column's own phone padding is its column's there, as anywhere.
+      const [own] = toDesign(<Email width={600}><Row><Column style={{ width: "50%", padding: 8, mobile: { padding: 4 } }}><Text>B</Text></Column></Row></Email>).design.body.rows[0].columns;
+      expect(own.values._override).toEqual({ mobile: { padding: "4px" } });
+    });
 
-  it("fills its column with a child the Row sizes that isn't a Column, as Elements draws it in its cell, not at its width again", () => {
-    const first = (child: React.ReactElement, beside?: boolean) => {
-      const { design, report } = toDesign(
+    it("gives a Row of two or more children its gap and its sides on phones as one its children fill has them: its columns' phone padding", () => {
+      const row = (width: `${number}%` | undefined) => (
         <Email width={600}>
-          <Row>
-            {child}
-            {beside ? <Text>Beside</Text> : null}
+          <Row style={{ gap: 20, padding: [0, 16] }}>
+            <Column style={{ width }}><Text>A</Text></Column>
+            <Column style={{ width }}><Text>B</Text></Column>
           </Row>
         </Email>
       );
-      expect(report).toEqual([]);
-      return { cells: design.body.rows[0].cells, values: design.body.rows[0].columns[0].contents[0].values };
-    };
-    for (const beside of [false, true]) {
-      // 300px of the Row: its column, which the button fills, not half of it.
-      const button = first(<Button href="https://x.test" style={{ width: "50%" }}>Go</Button>, beside);
-      expect(button.cells).toEqual([300, 300]);
-      expect(button.values.size).toEqual({ autoWidth: false, width: "100%" });
-      const image = first(<Image src="https://x.test/a.png" alt="" style={{ width: 200 }} />, beside);
-      expect(image.cells).toEqual([200, 400]);
-      expect(image.values.src).toMatchObject({ autoWidth: false, maxWidth: "100%" });
-      expect(first(<Divider style={{ width: "50%" }} />, beside).values.width).toBe("100%");
-    }
-    // One the Row doesn't size keeps its own size: a Button as wide as its label.
-    expect(first(<Button href="https://x.test">Go</Button>, true).values.size).toEqual({ autoWidth: true, width: "100%" });
-    // A limit in px is its own, not a size the Row gave it; and an Image is no wider than its file.
-    expect(first(<Button href="https://x.test" style={{ maxWidth: 200 }}>Go</Button>, true).values.size).toEqual({ autoWidth: true, width: "100%" });
-    expect(first(<Image src={{ src: "https://x.test/a.png", width: 252, height: 128 }} alt="" />, true).values.src).toMatchObject({ autoWidth: true, maxWidth: "100%" });
-    // Your own element is an HTML block of what it renders, which fills its cell as it's written: a flex it takes, no
-    // width it doesn't.
-    const Card = component({ type: "acme.Card", label: "Card", props: {}, render: () => <Text>A</Text> });
-    const card = toDesign(<Email width={600}><Row><Card style={{ flex: 1 }} /><Text>B</Text></Row></Email>);
-    expect(card.design.body.rows[0].cells).toEqual([300, 300]);
-    expect(card.design.body.rows[0].columns[0].contents[0].type).toBe("html");
-  });
-
-  it("keeps a padded Divider's own length in a Page and a Document, which draw its line that long inside its padding", () => {
-    const row = (style: Record<string, unknown>) => (
-      <Row>
-        <Divider style={style} />
-        <Column style={{ width: "50%" }}><Text>B</Text></Column>
-      </Row>
-    );
-    const line = (template: React.ReactElement) => toDesign(template).design.body.rows[0].columns[0].contents[0].values.width;
-    // Half of what its padding leaves of its 300px column: 130px in Elements, and in the builder.
-    expect(line(<Page width={600}>{row({ width: "50%", padding: 20 })}</Page>)).toBe("50%");
-    expect(line(<Document>{row({ width: "50%", padding: 20 })}</Document>)).toBe("50%");
-    // An Email's fills what its padding leaves, and one with no padding is the line itself, as wide as its column.
-    expect(line(<Email width={600}>{row({ width: "50%", padding: 20 })}</Email>)).toBe("100%");
-    expect(line(<Page width={600}>{row({ width: "50%" })}</Page>)).toBe("100%");
-  });
-
-  it("leaves out a child's width on phones where its Row stays side by side there, and says so: its column keeps its share of the row", () => {
-    const template = (stackOnMobile?: boolean) => (
-      <Page width={600}>
-        <Row stackOnMobile={stackOnMobile}>
-          <Button href="https://x.test" style={{ width: 300, mobile: { width: "100%" } }}>Go</Button>
-        </Row>
-      </Page>
-    );
-    const beside = toDesign(template(false));
-    expect(beside.design.body.rows[0].cells).toEqual([300, 300]);
-    const button = beside.design.body.rows[0].columns[0].contents[0].values;
-    expect(button.size).toEqual({ autoWidth: false, width: "100%" });
-    // Not taken again inside its column, which is half of the row on phones too.
-    expect(button._override?.mobile?.size).toBeUndefined();
-    expect(beside.report).toEqual(["root.children[0].children[0]: the builder's column has no place for mobile.width: left out"]);
-    // Where the Row stacks, the room is hidden on phones and its width there is its own, in a column as wide as the screen.
-    const stacked = toDesign(template());
-    expect(stacked.report).toEqual([]);
-    expect(stacked.design.body.rows[0].columns[0].contents[0].values._override.mobile.size).toEqual({ autoWidth: false, width: "100%" });
-    // A Divider's in its padding is its line's length, not its share of the Row: kept, and nothing said.
-    const divider = toDesign(
-      <Email width={600}>
-        <Row stackOnMobile={false}>
-          <Divider style={{ width: "50%", padding: 20, mobile: { width: "25%" } }} />
-          <Text>Beside</Text>
-        </Row>
-      </Email>
-    );
-    expect(divider.report).toEqual([]);
-    expect(divider.design.body.rows[0].columns[0].contents[0].values._override.mobile.width).toBe("25%");
-  });
-
-  it("leaves out a child's phone limit that's a share of its Row where the Row stays side by side there, in a Page, and says so", () => {
-    const button = (Root: typeof Page | typeof Email, maxWidth: number | string, stackOnMobile?: boolean) => {
-      const { design, report } = toDesign(
-        <Root width={600}>
-          <Row stackOnMobile={stackOnMobile}>
-            <Button href="https://x.test" style={{ width: 300, mobile: { maxWidth } }}>Go</Button>
-          </Row>
-        </Root>
-      );
-      return { report, limit: design.body.rows[0].columns[0].contents[0].values._override?.mobile?.maxWidth };
-    };
-    // Half of the Row on phones in Elements, and its column is half of the row there already: not taken again inside it.
-    expect(button(Page, "50%", false)).toEqual({ report: ["root.children[0].children[0]: the builder's column has no place for mobile.maxWidth: left out"], limit: undefined });
-    // One in px is its own in its column, an Email's is a share of its cell, and where the Row stacks it's alone on phones.
-    expect(button(Page, 120, false)).toEqual({ report: [], limit: "120px" });
-    expect(button(Email, "50%", false)).toEqual({ report: [], limit: "50%" });
-    expect(button(Page, "50%")).toEqual({ report: [], limit: "50%" });
-  });
-
-  it("says nothing of a width for a Link around an Image that the Row sizes by its flex", () => {
-    const { design, report } = toDesign(
-      <Email width={600}>
-        <Row>
-          <Link href="https://x.test" style={{ flex: 1 }}>
-            <Image src={{ src: "https://x.test/a.png", width: 100, height: 100 }} alt="" />
-          </Link>
-          <Column style={{ width: "25%" }}><Text>B</Text></Column>
-        </Row>
-      </Email>
-    );
-    // The Link is its column, which the Row sizes: 450px of the row, and no width of the template's left out.
-    expect(design.body.rows[0].cells).toEqual([450, 150]);
-    expect(design.body.rows[0].columns[0].contents[0].type).toBe("image");
-    expect(report).toEqual([]);
-  });
-
-  it("gives a block of text the Row sizes no width of its own, which the builder's email would add its padding and its border to", () => {
-    const first = (child: React.ReactElement, Root: typeof Email | typeof Page = Email) => {
-      const { design, report } = toDesign(
-        <Root width={600}>
-          <Row>
-            {child}
-            <Text style={{ flex: 1 }}>Beside</Text>
-          </Row>
-        </Root>
-      );
-      expect(report).toEqual([]);
-      return { cells: design.body.rows[0].cells, ...design.body.rows[0].columns[0].contents[0].values };
-    };
-    const ownWidth = /[";]width:/;
-    // Its padding alone is its block's space in its column, as in a stack: its column is as wide as Elements' cell.
-    const padded = first(<Text style={{ flex: 1, padding: 20 }}>A</Text>);
-    expect(padded.cells).toEqual([320, 280]);
-    expect(padded.containerPadding).toBe("20px");
-    expect(padded.textJson).not.toMatch(ownWidth);
-    // A box of its own (a background, a border) keeps its padding inside it, and fills its column as a block does.
-    for (const Root of [Email, Page]) {
-      const painted = first(<Text style={{ width: "50%", padding: 12, backgroundColor: "#ccddff" }}>A</Text>, Root);
-      expect(painted.cells).toEqual([300, 300]);
-      expect(painted.textJson).toContain("background-color:#ccddff;padding:12px");
-      expect(painted.textJson).not.toMatch(ownWidth);
-    }
-    expect(first(<Text style={{ width: "50%", border: "4px solid #000000" }}>A</Text>).textJson).not.toMatch(ownWidth);
-    expect(first(<Text style={{ maxWidth: "50%", flex: 1, padding: 12, backgroundColor: "#ddddff" }}>A</Text>).textJson).not.toMatch(ownWidth);
-    expect(first(<Heading level={2} style={{ width: "50%", padding: 12, backgroundColor: "#eeeeee" }}>A</Heading>).text).toBe(`<span style="display:block;background-color:#eeeeee;padding:12px">A</span>`);
-    // A share of the Row that's a limit goes the same way, in a Page too; a limit in px is the text's own, and stays.
-    const limited = first(<Text style={{ maxWidth: "50%", padding: 12 }}>A</Text>, Page);
-    expect(limited.containerPadding).toBe("12px");
-    expect(limited.textJson).not.toMatch(ownWidth);
-    expect(first(<Text style={{ width: "50%", maxWidth: 200, padding: 12, backgroundColor: "#eeeeee" }}>A</Text>).textJson).toMatch(/max-width:200px/);
-  });
-
-  describe("where the Row stays side by side on phones, and a child is a px wide", () => {
-    const button = (width: number, label = "Go") => <Button href="https://example.com" style={{ width }}>{label}</Button>;
-    /** Each of the builder's rows: its cells, and each block's width and where it is in its column (a column of space as "space"). */
-    const rows = (template: React.ReactElement) => {
-      const { design, report } = toDesign(template);
-      expect(report).toEqual([]);
-      return design.body.rows.map((row: any) => ({
-        cells: row.cells,
-        blocks: row.columns.map((column: any) => column.contents.map((block: any) => (block.type === "html" ? "space" : `${block.type} ${block.values.size?.width ?? block.values.width ?? "fills"} ${block.values.textAlign ?? ""}`.trim()))).flat(),
-      }));
-    };
-
-    it("gives a child alone one whole column, at its px width and at the side the room leaves it, as Elements keeps it on every screen", () => {
-      // A column of space beside it would take its share of a narrower screen: at 375px a 200px Button in a third of
-      // the row would be 125px. Alone in a whole column it's 200px there, as in Elements.
-      for (const Root of [Email, Page]) {
-        expect(
-          rows(
-            <Root width={600}>
-              <Row stackOnMobile={false}>{button(200)}</Row>
-              <Row stackOnMobile={false} style={{ justifyContent: "center" }}>{button(200)}</Row>
-              <Row stackOnMobile={false} style={{ justifyContent: "end", padding: 10 }}><Divider style={{ width: 240 }} /></Row>
-              <Row stackOnMobile={false}><Text style={{ width: 200 }}>Text</Text></Row>
-            </Root>
-          )
-        ).toEqual([
-          { cells: [200], blocks: ["button 200px left"] },
-          { cells: [200], blocks: ["button 200px center"] },
-          { cells: [260], blocks: ["divider 240px right"] },
-          { cells: [200], blocks: ["paragraph fills left"] },
-        ]);
-        // Where the Row runs right to left the room stays a column of space, the builder's first column at the right:
-        // which side of its column a block is at isn't read back there as it was written.
-        expect(rows(<Root width={600} dir="rtl"><Row stackOnMobile={false}>{button(200)}</Row></Root>).map((row) => ({ ...row, blocks: row.blocks.map((block) => block.split(" ")[0]) }))).toEqual([{ cells: [200, 400], blocks: ["button", "space"] }]);
-      }
-      // Room a px apart at its sides, as rounding an odd width leaves it, is still the middle.
-      expect(rows(<Page width={600}><Row stackOnMobile={false} style={{ justifyContent: "center" }}>{button(199)}</Row></Page>)).toEqual([{ cells: [199], blocks: ["button 199px center"] }]);
-      // The text keeps its width in its markup.
-      const text = toDesign(<Email width={600}><Row stackOnMobile={false}><Text style={{ width: 200 }}>Text</Text></Row></Email>).design.body.rows[0].columns[0].contents[0].values;
-      expect(String(text.textJson)).toContain("width:200px");
-      // The Row's padding is around the child's block, above and below as at its sides, as a block's own is: read back
-      // and written again the block has the same padding around it, and the same template comes back.
-      for (const [Root, displayMode] of [[Email, "email"], [Page, "web"]] as const) {
-        const padded = <Root width={600}><Text>Before</Text><Row stackOnMobile={false} style={{ padding: [12, 16] }}><Divider style={{ width: 200 }} /></Row></Root>;
-        const first = toDesign(padded).design;
-        expect(first.body.rows[1].values.padding).toBe("0px 0px 0px 0px");
-        expect(first.body.rows[1].columns[0].contents[0].values.containerPadding).toBe("12px 16px");
-        const once = fromDesign(JSON.parse(JSON.stringify(first)), { displayMode });
-        const second = toDesign(once.element).design;
-        const line = second.body.rows.flatMap((row: any) => row.columns).flatMap((column: any) => column.contents).find((block: any) => block.type === "divider");
-        expect(line.values.containerPadding).toBe("12px 16px");
-        expect(fromDesign(JSON.parse(JSON.stringify(second)), { displayMode }).code).toBe(once.code);
-      }
-      // The Row's padding on phones is the block's there too, and the second trip gives the same template back.
-      for (const [Root, displayMode] of [[Email, "email"], [Page, "web"]] as const) {
-        const first = toDesign(<Root width={600}><Row stackOnMobile={false} style={{ padding: [12, 16], mobile: { padding: [4, 16] } }}><Divider style={{ width: 200 }} /></Row></Root>).design;
-        const [onPhones] = first.body.rows;
-        expect(onPhones.values.padding).toBe("0px 0px 0px 0px");
-        expect(onPhones.values._override?.mobile?.padding).toBeUndefined();
-        expect(onPhones.columns[0].contents[0].values.containerPadding).toBe("12px 16px");
-        expect(onPhones.columns[0].contents[0].values._override.mobile.containerPadding).toBe("4px 16px");
-        const once = fromDesign(JSON.parse(JSON.stringify(first)), { displayMode });
-        expect(fromDesign(JSON.parse(JSON.stringify(toDesign(once.element).design)), { displayMode }).code).toBe(once.code);
-      }
-      // The space around the Row is its block's too, which holds it on each device: the gap above it only where the
-      // child before it shows.
-      const afterHidden = toDesign(<Page width={600} style={{ gap: 24 }}><Text hidden={{ mobile: true }}>Gone</Text><Row stackOnMobile={false} style={{ padding: [12, 16] }}>{button(120)}</Row></Page>).design.body.rows[1];
-      expect(afterHidden.columns[0].contents[0].values.containerPadding).toBe("36px 16px 12px");
-      expect(afterHidden.columns[0].contents[0].values._override.mobile.containerPadding).toBe("12px 16px");
-      // Read back and written again, it's drawn the same: one column, the child as wide and at the same side.
-      const once = toDesign(<Page width={600}><Row stackOnMobile={false} style={{ justifyContent: "center" }}>{button(200)}</Row></Page>).design;
-      expect(rows(fromDesign(JSON.parse(JSON.stringify(once)), { displayMode: "web" }).element)).toEqual([{ cells: [600], blocks: ["button 200px center"] }]);
-    });
-
-    it("keeps the room as columns of space for a child the builder can't place in a whole column", () => {
-      const table = <Table style={{ width: 300 }}><TableRow><TableCell>A</TableCell></TableRow></Table>;
-      // A block of text and a table are at the left of their column, and the builder's email adds a text's padding to its width.
-      expect(
-        rows(
-          <Email width={600}>
-            <Row stackOnMobile={false} style={{ justifyContent: "end" }}><Text style={{ width: 200 }}>Text</Text></Row>
-            <Row stackOnMobile={false}><Text style={{ width: 200, padding: 12 }}>Text</Text></Row>
-            <Row stackOnMobile={false} style={{ justifyContent: "end" }}>{table}</Row>
-          </Email>
-        )
-      ).toEqual([
-        { cells: [400, 200], blocks: ["space", "paragraph fills left"] },
-        { cells: [200, 400], blocks: ["paragraph fills left", "space"] },
-        { cells: [300, 300], blocks: ["space", "table 100%"] },
-      ]);
-      // A table at the left keeps its own sizes in a whole column: 300px on every screen.
-      expect(rows(<Email width={600}><Row stackOnMobile={false}>{table}</Row></Email>)).toEqual([{ cells: [300], blocks: ["table 300px"] }]);
-      expect(rows(<Page width={600}><Row stackOnMobile={false}>{table}</Row></Page>)).toEqual([{ cells: [300], blocks: ["table 300px"] }]);
-      // A Row that stacks is one column a row on a phone, each as wide as the screen, as Elements' children are there.
-      expect(rows(<Email width={600}><Row>{button(200)}</Row></Email>)).toEqual([{ cells: [200, 400], blocks: ["button 100% left", "space"] }]);
-      // With no room, the child's column is all the Row, and it fills it.
-      expect(rows(<Email width={600}><Row stackOnMobile={false}>{button(600)}</Row></Email>)).toEqual([{ cells: [600], blocks: ["button 100% left"] }]);
-      // Wider than the narrowest phone with the Row's sides, the child narrows with its column, as Elements narrows it.
-      expect(rows(<Email width={600}><Row stackOnMobile={false}>{button(400)}</Row></Email>)).toEqual([{ cells: [400, 200], blocks: ["button 100% left", "space"] }]);
-      expect(rows(<Email width={600}><Row stackOnMobile={false} style={{ padding: [0, 16] }}>{button(300)}</Row></Email>)).toEqual([{ cells: [316, 284], blocks: ["button 100% left", "space"] }]);
-      expect(rows(<Page width={600}><Row stackOnMobile={false}><Text style={{ width: 400 }}>Text</Text></Row></Page>)).toEqual([{ cells: [400, 200], blocks: ["paragraph fills left", "space"] }]);
-      for (const Root of [Email, Page]) expect(rows(<Root width={600}><Row stackOnMobile={false} style={{ padding: [0, 10] }}>{button(300)}</Row></Root>)).toEqual([{ cells: [320], blocks: ["button 300px left"] }]);
-      // A Page's button the builder narrows itself, as Elements does: one whole column at any width.
-      expect(rows(<Page width={600}><Row stackOnMobile={false}>{button(400)}</Row></Page>)).toEqual([{ cells: [400], blocks: ["button 400px left"] }]);
-      expect(rows(<Page width={600}><Row stackOnMobile={false} style={{ padding: [0, 16], justifyContent: "end" }}>{button(300)}</Row></Page>)).toEqual([{ cells: [332], blocks: ["button 300px right"] }]);
-      // A List's width has no place in the builder's text: its column holds it.
-      expect(toDesign(<Email width={600}><Row stackOnMobile={false}><List style={{ width: 200 }}><ListItem>A</ListItem></List></Row></Email>).design.body.rows[0].cells).toEqual([200, 400]);
-      // A Button with a part hidden on phones is an HTML block of its own markup, which fills its column: its place
-      // and its width are its column's.
-      const partHidden = <Button href="https://example.test" style={{ width: 200 }}>A<Span hidden={{ mobile: true }}>B</Span></Button>;
-      expect(toDesign(<Page width={600}><Row stackOnMobile={false} style={{ justifyContent: "end" }}>{partHidden}</Row></Page>).design.body.rows[0].cells).toEqual([400, 200]);
-      // A child hidden on phones or on desktops comes back in a Column of its own, and a line with padding is placed
-      // with its padding: both keep their columns of space.
-      for (const Root of [Email, Page]) {
-        expect(toDesign(<Root width={600}><Row stackOnMobile={false} style={{ justifyContent: "center" }}><Button href="https://example.test" hidden={{ mobile: true }} style={{ width: 120 }}>A</Button></Row></Root>).design.body.rows[0].cells).toEqual([240, 120, 240]);
-      }
-      expect(toDesign(<Page width={600}><Row stackOnMobile={false} style={{ justifyContent: "end" }}><Divider style={{ width: 200, padding: 10 }} /></Row></Page>).design.body.rows[0].cells).toEqual([400, 200]);
-      // So is a Table the builder's table doesn't draw in a column as wide as the Row (a width over a narrower limit):
-      // in its own column beside the room it's the builder's table.
-      const limited = toDesign(<Page width={600}><Row stackOnMobile={false} style={{ padding: 20 }}><Table style={{ width: 600, maxWidth: 300 }}><TableRow><TableCell>A</TableCell></TableRow></Table></Row></Page>).design.body.rows[0];
-      expect(limited.cells).toEqual([320, 280]);
-      expect(limited.columns[0].contents[0].type).toBe("table");
-      // So is a Table the builder's table doesn't draw as it is (a half-transparent background).
-      const halfClear = <Table style={{ width: 300 }}><TableRow><TableCell style={{ backgroundColor: "rgba(255, 0, 0, 0.5)" }}>A</TableCell></TableRow></Table>;
-      for (const Root of [Email, Page]) expect(toDesign(<Root width={600}><Row stackOnMobile={false}>{halfClear}</Row></Root>).design.body.rows[0].cells).toEqual([300, 300]);
-    });
-
-    it("keeps several children's px widths in an Email where they fit the narrowest phone, the room giving way first", () => {
-      // The builder's email keeps a column as wide as what's in it and narrows the column of space: 120px each at 375px.
-      expect(rows(<Email width={600}><Row stackOnMobile={false} style={{ gap: 8 }}>{button(120, "Yes")}{button(120, "No")}</Row></Email>)).toEqual([{ cells: [124, 124, 352], blocks: ["button 120px left", "button 120px left", "space"] }]);
-      // Wider together than a 320px phone, Elements narrows them to fit it: the builder's columns do, each by its share.
-      expect(rows(<Email width={600}><Row stackOnMobile={false}>{button(200, "Yes")}{button(200, "No")}</Row></Email>)).toEqual([{ cells: [200, 200, 200], blocks: ["button 100% left", "button 100% left", "space"] }]);
-      // One hidden on desktops counts at its own width: on a phone it's there, and 120px and 500px don't fit.
-      expect(rows(<Email width={600}><Row stackOnMobile={false}>{button(120)}<Button href="https://example.test" hidden={{ desktop: true }} style={{ width: 500 }}>B</Button></Row></Email>)[0].blocks[0]).toBe("button 100% left");
-      // One that doesn't hold a px width (a Column) leaves them all their shares.
-      expect(rows(<Email width={600}><Row stackOnMobile={false}>{button(120)}<Column style={{ width: 100 }}><Text>A</Text></Column></Row></Email>)[0].blocks[0]).toBe("button 100% left");
-      // A Page's columns are shares of its window whatever they hold.
-      expect(rows(<Page width={600}><Row stackOnMobile={false} style={{ gap: 8 }}>{button(120, "Yes")}{button(120, "No")}</Row></Page>)).toEqual([{ cells: [124, 124, 352], blocks: ["button 100% left", "button 100% left", "space"] }]);
-    });
-  });
-
-  it("puts the room at the side a Row's direction leaves it, counted as the builder's rows run: the way the root does", () => {
-    const row = (Root: typeof Email | typeof Page, rootDir?: "rtl", rowDir?: "rtl" | "ltr", justifyContent?: "end", stackOnMobile?: false, flexWrap?: "wrap" | "words") =>
-      drawn(
-        toDesign(
-          <Root width={600} dir={rootDir}>
-            <Row dir={rowDir} stackOnMobile={stackOnMobile} style={{ justifyContent, flexWrap }}>
-              <Column style={{ width: 200 }}><Text>A</Text></Column>
-            </Row>
-          </Root>
-        ).design
-      );
-    // A right-to-left root: the builder's rows run right to left (its editor set to, unlayer.setTextDirection("rtl")),
-    // so the room after its columns is at the left, where a Row that starts at the right leaves it.
-    expect(row(Page, "rtl")).toEqual([200, "space 400"]);
-    expect(row(Email, "rtl")).toEqual([200, "space 400"]);
-    expect(row(Page, "rtl", undefined, "end")).toEqual(["space 400", 200]);
-    // An Email's Row that stacks draws `end` at the right, whatever its direction; one that stays side by side, at its end.
-    expect(row(Email, "rtl", undefined, "end")).toEqual([200, "space 400"]);
-    expect(row(Email, "rtl", undefined, "end", false)).toEqual(["space 400", 200]);
-    // A Row of a direction of its own, in a root of the other: its children at its own start, the room before or
-    // after the builder's columns, which run as the root does.
-    expect(row(Page, undefined, "rtl")).toEqual(["space 400", 200]);
-    expect(row(Email, undefined, "rtl")).toEqual(["space 400", 200]);
-    expect(row(Page, undefined, "rtl", "end")).toEqual([200, "space 400"]);
-    expect(row(Page, "rtl", "ltr")).toEqual(["space 400", 200]);
-    expect(row(Page, "rtl", "ltr", "end")).toEqual([200, "space 400"]);
-    // An Email's Row that wraps starts its children at the left and ends them at the right, whatever its direction;
-    // a Page's, at its own start.
-    for (const flexWrap of ["wrap", "words"] as const) {
-      expect(row(Email, undefined, "rtl", undefined, false, flexWrap), flexWrap).toEqual([200, "space 400"]);
-      expect(row(Email, undefined, "rtl", "end", false, flexWrap), flexWrap).toEqual(["space 400", 200]);
-      expect(row(Email, "rtl", undefined, undefined, false, flexWrap), flexWrap).toEqual(["space 400", 200]);
-      expect(row(Email, "rtl", undefined, "end", false, flexWrap), flexWrap).toEqual([200, "space 400"]);
-      expect(row(Page, undefined, "rtl", undefined, false, flexWrap), flexWrap).toEqual(["space 400", 200]);
-    }
-  });
-
-  it("gives the Row's sides, its padding and its lines there, to the builder's columns at them: its first column is at the right where the root runs right to left", () => {
-    const linesOf = (border: Values | undefined) => ["Left", "Right"].filter((side) => border?.[`border${side}Width`]).join(" and ").toLowerCase() || "none";
-    // Each of the builder's columns in turn: its cells, its side padding, the Row's side lines it draws, and on phones.
-    const sides = (Root: typeof Email | typeof Page, dir: "rtl" | undefined, children: React.ReactNode, justifyContent?: "end") => {
-      const { design } = toDesign(
-        <Root width={600} dir={dir}>
-          <Row style={{ padding: { top: 0, right: 40, bottom: 0, left: 10 }, border: { left: "2px solid #000000", right: "4px solid #000000" }, justifyContent }}>{children}</Row>
-        </Root>
-      );
-      const row = (design as any).body.rows[0];
-      return row.columns.map((column: any, c: number) => {
-        const { left, right } = sidesOf(column.values.padding);
-        const phone = column.values._override?.mobile?.border;
-        return `${isSpace(column) ? "space" : "child"} ${row.cells[c]}: padding ${left} and ${right}, lines ${linesOf(column.values.border)}${phone ? `, on phones ${linesOf(phone)}` : ""}`;
+      const withRoom = written(toDesign(row("25%")).design);
+      expect(withRoom).toEqual({
+        cells: [168, 168, 264],
+        columns: [
+          { padding: "0px 10px 0px 16px", override: { mobile: { padding: "0px 16px" } }, blocks: ["paragraph fills"] },
+          { padding: "0px 16px 0px 10px", override: { mobile: { padding: "20px 16px 0px" } }, blocks: ["paragraph fills"] },
+          { padding: "0px", blocks: ["space"] },
+        ],
       });
+      // The same padding, on desktops and on phones, as the columns of a Row its children fill.
+      expect(withRoom.columns.slice(0, 2)).toEqual(written(toDesign(row(undefined)).design).columns);
+    });
+
+    it("reads the room back as nothing a reader of the plain text gets: the same words, no line", async () => {
+      for (const [mode, Root] of [["email", Email], ["web", Page]] as const) {
+        const template = (
+          <Root width={600}>
+            <Text>Before</Text>
+            <Row style={{ justifyContent: "center" }}><Column style={{ width: "50%" }}><Text>Middle</Text></Column></Row>
+            <Text>After</Text>
+          </Root>
+        );
+        const { design } = toDesign(template);
+        expect(design.body.rows[1].columns).toHaveLength(3);
+        const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: mode }).element;
+        const words = (await render(template)).text;
+        expect(words).toBe("Before\n\nMiddle\n\nAfter");
+        expect((await render(back)).text).toBe(words);
+      }
+    });
+
+    it("reads a column of space back as a Column holding its Html block, which is written again as it was, in a Document too", () => {
+      for (const [displayMode, Root] of [["email", Email], ["web", Page], ["document", Document]] as const) {
+        const first = toDesign(<Root {...wide(Root)}><Row style={{ justifyContent: "end" }}>{half}</Row></Root>);
+        const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode });
+        expect(back.code).toContain("<Html");
+        const second = toDesign(back.element);
+        // Not an Html block of the template's, which a Document's report has a line for and the text around it styles.
+        expect(second.report).toEqual(first.report);
+        expect(written(second.design)).toEqual(written(first.design));
+        expect(second.design.body.rows[0].columns[0].contents[0].values.html).toBe(NO_HEIGHT);
+      }
+    });
+
+    it("adds no column where the children take the whole Row", () => {
+      for (const template of [
+        <Email width={600}><Row><Column><Text>B</Text></Column></Row></Email>,
+        <Email width={600}><Row><Column style={{ width: "50%" }}>{table}</Column><Text>B</Text></Row></Email>,
+        <Email width={600}><Row style={{ gap: 20, padding: [0, 10] }}><Column style={{ width: 280 }}><Text>A</Text></Column><Column style={{ width: 280 }}><Text>B</Text></Column></Row></Email>,
+        // A px or less is what rounding widths leaves (a flexible child's, laid out in whole px), not room.
+        <Email width={600}><Row><Column style={{ width: 599 }}><Text>B</Text></Column></Row></Email>,
+      ]) {
+        const { design, report } = toDesign(template);
+        expect(report).toEqual([]);
+        expect(design.body.rows[0].columns.some(isSpace)).toBe(false);
+      }
+    });
+
+    it("fills its column with a child the Row sizes that isn't a Column, as Elements draws it in its cell, not at its width again", () => {
+      const first = (child: React.ReactElement, beside?: boolean) => {
+        const { design, report } = toDesign(
+          <Email width={600}>
+            <Row>
+              {child}
+              {beside ? <Text style={{ width: "25%" }}>Beside</Text> : null}
+            </Row>
+          </Email>
+        );
+        expect(report).toEqual([]);
+        expect(design.body.rows[0].columns.some(isSpace)).toBe(true);
+        return { cells: design.body.rows[0].cells, values: design.body.rows[0].columns[0].contents[0].values };
+      };
+      for (const beside of [false, true]) {
+        // 300px of the Row: its column, which the button fills, not half of it.
+        const button = first(<Button href="https://x.test" style={{ width: "50%" }}>Go</Button>, beside);
+        expect(button.cells).toEqual(beside ? [300, 150, 150] : [300, 300]);
+        expect(button.values.size).toEqual({ autoWidth: false, width: "100%" });
+        const image = first(<Image src="https://x.test/a.png" alt="" style={{ width: 200 }} />, beside);
+        expect(image.cells).toEqual(beside ? [200, 150, 250] : [200, 400]);
+        expect(image.values.src).toMatchObject({ autoWidth: false, maxWidth: "100%" });
+        expect(first(<Divider style={{ width: "50%" }} />, beside).values.width).toBe("100%");
+      }
+      // A limit in px is its own, not a size the Row gave it: the Row makes its column that wide, and it keeps the limit.
+      const limited = first(<Button href="https://x.test" style={{ width: "50%", maxWidth: 200 }}>Go</Button>);
+      expect(limited.cells).toEqual([200, 400]);
+      expect(limited.values.size).toEqual({ autoWidth: false, width: "100%" });
+      // An image that only a limit in px sizes is as wide as that in Elements, where the builder's own is as wide as its
+      // file: it fills its column.
+      const capped = first(<Image src={{ src: "https://x.test/a.png", width: 100, height: 100 }} alt="" style={{ maxWidth: 200 }} />);
+      expect(capped.cells).toEqual([200, 400]);
+      expect(capped.values.src).toMatchObject({ autoWidth: false, maxWidth: "100%" });
+      // So does a Button that only a limit in px sizes, where the builder's own is as wide as its label.
+      const cappedButton = first(<Button href="https://x.test" style={{ maxWidth: 200 }}>Go</Button>);
+      expect(cappedButton.cells).toEqual([200, 400]);
+      expect(cappedButton.values.size).toEqual({ autoWidth: false, width: "100%" });
+      // What the builder holds as an HTML block of its own markup fills its cell too: a Button with a part hidden on phones.
+      const locked = toDesign(<Email width={600}><Row><Button href="https://x.test" style={{ width: "50%" }}>A<Span hidden={{ mobile: true }}>B</Span></Button></Row></Email>);
+      expect(locked.design.body.rows[0].cells).toEqual([300, 300]);
+      expect(locked.design.body.rows[0].columns[0].contents[0].type).toBe("html");
+      // What takes no width of its own goes as it is, an HTML block of its markup in its column: your own element whose
+      // markup has the width.
+      const Half = defineElement({ type: "acme.Half", label: "Half", props: {}, render: () => <Text style={{ width: "50%" }}>Half</Text> });
+      const own = toDesign(<Email width={600}><Row><Half /></Row></Email>);
+      expect(written(own.design)).toEqual({ cells: [300, 300], columns: [{ padding: "0px", blocks: ["html fills"] }, { padding: "0px", blocks: ["space"] }] });
+      // One the Row sizes by its flex alone is given no width either.
+      const Card = defineElement({ type: "acme.Card", label: "Card", props: {}, render: () => <Text style={{ width: "25%" }}>Card</Text> });
+      expect(written(toDesign(<Email width={600}><Row><Card style={{ flex: "none" }} /></Row></Email>).design)).toEqual({ cells: [150, 450], columns: [{ padding: "0px", blocks: ["html fills"] }, { padding: "0px", blocks: ["space"] }] });
+      // Its markup keeps the tokens of the Row around it.
+      const Tinted = defineElement({ type: "acme.Tinted", label: "Tinted", props: {}, render: () => <Text style={{ width: "25%", color: token("colors.accent") }}>Tinted</Text> });
+      const tinted = toDesign(<Email width={600} theme={{ colors: { accent: "#ff0000" } }}><Row tokens={{ colors: { accent: "#0000ff" } }}><Tinted style={{ flex: "none" }} /></Row></Email>);
+      expect(tinted.design.body.rows[0].cells).toEqual([150, 450]);
+      expect(String(tinted.design.body.rows[0].columns[0].contents[0].values.html)).toContain("color:#00f");
+      expect(String(tinted.design.body.rows[0].columns[0].contents[0].values.html)).not.toContain("color:red");
+      // In a Row its children fill, a child goes as it is, with its own sizes.
+      const filled = toDesign(<Email width={600}><Row><Button href="https://x.test" style={{ width: "50%" }}>Go</Button><Text>Beside</Text></Row></Email>);
+      expect(filled.report).toEqual([]);
+      expect(written(filled.design)).toEqual({ cells: [300, 300], columns: [{ padding: "0px", blocks: ["button 50%"] }, { padding: "0px", blocks: ["paragraph fills"] }] });
+    });
+
+    it("says nothing of a width for a child the Row sizes without one: a Link around an Image, as wide as the image", () => {
+      const { design, report } = toDesign(
+        <Email width={600}>
+          <Row>
+            <Link href="https://x.test" style={{ flex: "none" }}>
+              <Image src={{ src: "https://x.test/a.png", width: 100, height: 100 }} alt="" />
+            </Link>
+            <Column style={{ width: "25%" }}><Text>B</Text></Column>
+          </Row>
+        </Email>
+      );
+      // The Link is its column, as wide as its image: 100px of the row, and no width of the template's left out.
+      expect(design.body.rows[0].cells).toEqual([100, 150, 350]);
+      expect(design.body.rows[0].columns[0].contents[0].type).toBe("image");
+      expect(report).toEqual([]);
+    });
+
+    it("gives a block of text the Row sizes no width of its own, which the builder's email would add its padding and its border to", () => {
+      const first = (child: React.ReactElement, Root: typeof Email | typeof Page = Email): Values => {
+        const { design, report } = toDesign(
+          <Root width={600}>
+            <Row>{child}</Row>
+          </Root>
+        );
+        expect(report).toEqual([]);
+        return { cells: design.body.rows[0].cells, ...design.body.rows[0].columns[0].contents[0].values };
+      };
+      const ownWidth = /[";]width:/;
+      // Its padding alone is its block's space in its column, as in a stack: its column is as wide as Elements' cell.
+      const padded = first(<Text style={{ width: "50%", padding: 20 }}>A</Text>);
+      expect(padded.cells).toEqual([300, 300]);
+      expect(padded.containerPadding).toBe("20px");
+      expect(padded.textJson).not.toMatch(ownWidth);
+      // A box of its own (a background, a border) keeps its padding inside it, and fills its column as a block does.
+      for (const Root of [Email, Page]) {
+        const painted = first(<Text style={{ width: "50%", padding: 12, backgroundColor: "#ccddff" }}>A</Text>, Root);
+        expect(painted.cells).toEqual([300, 300]);
+        expect(painted.textJson).toContain("background-color:#ccddff;padding:12px");
+        expect(painted.textJson).not.toMatch(ownWidth);
+      }
+      expect(first(<Text style={{ width: "50%", border: "4px solid #000000" }}>A</Text>).textJson).not.toMatch(ownWidth);
+      expect(first(<Heading level={2} style={{ width: "50%", padding: 12, backgroundColor: "#eeeeee" }}>A</Heading>).text).toBe(`<span style="display:block;background-color:#eeeeee;padding:12px">A</span>`);
+      // A limit in px is the text's own, and stays.
+      const limited = first(<Text style={{ width: "50%", maxWidth: 200, padding: 12, backgroundColor: "#eeeeee" }}>A</Text>);
+      expect(limited.cells).toEqual([200, 400]);
+      expect(limited.textJson).toMatch(/max-width:200px/);
+    });
+  });
+
+  describe("any other Row, whose columns fill the builder's row as before, and the report says why", () => {
+    /** The first builder row as written, and the report but a Document's line about its page. */
+    const filled = (template: React.ReactElement, row = 0) => {
+      const { design, report } = toDesign(template);
+      expect(design.body.rows.flatMap((made: any) => made.columns).some(isSpace)).toBe(false);
+      return { ...written(design, row), report: withoutPage(report) };
     };
-    const narrow = <Column style={{ width: 200 }}><Text>A</Text></Column>;
-    const filling = [<Column key="a" style={{ flex: 1 }}><Text>A</Text></Column>, <Column key="b" style={{ flex: 1 }}><Text>B</Text></Column>];
-    for (const Root of [Email, Page]) {
-      const name = Root === Email ? "Email" : "Page";
-      // Left to right, as before: the first column at the Row's left, the room after it with the Row's right side.
-      expect(sides(Root, undefined, narrow), name).toEqual(["child 212: padding 10 and 0, lines left, on phones left and right", "space 388: padding 0 and 0, lines right"]);
-      expect(sides(Root, undefined, filling), name).toEqual(["child 284: padding 10 and 0, lines left", "child 316: padding 0 and 40, lines right"]);
-      // Right to left: the first column at the Row's right, with its right side.
-      expect(sides(Root, "rtl", narrow), name).toEqual(["child 244: padding 0 and 40, lines right, on phones left and right", "space 356: padding 0 and 0, lines left"]);
-      expect(sides(Root, "rtl", filling), name).toEqual(["child 316: padding 0 and 40, lines right", "child 284: padding 10 and 0, lines left"]);
-    }
-    // The room first, at the right: the Row's right side is its column of space's.
-    expect(sides(Page, "rtl", narrow, "end")).toEqual(["space 388: padding 0 and 0, lines right", "child 212: padding 10 and 0, lines left, on phones left and right"]);
+    const text = { padding: "0px", blocks: ["paragraph fills"] };
+
+    it("a child with no width, which has the least share a column can", () => {
+      expect(filled(<Email width={600}><Row><Column style={{ width: 0 }}><Text>Z</Text></Column>{half}</Row></Email>)).toEqual({ cells: [1, 300], columns: [text, text], report: [noRoom("a child with no width")] });
+    });
+
+    it("a Row that runs right to left, by the root's dir or its own, or leaves its direction to its words", () => {
+      expect(filled(<Email width={600} dir="rtl"><Row style={{ padding: [0, 20] }}><Column style={{ width: 200 }}><Text>A</Text></Column></Row></Email>)).toEqual({
+        cells: [240],
+        columns: [{ padding: "0px 20px", blocks: ["paragraph fills"] }],
+        report: [noRoom("a Row that runs right to left")],
+      });
+      const dir = "root.children[0]: the builder's row has no place for props.dir: left out";
+      for (const own of ["rtl", "auto"] as const) {
+        expect(filled(<Page width={600}><Row dir={own}>{half}</Row></Page>)).toEqual({ cells: [300], columns: [text], report: [dir, noRoom("a Row that runs right to left")] });
+      }
+      // A Row that says left to right in a root that runs the other way is still one the builder's editor runs its way.
+      expect(filled(<Email width={600} dir="rtl"><Row dir="ltr">{half}</Row></Email>)).toEqual({ cells: [300], columns: [text], report: [dir, noRoom("a Row that runs right to left")] });
+    });
+
+    it("a Row with a border, which is its columns' in the builder, or with one on phones", () => {
+      const lines = { borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor: "#000000", borderRightWidth: "1px", borderRightStyle: "solid", borderRightColor: "#000000", borderBottomWidth: "1px", borderBottomStyle: "solid", borderBottomColor: "#000000", borderLeftWidth: "1px", borderLeftStyle: "solid", borderLeftColor: "#000000" };
+      expect(filled(<Email width={600}><Row style={{ border: { top: line, right: line, bottom: line, left: line } }}>{half}</Row></Email>)).toEqual({
+        cells: [299],
+        columns: [{ padding: "0px", border: lines, blocks: ["paragraph fills"] }],
+        report: [noRoom("a Row with a border")],
+      });
+      // One that draws no line is its columns' all the same.
+      const none = filled(<Page width={600}><Row style={{ border: { width: 0, style: "solid", color: "#ff0000" } }}>{half}</Row></Page>);
+      expect(none.cells).toEqual([300]);
+      expect(none.columns[0].border).toMatchObject({ borderLeftWidth: "0px", borderLeftColor: "#ff0000" });
+      expect(none.report).toEqual([noRoom("a Row with a border")]);
+      expect(filled(<Email width={600}><Row style={{ mobile: { border: { top: line } } }}>{half}</Row></Email>)).toEqual({
+        cells: [300],
+        columns: [text],
+        report: ["root.children[0]: the builder's row has no border on phones: left out", noRoom("a Row with a border")],
+      });
+    });
+
+    it("a Row narrower than the builder's row, by a size of its own or by what's around it", () => {
+      expect(filled(<Email width={600}><Row style={{ width: 300 }}>{half}</Row></Email>)).toEqual({ cells: [150], columns: [text], report: [noRoom("a Row narrower than the builder's row")] });
+      expect(filled(<Email width={600}><Row style={{ maxWidth: 400 }}>{half}</Row></Email>)).toEqual({ cells: [200], columns: [text], report: [noRoom("a Row narrower than the builder's row")] });
+      // A size of its own that leaves it as wide here is one too: the Row is that wide by it, not by its place.
+      expect(filled(<Email width={600}><Row style={{ maxWidth: 600 }}>{half}</Row></Email>)).toEqual({ cells: [300], columns: [text], report: [noRoom("a Row narrower than the builder's row")] });
+      // A Section's lines at its sides are around its Row, which the space around the Row doesn't count.
+      const sides = { left: { width: 2, style: "solid", color: "#000000" }, right: { width: 2, style: "solid", color: "#000000" } } as const;
+      expect(filled(<Email width={600}><Section style={{ border: sides }}><Row>{half}</Row></Section></Email>)).toEqual({ cells: [298], columns: [text], report: [noRoom("a Row narrower than the builder's row", "root.children[0].children[0]")] });
+    });
+
+    it("an email wider than the builder makes one, where a px width would be a share of a narrower row", () => {
+      const { design, report } = toDesign(<Email width={1000}><Row><Button href="https://x.test" style={{ width: 200 }}>Go</Button></Row></Email>);
+      expect(written(design)).toEqual({ cells: [200], columns: [{ padding: "0px", blocks: ["button 200px"] }] });
+      expect(report).toContain(noRoom("an email wider than the builder's 900px"));
+      // At the widest it makes, the Row keeps its room.
+      expect(drawn(toDesign(<Email width={900}><Row><Button href="https://x.test" style={{ width: 200 }}>Go</Button></Row></Email>).design)).toEqual(["200 at 0", "space 700"]);
+    });
+
+    it("a Row that stays side by side on phones, in an Email and a Page: its child goes as it is, with its own sizes", () => {
+      expect(filled(<Email width={600}><Row stackOnMobile={false}><Button href="https://x.test" style={{ width: 200 }}>Go</Button></Row></Email>)).toEqual({
+        cells: [200],
+        columns: [{ padding: "0px", blocks: ["button 200px"] }],
+        report: [noRoom("a Row that stays side by side on phones")],
+      });
+      expect(filled(<Email width={600}><Row stackOnMobile={false}><Button href="https://x.test" style={{ width: "50%" }}>Go</Button><Text style={{ width: "25%" }}>Beside</Text></Row></Email>)).toEqual({
+        cells: [300, 150],
+        columns: [{ padding: "0px", blocks: ["button 50%"] }, text],
+        report: [noRoom("a Row that stays side by side on phones")],
+      });
+      expect(filled(<Page width={600}><Row stackOnMobile={false} style={{ justifyContent: "center" }}>{half}</Row></Page>)).toEqual({ cells: [300], columns: [text], report: [noRoom("a Row that stays side by side on phones")] });
+      // Its phone width is taken as it's written, and nothing more is said of it.
+      const phone = toDesign(<Page width={600}><Row stackOnMobile={false}><Button href="https://x.test" style={{ width: 300, mobile: { width: "100%" } }}>Go</Button></Row></Page>);
+      expect(phone.report).toEqual([noRoom("a Row that stays side by side on phones")]);
+      expect(phone.design.body.rows[0].columns[0].contents[0].values._override.mobile.size).toEqual({ autoWidth: false, width: "100%" });
+      // A Document has no phones: its Row keeps its room either way.
+      expect(drawn(toDesign(<Document><Row stackOnMobile={false}>{half}</Row></Document>).design)).toEqual(["349 at 0", "space 349"]);
+    });
+
+    it("a Page with its own phone breakpoint, where Elements stacks the Row at another width than the builder does", () => {
+      const leftOut = "root: the builder's body has no place for props.breakpoints: left out";
+      expect(filled(<Page width={600} breakpoints={{ mobile: 560 }}><Row>{half}</Row></Page>)).toEqual({ cells: [300], columns: [text], report: [noRoom("a Page with its own phone breakpoint"), leftOut] });
+      expect(filled(<Page width={600} breakpoints={{ mobile: 320 }}><Row>{half}</Row></Page>)).toEqual({ cells: [300], columns: [text], report: [noRoom("a Page with its own phone breakpoint"), leftOut] });
+      // The builder's own width: the Row keeps its room.
+      expect(drawn(toDesign(<Page width={600} breakpoints={{ mobile: 480 }}><Row>{half}</Row></Page>).design)).toEqual(["300 at 0", "space 300"]);
+    });
+
+    it("a child hidden on phones or on desktops", () => {
+      const hiddenOnPhones = { mobile: { hideMobile: true } };
+      expect(filled(<Email width={600}><Row><Column style={{ width: "25%" }} hidden={{ mobile: true }}><Text>D</Text></Column><Column style={{ width: "25%" }}><Text>E</Text></Column></Row></Email>)).toEqual({
+        cells: [150, 150],
+        columns: [{ ...text, override: hiddenOnPhones }, text],
+        report: [noRoom("a child hidden on a device")],
+      });
+      // One hidden on desktops has the least share a column can.
+      expect(filled(<Email width={600}><Row>{half}<Column hidden={{ desktop: true }}><Text>P</Text></Column></Row></Email>)).toEqual({
+        cells: [300, 1],
+        columns: [text, { ...text, override: { desktop: { hideDesktop: true } } }],
+        report: [noRoom("a child hidden on a device")],
+      });
+      // An element of yours whose markup is hidden on phones is hidden there too.
+      const Hidden = defineElement({ type: "acme.Hidden", label: "Hidden", props: {}, render: () => <Text hidden={{ mobile: true }} style={{ width: "25%" }}>H</Text> });
+      const own = filled(<Email width={600}><Row><Hidden /><Column style={{ width: "25%" }}><Text>E</Text></Column></Row></Email>);
+      expect(own.cells).toEqual([150, 150]);
+      expect(own.report).toContain(noRoom("a child hidden on a device"));
+      // A Row that shows none of its children on desktops has no room there: nothing to say.
+      expect(filled(<Email width={600}><Row><Column hidden={{ desktop: true }}><Text>P</Text></Column></Row></Email>).report).toEqual([]);
+    });
+
+    it("a width that isn't a share, in a Page, whose columns narrow with the window: in px, limited in px, an image's own, or none", () => {
+      const why = [noRoom("a width that isn't a share, in a Page")];
+      expect(filled(<Page width={600}><Row><Column style={{ width: 200 }}><Text>A</Text></Column></Row></Page>)).toEqual({ cells: [200], columns: [text], report: why });
+      expect(filled(<Page width={600}><Row><Column style={{ width: "50%", maxWidth: 250 }}><Text>A</Text></Column></Row></Page>)).toEqual({ cells: [250], columns: [text], report: why });
+      expect(filled(<Page width={600}><Row><Column style={{ maxWidth: "50%" }}><Text>A</Text></Column></Row></Page>)).toEqual({ cells: [300], columns: [text], report: why });
+      expect(filled(<Page width={600}><Row><Image src={{ src: "https://x.test/a.png", width: 252, height: 128 }} alt="" style={{ flex: "none" }} /></Row></Page>)).toEqual({ cells: [252], columns: [{ padding: "0px", blocks: ["image auto"] }], report: why });
+      expect(filled(<Page width={600}><Row style={{ justifyContent: "end" }}><Button href="https://x.test" style={{ width: 200 }}>Go</Button></Row></Page>)).toEqual({ cells: [200], columns: [{ padding: "0px", blocks: ["button 200px"] }], report: why });
+      // One share beside it isn't enough.
+      expect(filled(<Page width={600}><Row>{half}<Column style={{ width: 100 }}><Text>B</Text></Column></Row></Page>)).toEqual({ cells: [300, 100], columns: [text, text], report: why });
+    });
+
+    it("a child that isn't a Column with a width that isn't a share, in a Document, whose page the builder draws narrower on some plans", () => {
+      const why = [noRoom("a width that isn't a share, in a Document")];
+      expect(filled(<Document><Row><Button href="https://x.test" style={{ width: 200 }}>Go</Button></Row></Document>)).toEqual({ cells: [200], columns: [{ padding: "0px", blocks: ["button 200px"] }], report: why });
+      expect(filled(<Document><Row>{half}<Button href="https://x.test" style={{ maxWidth: 100 }}>Go</Button></Row></Document>).report).toEqual(why);
+      // An Svg, whose size is its props, goes as it is too.
+      const drawing = filled(<Document><Row><Svg width={200} height={100}><Rect width={200} height={100} /></Svg></Row></Document>);
+      expect(drawing.cells).toEqual([200]);
+      expect(drawing.report).toContain(why[0]);
+      // A share keeps its room, and so does a Column of any width.
+      expect(drawn(toDesign(<Document><Row><Button href="https://x.test" style={{ width: "50%" }}>Go</Button></Row></Document>).design)).toEqual(["349 at 0", "space 349"]);
+      expect(drawn(toDesign(<Document><Row><Column style={{ width: 200 }}><Text>A</Text></Column></Row></Document>).design)).toEqual(["200 at 0", "space 498"]);
+    });
+
+    it("a Divider with a width in a Page or a Document, which place its line by its text's alignment; alone in its Row, nothing is said", () => {
+      const why = [noRoom("a Divider placed by its text's alignment")];
+      expect(filled(<Page width={600}><Row><Divider style={{ width: "25%" }} /><Column style={{ width: "25%" }}><Text>A</Text></Column></Row></Page>)).toEqual({ cells: [150, 150], columns: [{ padding: "0px", blocks: ["divider 25%"] }, text], report: why });
+      expect(filled(<Document><Row><Divider style={{ width: "50%" }} /><Column style={{ width: 100 }}><Text>A</Text></Column></Row></Document>)).toEqual({ cells: [349, 100], columns: [{ padding: "0px", blocks: ["divider 50%"] }, text], report: why });
+      // Alone, its line is in a whole column where Elements draws it.
+      expect(filled(<Page width={600}><Row><Divider style={{ width: "50%" }} /></Row></Page>)).toEqual({ cells: [300], columns: [{ padding: "0px", blocks: ["divider 50%"] }], report: [] });
+      expect(filled(<Document><Row><Divider style={{ width: 200 }} /></Row></Document>)).toEqual({ cells: [200], columns: [{ padding: "0px", blocks: ["divider 200px"] }], report: [] });
+      // So is one in px in a Page, whose width isn't a share either.
+      expect(filled(<Page width={600}><Row style={{ textAlign: "center" }}><Divider style={{ width: 200 }} /></Row></Page>)).toEqual({ cells: [200], columns: [{ padding: "0px", blocks: ["divider 200px"] }], report: [] });
+      // Any other reason is still said.
+      expect(filled(<Page width={600}><Row stackOnMobile={false}><Divider style={{ width: 200 }} /></Row></Page>).report).toEqual([noRoom("a Row that stays side by side on phones")]);
+      // An Email's is its column, which it fills.
+      expect(written(toDesign(<Email width={600}><Row><Divider style={{ width: "50%" }} /></Row></Email>).design)).toEqual({ cells: [300, 300], columns: [{ padding: "0px", blocks: ["divider 100%"] }, { padding: "0px", blocks: ["space"] }] });
+    });
+
+    it("says one reason for a Row, the first of them that holds", () => {
+      const { report } = toDesign(
+        <Page width={600} dir="rtl">
+          <Row stackOnMobile={false} style={{ border: line, width: 500 }}>
+            <Divider style={{ width: 200 }} hidden={{ mobile: true }} />
+          </Row>
+        </Page>
+      );
+      expect(report).toEqual([noRoom("a Row that runs right to left")]);
+      const next = (template: React.ReactElement) => toDesign(template).report.filter((said) => said.includes("no room beside"));
+      expect(next(<Page width={600}><Row stackOnMobile={false} style={{ border: line, width: 500 }}><Divider style={{ width: 200 }} hidden={{ mobile: true }} /></Row></Page>)).toEqual([noRoom("a Row with a border")]);
+      expect(next(<Page width={600}><Row stackOnMobile={false} style={{ width: 500 }}><Divider style={{ width: 200 }} hidden={{ mobile: true }} /></Row></Page>)).toEqual([noRoom("a Row narrower than the builder's row")]);
+      expect(next(<Page width={600}><Row stackOnMobile={false}><Divider style={{ width: 200 }} hidden={{ mobile: true }} /></Row></Page>)).toEqual([noRoom("a Row that stays side by side on phones")]);
+      expect(next(<Page width={600} breakpoints={{ mobile: 560 }}><Row><Divider style={{ width: 200 }} hidden={{ mobile: true }} /></Row></Page>)).toEqual([noRoom("a Page with its own phone breakpoint")]);
+      expect(next(<Page width={600}><Row><Divider style={{ width: 200 }} hidden={{ mobile: true }} /></Row></Page>)).toEqual([noRoom("a child hidden on a device")]);
+      expect(next(<Page width={600}><Row><Divider style={{ width: 200 }} /><Column style={{ width: "25%" }}><Text>A</Text></Column></Row></Page>)).toEqual([noRoom("a width that isn't a share, in a Page")]);
+    });
   });
 });
 
-/** A border as the builder's column has it: each side's width, style and color. */
-function builderBorderOf(lines: Record<string, { width: number; style: string; color: string }>): Values {
-  const out: Values = {};
-  for (const side of ["top", "right", "bottom", "left"]) {
-    const line = lines[side];
-    if (!line) continue;
-    const name = side[0].toUpperCase() + side.slice(1);
-    Object.assign(out, { [`border${name}Width`]: `${line.width}px`, [`border${name}Style`]: line.style, [`border${name}Color`]: line.color });
-  }
-  return out;
-}
-
 describe("a Table", () => {
   const tables = (design: any) => blocks(design).filter((content) => content.type === "table");
+  const PHONES = "a Table in a Row with room beside it keeps its width in the builder's table on phones, where the columns stack and Elements' fills the screen";
   /** A cell's words, as the builder's editor writes its rich text out. */
   const words = (cell: Values) => textJsonHtml(cell.textJson).html.replace(/<[^>]+>/g, "");
   /** What's said of the table: a Document's page has a line of its own, which "toDesign" holds. */
@@ -1511,16 +1370,15 @@ describe("a Table", () => {
       expect(report, Root.name).toEqual([]);
       expect(toDesign(inRow(Root, {}, false)).report, Root.name).toEqual([]);
     }
-    // A Document's row doesn't narrow: its column is half of the row's own width, which the table fills.
-    for (const [row, half] of [[{}, 349], [{ width: 1000 }, 500]] as const) {
+    // A Document's row doesn't narrow: half of it, in px, of the row's own width.
+    for (const [row, half] of [[{}, "349px"], [{ width: 1000 }, "500px"]] as const) {
       const { design, report } = toDesign(inRow(Document, row));
       expect(withoutPage(report), JSON.stringify(row)).toEqual([]);
-      expect(design.body.rows[0].cells, JSON.stringify(row)).toEqual([half, half]);
-      expect(tables(design)[0].values.maxWidth, JSON.stringify(row)).toBe("100%");
+      expect(tables(design)[0].values.maxWidth, JSON.stringify(row)).toBe(half);
     }
   });
 
-  describe("in a Row whose children leave room beside it, which a column of space takes", () => {
+  describe("in a plain Row whose children leave room beside it, which a column of space takes", () => {
     const cells = (
       <TableRow>
         <TableCell>A</TableCell>
@@ -1546,8 +1404,10 @@ describe("a Table", () => {
         const name = `${root} ${width}`;
         expect(design.body.rows[0].cells, name).toEqual(Root === Document ? [349, 349] : [300, 300]);
         fills(design);
-        // On phones, where the columns stack, the column of space is hidden and the table fills the screen, as Elements'.
+        // On phones, where the columns stack, the column of space takes no height and the table fills the screen, as Elements'.
         expect(withoutPage(report), name).toEqual([]);
+        expect(design.body.rows[0].columns[1].contents.map((content: any) => content.type), name).toEqual(["html"]);
+        expect(design.body.rows[0].columns[1].values._override, name).toBeUndefined();
       }
     });
 
@@ -1577,8 +1437,8 @@ describe("a Table", () => {
       );
       expect(beside.design.body.rows[0].cells).toEqual([150, 150, 300]);
       fills(beside.design);
-      // In a 20px Section padding, a Row of 10px padding and gap: half of the Row's 540px inside its padding, 270px, with
-      // the 30px at its side; the room's column the same, with the 30px at the other.
+      // In a 20px Section padding, a Row of 10px padding and gap: half of the Row's 540px inside its padding, 270px, in a
+      // column that has the 30px at each of the Row's sides too, as the Row's only child; the room's column is the 270px left.
       const padded = toDesign(
         <Page width={600}>
           <Section style={{ padding: 20 }}>
@@ -1588,104 +1448,9 @@ describe("a Table", () => {
           </Section>
         </Page>
       );
-      expect(padded.design.body.rows[0].cells).toEqual([300, 300]);
+      expect(padded.design.body.rows[0].cells).toEqual([330, 270]);
+      expect(padded.design.body.rows[0].columns.map((column: any) => column.values.padding)).toEqual(["0px 30px", "0px"]);
       fills(padded.design);
-    });
-
-    it("keeps each of a Page's Table's sizes in its own unit where it's alone in a Row that stays side by side, so a px cap still caps a % width as the window narrows", () => {
-      // One whole column, the table at its left with its own sizes: as wide in every window as Elements keeps it. In a
-      // column that's its share of the row, a 300px table would be 187.5px at 375px, and 50% capped at 200px, 125px.
-      const inRow = (style: Record<string, unknown>) => {
-        const { design, report } = toDesign(
-          <Page width={600}>
-            <Row stackOnMobile={false}>
-              <Table style={style}>{cells}</Table>
-            </Row>
-          </Page>
-        );
-        expect(report).toEqual([]);
-        expect(design.body.rows[0].columns).toHaveLength(1);
-        return tables(design)[0].values;
-      };
-      expect(inRow({ width: "50%", maxWidth: 200 })).toMatchObject({ width: "50%", maxWidth: "200px" });
-      expect(inRow({ width: 300, maxWidth: "100%" })).toMatchObject({ width: "300px", maxWidth: "100%" });
-      // A px width alone is never wider than its column, as in Elements' Row: not an HTML block for a narrow window.
-      expect(inRow({ width: 300 })).toMatchObject({ width: "300px", maxWidth: "100%" });
-    });
-
-    it("gives a Page's Table beside another child a column as wide as its sizes make it at the Page's width, a px cap's too", () => {
-      // A % past a px cap beside another child: the cap's 200px, the room after the 150px beside it.
-      const { design, report } = toDesign(
-        <Page width={600}>
-          <Row stackOnMobile={false}>
-            <Table style={{ width: "100%", maxWidth: 200 }}>{cells}</Table>
-            <Text style={{ width: "25%" }}>Beside</Text>
-          </Row>
-        </Page>
-      );
-      expect(report).toEqual([]);
-      expect(design.body.rows[0].cells).toEqual([200, 150, 250]);
-      fills(design);
-    });
-
-    it("counts the least share the builder gives a column hidden on desktop out of the room", () => {
-      // Five columns hidden on desktop have 1 each: the room's column is 535, so the table's 60 is 10% of the 600.
-      const { design } = toDesign(
-        <Page width={600}>
-          <Row stackOnMobile={false}>
-            <Table style={{ width: "10%" }}>{cells}</Table>
-            {[1, 2, 3, 4, 5].map((i) => (
-              <Text key={i} hidden={{ desktop: true }}>
-                Hidden
-              </Text>
-            ))}
-          </Row>
-        </Page>
-      );
-      expect(design.body.rows[0].cells).toEqual([60, 1, 1, 1, 1, 1, 535]);
-      fills(design);
-    });
-
-    it("counts the Row's lines at its sides in its first and last columns, which draw them inside", () => {
-      // A 100px line each side: the Row is 400px inside them, the table 100px of it, its column 200px with the line; the
-      // room's 100px column is 200px with the other.
-      const { design, report } = toDesign(
-        <Page width={600}>
-          <Row stackOnMobile={false} style={{ border: "100px solid #000" }}>
-            <Table style={{ width: "25%" }}>{cells}</Table>
-            <Text style={{ width: "50%" }}>Beside</Text>
-          </Row>
-        </Page>
-      );
-      expect(design.body.rows[0].cells).toEqual([200, 200, 200]);
-      fills(design);
-      expect(report.filter((line) => line.includes("phones"))).toEqual([]);
-    });
-
-    it("says nothing of phones, where the column of space takes no height and the Table fills the screen as Elements' does", () => {
-      const inRow = (style: Record<string, unknown>, beside?: boolean) =>
-        toDesign(
-          <Page width={600}>
-            <Row>
-              <Table style={style}>{cells}</Table>
-              {beside ? <Text style={{ width: "10%" }}>B</Text> : null}
-            </Row>
-          </Page>
-        );
-      for (const [style, beside, columns] of [
-        [{ width: 480 }, false, [480, 120]],
-        [{ width: 479 }, false, [479, 121]],
-        [{ width: 500, maxWidth: "50%" }, true, [300, 60, 240]],
-        [{ width: "100%", maxWidth: 500 }, true, [500, 60, 40]],
-      ] as const) {
-        const { design, report } = inRow(style, beside);
-        const name = JSON.stringify(style);
-        expect(report, name).toEqual([]);
-        expect(design.body.rows[0].cells, name).toEqual(columns);
-        expect(design.body.rows[0].columns.at(-1).contents.map((content: any) => content.type), name).toEqual(["html"]);
-        expect(design.body.rows[0].columns.at(-1).values._override, name).toBeUndefined();
-        fills(design);
-      }
     });
 
     it("is the builder's table in a Row that places its children up or down, which doesn't move them across", () => {
@@ -1706,53 +1471,139 @@ describe("a Table", () => {
       }
     });
 
-    it("keeps the width Elements draws it at where the Row has a px or less left over, which is no column of space: in px in an Email, said of phones, and a px max width as given", () => {
-      const phones = "root.children[0].children[0]: a Table in a Row with room beside it keeps its width in the builder's table on phones, where the columns stack and Elements' fills the screen";
-      const inRow = (Root: typeof Email | typeof Page, style: Record<string, unknown>, beside?: number, stackOnMobile = true) =>
+    it("takes a px more than the children's widths as room, and a px or less as none: the Table keeps its width in the builder's table there", () => {
+      const inRow = (beside: number) =>
         toDesign(
-          <Root width={600}>
-            <Row stackOnMobile={stackOnMobile}>
-              <Table style={style}>{cells}</Table>
-              {beside ? <Text style={{ width: beside }}>B</Text> : null}
+          <Email width={600}>
+            <Row>
+              <Table style={{ width: 300 }}>{cells}</Table>
+              <Text style={{ width: beside }}>B</Text>
             </Row>
-          </Root>
+          </Email>
         );
-      // The px left over is the builder's columns', so the table's column is wider than Elements draws the table.
-      for (const [style, beside, columns, width] of [
-        [{ width: 599 }, undefined, [599], "599px"],
-        [{ width: "99.9%" }, undefined, [599], "599px"],
-        [{ width: 300 }, 299, [300, 299], "300px"],
-      ] as const) {
-        const name = JSON.stringify(style);
-        const { design, report } = inRow(Email, style, beside);
-        expect(design.body.rows[0].cells, name).toEqual(columns);
-        expect(tables(design)[0].values, name).toMatchObject({ width, maxWidth: "100%" });
-        expect(report, name).toEqual([phones]);
-        // Where the Row stays side by side, Elements keeps that width on phones too.
-        const beside2 = inRow(Email, style, beside, false);
-        expect(tables(beside2.design)[0].values, name).toMatchObject({ width, maxWidth: "100%" });
-        expect(beside2.report, name).toEqual([]);
-      }
-      // A max width in px is the table's own, kept as it's given: narrower than an Email's phones, which is said.
-      const capped = inRow(Email, { maxWidth: 599 });
-      expect(tables(capped.design)[0].values).toMatchObject({ width: "100%", maxWidth: "599px" });
-      expect(capped.report).toEqual([phones]);
-      // A Page's table fills its column, which narrows with the window, up to its px max width.
-      const page = inRow(Page, { width: 300 }, 299);
-      expect(page.design.body.rows[0].cells).toEqual([300, 299]);
-      fills(page.design);
-      expect(page.report).toEqual([]);
-      const cappedPage = inRow(Page, { maxWidth: 599 });
-      expect(tables(cappedPage.design)[0].values).toMatchObject({ width: "100%", maxWidth: "599px" });
-      expect(cappedPage.report).toEqual([]);
-      // A px more is room: a column of space takes it, and the table fills its own.
-      const room = inRow(Email, { width: 300 }, 298);
+      const room = inRow(298);
       expect(room.design.body.rows[0].cells).toEqual([300, 298, 2]);
       fills(room.design);
       expect(room.report).toEqual([]);
+      // A px left over is the builder's columns', as it was: nothing is said of room.
+      const none = inRow(299);
+      expect(none.design.body.rows[0].cells).toEqual([300, 299]);
+      expect(tables(none.design)[0].values).toMatchObject({ width: "300px", maxWidth: "100%" });
+      expect(none.report).toEqual([`root.children[0].children[0]: ${PHONES}`]);
+    });
+  });
+
+  describe("in any other Row whose children leave room beside it, which the builder's columns share", () => {
+    const cells = (
+      <TableRow>
+        <TableCell>A</TableCell>
+      </TableRow>
+    );
+    const phones = `root.children[0].children[0]: ${PHONES}`;
+
+    it("keeps each of a Page's sizes in its own unit, so a px cap still caps a % width as the window narrows", () => {
+      const inRow = (style: Record<string, unknown>) => {
+        const { design, report } = toDesign(
+          <Page width={600}>
+            <Row stackOnMobile={false}>
+              <Table style={style}>{cells}</Table>
+            </Row>
+          </Page>
+        );
+        expect(report).toEqual([noRoom("a Row that stays side by side on phones")]);
+        expect(design.body.rows[0].cells).toHaveLength(1);
+        return tables(design)[0].values;
+      };
+      expect(inRow({ width: "50%", maxWidth: 200 })).toMatchObject({ width: "50%", maxWidth: "200px" });
+      expect(inRow({ width: 300, maxWidth: "100%" })).toMatchObject({ width: "300px", maxWidth: "100%" });
+      // A px width alone is never wider than its column, as in Elements' Row: not an HTML block for a narrow window.
+      expect(inRow({ width: 300 })).toMatchObject({ width: "300px", maxWidth: "100%" });
     });
 
-    it("keeps the column of space on phones where the Row doesn't stack, which keeps the Table's width there in Elements too", () => {
+    it("never makes a % past its column, which a px cap keeps narrower: the builder's table, not one wider than its place", () => {
+      // Beside 25%, the builder's column is 343px for Elements' 600px Row: 100% of the Row would be 175% of it.
+      const { design, report } = toDesign(
+        <Page width={600}>
+          <Row stackOnMobile={false}>
+            <Table style={{ width: "100%", maxWidth: 200 }}>{cells}</Table>
+            <Text style={{ width: "25%" }}>Beside</Text>
+          </Row>
+        </Page>
+      );
+      expect(report).toEqual([noRoom("a Row that stays side by side on phones")]);
+      expect(design.body.rows[0].cells).toEqual([200, 150]);
+      expect(tables(design)[0].values).toMatchObject({ width: "100%", maxWidth: "200px" });
+    });
+
+    it("counts the least share the builder gives a column hidden on desktop in the room beside the Table", () => {
+      // Five columns hidden on desktop have 1 each of the builder's 65: the table's column is 553.8px, where its 60px is
+      // 10.83%, not the 10% of the Row's 600px.
+      const { design, report } = toDesign(
+        <Page width={600}>
+          <Row stackOnMobile={false}>
+            <Table style={{ width: "10%" }}>{cells}</Table>
+            {[1, 2, 3, 4, 5].map((i) => (
+              <Text key={i} hidden={{ desktop: true }}>
+                Hidden
+              </Text>
+            ))}
+          </Row>
+        </Page>
+      );
+      expect(design.body.rows[0].cells).toEqual([60, 1, 1, 1, 1, 1]);
+      expect(tables(design)[0].values.width).toBe("10.83%");
+      expect(report).toEqual([noRoom("a Row that stays side by side on phones")]);
+    });
+
+    it("leaves the Row's lines at its sides out of the room, as they're its first and last columns' in the builder", () => {
+      // A 100px line each side: the Row is 400px inside them, the table 100px of it, its column 200px with the line.
+      const { design, report } = toDesign(
+        <Page width={600}>
+          <Row stackOnMobile={false} style={{ border: "100px solid #000" }}>
+            <Table style={{ width: "25%" }}>{cells}</Table>
+            <Text style={{ width: "50%" }}>Beside</Text>
+          </Row>
+        </Page>
+      );
+      expect(design.body.rows[0].cells).toEqual([100, 200]);
+      expect(tables(design)[0].values.width).toBe("100%");
+      expect(report.filter((line) => line.includes("phones"))).toEqual([]);
+      expect(report).toContain(noRoom("a Row with a border"));
+    });
+
+    it("says nothing of a Page's phones where a px width fills them, as Elements' table does", () => {
+      const inRow = (width: number) =>
+        toDesign(
+          <Page width={600}>
+            <Row>
+              <Table style={{ width }}>{cells}</Table>
+            </Row>
+          </Page>
+        ).report;
+      const why = noRoom("a width that isn't a share, in a Page");
+      // 480px, a Page's phone width: at most as wide as any phone, as Elements' fills them.
+      expect(inRow(480)).toEqual([why]);
+      expect(inRow(479)).toEqual([why, phones]);
+    });
+
+    it("says what phones draw from the width and the max width together", () => {
+      const inRow = (style: Record<string, unknown>) =>
+        toDesign(
+          <Page width={600}>
+            <Row>
+              <Table style={style}>{cells}</Table>
+              <Text style={{ width: "10%" }}>B</Text>
+            </Row>
+          </Page>
+        ).report;
+      const why = noRoom("a width that isn't a share, in a Page");
+      // A % max width below 100% of the column keeps the table narrower than a phone, whatever its px width.
+      expect(inRow({ width: 500, maxWidth: "50%" })).toEqual([why, phones]);
+      // 100% of the column, at most 500px: as wide as any of a Page's phones.
+      expect(inRow({ width: "100%", maxWidth: 500 })).toEqual([why]);
+    });
+
+    it("says nothing of phones where the Row doesn't stack, which keeps the Table's width there in Elements too", () => {
       const { design, report } = toDesign(
         <Email width={600}>
           <Row stackOnMobile={false}>
@@ -1760,24 +1611,9 @@ describe("a Table", () => {
           </Row>
         </Email>
       );
-      expect(design.body.rows[0].cells).toEqual([300, 300]);
-      expect(design.body.rows[0].columns[1].values._override).toBeUndefined();
-      fills(design);
-      expect(report).toEqual([]);
-    });
-
-    it("gives an Email's Table of a px width alone in a Row that doesn't stack one whole column, where it's as wide on a phone as Elements keeps it", () => {
-      // The builder's email draws its table as wide as its column, up to its width: 300px in a column the whole row.
-      const { design, report } = toDesign(
-        <Email width={600}>
-          <Row stackOnMobile={false}>
-            <Table style={{ width: 300 }}>{cells}</Table>
-          </Row>
-        </Email>
-      );
-      expect(report).toEqual([]);
-      expect(design.body.rows[0].columns).toHaveLength(1);
-      expect(tables(design)[0].values).toMatchObject({ width: "300px" });
+      expect(design.body.rows[0].cells).toEqual([300]);
+      expect(tables(design)[0].values.width).toBe("300px");
+      expect(report).toEqual([noRoom("a Row that stays side by side on phones")]);
     });
   });
 

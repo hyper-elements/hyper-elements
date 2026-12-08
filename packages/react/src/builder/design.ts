@@ -47,8 +47,8 @@ export interface Block {
 export const block = (tool: Tool, hiding: Hiding = {}): Block => ({ tool, hiding, values: {} });
 
 /**
- * What a column that only keeps room holds (columns.ts `space`): an HTML block that takes no height. The builder needs
- * something in a column, and this draws nothing, on any screen and in plain text.
+ * What a column that only keeps a plain Row's room holds (room.ts `columnsWithRoom`): an HTML block that takes no
+ * height. The builder needs something in a column, and this draws nothing, on any screen and in plain text.
  */
 export const NO_HEIGHT = '<div style="height:0;line-height:0;font-size:0"></div>';
 
@@ -88,8 +88,6 @@ export interface Row {
   given?: Given;
   /** A row of a run of blocks. */
   run?: boolean;
-  /** A row whose one block holds the space its stack gives it, as a run's blocks do (columns.ts `alone`). */
-  blockHolds?: boolean;
 }
 
 /** A row of these columns, `cells` their widths, its values to come. */

@@ -213,8 +213,10 @@ export function seen(element: React.ReactElement, { markup = new Set<string>() }
       // A text block's padding is where its words start, inside its box: compared as space, not as its own.
       delete own.padding;
       const boxed = !opaque && (own.backgroundColor !== undefined || own.border !== undefined);
-      // A line's length is its own, its padding around it, placed by its parent's text alignment.
-      const lineWidth = node.type === "Divider" ? lengthOf(node, room - p.left - p.right) : null;
+      // A line's length is its own, its padding around it, placed by its parent's text alignment. In an Email's Row its
+      // width is its cell's, which the line fills.
+      const fillsItsCell = parent.type === "Row" && root.type === "Email";
+      const lineWidth = node.type === "Divider" ? (fillsItsCell ? room - p.left - p.right : lengthOf(node, room - p.left - p.right)) : null;
       const lineAt = node.type === "Divider" && lineWidth !== null ? ({ center: (room - p.left - p.right - lineWidth) / 2, right: room - p.left - p.right - lineWidth } as Record<string, number>)[parent.text.textAlign] ?? 0 : 0;
       out.push({
         kind: node.type === "Text" || linkOfWords ? "Text" : opaque ? "Markup" : node.type,

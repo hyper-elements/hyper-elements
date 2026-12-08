@@ -80,8 +80,8 @@ const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign
 
 /**
  * The tool a block is in the builder, with `around` its space in its column (its stack's gap, padding). In a Row,
- * `room` is how wide the builder draws inside its column: a px or less wider than Elements' where the Row's children
- * leave that much, which is no column of space (columns.ts `roomLeft`).
+ * `room` is how wide the builder draws inside its column, which is wider than Elements' where the Row has room free
+ * that no column of space keeps (room.ts).
  */
 export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
   const own = place.at(path);

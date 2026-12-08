@@ -24,9 +24,9 @@ export interface Given {
   bottom: number;
 }
 
-/** A row's or a block's given space, set once: what a stack inside gave it already stays, and a row whose block holds it has none. */
+/** A row's or a block's given space, set once: what a stack inside gave it already stays. */
 export function given<T extends Block | Row>(made: T[], path: string, space: { top: number; bottom: number }): T[] {
-  for (const one of made) if (!("blockHolds" in one && one.blockHolds)) one.given ??= { path, top: space.top, bottom: space.bottom };
+  for (const one of made) one.given ??= { path, top: space.top, bottom: space.bottom };
   return made;
 }
 
