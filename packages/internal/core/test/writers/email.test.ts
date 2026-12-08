@@ -939,6 +939,11 @@ describe("email HTML", () => {
       expect(body).toMatch(/<div style="[^"]*;font-size:14px"><a>One<\/a> <a>Two<\/a><\/div>/);
     });
 
+    it("closes what its markup leaves open at its end, as on a page", () => {
+      const { body } = render(email([block('<a href="https://example.com"><b>Buy'), { type: "Text", children: ["After"] }]));
+      expect(body).toMatch(/<div style="[^"]*"><a href="https:\/\/example\.com"><b>Buy<\/b><\/a><\/div>/);
+    });
+
     it("keeps its id, and is hidden where it's hidden", () => {
       const { body } = render(email([block("<p>Sale</p>", { id: "sale", hidden: { mobile: true } })]));
       expect(body).toMatch(/<tr class="[^"]+"><td><div id="sale" style="[^"]*font-size:16px[^"]*"><p>Sale<\/p><\/div><\/td><\/tr>/);

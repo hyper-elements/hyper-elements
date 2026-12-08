@@ -542,6 +542,31 @@ describe("web HTML", () => {
     expect(text).toBe("Sale now\n\nOur own words");
   });
 
+  it("closes what an Html block's markup leaves open at its end, so what follows isn't in it", () => {
+    const at = (markup: string) => web(page([{ type: "Html", id: "raw", props: { html: markup } }, { type: "Text", id: "after", children: ["After"] }])).body;
+    const cases: Array<[string, string]> = [
+      ['<b id="in">open', '<b id="in">open</b>'],
+      ["<div><table><tr><td>cell", "<div><table><tr><td>cell</table></div>"],
+      ["<!-- a note", "<!-- a note-->"],
+      ["<style>p { color: red }", "<style>p { color: red }</style>"],
+      ['Text <b class="x', "Text "],
+      ["<a href=/x title=it's>link", "<a href=/x title=it's>link</a>"],
+    ];
+    for (const [markup, written] of cases) {
+      const body = at(markup);
+      expect(body).toContain(`<div id="raw">${written}</div>`);
+      const document = new JSDOM(body).window.document;
+      const after = document.getElementById("after");
+      expect(after?.parentElement).toBe(document.getElementById("raw")!.parentElement);
+      expect(after!.innerHTML).toBe("After");
+    }
+    // Markup with nothing left open is written as it is: what HTML closes itself (a paragraph, a list item, a cell),
+    // void and self-closed elements, empty comments, a quote in a quoted value.
+    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>']) {
+      expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
+    }
+  });
+
   it("writes a Row's direction and a line height of the font's own", () => {
     const { body } = web(page([
       { type: "Row", props: { dir: "ltr" }, children: [{ type: "Text", children: ["A"] }] },

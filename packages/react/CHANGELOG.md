@@ -248,6 +248,10 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 - **A fragment changed after `snapshot()` took it.** The snapshot kept the fragment's diagnostics as they were given,
   so changing one afterwards (a warning made an error) changed a snapshot already taken, and `render()` threw on it.
   A snapshot now keeps its own copy.
+- **An `Html` block's markup left open at its end.** It was written as it is, so a `<b>`, a `<div>` or a `<table>` left
+  open took in what followed the block (on a Page, the rest of the page), and a comment, a `<style>` or a tag left
+  unfinished swallowed it. What's left open at the block's end is now closed there, and a tag left unfinished is left
+  out, as a browser reads it on its own. Markup with nothing left open is written as it is.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow
