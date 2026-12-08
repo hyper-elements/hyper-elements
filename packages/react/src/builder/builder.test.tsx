@@ -1171,6 +1171,19 @@ describe("toDesign", () => {
     expect(fromDesign(design, { displayMode: "document" }).code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Video", "<Menu"]);
   });
 
+  it("reads back a design whose carried text holds a long run of spaces in no more time than its length: a store's design isn't the library's own", () => {
+    const { design } = toDesign(<Document><Menu items={[{ text: "AB", href: "https://a.test" }]} /><Video src="https://vimeo.com/76979871" title="Launch" /></Document>);
+    const [menu, video] = blocks(design);
+    // 60,000 spaces between two letters, at a text's start and at its end: minutes where each space is tried as an end.
+    menu.values._drawnFrom.values.menu.items[0].text = `A${" ".repeat(60_000)}B`;
+    video.values._drawnFrom.values.title = `${" ".repeat(30_000)}Launch${" ".repeat(30_000)}x${" ".repeat(30_000)}`;
+    const started = performance.now();
+    const read = fromDesign(design, { displayMode: "document" });
+    expect(performance.now() - started).toBeLessThan(2000);
+    // Changed values, so both are their markup.
+    expect(read.code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Html", "<Html"]);
+  });
+
   it("writes no HTML block as a page's main content: a design's blocks are parts of one page, which has one at most", () => {
     const layer = <Layer><Image src={{ src: "https://x.test/a.png", width: 600, height: 200 }} alt="" /><Text>Over</Text></Layer>;
     const children = [

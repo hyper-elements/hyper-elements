@@ -57,18 +57,22 @@ function hashOf(text: string): string {
 const SPACE = " \t\n\f\r";
 
 /**
- * Markup without the white space at its ends, which draws nothing there: what's hashed of a block's markup. Walked
- * from each end, not matched: a design made by hand can hold any run of it.
+ * A text with its line breaks written one way and without the characters at its ends that `atEnd` takes. Walked from
+ * each end, not matched: a design made by hand can hold any run of them, and a pattern anchored at the end starts
+ * again at every one (the time a long run takes then grows with its square).
  */
-function withoutEndSpace(given: string): string {
+function withoutEnds(given: string, atEnd: (character: string) => boolean): string {
   // A line break is one however it's written: the builder's HTML field writes a Windows one (CR LF) as LF at any key.
-  const html = given.replace(/\r\n?/g, "\n");
+  const text = given.replace(/\r\n?/g, "\n");
   let start = 0;
-  let end = html.length;
-  while (start < end && SPACE.includes(html[start])) start++;
-  while (end > start && SPACE.includes(html[end - 1])) end--;
-  return html.slice(start, end);
+  let end = text.length;
+  while (start < end && atEnd(text[start])) start++;
+  while (end > start && atEnd(text[end - 1])) end--;
+  return text.slice(start, end);
 }
+
+/** Markup without the white space at its ends, which draws nothing there: what's hashed of a block's markup. */
+const withoutEndSpace = (html: string): string => withoutEnds(html, (character) => SPACE.includes(character));
 
 /** A value with every object's keys in order: its JSON is then the same however a store orders them (a database's JSON column sorts them). */
 const inOrder = (value: unknown): unknown =>
@@ -100,7 +104,7 @@ const kept = (value: unknown): unknown => {
 };
 
 /** What a backend that trims a request's strings takes off their ends: white space, and with it a zero-width space, a left-to-right mark and a NUL (Laravel's TrimStrings). */
-const TRIMMED = /^[\s\u200b\u200e\0]+|[\s\u200b\u200e\0]+$/g;
+const TRIMMED = /[\s\u200b\u200e\0]/;
 
 /**
  * A value as it's compared: each string without what a store may change of it and the builder's readers read alike,
@@ -108,7 +112,7 @@ const TRIMMED = /^[\s\u200b\u200e\0]+|[\s\u200b\u200e\0]+$/g;
  */
 const comparable = (value: unknown): unknown =>
   typeof value === "string"
-    ? value.replace(/\r\n?/g, "\n").replace(TRIMMED, "")
+    ? withoutEnds(value, (character) => TRIMMED.test(character))
     : Array.isArray(value)
       ? value.map(comparable)
       : value && typeof value === "object"
