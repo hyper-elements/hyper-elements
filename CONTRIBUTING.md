@@ -257,4 +257,5 @@ fails CI. `AGENTS.md` explains the architecture behind them.
 
 ## Questions?
 
-Open an issue or start a discussion on GitHub.
+Open an issue or start a discussion on GitHub. To report a security issue, follow [SECURITY.md](SECURITY.md)
+instead, so it stays private until there's a fix.
