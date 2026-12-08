@@ -561,14 +561,18 @@ describe("toDesign", () => {
     for (const [name, root] of [
       ["the Menu's own font", <Document fonts={[face]}><Menu items={items} style={geist} /></Document>],
       ["the root's font", <Document fonts={[face]} style={geist}><Menu items={items} /></Document>],
+      // Wherever a block is: in the page header, in a Row's second Column, in the page footer.
+      ["a font in the page header, a second Column and the page footer", <Document fonts={[face]}><PageHeader><Menu items={items} style={geist} /></PageHeader><Row><Column><Text>Beside</Text></Column><Column><Menu items={items} style={geist} /></Column></Row><PageFooter><Menu items={items} style={geist} /></PageFooter></Document>],
     ] as const) {
       const { design } = toDesign(root);
+      const menus = everyBlock(design).filter((content) => content.values._drawnFrom);
+      expect(menus, name).toHaveLength(name.startsWith("a font in") ? 3 : 1);
       // The builder loads a font from its stylesheet's URL, written on every font of the design once its blocks are:
       // on the one the HTML block carries too, as on an Email's menu block.
-      expect(blocks(design)[0].values._drawnFrom.values.fontFamily, name).toMatchObject({ label: "Geist", url: expect.stringMatching(/^data:text\/css/) });
+      for (const menu of menus) expect(menu.values._drawnFrom.values.fontFamily, name).toMatchObject({ label: "Geist", url: expect.stringMatching(/^data:text\/css/) });
       const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+      expect(back.code.match(/<(Html|Menu)\b/g), name).toEqual(menus.map(() => "<Menu"));
       expect(back.code, name).toContain("<Menu items={[{ text: \"Pricing\", href: \"https://a.test/pricing\" }]}");
-      expect(back.code, name).not.toContain("<Html");
       expect(back.report, name).toEqual([]);
     }
   });
