@@ -73,10 +73,13 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // Its root's direction, which its text and its place in its stack run in (a Document's too: it's drawn as a Page).
   const dir: Record<string, Json> = root.props?.dir === "rtl" || root.props?.dir === "ltr" ? { dir: root.props.dir } : {};
   const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
+  const document = root.type === "Document";
   // A Document's PDF can't play a video: each Video in the block as a PDF can show it, in the Video's place. (Its
   // theme is merged in already; one a custom element renders is its player, as before: core expands it, after this.)
-  const shown = root.type === "Document" ? printVideos(page) : page;
-  const part = { ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}), ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}) };
+  const shown = document ? printVideos(page) : page;
+  // A Document is of one size whatever the window, and so is its block (`fixed`): no phone rules, which a narrow page
+  // or window would switch on (a Menu's separators hidden at 480px of content).
+  const part = { ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}), ...(document ? { fixed: true } : {}), ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}) };
   const { head, body } = renderTemplate(theme ? { root: shown, theme, merged: true } : { root: shown }, { components: components as never, ...part });
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.

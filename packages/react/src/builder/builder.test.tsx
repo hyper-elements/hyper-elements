@@ -14,6 +14,9 @@ import { drawnFrom } from "./drawn-from";
 
 type Values = Record<string, any>;
 const blocks = (design: any): Array<{ type: string; values: Values }> => design.body.rows.flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
+/** A design's blocks, its page header's and footer's too. */
+const everyBlock = (design: any): Array<{ type: string; values: Values }> =>
+  [...(design.body.headers ?? []), ...design.body.rows, ...(design.body.footers ?? [])].flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
 
 /** Each `@media` rule's query and the display it gives elements of a class. */
 function mediaDisplays(html: string, className: string): Array<[string, string]> {
@@ -704,6 +707,42 @@ describe("toDesign", () => {
     // With 1px of room, 1px wide.
     expect(beside(Page, 1199)).toMatch(/;width:1px"><div style="display:grid;[^"]*"><img [^>]*? width="1"/);
     expect(beside(Email, 599)).toMatch(/<table [^>]*? style="max-width:1px"><tr><td>/);
+  });
+
+  it("writes a Document's HTML blocks without phone rules, a Document being of one size whatever the window: a Menu's separators aren't hidden in a narrow one", () => {
+    const menu = <Menu items={[{ text: "A", href: "https://a.test" }, { text: "B", href: "https://b.test" }]} separator="|" />;
+    const box = (
+      <Row>
+        <Column>
+          <Text>Beside</Text>
+        </Column>
+        <Column>
+          <Column style={{ backgroundColor: "#eeeeee", padding: 8 }}>{menu}</Column>
+        </Column>
+      </Row>
+    );
+    const layer = (
+      <Layer>
+        <Image src={{ src: "https://x.test/a.png", width: 600, height: 200 }} alt="" />
+        <Row>
+          <Text>Left</Text>
+          <Text>Right</Text>
+        </Row>
+      </Layer>
+    );
+    const htmls = (template: React.ReactElement): string[] => everyBlock(toDesign(template).design).filter((content) => content.type === "html").map((content) => content.values.html);
+    // A Menu in the page header (463px of content on an A5 page), in the body, in a box, and a Layer with a Row.
+    const document = htmls(<Document size="A5"><PageHeader>{menu}</PageHeader>{menu}{box}{layer}</Document>);
+    expect(document).toHaveLength(4);
+    for (const html of document) expect(html).not.toContain("@media");
+    // Its separators are in its markup, and no rule hides them.
+    for (const html of document.slice(0, 3)) {
+      expect(html).toMatch(/>\|</);
+      expect(html).not.toContain("display:none");
+    }
+    // An Email's and a Page's keep theirs: they have a phone layout.
+    for (const html of htmls(<Page>{box}{layer}</Page>)) expect(html).toContain("@media (max-width: 480px){");
+    for (const html of htmls(<Email>{box}{layer}</Email>)) expect(html).toContain("@media (max-width: 620px){");
   });
 
   it("names a Video with an empty title \"Video\" in a Document's HTML block, so its link has words a screen reader can say", () => {
