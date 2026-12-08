@@ -1,7 +1,8 @@
 /**
  * What a caller drawing part of a wider design on its own gives a writer, beside its options: the Unlayer builder's
- * HTML blocks (packages/react/src/builder/locked.ts), each drawn at its own width in a column of the design. Not one
- * of `render()`'s options.
+ * HTML blocks (packages/react/src/builder/locked.ts), each drawn at its own width in a column of the design. Given
+ * apart from the options (`renderTemplate()`'s third argument): none is one of `render()`'s, which passes its caller's
+ * options on.
  */
 import type { TemplatePaths } from "../../expand";
 import { isNode, type ElementsDocument, type Json, type Node } from "../../model";
@@ -36,7 +37,17 @@ export interface PartOptions {
    * Written by the page writer on the Image itself: markup of the template's own (an `Html`) isn't read for it.
    */
   clicksThrough?: string;
+  /**
+   * What a custom element renders, as the part shows it: given each one's own tree once it's checked (its theme merged
+   * in), before what's in it is expanded, and returning the tree to draw in its place. The builder draws a Document's
+   * Video as a PDF can show it, the ones a custom element renders too, which the template doesn't hold. What it
+   * returns isn't checked again: it's as a template checked already holds it.
+   */
+  rendered?: (node: Node) => Node;
 }
+
+/** No part option at all: what the writers are given where their caller draws no part, whatever its own options hold. */
+export const NO_PART: { [Key in keyof Required<PartOptions>]: undefined } = { phoneBelow: undefined, fixed: undefined, cell: undefined, clicksThrough: undefined, rendered: undefined };
 
 /** What sizes a Row's child: what its Row gives it its cell by. */
 const CELL_SIZES = ["width", "minWidth", "maxWidth", "flex"];

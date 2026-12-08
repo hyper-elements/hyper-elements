@@ -14,7 +14,7 @@ import { emailPhoneWidth, emailWidth } from "./email/context";
 import { renderText } from "./plain-text";
 import { prettyHtml } from "./shared/pretty";
 import type { BlockMap } from "./shared/block-map";
-import { drawnInCell, type PartOptions } from "./shared/part";
+import { drawnInCell, NO_PART, type PartOptions } from "./shared/part";
 
 export { renderEmail, EMAIL_PHONE_MARGIN, type EmailHtml, type EmailOptions } from "./email";
 export { renderPage, PAGE_PHONE_WIDTH, pagePhoneWidth, type PageHtml, type PageOptions } from "./page";
@@ -85,7 +85,7 @@ export interface Prepared {
  * what the plugins find on the laid-out tree (their `check`). What needs the
  * written output is left to rendering (their `checkOutput`).
  */
-export function prepareTemplate(input: unknown, options: ComponentsOption & PluginsOption & PartOptions = {}): Prepared {
+export function prepareTemplate(input: unknown, options: ComponentsOption & PluginsOption = {}, part: PartOptions = {}): Prepared {
   const accepted = acceptPlugins(options.plugins);
   const registry = registryOf(options);
   const checked = checkDocument(input, registry);
@@ -100,11 +100,11 @@ export function prepareTemplate(input: unknown, options: ComponentsOption & Plug
     diagnostics.push({ code: "output/unavailable", severity: "error", message: output?.later ?? `A ${root} can't be rendered yet`, path: "root" });
     return done(null, null);
   }
-  const expanded = expandDocument(checked.document, registry, output.target);
+  const expanded = expandDocument(checked.document, registry, output.target, part.rendered);
   diagnostics.push(...expanded.diagnostics);
   if (failed()) return done(null, output.target);
   // A part drawn as a Row's cell (the builder's HTML blocks): what's there fills it, as a Row's child does, once expanded.
-  const laidOut = options.cell ? drawnInCell(expanded.document, expanded.paths, options.cell) : expanded.document;
+  const laidOut = part.cell ? drawnInCell(expanded.document, expanded.paths, part.cell) : expanded.document;
   diagnostics.push(...checkTargetExpanded(laidOut, output.target, registry, expanded.paths));
   if (failed()) return done(null, output.target);
   const resolved = resolveExpanded(laidOut, registry, expanded.paths);
@@ -141,13 +141,16 @@ export function validateTemplate(input: unknown, options: ComponentsOption & Plu
  * rendered to the output its root says: prepared (`prepareTemplate`), then
  * written. Throws an `ElementsError` listing the errors if there are any.
  */
-export function renderTemplate(input: unknown, options: RenderOptions & ComponentsOption & PartOptions = {}): RenderResult {
+export function renderTemplate(input: unknown, options: RenderOptions & ComponentsOption = {}, part: PartOptions = {}): RenderResult {
   // Indenting rewrites the HTML after it's written, which would move every offset.
   if (options.blockMap && options.pretty) throw new ElementsError([{ code: "render/block-map-pretty", severity: "error", message: "blockMap gives offsets in the compact HTML; leave pretty off", path: "root" }]);
-  const { resolved, target, diagnostics, plugins } = prepareTemplate(input, options);
+  const { resolved, target, diagnostics, plugins } = prepareTemplate(input, options, part);
   if (!resolved) throw new ElementsError(diagnostics);
   const text = renderText(resolved, options);
-  const written = target === "email" ? renderEmail(resolved, options) : { ...renderPage(resolved, options), stylesheet: "", diagnostics: [] };
+  // What a part's caller gives the writers is `part` alone: a key of that name among the options (`render()` passes its
+  // caller's on) isn't one.
+  const all = { ...options, ...NO_PART, ...part };
+  const written = target === "email" ? renderEmail(resolved, all) : { ...renderPage(resolved, all), stylesheet: "", diagnostics: [] };
   // The plugins' checks on the written output, compact (what `pretty` would change isn't what an email client receives).
   const outputChecks = pluginOutputChecks(plugins, { root: resolved.root.type, html: written.html, head: written.head, body: written.body, stylesheet: written.stylesheet }, resolved);
   const shown = (html: string) => (options.pretty ? prettyHtml(html) : html);

@@ -1,9 +1,12 @@
 import { JSDOM } from "jsdom";
-import { ElementsError } from "../../src";
+import { defineCustomComponent, ElementsError } from "../../src";
 import { phoneWidth, prepareTemplate, renderTemplate, validateTemplate } from "../../src/writers";
 
 const page = (children: unknown[], extra: Record<string, unknown> = {}) => ({ root: { type: "Page", props: { width: 600 }, children, ...extra } });
-const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
+// A part's options (writers/shared/part.ts) are given apart from the caller's own.
+const PART = ["phoneBelow", "fixed", "cell", "clicksThrough", "rendered"];
+const split = (options: Record<string, unknown>) => [Object.fromEntries(Object.entries(options).filter(([key]) => !PART.includes(key))), Object.fromEntries(Object.entries(options).filter(([key]) => PART.includes(key)))] as const;
+const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, ...split(options));
 
 describe("web HTML", () => {
   it("writes a whole document: shell, title, language, the window's background", () => {
@@ -145,6 +148,54 @@ describe("web HTML", () => {
     expect(head).not.toContain("font-size:20px");
     expect(head.match(/display:none/g)).toHaveLength(1);
     expect(head).toMatch(/<style>\.\w+\{display:none!important\}<\/style>/);
+  });
+
+  it("takes a part's options apart from its caller's own: a key of one's name among the options changes nothing", () => {
+    const icon = "https://example.com/icon.png";
+    const page = {
+      root: {
+        type: "Page",
+        props: { width: 300 },
+        children: [
+          { type: "Row", children: [{ type: "Column", style: { width: "30%" }, mobile: { fontSize: 20 }, children: [{ type: "Text", children: ["A"] }] }, { type: "Column", children: [{ type: "Image", props: { src: icon, alt: "" } }] }] },
+          { type: "Video", props: { src: "https://vimeo.com/76979871" } },
+        ],
+      },
+    };
+    const part = { phoneBelow: 900, fixed: true, cell: { path: "root.children[0].children[0]", stacksOnPhones: true }, clicksThrough: icon, rendered: () => ({ type: "Text", children: ["Changed"] }) };
+    const plain = renderTemplate(page);
+    // Each is a part's: given as one, the page is another.
+    for (const [key, value] of Object.entries(part)) {
+      if (key !== "rendered") expect(renderTemplate(page, {}, { [key]: value }).html, key).not.toBe(plain.html);
+      // Among the options, as render() passes its caller's on, it's no option at all.
+      expect(renderTemplate(page, { [key]: value } as never).html, key).toBe(plain.html);
+    }
+    expect(renderTemplate(page, part as never).html).toBe(plain.html);
+    expect(validateTemplate(page, part as never)).toEqual(validateTemplate(page));
+  });
+
+  it("gives a part what each custom element renders, checked, to show its own way (rendered), the ones nested in it too", () => {
+    const Clip = defineCustomComponent({ type: "acme.Clip", label: "Clip", props: {}, expand: () => ({ type: "Video", props: { src: "https://vimeo.com/76979871", title: "Tour" } }) });
+    const Card = defineCustomComponent({ type: "acme.Card", label: "Card", props: {}, expand: () => ({ type: "Column", style: { padding: 8 }, children: [{ type: "Text", children: ["Card"] }, { type: "acme.Clip" }] }) });
+    const page = { root: { type: "Page", children: [{ type: "acme.Card" }, { type: "acme.Clip" }, { type: "Video", props: { src: "https://vimeo.com/76979871", title: "Own" } }] } };
+    const components = [Card, Clip];
+    const seen: string[] = [];
+    // Each Video as a line of words: what the caller draws in its place.
+    const words = (node: { type: string; props?: Record<string, unknown>; children?: unknown[] }): never =>
+      (node.type === "Video" ? { type: "Text", children: [`Watch ${String(node.props?.title)}`] } : node.children ? { ...node, children: node.children.map((child) => (typeof child === "string" ? child : words(child as never))) } : node) as never;
+    const rendered = (node: { type: string }) => (seen.push(node.type), words(node));
+    const plain = renderTemplate(page, { components });
+    expect(plain.body.match(/<iframe/g)).toHaveLength(3);
+    const part = renderTemplate(page, { components }, { rendered });
+    // What the Card renders, then the Clip in it, then the Clip alone; the template's own Video isn't a custom element's.
+    expect(seen).toEqual(["Column", "Video", "Video"]);
+    expect(part.body.match(/<iframe/g)).toHaveLength(1);
+    expect(part.body.match(/Watch Tour/g)).toHaveLength(2);
+    expect(part.body).toContain("Card");
+    expect(part.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    // Among its caller's options, as render() passes them on, it's never called.
+    expect(renderTemplate(page, { components, rendered } as never).body).toBe(plain.body);
+    expect(seen).toHaveLength(3);
   });
 
   it("lets clicks through the image a part says is only drawn over what's under it (clicksThrough), and reads no markup of the template's own for it", () => {
