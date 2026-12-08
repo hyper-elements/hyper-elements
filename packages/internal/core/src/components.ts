@@ -246,6 +246,7 @@ export const Span = defineComponent({
   props: {},
   style: {
     ...RUN_STYLE,
+    lineHeight: { ...textStyle.lineHeight, description: "Raised or lowered, it has none of its own (it doesn't push its line apart) unless it sets one." },
     verticalAlign: {
       kind: enumOf(["baseline", "super", "sub"]),
       label: "Raise or lower",

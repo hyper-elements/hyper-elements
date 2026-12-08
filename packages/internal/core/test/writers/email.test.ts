@@ -400,6 +400,16 @@ describe("email HTML", () => {
     expect(body).toContain('>Brand<sup style="line-height:0">®</sup> H<sub style="line-height:0">2</sub>O</p>');
   });
 
+  it("keeps a line height a raised or lowered Span sets, there or on phones, in px exactly as a Span's own is", () => {
+    const run = (style: Record<string, unknown>, text: string, mobile?: Record<string, unknown>) => ({ type: "Span", style, ...(mobile ? { mobile } : {}), children: [text] });
+    const { body, head } = render(email([{ type: "Text", style: { lineHeight: 1.5 }, children: ["A", run({ verticalAlign: "super", lineHeight: 1.2 }, "1"), "B", run({ verticalAlign: "sub" }, "2", { lineHeight: "20px" }), "C", run({ lineHeight: "30px" }, "3")] }]));
+    expect(body).toContain('A<sup style="line-height:19.2px;mso-line-height-rule:exactly">1</sup>B');
+    // None of its own on desktops: none there, its own on phones.
+    const lowered = /<sub class="(e[0-9a-z]{5})" style="line-height:0">2<\/sub>/.exec(body)![1];
+    expect(head).toContain(`.${lowered}{line-height:20px!important}`);
+    expect(body).toContain('C<span style="line-height:30px;mso-line-height-rule:exactly">3</span>');
+  });
+
   it("writes a link's, a button's and an image's title and aria-label", () => {
     const { body } = render(
       email([

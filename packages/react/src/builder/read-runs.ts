@@ -7,7 +7,7 @@
  * target or an attribute a run doesn't take) is said in `left`, and the block keeps its legacy HTML.
  */
 import type { Json } from "@hyper-elements/core";
-import { holdsKept, LINK_TARGETS } from "./read-values";
+import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
 
 /** A run that isn't words: a Span, a Link or a LineBreak, as the new engine's node. */
 export interface RunNode {
@@ -95,8 +95,11 @@ function opened(frame: Frame): Frame[] {
   return [{ ...frame, node }, { tag: "", node: { type: "Span", style: { textDecoration: "line-through" } }, children: [], weight: frame.weight }];
 }
 
-/** A `style` attribute as a run's style: the properties a Span or a Link takes; the others are said in `left`. */
-function runStyle(css: string | undefined, left: string[], fonts = false): Record<string, Json> {
+/**
+ * A `style` attribute as a run's style: the properties a Span or a Link takes (and, read for the builder, a Span's line
+ * height, where `span`); the others are said in `left`.
+ */
+function runStyle(css: string | undefined, left: string[], fonts = false, span = false): Record<string, Json> {
   const out: Record<string, Json> = {};
   for (const declaration of (css ?? "").split(";")) {
     const [property, ...rest] = declaration.split(":");
@@ -120,6 +123,7 @@ function runStyle(css: string | undefined, left: string[], fonts = false): Recor
     else if (name === "font-size" && pxOf(value) !== undefined) out.fontSize = pxOf(value)!;
     else if (name === "letter-spacing" && pxOf(value) !== undefined) out.letterSpacing = pxOf(value)!;
     else if (name === "font-family" && fonts && !/[!;<>]/.test(value)) out.fontFamily = value.replace(/'/g, '"');
+    else if (name === "line-height" && span && (value === "normal" || lineHeight(value) !== undefined)) out.lineHeight = value === "normal" ? value : lineHeight(value)!;
     else left.push(`${name}: ${value}`);
   }
   return out;
@@ -270,7 +274,7 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       stack.push({ tag, node: null, children: [], weight: weightHere });
       continue;
     }
-    const style = { ...own, ...runStyle(attrs.style, left, builder) };
+    const style = { ...own, ...runStyle(attrs.style, left, builder, builder) };
     stack.push(...opened({ tag, node: Object.keys(style).length ? { type: "Span", style } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
   }
   text(html.slice(last), false);

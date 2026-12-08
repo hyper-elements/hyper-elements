@@ -371,6 +371,9 @@ describe("web HTML", () => {
       ])
     );
     expect(body).toContain('<p dir="rtl" style="margin:0;text-align:right">E=mc<sup style="line-height:0">2</sup></p>');
+    // A line height it sets, it keeps.
+    const own = web(page([{ type: "Text", children: ["E=mc", { type: "Span", style: { verticalAlign: "super", lineHeight: 1.2 }, children: ["2"] }] }])).body;
+    expect(own).toContain('E=mc<sup style="line-height:1.2">2</sup>');
     expect(body).toContain('<a href="https://example.com" title="Go" aria-label="Go to the shop" style=');
   });
 

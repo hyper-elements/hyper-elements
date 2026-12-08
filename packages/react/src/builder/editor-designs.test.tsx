@@ -316,6 +316,24 @@ describe("what the editor draws that Elements holds, read so (where its text was
     }
   });
 
+  it("a run's own line height, on its Span, a superscript's too, and written back so", async () => {
+    const run = (text: string, style: string, format = 0) => ({ ...words(text), format, style });
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([words("Tall "), run("run", "line-height: 200%;"), words(" and x"), run("2", "line-height: 140%;", 64), words(" and y"), run("3", "", 64)]));
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    const text = (collectTemplate(back.element).document!.root as any).children[0];
+    expect(text.children.filter((child: unknown) => typeof child !== "string")).toEqual([
+      { type: "Span", style: { lineHeight: 2 }, children: ["run"] },
+      { type: "Span", style: { verticalAlign: "super", lineHeight: 1.4 }, children: ["2"] },
+      { type: "Span", style: { verticalAlign: "super" }, children: ["3"] },
+    ]);
+    // A superscript keeps the line height it has; one with none has none.
+    const sups = [...new JSDOM((await render(back.element)).html).window.document.querySelectorAll("sup")].map((sup) => sup.style.lineHeight);
+    expect(sups).toEqual([expect.stringMatching(/px$/), "0"]);
+    expect(fromDesign(toDesign(back.element).design).code).toBe(back.code);
+  });
+
   it("an underline and a strike in one run's style, as a Span of each (as its format bits are read)", () => {
     const out = paragraphs({ textJson: rich(block([{ ...words("Both"), style: "text-decoration: underline line-through;" }])) });
     expect(out.report).toEqual([]);

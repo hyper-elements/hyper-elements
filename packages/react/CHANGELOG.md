@@ -53,6 +53,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   value, "Ana"). Neither is ever written: every output writes the tag. `fromDesign()` reads an editor's merge tag's
   label and sample into them, where `report` said they were left out, and `toDesign()` writes them back in a text tool,
   a list or a table cell. A heading's or a button's text is markup, which holds the tag's name only: `report` says so.
+- A `Span` takes a `lineHeight` (and `style.mobile.lineHeight`), in an Email in px with `mso-line-height-rule: exactly`.
+  A raised or lowered one (`verticalAlign`) keeps one it sets; with none it still has no line height of its own, as
+  before. `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
+  `toDesign()` writes it back.
 
 ### The builder keeps what's hidden on phones or desktops
 

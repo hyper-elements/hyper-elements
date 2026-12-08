@@ -5,7 +5,7 @@
  * in its style. What neither can hold (a link's hover) is said in `lost`.
  */
 import { linkParts, type Json, type LinkValue, type Node } from "@hyper-elements/core";
-import { cssPx } from "./values";
+import { cssLineHeight, cssPx } from "./values";
 
 /** Whether a node holds an Image anywhere in it (a linked one too). */
 export const holdsImage = (node: Node): boolean => (node.children ?? []).some((child) => typeof child !== "string" && (child.type === "Image" || holdsImage(child)));
@@ -21,7 +21,7 @@ export const hidesPart = (node: Node): boolean => (node.children ?? []).some((ch
 
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** CSS of a run's style, in the properties a Span or a Link takes. */
+/** CSS of a run's style, in the properties a Span or a Link takes (a Span's line height too). */
 const CSS: Record<string, string> = {
   color: "color",
   backgroundColor: "background-color",
@@ -32,13 +32,14 @@ const CSS: Record<string, string> = {
   fontSize: "font-size",
   letterSpacing: "letter-spacing",
   fontFamily: "font-family",
+  lineHeight: "line-height",
 };
 
 function runCss(style: Record<string, Json> | undefined, escaped: (value: string) => string = escapeHtml): string {
   const out: string[] = [];
   for (const [key, value] of Object.entries(style ?? {})) {
     if (value === undefined || value === null || !CSS[key]) continue;
-    const written = key === "fontSize" || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : String(value);
+    const written = key === "fontSize" || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : key === "lineHeight" ? cssLineHeight(value) : String(value);
     out.push(`${CSS[key]}:${escaped(written)}`);
   }
   return out.join(";");
