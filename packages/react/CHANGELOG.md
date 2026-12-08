@@ -215,6 +215,29 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
+  but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
+  the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,
+  saved it at 400. `toDesign()` now lists on each of those fonts the weights its faces have and its blocks are at,
+  with the 400 and 700 the builder offered before, as plain numbers the builder names ("Semi Bold"): the field offers
+  them, and a selected block keeps its weight. A Table's header, content and footer fonts get the list too, which the
+  builder reads from 1.547.0 on. Before, it reads a table's weight fields from a font of the table's own, so a table
+  in a web font also gets a `fontFamily` holding every part's weights and an empty stylesheet (the builder only
+  checks it has one; a copy of the font's own would make the design bigger): it names no font, so it draws
+  nothing and the builder's text toolbar and export leave it alone, and selecting the table no longer puts its header
+  and footer at 700 and its content at 400. `fromDesign()` reads a
+  design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
+  an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
+  (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
+- **A root's font named in another case, or with an apostrophe, in the builder.** `toDesign()` gave a font from the
+  root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
+  Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next
+  font, unless another block named it exactly. It now matches the name ignoring case, as CSS does, and keeps an
+  apostrophe in a quoted name, so the builder shows the block in that font; `fromDesign()` reads such a
+  font back as the root's, not as a web font it leaves out, and no longer leaves out a root's own stack with an
+  apostrophe (`style={{ fontFamily: "\"Brother's Hand\", Arial" }}`). The builder's HTML export still loses the font
+  of a block whose stack is in double quotes, as `"Brother's Hand"` is, and the styles written after it, such as its
+  size and weight: it writes the stack into a style attribute that is in double quotes too.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow
