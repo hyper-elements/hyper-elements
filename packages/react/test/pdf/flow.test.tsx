@@ -855,6 +855,38 @@ describe("a Document's content that doesn't fit its page", () => {
   });
 });
 
+describe("a Document's content at a page's edge", () => {
+  it("plans an empty box taller than a page: a stretched empty Column beside 80 lines, a Section of padding only", async () => {
+    const stretched = (
+      <Document>
+        <Row style={{ alignItems: "stretch" }}>
+          <Column style={{ width: 200 }} />
+          <Column style={{ width: 300 }}>
+            {Array.from({ length: 80 }, (_, i) => (
+              <Text key={i}>Line {i + 1}</Text>
+            ))}
+          </Column>
+        </Row>
+      </Document>
+    );
+    const padded = (
+      <Document>
+        <Section style={{ padding: 600 }} />
+      </Document>
+    );
+    // The Row goes on by its columns: the lines on two pages, the empty Column's background with them.
+    const rows = await renderPdf(stretched);
+    expect(rows.plan.pages).toHaveLength(2);
+    expect((await words(rows.pdf)).join(" ").match(/Line \d+/g)).toHaveLength(80);
+    expect((await paginate(stretched)).plan).toEqual(rows.plan);
+    // A box with nothing in it can't split: one page, cut off, and said.
+    const section = await renderPdf(padded);
+    expect(section.plan.pages).toHaveLength(1);
+    expect(section.diagnostics.map(({ code }) => code)).toContain("document/overflow");
+    expect((await paginate(padded)).plan).toEqual(section.plan);
+  });
+});
+
 describe("a builder design's parts on each page", () => {
   /** A builder design of a Document that runs to several pages: a long text, a band of two columns, a long table. */
   const design = () =>

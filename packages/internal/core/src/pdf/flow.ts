@@ -66,6 +66,8 @@ function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inR
   if (splits === "lines" && measures.lines && measures.lines.length >= ORPHANS + WIDOWS) {
     piece.text = { from: 0 };
   } else if ((splits === "children" || splits === "rows" || (splits === "columns" && !inRow)) && block.kind === "box") {
+    // A stack with nothing in it can't be split: it stays whole (cut off where it's taller than a page).
+    if (!block.children.length) return piece;
     const children: Piece[] = [];
     for (const child of block.children) {
       const childPiece = pieceOf(child, measured, inRow || splits === "columns");
@@ -338,7 +340,12 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number): Plan
       pages.push({ from, parts: rest(left).children ?? left.children!.map(rest) });
       left = undefined;
     } else {
-      const taken: Taken = planner.take(left, room, true)!;
+      const taken = planner.take(left, room, true);
+      // Nothing of it could be placed (a fault here): what's left is cut off on this page rather than lost.
+      if (!taken) {
+        pages.push({ from, parts: rest(left).children ?? left.children!.map(rest) });
+        break;
+      }
       pages.push({ from, parts: taken.part.children! });
       left = taken.rest;
     }
