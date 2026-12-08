@@ -323,6 +323,21 @@ describe("a Document's content that doesn't fit its page", () => {
     const { nodes } = await layoutDocument(design);
     const page = (path: string) => nodes.find((node) => node.path === path)?.page;
     expect([page("root.children[40]"), page("root.children[41]"), page("root.children[42]")]).toEqual([1, 2, 2]);
+    // A heading that opens a Section: the Section goes on to the next page with it, rather than leave it last on this one.
+    const opening = (
+      <Document>
+        {Array.from({ length: 41 }, (_, i) => (
+          <Text key={i}>Line {i + 1}</Text>
+        ))}
+        <Section>
+          <Heading level={2}>Next section</Heading>
+          <Text>Its first paragraph.</Text>
+        </Section>
+      </Document>
+    );
+    const opened = (await layoutDocument(opening)).nodes;
+    const at = (path: string) => opened.filter((node) => node.path === path).map((node) => node.page);
+    expect([at("root.children[40]"), at("root.children[41].children[0]"), at("root.children[41].children[1]")]).toEqual([[1], [2], [2]]);
   });
 
   it("goes on between a list's items", async () => {

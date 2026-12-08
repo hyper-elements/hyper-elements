@@ -13,7 +13,7 @@
  *   on to the next whole, as side-by-side blocks read best together. A Row in a Row that's split stays whole.
  * - Anything else stays whole: an image, a drawing, a Button, a block with a set height. One taller than a page stays
  *   where it starts and is cut off there (it would be on any page).
- * - A heading isn't left last on a page: it goes on with what follows it.
+ * - A heading isn't left last on a page: it goes on with what follows it, and a Section or a Column it opens with it.
  * - A block placed whole carries its lines (a block of text's, as measured) and its blocks (a stack's), so the print HTML
  *   draws each line where the PDF does: a browser's own line breaks can differ by a word.
  *
@@ -295,6 +295,8 @@ class Planner {
     while (left.length && placed.length > 1 && placed[placed.length - 1].whole && keptWithNext(placed[placed.length - 1].whole!)) left = [placed.pop()!.whole!, ...left];
     // A table whose header rows alone would end the page goes on whole.
     if (left.length && placed.every((entry) => entry.whole && header.includes(entry.whole)) && !force) return undefined;
+    // A Section or a Column that would end the page with the headings it opens with goes on whole, with them.
+    if (left.length && placed.length && placed.every((entry) => entry.whole && keptWithNext(entry.whole)) && !force) return undefined;
     if (!placed.length) return undefined;
     // A table that goes on: its header rows again on top, where they and a row fit on a page.
     if (header.length && left.length && !header.includes(left[0])) {
