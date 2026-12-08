@@ -426,6 +426,7 @@ class Writer {
           kind: "box",
           path: row.path,
           ...(row.props.header ? { repeat: true } : {}),
+          ...(row.props.footer ? { foot: true } : {}),
           style: { flexDirection: "row", ...boxStyle(row), ...(r < rows.length - 1 && rowBorder ? borderStyle({ bottom: rowBorder }) : {}) },
           children: nodes(row).map((cell): Block => {
             const span = Math.max(1, Number(cell.props.colSpan ?? 1));

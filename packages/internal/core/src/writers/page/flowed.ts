@@ -77,8 +77,9 @@ function copy(part: PlannedPart, nodes: ReadonlyMap<string, ResolvedNode>, page:
   if (part.lines) return { ...base, flowed: { lines: part.lines, page: numbered?.[part.path] ?? page } };
   if (!part.children) return node;
   const children = part.children.map((child) => copy(child, nodes, page, numbered)).filter((child): child is ResolvedNode => child !== undefined);
-  // A table's header rows again on the pages it goes on to: drawn without their ids.
-  if (node.type === "Table" && !part.first) return { ...base, children: children.map((row) => (row.props.header ? unnamed(row) : row)) };
+  // A table's header rows again on the pages it goes on to, and its footer rows on the pages before its end: drawn
+  // without their ids.
+  if (node.type === "Table" && (!part.first || !part.last)) return { ...base, children: children.map((row) => ((row.props.header && !part.first) || (row.props.footer && !part.last) ? unnamed(row) : row)) };
   if (node.type === "List" && children.length) {
     // An ordered list goes on numbering from its first item on this page.
     const index = node.children.filter((child): child is ResolvedNode => typeof child !== "string" && shown(child)).findIndex((item) => item.path === children[0].path);

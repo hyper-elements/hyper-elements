@@ -285,6 +285,37 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(pages[pages.length - 1].endsWith("Total: $70.00")).toBe(true);
   });
 
+  it("draws a table's footer row at the foot of each page it goes on to, in the PDF and the print HTML, its ids on its last page only", async () => {
+    const rows = Array.from({ length: 70 }, (_, i) => `Row ${i + 1}`);
+    const design = (
+      <Document>
+        <Table>
+          <TableRow header>
+            <TableCell>Item</TableCell>
+          </TableRow>
+          {rows.map((row) => (
+            <TableRow key={row}>
+              <TableCell>{row}</TableCell>
+            </TableRow>
+          ))}
+          <TableRow footer id="items-foot">
+            <TableCell id="total">Total</TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    const { pdf, plan } = await renderPdf(design);
+    const pages = await words(pdf);
+    expect(pages.length).toBeGreaterThan(1);
+    // Each page: the header row on top, the footer row at its foot, the rows between each once.
+    for (const page of pages) expect([page.startsWith("Item"), page.endsWith("Total")]).toEqual([true, true]);
+    expect(pages.join(" ").match(/Row \d+/g)).toEqual(rows);
+    const { html } = await render(design, { plan });
+    expect(html.match(/>Total</g)).toHaveLength(plan.pages.length);
+    expect(html.match(/\bid="items-foot"/g)).toHaveLength(1);
+    expect(html.match(/\bid="total"/g)).toHaveLength(1);
+  });
+
   it("draws a table's header row again on each page of the print HTML, its ids on the first page only", async () => {
     const design = (
       <Document>

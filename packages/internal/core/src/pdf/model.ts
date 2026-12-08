@@ -46,6 +46,8 @@ export interface Flow {
   splits?: "lines" | "children" | "rows" | "columns";
   /** A table's header row: drawn again at the top of each page the table goes on to. */
   repeat?: boolean;
+  /** A table's footer row: drawn again at the foot of each page the table goes on to. */
+  foot?: boolean;
   /** A heading: not the last thing on a page, where what follows it goes on to the next. */
   keepWithNext?: boolean;
 }

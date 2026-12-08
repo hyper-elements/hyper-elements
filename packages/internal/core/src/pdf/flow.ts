@@ -5,7 +5,7 @@
  * - A block of text is split between its lines, keeping at least two on each side (orphans and widows), never after a
  *   line that ends in a word broken by a hyphen.
  * - A stack of blocks (a Section, a Column, a List) is split between and inside them; a table between its rows, with
- *   its header rows on top of each page it goes on to. A stack that's cut has its top edge on its first part only, its
+ *   its header rows on top of each page it goes on to and its footer rows at the foot of each. A stack that's cut has its top edge on its first part only, its
  *   bottom edge on its last (paint.ts slices its style); what it ends with goes on with that edge where the edge
  *   doesn't fit below it.
  * - A Row of Columns taller than a page is split by its columns: each goes on to the next page in its own place, split
@@ -39,9 +39,13 @@ interface Piece {
   parts: number;
   /** A block of text that can be split: the first of its lines left. */
   text?: { from: number };
-  /** A stack's blocks left (a table's rows), in order; and a table's header rows, which each page it goes on to repeats. */
+  /**
+   * A stack's blocks left (a table's rows), in order; and a table's header rows, which each page it goes on to repeats
+   * on top, and its footer rows, which each repeats at its foot.
+   */
   children?: Piece[];
   header?: Piece[];
+  footer?: Piece[];
   /** A Row whose columns go on side by side, each its own way. */
   row?: boolean;
   /** A Row's column that has ended on a page before: it keeps its room, empty. */
@@ -81,6 +85,10 @@ function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inR
       // A table's header rows: those it starts with. A table of header rows only has nothing to repeat them over.
       const count = children.findIndex((child) => !(child.block.kind === "box" && child.block.repeat));
       if (count > 0) piece.header = children.slice(0, count);
+      // Its footer rows: from the first after its header rows on, as the print HTML's <tfoot> holds them, where rows are
+      // left above them.
+      const foot = children.findIndex((child, i) => i >= Math.max(count, 0) && child.block.kind === "box" && child.block.foot);
+      if (foot > Math.max(count, 0)) piece.footer = children.slice(foot);
     }
   }
   return piece;
@@ -255,13 +263,19 @@ class Planner {
     const gap = gapOf(style);
     const children = piece.children!;
     const header = piece.header ?? [];
+    const footer = piece.footer ?? [];
+    // A table's footer rows go at the foot of each page it goes on to, where they, its header rows and its tallest row fit
+    // on a page: each row above them leaves them room.
+    const footHeight = footer.reduce((sum, row) => sum + heightOf(row) + gap, 0);
+    const repeatFoot =
+      footer.length > 0 && header.reduce((sum, row) => sum + heightOf(row) + gap, 0) + footHeight + Math.max(0, ...children.filter((child) => !footer.includes(child) && !header.includes(child)).map(heightOf)) <= this.room + SLACK;
     // What's placed: each child placed whole (with its piece, to move it on again) or the part of one.
     const placed: Array<{ part: PlannedPart; height: number; whole?: Piece }> = [];
     const used = () => top + placed.reduce((sum, entry, i) => sum + entry.height + (i ? gap : 0), 0);
     let left: Piece[] = [];
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
-      const space = room - used() - (placed.length ? gap : 0);
+      const space = room - used() - (placed.length ? gap : 0) - (repeatFoot && !footer.includes(child) ? footHeight : 0);
       const height = heightOf(child);
       // The last block placed whole ends the stack on this page: its bottom edge goes below it, here.
       const edge = i === children.length - 1 ? edgeBottom(style) : 0;
@@ -298,6 +312,8 @@ class Planner {
     // A Section or a Column that would end the page with the headings it opens with goes on whole, with them.
     if (left.length && placed.length && placed.every((entry) => entry.whole && keptWithNext(entry.whole)) && !force) return undefined;
     if (!placed.length) return undefined;
+    // A table that goes on: its footer rows at this page's foot too.
+    if (repeatFoot && left.length && !footer.includes(left[0])) for (const row of footer) placed.push({ part: rest(row), height: heightOf(row), whole: row });
     // A table that goes on: its header rows again on top, where they and a row fit on a page.
     if (header.length && left.length && !header.includes(left[0])) {
       const headerHeight = header.reduce((sum, row) => sum + heightOf(row) + gap, 0);
