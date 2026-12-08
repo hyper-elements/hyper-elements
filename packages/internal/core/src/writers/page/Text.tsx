@@ -6,7 +6,7 @@ import type { ResolvedNode, ResolvedText } from "../../resolve";
 import { Fragment, h, type Html } from "../jsx";
 import { textDeclarations } from "../shared/css";
 import type { Props, Component } from "./context";
-import { runsBetween } from "./flowed";
+import { insideAtomic, runsBetween } from "./flowed";
 import { box } from "./layout";
 
 /** Runs with nothing in them a browser draws: spaces only, or nothing (in a Span or a Link, or not). */
@@ -18,8 +18,9 @@ const px = (points: number) => `${Math.round((points / 0.75) * 1000) / 1000}px`;
 /**
  * A block of text cut between pages (a Plan's part of it, flowed.ts): its lines one under another, each as measured,
  * on a line of its own that doesn't wrap, with the room its spaces between words were given (in px: a point is 4/3 px),
- * and its hyphen where it ends in a broken word. A line with nothing drawn in it (between two line breaks, or spaces
- * only) is as tall as it was measured, as in the PDF: a browser draws a line of nothing 0 tall.
+ * and its hyphen where it ends in a broken word (not in a merge tag, drawn whole on its first line). A line with nothing
+ * drawn in it (between two line breaks, or spaces only) is as tall as it was measured, as in the PDF: a browser draws a
+ * line of nothing 0 tall.
  */
 function lines(node: ResolvedNode, render: Props["render"]): Html {
   const { lines: measured, page } = node.flowed!;
@@ -30,7 +31,7 @@ function lines(node: ResolvedNode, render: Props["render"]): Html {
         return (
           <span style={{ display: "block", whiteSpace: "nowrap", wordSpacing: line.wordSpacing ? px(line.wordSpacing) : undefined, height: blank(runs) ? px(line.height) : undefined }}>
             {runs.map((child) => (typeof child === "string" ? child : render(child, [])))}
-            {line.hyphenated ? "-" : ""}
+            {line.hyphenated && !insideAtomic(node.children, line.end, page) ? "-" : ""}
           </span>
         );
       })}

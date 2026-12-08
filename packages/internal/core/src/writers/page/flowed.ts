@@ -116,9 +116,13 @@ function lengthOf(child: ResolvedNode | string, numbers: { number: number; total
   }
 }
 
+/** A run that counts as one piece: a line break, an image, a merge tag, a page number. */
+const atomic = (child: ResolvedNode): boolean => child.type === "LineBreak" || child.type === "Image" || child.type === "MergeTag" || child.type === "PageNumber";
+
 /**
  * A block of text's runs between two of its characters: strings cut, a Span or a Link kept around its part, a run
- * that counts as one piece (a line break, an image, a merge tag, a page number) in or out whole.
+ * that counts as one piece (a line break, an image, a merge tag, a page number) whole, in the part it starts in. The
+ * PDF can break a merge tag longer than its line between lines; the print HTML has it once, on the first of them.
  */
 export function runsBetween(children: Array<ResolvedNode | string>, from: number, to: number, numbers: { number: number; total: number }): Array<ResolvedNode | string> {
   const out: Array<ResolvedNode | string> = [];
@@ -129,8 +133,22 @@ export function runsBetween(children: Array<ResolvedNode | string>, from: number
     at += length;
     if (at <= from || start >= to || !length) continue;
     if (typeof child === "string") out.push(child.slice(Math.max(0, from - start), to - start));
-    else if (child.type === "LineBreak" || child.type === "Image" || child.type === "MergeTag" || child.type === "PageNumber") out.push(child);
-    else out.push({ ...child, children: runsBetween(child.children, Math.max(0, from - start), to - start, numbers) });
+    else if (atomic(child)) {
+      if (start >= from) out.push(child);
+    } else out.push({ ...child, children: runsBetween(child.children, Math.max(0, from - start), to - start, numbers) });
   }
   return out;
+}
+
+/** Whether a block of text's character `offset` is inside a run that counts as one piece (a merge tag), past its start. */
+export function insideAtomic(children: Array<ResolvedNode | string>, offset: number, numbers: { number: number; total: number }): boolean {
+  let at = 0;
+  for (const child of children) {
+    const length = lengthOf(child, numbers);
+    const start = at;
+    at += length;
+    if (offset <= start) return false;
+    if (offset < at && typeof child !== "string") return atomic(child) || insideAtomic(child.children, offset - start, numbers);
+  }
+  return false;
 }

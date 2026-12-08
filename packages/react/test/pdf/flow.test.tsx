@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { Column, Document, Heading, Image, Layer, LineBreak, List, ListItem, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
+import { Column, Document, Heading, Image, Layer, LineBreak, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
 import type { PlannedPart } from "@hyper-elements/core";
 import { reactPdf, writeDocument } from "@hyper-elements/core/pdf";
 import { createPaginator, designPages, layoutDocument, paginate, renderPdf } from "../../src/pdf";
@@ -874,6 +874,21 @@ describe("a Document's content that doesn't fit its page", () => {
     const drawn = await renderPdf(design);
     expect(drawn.plan.pages).toHaveLength(2);
     expect((await paginate(design)).plan).toEqual(drawn.plan);
+  });
+
+  it("draws a merge tag the PDF breaks between lines once in the print HTML, on the first of them, with no hyphen", async () => {
+    const tag = "{{customer_account_reference_number}}";
+    const design = (
+      <Document>
+        <Text style={{ width: 120 }}>
+          Account <MergeTag name="customer_account_reference_number" /> verified.
+        </Text>
+      </Document>
+    );
+    const { plan } = await renderPdf(design);
+    expect(plan.pages[0].parts[0].lines!.length).toBeGreaterThanOrEqual(3);
+    const { body } = await render(design, { plan });
+    expect(body.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()).toBe(`Account ${tag} verified.`);
   });
 
   it("keeps an SVG in a line of text one character of it, so the print HTML's pages have the PDF's words", async () => {
