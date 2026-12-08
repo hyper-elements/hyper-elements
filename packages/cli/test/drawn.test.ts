@@ -4,7 +4,7 @@
  * there: exit 2), the gallery's and stress set's Canvases whose fonts are WOFF2 only, and an Email's pictures (each
  * Canvas in it): written in --assets-dir by `render`, beside the previews by `preview`, drawn by `check --rendered`.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, withFixtures, WITH_ENGINES, type Server } from "./helpers";
@@ -176,6 +176,25 @@ export default template({
     expect(picture).toMatch(PICTURE);
     expect(pngSize(readFileSync(join(dir, "out/assets", picture)))).toEqual({ width: 240, height: 160 });
     expect(lines(ran)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset")).toEqual([]);
+  });
+
+  it("render won't write a picture where another design's output goes, and writes the rest (exit 2)", async () => {
+    const dir = withFixtures(project({ "emails/launch.tsx": pictureEmail() }, { modules: WITH_ENGINES }));
+    const first = await cli(dir, ["render", "emails", "--json", "--out", "first", "--assets-url", URL]);
+    expect(first.code, first.stdout + first.stderr).toBe(0);
+    const [picture] = readdirSync(join(dir, "first/assets"));
+    // A Canvas named as the picture is, in assets/: its PNG goes to out/assets/, where the picture would.
+    const card = `assets/${picture.replace(/\.png$/, "")}.tsx`;
+    mkdirSync(join(dir, "assets"));
+    writeFileSync(join(dir, card), canvas(FONTS));
+    const ran = await cli(dir, ["render", "emails", "assets", "--json", "--assets-url", URL]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(2);
+    const email = lines(ran).find((line: { root?: string }) => line.root === "Email");
+    expect(email).toMatchObject({ status: "error", outputs: [] });
+    expect(email.error).toContain(`its picture out/assets/${picture} is where ${card}'s output goes`);
+    expect(lines(ran).find((line: { root?: string }) => line.root === "Canvas")).toMatchObject({ status: "ok", outputs: [`out/assets/${picture}`] });
+    expect(pngSize(readFileSync(join(dir, "out/assets", picture)))).not.toEqual({ width: 400, height: 160 });
+    expect(existsSync(join(dir, "out/emails"))).toBe(false);
   });
 });
 

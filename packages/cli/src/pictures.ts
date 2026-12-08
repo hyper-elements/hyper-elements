@@ -4,7 +4,7 @@
  * previews, which link them there.
  */
 import { join, resolve } from "node:path";
-import { writeAtomically } from "./destinations";
+import { canonicalPath, foldPath, writeAtomically } from "./destinations";
 import { errorLine } from "./errors";
 import { displayPath } from "./inputs";
 import type { Outcome } from "./output";
@@ -16,6 +16,19 @@ export const PICTURE_NAME = /^[0-9a-f]{32}-[a-z0-9]+\.png$/i;
 /** Where `render` writes an Email's pictures. */
 export function assetsFolder(args: { out: string; assetsDir?: string }, cwd: string): string {
   return args.assetsDir === undefined ? join(resolve(cwd, args.out), "assets") : resolve(cwd, args.assetsDir);
+}
+
+/**
+ * Where one of a design's pictures would go over an output this run writes (`writes`: each output's path, folded, and
+ * the input that writes it), why it can't be written.
+ */
+export function pictureClash(pictures: PictureFile[], folder: string, writes: ReadonlyMap<string, string>, cwd: string): string | undefined {
+  for (const picture of pictures) {
+    const path = join(folder, picture.name);
+    const other = writes.get(foldPath(canonicalPath(path)));
+    if (other) return `its picture ${displayPath(cwd, path)} is where ${other}'s output goes: give --assets-dir another folder, or render them in separate runs. Nothing of it was written`;
+  }
+  return undefined;
 }
 
 /** Writes one design's pictures in `folder`: each is one of its `outputs`; one that can't be written fails it. */

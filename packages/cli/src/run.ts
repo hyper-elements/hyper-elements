@@ -14,7 +14,7 @@ import { projectConfig } from "@hyper-elements/template-loader";
 import { UsageError, type Args } from "./args";
 import { ALL_RENDER_OUTPUTS, RENDER_OUTPUTS } from "./commands/render";
 import { cliDiagnostic } from "./commands/shared";
-import { outputBase, planDestinations, removeTemporaries, writeAtomically, type Planned } from "./destinations";
+import { canonicalPath, foldPath, outputBase, planDestinations, removeTemporaries, writeAtomically, type Planned } from "./destinations";
 import { errorLine } from "./errors";
 import { checkHtml, readStdin } from "./html";
 import { readLintConfig, type LintConfig } from "./lint-config";
@@ -26,7 +26,7 @@ import { formatDiagnostics } from "./format";
 import { inputLine, inputText, summaryText, type Outcome } from "./output";
 import { expandValues } from "./values-files";
 import { readTrust, trusted, untrusted, type Trust } from "./trust";
-import { assetsFolder, writePictures } from "./pictures";
+import { assetsFolder, pictureClash, writePictures } from "./pictures";
 import { clientsFolder, drawPreviews, NO_BROWSER_HELP, NO_PLAYWRIGHT_CORE_HELP, planPreviewFolders, servePreviews, writePreviews } from "./preview";
 import type { CaptureMessage, ChildInput, ChildMessage, Diagnostic, Group, Late, PictureFile, PreviewFile, ResultMessage, SlotsNeeded, SlotsReply, StartMessage, SummaryLine, TrustList } from "./protocol";
 
@@ -853,6 +853,16 @@ export async function run(args: Args, io: Io, state: RunState = { folders: new S
 
   // The outputs, written by this process alone.
   let stdoutText: string | Uint8Array | undefined;
+  /** render: each output it writes, by its path folded, and whose: an Email's picture isn't written over one. */
+  const writes = new Map<string, string>();
+  if (planned) {
+    for (const input of ordered) {
+      const outcome = outcomes.get(input.id)!;
+      const paths = planned.byInput.get(input.id);
+      if (!paths || !outcome.pending || outcome.status !== "ok") continue;
+      for (const extension of RENDER_OUTPUTS[outcome.root ?? ""] ?? []) if (outcome.pending[extension] !== undefined) writes.set(foldPath(canonicalPath(paths[extension])), input.display);
+    }
+  }
   for (const input of ordered) {
     const outcome = outcomes.get(input.id)!;
     const pending = outcome.pending;
@@ -883,6 +893,13 @@ export async function run(args: Args, io: Io, state: RunState = { folders: new S
     if (args.command !== "render") continue;
     // An Email's pictures, in --assets-dir: with --stdout too, where the HTML links them.
     if (pictures) {
+      const clash = pictureClash(pictures, assetsFolder(args, cwd), writes, cwd);
+      if (clash) {
+        outcome.status = "error";
+        outcome.error = clash;
+        usage.add(input.id);
+        continue;
+      }
       writePictures(outcome, pictures, assetsFolder(args, cwd), cwd);
       if (outcome.status !== "ok") continue;
     }
