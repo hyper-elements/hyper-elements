@@ -699,10 +699,16 @@ describe("a Document's content that doesn't fit its page", () => {
     );
     const { plan: before } = await paginate(rtl());
     expect((await render(rtl({ textAlign: "left" }), { plan: before })).diagnostics.map((d) => d.code)).toContain("render/plan");
-    // A plan made without one (an older plan, or by hand) is drawn as before.
+    // A plan that doesn't say which Document it was made from: set aside too, with a warning.
     const { design, ...older } = plan;
     expect(design).toBeDefined();
-    expect((await render(report(" typed"), { plan: older })).diagnostics.map((d) => d.code)).not.toContain("render/plan");
+    const unsaid = await render(report(""), { plan: older });
+    expect(unsaid.diagnostics.map((d) => [d.code, d.severity])).toContainEqual(["render/plan", "warning"]);
+    expect(unsaid.body.match(/<section /g)).toHaveLength(1);
+    // Something that isn't a plan: an error that says what to give.
+    for (const wrong of [{}, { pages: [{}] }, { pages: [{ from: 0, parts: [{ path: "root.children[0]" }] }] }]) {
+      await expect(render(report(""), { plan: wrong as never }), JSON.stringify(wrong)).rejects.toMatchObject({ diagnostics: [expect.objectContaining({ code: "render/plan", severity: "error" })] });
+    }
   });
 
   it("numbers a page number in the content on the page it goes on to, in the PDF and the print HTML alike", async () => {

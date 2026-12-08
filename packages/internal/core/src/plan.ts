@@ -146,6 +146,21 @@ export function designPrint(root: ResolvedNode): string {
   return hash.hex();
 }
 
+const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const plannedLine = (line: unknown) => record(line) && typeof line.start === "number" && typeof line.end === "number" && typeof line.height === "number";
+const plannedPart = (part: unknown): boolean =>
+  record(part) &&
+  typeof part.path === "string" &&
+  typeof part.part === "number" &&
+  typeof part.first === "boolean" &&
+  typeof part.last === "boolean" &&
+  (part.lines === undefined || (Array.isArray(part.lines) && part.lines.every(plannedLine))) &&
+  (part.children === undefined || (Array.isArray(part.children) && part.children.every(plannedPart)));
+
+/** Whether a value has a Plan's shape (what paginate() and renderPdf() return): its pages, each with its parts. */
+export const isPlan = (value: unknown): value is Plan =>
+  record(value) && Array.isArray(value.pages) && value.pages.every((page) => record(page) && typeof page.from === "number" && Array.isArray(page.parts) && page.parts.every(plannedPart));
+
 /** A part that's its block whole, as written, with nothing of what draws it listed. */
 export const isWhole = (part: PlannedPart) => part.first && part.last && !part.lines && !part.children;
 

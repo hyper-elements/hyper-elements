@@ -14,7 +14,7 @@ import { emailPhoneWidth, emailWidth } from "./email/context";
 import { renderText } from "./plain-text";
 import { prettyHtml } from "./shared/pretty";
 import type { BlockMap } from "./shared/block-map";
-import { designPrint } from "../plan";
+import { designPrint, isPlan } from "../plan";
 import { drawnInCell, type PartOptions } from "./shared/part";
 
 export { renderEmail, EMAIL_PHONE_MARGIN, type EmailHtml, type EmailOptions } from "./email";
@@ -148,12 +148,24 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
   const prepared = prepareTemplate(input, options);
   const { resolved, target, plugins } = prepared;
   if (!resolved) throw new ElementsError(prepared.diagnostics);
-  // A plan made from another version of the Document (a page view's, a keystroke old): its pages as written instead.
-  const stale = options.plan?.design !== undefined && resolved.root.type === "Document" && options.plan.design !== designPrint(resolved.root);
   const planned: Diagnostic[] = [];
-  if (stale) {
-    options = { ...options, plan: undefined };
-    planned.push({ code: "render/plan", severity: "warning", message: "This plan was made from another version of the Document (it's changed since), so its pages are drawn as written: paginate it again for the PDF's pages", path: "root" });
+  if (options.plan !== undefined && resolved.root.type === "Document") {
+    if (!isPlan(options.plan)) throw new ElementsError([{ code: "render/plan", severity: "error", message: "plan is what paginate() or renderPdf() from @hyper-elements/react/pdf returns ({ pages, design }): give it as it is", path: "root" }]);
+    // A plan made from another version of the Document (a page view's, a keystroke old), or that doesn't say which it was
+    // made from: its pages as written instead.
+    const { design } = options.plan;
+    if (design !== designPrint(resolved.root)) {
+      options = { ...options, plan: undefined };
+      planned.push({
+        code: "render/plan",
+        severity: "warning",
+        message:
+          design === undefined
+            ? "This plan doesn't say which version of the Document it was made from (its design), so its pages are drawn as written: give render() the plan paginate() or renderPdf() returns, as it is"
+            : "This plan was made from another version of the Document (it's changed since), so its pages are drawn as written: paginate it again for the PDF's pages",
+        path: "root",
+      });
+    }
   }
   // A Document drawn from its plan has its pages planned: what doesn't fit one goes on to the next, and what can't is said
   // by the plan's maker, measured (paginate(), renderPdf()), not estimated here.
