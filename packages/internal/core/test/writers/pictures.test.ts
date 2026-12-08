@@ -33,7 +33,8 @@ describe("a Canvas in an Email", () => {
   it("is an Image of its PNG under assets.baseUrl, at its size, its alt and background where it doesn't load", async () => {
     const written = renderTemplate(email([{ type: "Text", children: ["Hi"] }, card()]), { assets: assets() });
     const [img] = images(written.html);
-    const name = img!.getAttribute("src")!.replace("https://cdn.example.com/email/", "");
+    const [, base, name] = /^(.*\/)([^/]*)$/.exec(img!.getAttribute("src")!)!;
+    expect(base).toBe("https://cdn.example.com/email/");
     expect(name).toMatch(NAME);
     expect([img!.getAttribute("width"), img!.getAttribute("height"), img!.getAttribute("alt")]).toEqual(["300", "100", "Launch night"]);
     // Images off: its background, its alt text in the text's font, in a color that reads on it (the email's black
@@ -76,7 +77,9 @@ describe("a Canvas in an Email", () => {
     const fonts = [{ family: "Inter", src: "https://fonts.example.com/inter.woff" }];
     const template = email([{ type: "Section", style: { color: "#ff0000", fontFamily: "Inter, sans-serif" }, children: [card({ style: { backgroundColor: "#1e1b4b" } })] }], { props: { width: 600, lang: "fr", fonts } });
     const result = await finishRender(renderTemplate(template, { assets: assets(draw) }), { assets: assets(draw) });
-    expect(result.files!.map((f) => [f.name, f.contentType, [...f.bytes], f.width, f.height])).toEqual([[result.files![0]!.name, "image/png", [1], 300, 100]]);
+    // The file the HTML links to.
+    expect(result.files!.map((f) => [`https://cdn.example.com/email/${f.name}`, f.contentType, [...f.bytes], f.width, f.height])).toEqual([[images(result.html)[0]!.getAttribute("src"), "image/png", [1], 300, 100]]);
+    expect(result.files![0]!.name).toMatch(NAME);
     const [asked] = draw.asked;
     expect([asked!.width, asked!.height]).toEqual([300, 100]);
     const root = asked!.document.root;
@@ -216,6 +219,10 @@ describe("a Canvas in an Email", () => {
     expect(error.diagnostics.map((d) => [d.code, d.path])).toEqual([["email/canvas-assets", "root.children[1]"]]);
     expect(error.diagnostics[0]!.fix).toContain("emailImages from @hyper-elements/react/image");
     expect(validateTemplate(email([card()])).valid).toBe(true);
+    // An Svg on its own is a picture too: an Email with only one needs them as well.
+    const moon = { type: "Svg", props: { width: 40, height: 20, title: "A moon" }, children: [{ type: "Circle", props: { cx: 20, cy: 10, r: 8 } }] };
+    expect(() => renderTemplate(email([moon]))).toThrow("email/canvas-assets at root.children[0]");
+    expect(validateTemplate(email([moon])).valid).toBe(true);
     for (const bad of [{ baseUrl: "cdn/", draw: drawer() }, { baseUrl: "https://cdn.example.com/?v=2", draw: drawer() }, { baseUrl: "https://cdn.example.com/", draw: {} }]) {
       expect(() => renderTemplate(email([card()]), { assets: bad as never })).toThrow("assets");
     }
