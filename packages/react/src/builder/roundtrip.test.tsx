@@ -25,6 +25,7 @@ import {
   stripe as codemodStripe,
   warby as codemodWarby,
 } from "../primitives/testing/codemod-examples";
+import { NO_HEIGHT } from "./design";
 import { fromDesign, toDesign, type DisplayMode } from "./index";
 import { seen, type Seen } from "./testing/reader";
 import { TEMPLATES } from "./testing/templates";
@@ -39,6 +40,10 @@ const trip = (element: React.ReactElement) => {
 };
 /** Where toDesign() wrote an HTML block of the new engine's markup (what no tool shows), by toDesign()'s report. */
 const lockedPaths = (report: string[]) => new Set(report.flatMap((line) => /^(root[^:]*): .*it's an HTML block/.exec(line)?.[1] ?? []));
+
+/** A column of the builder's that only keeps a plain Row's room (builder/room.ts), and what the report says of a Row it keeps none of. */
+const isSpace = (column: { contents: Array<{ type: string; values: Record<string, unknown> }> }) => column.contents.length === 1 && column.contents[0].type === "html" && column.contents[0].values.html === NO_HEIGHT;
+const NO_ROOM = "has no room beside its columns here";
 
 /** Numbers within a px of each other (a width as a percentage of its column), anything else equal. */
 function close(a: unknown, b: unknown): boolean {
@@ -132,19 +137,32 @@ describe("to the builder and back", () => {
     expect(changed((design) => (design.body.rows[0].values.backgroundColor = "#ff0000"))).toEqual(expect.arrayContaining([expect.stringContaining("behind")]));
   });
 
-  it("draws a Row whose children leave room as it went, wherever its justifyContent puts the room", () => {
-    const { Column, Email, Page, Row, Text } = primitives;
-    for (const Root of [Email, Page]) {
+  it("draws a plain Row whose children leave room as it went, wherever its justifyContent puts the room", () => {
+    const { Column, Document, Email, Page, Row, Section, Text } = primitives;
+    for (const Root of [Email, Page, Document]) {
+      // A share in a Page, whose builder columns are shares of the window; any width in an Email and a Document.
+      const first = Root === Page ? "30%" : 160;
       for (const justifyContent of [undefined, "center", "end", "space-between"] as const) {
-        expectRoundTrip(
-          <Root width={600}>
-            <Row style={{ gap: 20, padding: [0, 16], justifyContent }}>
-              <Column style={{ width: 160, backgroundColor: "#eeeeee" }}><Text>A</Text></Column>
-              <Column style={{ width: "25%" }}><Text>B</Text></Column>
-            </Row>
-            <Row><Text style={{ width: "50%" }}>C</Text></Row>
-          </Root>
-        );
+        for (const padding of [undefined, [0, 16]] as const) {
+          const template = (
+            <Root {...(Root === Document ? {} : { width: 600 })}>
+              <Row style={{ gap: 20, padding, justifyContent }}>
+                <Column style={{ width: first, backgroundColor: "#eeeeee" }}><Text>A</Text></Column>
+                <Column style={{ width: "25%" }}><Text>B</Text></Column>
+              </Row>
+              <Row style={{ padding, justifyContent }}><Text style={{ width: "50%" }}>C</Text></Row>
+              <Section style={{ padding: 24 }}>
+                <Row style={{ padding, justifyContent }}><Column style={{ width: "50%" }}><Text>D</Text></Column></Row>
+              </Section>
+            </Root>
+          );
+          expectRoundTrip(template);
+          // Each of the three Rows kept its room: a column of space in each, and nothing said of columns that fill the row.
+          const { design, report } = toDesign(template);
+          const spaces = justifyContent === "center" ? 2 : 1;
+          expect(design.body.rows.map((row) => row.columns.filter(isSpace).length)).toEqual([spaces, spaces, spaces]);
+          expect(report.filter((line) => line.includes(NO_ROOM))).toEqual([]);
+        }
       }
     }
   });
@@ -304,20 +322,16 @@ describe("to the builder and back", () => {
   });
 
   describe("templates put together at random", () => {
-    /**
-     * Each seed's template to the builder and back, and again: the seeds a reader gets something else from (but where
-     * `read` says the reader can't tell), or that a second trip changes (but where `settles` says it isn't to).
-     */
-    const failedOf = (template: (seed: number) => Tree, read: (tree: Tree) => boolean = () => true, settles: (tree: Tree) => boolean = () => true) => {
+    /** Each seed's template to the builder and back, and again: the seeds a reader gets something else from, or that a second trip changes. */
+    const failedOf = (template: (seed: number) => Tree) => {
       const failed: string[] = [];
       for (let seed = 1; seed <= SEEDS; seed++) {
-        const made = template(seed);
-        const element = toElement(made, primitives, React.createElement) as React.ReactElement;
+        const element = toElement(template(seed), primitives, React.createElement) as React.ReactElement;
         try {
           const once = trip(element);
-          const diffs = read(made) ? differences(seen(element, { markup: once.locked }), seen(once.element)) : [];
+          const diffs = differences(seen(element, { markup: once.locked }), seen(once.element));
           const twice = trip(once.element);
-          if (diffs.length || (settles(made) && twice.code !== once.code)) failed.push(`seed ${seed}: ${diffs.slice(0, 3).join("; ") || "a second trip changes it"}`);
+          if (diffs.length || twice.code !== once.code) failed.push(`seed ${seed}: ${diffs.slice(0, 3).join("; ") || "a second trip changes it"}`);
         } catch (error) {
           failed.push(`seed ${seed}: ${(error as Error).message.split("\n")[0]}`);
         }
@@ -334,52 +348,77 @@ describe("to the builder and back", () => {
 
     /**
      * A root of Rows whose children leave room: one to three children of a width each, together narrower than the
-     * Row, placed by any justifyContent, with a gap, side padding or a border or none, stacking on phones or not, in
-     * a root that runs either way.
+     * Row, placed by any justifyContent, with a gap and side padding or none. `plain` Rows are all the builder keeps
+     * the room of (builder/room.ts); any other has a border too, stays side by side on phones, hides a child on them,
+     * holds a px width in a Page or a Divider in a Page or a Document, or is in a root that runs right to left.
      */
-    const withRoom = (seed: number, root: Root): Tree => {
+    const withRoom = (seed: number, root: Root, plain: boolean): Tree => {
       const r = random(seed);
       const text = (words: string): Tree => ({ type: "Text", children: [words] });
       const child = (i: number): Tree => {
-        const width = r.pick([90, 120, 150, "15%", "25%"] as const);
-        switch (r.pick(["Column", "Column", "Text", "Button", "Divider", "Table"] as const)) {
+        // A plain Row's children are shares in a Page; in a Document, all but its Columns are.
+        const kind = r.pick(plain && root !== "Email" ? (["Column", "Column", "Text", "Button", "Table"] as const) : (["Column", "Column", "Text", "Button", "Divider", "Table"] as const));
+        const shares = plain && (root === "Page" || (root === "Document" && kind !== "Column"));
+        const width = r.pick<number | string>(shares ? ["15%", "20%", "25%"] : [90, 120, 150, "15%", "25%"]);
+        const props = !plain && root !== "Document" && r.chance(0.1) ? { hidden: { mobile: true } } : {};
+        switch (kind) {
           case "Column":
-            return { type: "Column", style: { width, ...(r.chance(0.3) ? { backgroundColor: "#eeeeee" } : {}) }, children: [text(`c${i}`)] };
+            return { type: "Column", props, style: { width, ...(r.chance(0.3) ? { backgroundColor: "#eeeeee" } : {}) }, children: [text(`c${i}`)] };
           case "Text":
-            return { type: "Text", style: { width }, children: [`t${i}`] };
+            return { type: "Text", props, style: { width }, children: [`t${i}`] };
           case "Button":
-            return { type: "Button", props: { href: "https://example.test" }, style: { width }, children: [`b${i}`] };
+            return { type: "Button", props: { ...props, href: "https://example.test" }, style: { width }, children: [`b${i}`] };
           case "Divider":
-            return { type: "Divider", style: { width } };
+            return { type: "Divider", props, style: { width } };
           case "Table":
-            return { type: "Table", style: { width }, children: [{ type: "TableRow", children: [{ type: "TableCell", children: [`a${i}`] }] }] };
+            return { type: "Table", props, style: { width }, children: [{ type: "TableRow", children: [{ type: "TableCell", children: [`a${i}`] }] }] };
         }
       };
       const row = (): Tree => ({
         type: "Row",
-        props: r.chance(0.5) ? { stackOnMobile: false } : {},
+        props: r.chance(0.5) && (!plain || root === "Document") ? { stackOnMobile: false } : {},
         style: {
           ...(r.chance(0.7) ? { justifyContent: r.pick(["start", "center", "end", "space-between"] as const) } : {}),
           ...(r.chance(0.4) ? { gap: 12 } : {}),
           ...(r.chance(0.4) ? { padding: r.pick([[0, 16], [0, 16], [12, 16]] as const) } : {}),
-          ...(r.chance(0.3) ? { border: { width: 2, style: "solid", color: "#333333" } } : {}),
+          ...(!plain && r.chance(0.3) ? { border: { width: 2, style: "solid", color: "#333333" } } : {}),
         },
         children: Array.from({ length: r.int(1, 3) }, (_, i) => child(i)),
       });
-      return { type: root, props: { ...(root === "Document" ? {} : { width: 600 }), ...(r.chance(0.4) ? { dir: "rtl" } : {}) }, children: [text("before"), ...Array.from({ length: r.int(1, 3) }, row), text("after")] };
+      return { type: root, props: { ...(root === "Document" ? {} : { width: 600 }), ...(!plain && r.chance(0.4) ? { dir: "rtl" } : {}) }, children: [text("before"), ...Array.from({ length: r.int(1, 3) }, row), text("after")] };
     };
     for (const root of ["Email", "Page", "Document"] as Root[]) {
-      it(`draws ${SEEDS} ${root}s of Rows whose children leave room as they went, in a root that runs either way`, () => {
-        // The reader places blocks left to right, reads a Row's border as the Row's alone (the builder's columns share
-        // it, and so does the template that comes back) and a Divider's % width as a share of its own cell: with one of
-        // those, only that a second trip changes nothing is checked. The examples in builder.test.tsx say what each
-        // is drawn as. A second trip isn't checked for a Row with a border whose columns never stack (it stays side by
-        // side, or it's in a Document): read back, its lines above and below are the Row's, and written again they're
-        // Dividers in rows of their own, as main writes them for such a Row of two Columns.
-        const text = (made: Tree) => JSON.stringify(made);
-        const reads = (made: Tree) => made.props?.dir !== "rtl" && !text(made).includes('"border"') && !/"Divider","style":\{"width":"/.test(text(made));
-        const settles = (made: Tree) => !(made.children ?? []).some((row) => typeof row !== "string" && row.style?.border !== undefined && (root === "Document" || row.props?.stackOnMobile === false));
-        expect(failedOf((seed) => withRoom(seed, root), reads, settles)).toEqual([]);
+      it(`draws ${SEEDS} ${root}s of plain Rows whose children leave room as they went`, () => {
+        expect(failedOf((seed) => withRoom(seed, root, true))).toEqual([]);
+      }, Math.max(5000, SEEDS * 20));
+
+      it(`keeps the room of the plain Rows alone in ${SEEDS} ${root}s of any Rows whose children leave room, and says why of each other`, () => {
+        // Why the builder's columns fill a Row of this template's, by the rules in their order (builder/room.ts), written
+        // out again here from what the template was made with.
+        const whyNot = (made: Tree, row: Tree): string | undefined => {
+          const children = (row.children ?? []) as Tree[];
+          const divider = root !== "Email" && children.some((child) => child.type === "Divider");
+          if (made.props?.dir === "rtl") return "a Row that runs right to left";
+          if (row.style?.border) return "a Row with a border";
+          if (root !== "Document" && row.props?.stackOnMobile === false) return "a Row that stays side by side on phones";
+          if (children.some((child) => (child.props?.hidden as { mobile?: boolean } | undefined)?.mobile)) return "a child hidden on a device";
+          // A Divider alone is where Elements draws it in the builder's whole row, whatever its width is in: nothing to say.
+          if (divider && children.length === 1) return "";
+          if (root === "Page" && children.some((child) => typeof child.style?.width !== "string")) return "a width that isn't a share, in a Page";
+          if (root === "Document" && children.some((child) => child.type !== "Column" && typeof child.style?.width !== "string")) return "a width that isn't a share, in a Document";
+          return divider ? "a Divider placed by its text's alignment" : undefined;
+        };
+        const failed: string[] = [];
+        for (let seed = 1; seed <= SEEDS; seed++) {
+          const made = withRoom(seed, root, false);
+          const { design, report } = toDesign(toElement(made, primitives, React.createElement) as React.ReactElement);
+          const whys = (made.children as Tree[]).map((row) => (row.type === "Row" ? whyNot(made, row) : ""));
+          const said = whys.flatMap((why, i) => (why ? [`root.children[${i}]: the builder's row ${NO_ROOM} (${why}): its columns fill the row`] : []));
+          const kept = design.body.rows.filter((row) => row.columns.some(isSpace)).length;
+          if (JSON.stringify(report.filter((line) => line.includes(NO_ROOM))) !== JSON.stringify(said)) failed.push(`seed ${seed}: the report says ${JSON.stringify(report)}, not ${JSON.stringify(said)}`);
+          if (kept !== whys.filter((why) => why === undefined).length) failed.push(`seed ${seed}: ${kept} rows with a column of space, of ${JSON.stringify(whys)}`);
+        }
+        expect(failed).toEqual([]);
       }, Math.max(5000, SEEDS * 20));
     }
   });
