@@ -127,10 +127,13 @@ const inPercent = (value: Json | undefined): value is string => typeof value ===
 /**
  * The Table as the builder's table takes it (`node`), as an HTML block draws it at its width (`drawn`), and what the
  * builder's table draws otherwise (`note`). In a Row its width and max width are its column's, as Elements draws it,
- * not the table's own too. Where the Row's children fill it, the builder's column is as wide and the table fills it:
- * a max width in % is px of the row in a Document, whose row doesn't narrow. Where they leave room free, which the
- * builder's columns share (`room` is the builder's), the table keeps the width Elements draws it at: in px in an
- * Email; in a Page or a Document, its px sizes as given and its % ones rebased from the Row to the builder's column.
+ * not the table's own too: it comes as its column holds it (columns.ts `inCell`: a width of 100%, no limit that's a
+ * share of the Row), and the room the Row's children leave is columns of space, so the builder's column is as wide as
+ * Elements draws the table, which fills it. A px or less left over is no column of space (columns.ts `roomLeft`): the
+ * builder's columns share it, so the table's is that much wider (`room` is the builder's), and the table keeps the
+ * width Elements draws it at, in px in an Email, and a max width in px as it's given. A Table alone in a Row that stays
+ * side by side on phones comes as it is, in one whole column (columns.ts `alone`): its sizes are its own, a Page's px
+ * width with no limit one of 100%, so it narrows with the window.
  * A border that draws no line is no border.
  */
 export function builderTableNode(node: Node, path: string, place: TablePlace, parent: ResolvedNode, room?: number): { node: Node; drawn: Node; note?: string } {
@@ -174,13 +177,8 @@ export function builderTableNode(node: Node, path: string, place: TablePlace, pa
       if (stacks && (narrowsPhones(style.width) || narrowsPhones(style.maxWidth))) note = "a Table in a Row with room beside it keeps its width in the builder's table on phones, where the columns stack and Elements' fills the screen";
     } else {
       delete style.width;
-      const max = style.maxWidth;
-      if (inPercent(max) && parseFloat(max) < 100) {
-        const row = parent.contentWidth ?? parent.available;
-        // (On phones, where the columns stack, Elements' table fills the screen as the builder's fills its column.)
-        if (document && row !== null) style.maxWidth = Math.round(((row * parseFloat(max)) / 100) * 100) / 100;
-        else delete style.maxWidth;
-      } else if (!document && inPx(max)) delete style.maxWidth;
+      // (On phones, where the columns stack, Elements' table fills the screen as the builder's fills its column.)
+      if (!document && inPx(style.maxWidth)) delete style.maxWidth;
     }
   }
   const border = place.at(path).style.border as Border | undefined;

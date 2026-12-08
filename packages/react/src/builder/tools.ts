@@ -5,7 +5,7 @@
  */
 import { phoneSidesDiffer } from "./spacing";
 import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
-import { block, type Block } from "./design";
+import { block, NO_HEIGHT, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
 import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
 import { intoMarkup } from "./paint";
@@ -80,7 +80,8 @@ const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign
 
 /**
  * The tool a block is in the builder, with `around` its space in its column (its stack's gap, padding). In a Row,
- * `room` is how wide the builder draws inside its column, which is wider than Elements' where the Row has room free.
+ * `room` is how wide the builder draws inside its column: a px or less wider than Elements' where the Row's children
+ * leave that much, which is no column of space (columns.ts `roomLeft`).
  */
 export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
   const own = place.at(path);
@@ -260,10 +261,15 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       };
       return place.put(block("video", hiding), merge(values, hiddenOf("video", node)));
     }
-    case "Html":
+    case "Html": {
       place.sayLeftOut("html", node, path, ["props.html"]);
-      if (place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_IN_DOCUMENTS}`);
-      return place.put(block("html", hiding), merge({ html: inText(withParagraphMargin(String(node.props?.html ?? ""), "margin-top:1em;margin-bottom:1em"), place.textAround(path)), containerPadding: cssSides(around), ...id }, hiddenOf("html", node)));
+      const html = String(node.props?.html ?? "");
+      // A column of space's block read back (fromDesign) is written as it was: it draws nothing in any root, in the
+      // text styles around it or out of them.
+      const space = html === NO_HEIGHT;
+      if (!space && place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_IN_DOCUMENTS}`);
+      return place.put(block("html", hiding), merge({ html: space ? html : inText(withParagraphMargin(html, "margin-top:1em;margin-bottom:1em"), place.textAround(path)), containerPadding: cssSides(around), ...id }, hiddenOf("html", node)));
+    }
     case "PageBreak":
       return place.put(block("page_break"));
     case "Table": {
