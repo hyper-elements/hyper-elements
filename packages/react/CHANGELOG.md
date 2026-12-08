@@ -27,7 +27,8 @@ once.
 
 A `Video` whose title is empty, or only characters that draw nothing (a zero-width space), is named "Video", as one
 without a title is: its link's words, its thumbnail's alternate text and its player's title, in an `Email`, a `Page`,
-a PDF, an image and the builder.
+a PDF, an image and a `Document`'s HTML block in the builder. An `Email`'s and a `Page`'s video block in the builder
+holds the title as it's given.
 
 ### The builder keeps what's hidden on phones or desktops
 
