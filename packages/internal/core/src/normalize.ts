@@ -220,6 +220,8 @@ function unknownProp(definition: ComponentDefinition, key: string, environment?:
   const condition = conditionHint(definition, key);
   if (condition) return `${a(definition.type)} has no prop "${key}": ${condition}`;
   if (Object.prototype.hasOwnProperty.call(definition.style, key)) return `${a(definition.type)} has no prop "${key}": it's a style, style={{ ${key}: … }}`;
+  // An Svg's drawing is transformed by its shapes and groups, as SVG's own outer <svg> isn't.
+  if (definition.type === "Svg" && key === "transform") return seeing(`An Svg has no prop "transform": put it on a shape or on a G around the shapes, <G transform="…">`, "Svg");
   const known = Object.keys(definition.props);
   const meant = nearest(key, known);
   return seeing(`${a(definition.type)} has no prop "${key}"${meant ? `: did you mean "${meant}"?` : known.length ? ` (it has ${known.join(", ")})` : ""}`, definition.type);
