@@ -63,8 +63,12 @@ export interface DocumentLayout {
 /** A PDF point in px: a point is 1/72 of an inch, a px 1/96. */
 const px = (points: number) => Math.round((points / 0.75) * 100) / 100;
 
-/** How far past a page's room a block may end and still fit: Yoga lays out in 32-bit floats. */
-const SLACK = 0.01;
+/**
+ * How far past a page's room a block may end and still show whole, in points: half a px. A height set in whole px (a
+ * page's content height, as the HTML's page box rounds it) can end a hair past a room that isn't, and nothing of it is
+ * cut that shows.
+ */
+const SLACK = 0.375;
 
 const inside = (path: string, of: string) => path === of || path.startsWith(`${of}.`);
 

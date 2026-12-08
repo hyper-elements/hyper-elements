@@ -955,6 +955,19 @@ describe("a Document's content at a page's edge", () => {
     ]);
     expect(nodes[0].y + nodes[0].height).toBeLessThanOrEqual(pages[0].room.bottom + 0.5);
   });
+
+  it("says nothing is cut off where content ends under half a px past its page's room, and still says it past that", async () => {
+    // An A4 page's room is 1026.52px tall (1122.52 less 48 on each side): a box of 1026.75 ends 0.23px past it, as a
+    // template's whole px can (a certificate's).
+    const box = (height: number) => (
+      <Document>
+        <Column style={{ height }} />
+      </Document>
+    );
+    const over = async (height: number) => (await renderPdf(box(height))).diagnostics.filter(({ code }) => code === "document/overflow").length;
+    expect(await over(1026.75)).toBe(0);
+    expect(await over(1028)).toBe(1);
+  });
 });
 
 describe("a builder design's parts on each page", () => {
