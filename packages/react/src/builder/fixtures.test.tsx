@@ -473,6 +473,17 @@ describe("malformed design JSON", () => {
     expect(fromDesign({ body: { rows: [{ columns: [{ contents: [{ type: "timer", values: {} }] }] }] } }).report).toEqual(["rows[0].columns[0].contents[0]: a timer of the builder's has no element in Elements: left out"]);
   });
 
+  it("reads a tag left unfinished in one pass: a long one is read in no time", () => {
+    // Tried at every split of its name and its attributes, `<a` and 50,000 letters took seconds.
+    const unfinished = "<a" + "x".repeat(50_000);
+    const design = toDesign(TEMPLATES.sample).design as any;
+    design.body.values.accessibilityTitle = unfinished;
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: `<p>Words</p>${unfinished}` } });
+    const start = performance.now();
+    fromDesign(design);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("writes no code from a design's data: the code it prints, run, is the template it gives", () => {
     const design = toDesign(TEMPLATES.sample).design as any;
     const [, text] = design.body.rows[0].columns[0].contents;

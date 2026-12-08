@@ -36,8 +36,11 @@ const NUMBERED = /^u_(row|header|footer|column|body|content_[a-z0-9_]+)_?\d*$/;
 /** An id a template takes: a letter, then letters, digits, `-` and `_`. */
 const VALID = /^[A-Za-z][\w-]*$/;
 
-/** A start tag in markup: its name, then its attributes (a quoted value may hold `>`). */
-const TAG = /(<[A-Za-z][^\s/<>]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/g;
+/**
+ * A start tag in markup: its name, then its attributes after a space or `/` (a quoted value may hold `>`). The two
+ * share no character, so a tag left unfinished is given up in one pass, not tried at every split of the two.
+ */
+const TAG = /(<[A-Za-z][^\s/<>]*)((?:[\s/](?:[^<>"']|"[^"]*"|'[^']*')*)?)>/g;
 /** An attribute in a tag: its name, and its value, quoted or not. */
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const NAMED: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", num: "#", nbsp: "\u00a0" };
