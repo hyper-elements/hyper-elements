@@ -6,8 +6,10 @@
 import { phoneSidesDiffer } from "./spacing";
 import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
 import { block, type Block } from "./design";
+import { drawnFrom } from "./drawn-from";
 import { hiddenOf, merge } from "./hide";
 import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
+import { thumbnailOf } from "./locked";
 import { intoMarkup } from "./paint";
 import { builderTableNode, TABLE_FIELDS, tableValues } from "./table";
 import { withParagraphMargin } from "./text";
@@ -16,16 +18,23 @@ import { builderBorder, builderFont, builderLink, cssLineHeight, cssPx, cssSides
 type Sides = { top: number; right: number; bottom: number; left: number };
 type TextAlign = "left" | "center" | "right" | "justify";
 
-/** What a block needs from the template it's in. */
-/** What the builder's document mode does with an HTML block. */
-export const NOT_IN_DOCUMENTS = "the builder's document mode keeps it but doesn't draw or export it, so what's in it isn't in the builder's PDF";
+/** What an HTML block is in the builder. */
+export const LOCKED = "it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)";
+/** What an HTML block in a Document needs said: the builder's document mode draws and exports one from editor 1.544.0. */
+export const NOT_DRAWN_BY_OLDER_EDITORS = "editor versions before 1.544.0 keep it in a document but don't draw or export it";
 
+/** What a block needs from the template it's in. */
 export interface Place {
   at(path: string): ResolvedNode;
   report: string[];
   put<T extends { values: Values }>(made: T, values?: Values): T;
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
-  locked(node: Node, path: string, why: string, around: Sides): Block;
+  /**
+   * An HTML block of the node's own markup; `readBack` where fromDesign() reads the block back as the node itself (a
+   * Document's Menu or Video): the block holds the node's id, so its markup is drawn without it, and the markup fills
+   * its block, as the node fills its place.
+   */
+  locked(node: Node, path: string, why: string, around: Sides, readBack?: boolean): Block;
   stack(node: Node, path: string, around: Sides): Block[];
   /** The text styles a block takes from its parents that the root's don't give it. */
   textAround(path: string): Record<string, Json>;
@@ -43,6 +52,17 @@ const length = (value: Json | undefined) => (value === undefined ? undefined : t
 const TEXT_BOX = ["backgroundColor", "border", "borderRadius", "width", "maxWidth"];
 /** Why a text block with part of it hidden on a device is an HTML block (runs.ts, `hidesPart`). */
 const HIDDEN_PART = "part of a text hidden on phones or on desktops (words, a link, a list item) isn't something the builder's text holds";
+/**
+ * A Row's child without the sizes its Row took already to give it its column (its width, and a limit that's a share of
+ * the Row; its flex is drawn nowhere but in a Row), as core draws a Row's child in its cell: what a Document's Menu and
+ * Video are drawn and read back with there, in the Column fromDesign() gives them.
+ */
+const inColumn = (node: Node): Node => {
+  const style = Object.fromEntries(Object.entries(node.style ?? {}).filter(([key, value]) => key !== "width" && !(key === "maxWidth" && typeof value === "string" && value.trim().endsWith("%"))));
+  if (Object.keys(style).length === Object.keys(node.style ?? {}).length) return node;
+  const { style: _style, ...rest } = node;
+  return Object.keys(style).length ? { ...rest, style } : rest;
+};
 const boxed = (node: Node) => TEXT_BOX.some((key) => node.style?.[key] !== undefined);
 
 /** A block's text styles as the builder's fields, from its node as resolved (inherited ones too). */
@@ -83,6 +103,10 @@ const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign
  * `room` is how wide the builder draws inside its column, which is wider than Elements' where the Row has room free.
  */
 export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
+  if (parent.type === "Row" && (node.type === "Menu" || node.type === "Video") && place.at("root").type === "Document") {
+    const filling = inColumn(node);
+    if (filling !== node) return blockTool(filling, path, parent, around, place, room);
+  }
   const own = place.at(path);
   const id = meta(node.id, TOOLS[node.type]);
   const hiding = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined };
@@ -230,7 +254,11 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         containerPadding: cssSides(around),
         ...id,
       };
-      return place.put(block("menu", hiding), merge(values, hiddenOf("menu", node)));
+      const all = merge(values, hiddenOf("menu", node));
+      if (place.at("root").type === "Document") {
+        return drawnAs(node, path, "a Menu isn't a tool of the builder's document mode", around, "menu", all, place);
+      }
+      return place.put(block("menu", hiding), all);
     }
     case "Social": {
       const style = { ...(SocialDefinition.defaultStyle as Record<string, Json>), ...node.style };
@@ -258,11 +286,17 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         containerPadding: cssSides(around),
         ...id,
       };
-      return place.put(block("video", hiding), merge(values, hiddenOf("video", node)));
+      const all = merge(values, hiddenOf("video", node));
+      if (place.at("root").type === "Document") {
+        // A PDF can't play one: it's drawn as its linked thumbnail with a play icon (locked.ts), where the builder's video was.
+        const drawn = thumbnailOf(node) ? "its thumbnail with a play icon, linked to it" : "a link with its title (it has no thumbnail)";
+        return drawnAs(node, path, `a Video isn't a tool of the builder's document mode: ${drawn}`, around, "video", all, place);
+      }
+      return place.put(block("video", hiding), all);
     }
     case "Html":
       place.sayLeftOut("html", node, path, ["props.html"]);
-      if (place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_IN_DOCUMENTS}`);
+      if (place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_DRAWN_BY_OLDER_EDITORS}`);
       return place.put(block("html", hiding), merge({ html: inText(withParagraphMargin(String(node.props?.html ?? ""), "margin-top:1em;margin-bottom:1em"), place.textAround(path)), containerPadding: cssSides(around), ...id }, hiddenOf("html", node)));
     case "PageBreak":
       return place.put(block("page_break"));
@@ -316,6 +350,20 @@ function inText(html: string, text: Record<string, Json>): string {
 }
 
 const TOOLS: Record<string, string> = { Heading: "heading", Text: "paragraph", List: "paragraph", Button: "button", Image: "image", Link: "image", Divider: "divider", Menu: "menu", Social: "social", Video: "video", Html: "html", Table: "table" };
+
+/**
+ * A Document's Menu or Video as an HTML block of its markup. Its id is the block's own, as any tool's (so it's on one
+ * element, and a block whose markup is edited keeps it), and the block carries the tool's values, which fromDesign()
+ * reads it back by.
+ */
+const drawnAs = (node: Node, path: string, why: string, around: Sides, tool: "menu" | "video", values: Values, place: Place): Block => {
+  const made = place.locked(node, path, why, around, true);
+  // Its font is named on the block too, which draws nothing there: the builder loads the fonts its blocks name (a web
+  // font from the stylesheet fonts.ts gives each), not those their markup or what they carry does, so a Menu in a web
+  // font no other block is in is drawn in it, as the builder's own menu block is.
+  const font = values.fontFamily !== undefined ? { fontFamily: values.fontFamily } : {};
+  return place.put(made, { ...font, ...drawnFrom(tool, values, String(made.values.html)), ...meta(node.id) });
+};
 
 /** An id the template gives a block, as the builder's (its element's id). */
 const meta = (id: string | undefined, tool = "html"): Values => (id ? { _meta: { htmlID: id, htmlClassNames: `u_content_${tool}` } } : {});

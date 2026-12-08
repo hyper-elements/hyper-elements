@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { Button, Column, component, Divider, Document, Email, Grid, Heading, Html, Image, List, ListItem, Menu, Page, Text, Row, Section, Table, TableCell, TableRow, Video } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
-import { BUILDER_KEYS, BUILDER_PHONE_KEYS, HIDDEN } from "./manifest";
+import { BUILDER_KEYS, BUILDER_PHONE_KEYS, ELEMENTS_KEYS, HIDDEN } from "./manifest";
 import { outOfMarkup } from "./paint";
 import { textJsonHtml } from "./text-json";
 
@@ -20,7 +20,10 @@ const tree = (element: React.ReactElement): Node => collectTemplate(element).doc
 const designOf = (element: React.ReactElement) => JSON.parse(JSON.stringify(toDesign(element).design));
 const back = (design: unknown, displayMode?: "email" | "web" | "document") => tree(fromDesign(design, { displayMode }).element);
 
-/** Every item of a design, by its tool (the body, rows, columns and blocks). */
+/**
+ * Every item of a design, by its tool (the body, rows, columns and blocks), and what a Document's Menu or Video carries
+ * in its HTML block (drawn-from.ts), by the tool it's the values of.
+ */
 function items(design: any): Item[] {
   const out: Item[] = [{ tool: "body", values: design.body.values }];
   for (const rows of [design.body.rows, design.body.headers ?? [], design.body.footers ?? []]) {
@@ -28,7 +31,11 @@ function items(design: any): Item[] {
       out.push({ tool: "row", values: row.values });
       for (const column of row.columns) {
         out.push({ tool: "column", values: column.values });
-        for (const content of column.contents) out.push({ tool: content.type, values: content.values });
+        for (const content of column.contents) {
+          out.push({ tool: content.type, values: content.values });
+          const carried = content.values._drawnFrom;
+          if (carried) out.push({ tool: carried.tool, values: carried.values });
+        }
       }
     }
   }
@@ -291,7 +298,7 @@ describe("what's hidden on a device in a Section: the space around what shows th
     // with nothing drawn in it, its space (44px above C on desktops, 12px on phones); with an empty Column beside a Text,
     // the gap between them; a phone padding that's another at its sides, its own or a Column's in it; its id, which a
     // link can point to; its alignment; its text style; a phone value.
-    const locked = "root.children[0].children[0]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)";
+    const locked = "root.children[0].children[0]: a Column isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)";
     for (const inside of [[<Column key="empty" style={{ padding: 8 }} />, <Text key="a">A</Text>], [<Text key="a">A</Text>, <Column key="empty" style={{ padding: 8 }} />]]) {
       expect(written(<Page><Column><Column hidden={{ mobile: true }} style={{ padding: 4, gap: 16 }}>{inside}</Column></Column></Page>)).toEqual({ report: [locked], blocks: [["html", "0px", { mobile: { hideMobile: true } }]] });
     }
@@ -465,6 +472,8 @@ const everyHidden = [
   </Page>,
   <Document key="document" margin={[10, 20, 30, 40]}>
     <Text>Document</Text>
+    <Menu items={[{ text: "A", href: "https://a.test" }]} style={{ lineHeight: 2, textTransform: "uppercase" }} />
+    <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" thumbnail="https://x.test/thumb.png" title="Launch" style={{ width: 500, maxWidth: 400 }} />
     <Table style={{ width: 400, maxWidth: 500, border: "2px solid #000000", borderCollapse: "collapse", rowBorder: "1px solid #cccccc" }}>
       <TableRow>
         <TableCell>Cell</TableCell>
@@ -482,7 +491,7 @@ describe("hidden properties", () => {
   it("are only what the manifest lists: toDesign() writes the builder's own keys and the manifest's, nothing else", () => {
     const unknown = written.flatMap(({ tool, values }) => {
       const hidden = new Set((HIDDEN[tool] ?? []).map((entry) => entry.key));
-      const keys = Object.keys(values).filter((key) => !BUILDER_KEYS[tool]?.includes(key) && !hidden.has(key)).map((key) => `${tool}.${key}`);
+      const keys = Object.keys(values).filter((key) => !BUILDER_KEYS[tool]?.includes(key) && !hidden.has(key) && !ELEMENTS_KEYS[tool]?.includes(key)).map((key) => `${tool}.${key}`);
       const phone = Object.keys(values._override?.mobile ?? {}).filter((key) => !BUILDER_PHONE_KEYS[tool]?.includes(key) && !hidden.has(key)).map((key) => `${tool}._override.mobile.${key}`);
       return [...keys, ...phone];
     });

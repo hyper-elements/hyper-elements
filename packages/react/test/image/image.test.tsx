@@ -311,6 +311,13 @@ describe("renderImage", () => {
       expect(words(writeCanvas(root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src }))).toBe(drawn);
     });
 
+    it("draws a Video with an empty title as \"Video\", as every other output names it", () => {
+      for (const title of ["", "  ", "\u200b"]) {
+        const { root } = prepare(canvas(<Video src="https://vimeo.com/76979871" title={title} />));
+        expect(words(writeCanvas(root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src })), JSON.stringify(title)).toBe("Video");
+      }
+    });
+
     it("writes the text blocks as Satori draws them", async () => {
       const text = ["Link", "List", "Table", "Video", "Menu"].map((type) => SAMPLES[type][0]);
       const svg = new TextDecoder().decode((await renderImage(canvas(text), { fonts, format: "svg" })).image);

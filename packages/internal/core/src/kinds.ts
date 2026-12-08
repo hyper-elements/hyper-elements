@@ -949,6 +949,23 @@ export function videoParts(url: string): { provider: VideoProvider; id: string; 
   return undefined;
 }
 
+/**
+ * Characters with nothing to read: Unicode's white space, the characters it says to draw nothing for by default (soft
+ * hyphens, zero-width and direction marks, fillers such as Hangul's, variation selectors), and those it gives no
+ * shape of their own outside those lists: the braille pattern of no dots, the marks around an annotation between
+ * lines and the one standing for an object (U+FFF9 to U+FFFC), the Khitan filler (U+16FE4) and music's null notehead
+ * (U+1D159). Unicode's own lists, not what one browser draws: for a few of them a browser draws a box where its fonts
+ * have no glyph, which is no name either.
+ */
+const UNSEEN = /[\p{White_Space}\p{Default_Ignorable_Code_Point}\u2800\ufff9-\ufffc\u{16fe4}\u{1d159}]/gu;
+
+/**
+ * What a video is called where it's drawn (a link's words, a thumbnail's alternate text, a player's title): its title,
+ * or "Video" where it's empty or only characters with nothing to read, so a link or a player always has a name a screen
+ * reader can say.
+ */
+export const videoTitle = (title: unknown): string => (typeof title === "string" && title.replace(UNSEEN, "") ? title : "Video");
+
 export function video(): Kind<string, string> {
   const accepts = "a YouTube or Vimeo video's https link";
   return kind<string, string>({

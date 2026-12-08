@@ -43,8 +43,15 @@ export function templatePathsOf(document: ElementsDocument, paths: TemplatePaths
 /**
  * `target`, the output the root renders to: given, what a condition takes on a component but that output doesn't
  * show under it (its definition's `conditionSupport`) is reported here, before a Grid is arranged and loses it.
+ * `rendered`: what a custom component renders, checked, as the caller shows it (a part's `rendered`), before what's in
+ * it is expanded.
  */
-export function expandDocument(document: ElementsDocument, options?: ComponentsOption | Registry, target?: Target): { document: ElementsDocument; diagnostics: Diagnostic[]; paths: TemplatePaths } {
+export function expandDocument(
+  document: ElementsDocument,
+  options?: ComponentsOption | Registry,
+  target?: Target,
+  rendered: (node: Node) => Node = (node) => node
+): { document: ElementsDocument; diagnostics: Diagnostic[]; paths: TemplatePaths } {
   const registry = registryOf(options);
   const d = new Diagnostics();
   const paths: TemplatePaths = new WeakMap();
@@ -145,9 +152,10 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
       d.error("custom/render", `${node.type} renders one element (a Column, a Section, …), not ${Array.isArray(raw) ? "several" : JSON.stringify(raw)}`, path, node.id);
       return undefined;
     }
-    const { node: expanded, diagnostics } = checkFragment(raw, { parent, root: rootDefinition, idPrefix: node.id ?? null, taken, registry, path: `${path}(${node.type})`, environment });
+    const { node: checked, diagnostics } = checkFragment(raw, { parent, root: rootDefinition, idPrefix: node.id ?? null, taken, registry, path: `${path}(${node.type})`, environment });
     for (const diagnostic of diagnostics) d.list.push(diagnostic);
-    if (!expanded) return undefined;
+    if (!checked) return undefined;
+    const expanded = rendered(checked);
     collectIds(expanded);
     // The custom node's place in a Row and its visibility go onto what it renders; a built-in's (a Menu's, a
     // Social's) id and phone styles too. A custom element's id is only what the ids in it go after.

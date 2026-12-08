@@ -5,9 +5,9 @@
  * full-width row, a Row a row of its children as columns (their shares and gap as the columns' widths and padding), a
  * box directly in the root or a Section a row of its own, content directly in the root a one-column row, a text block
  * its HTML, a Table the builder's table (table.ts). What a tool has no field for is a hidden property of it
- * (hide.ts); what no tool shows (a Layer, an Svg, a box nested in a column, a custom element), or a table
- * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
- * and said.
+ * (hide.ts); what no tool shows (a Layer, an Svg, a box nested in a column, a custom element, a Document's Menu or
+ * Video), or a table the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new
+ * engine's own markup, and said.
  */
 import { pageBox, phoneWidth, prepareTemplate, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
@@ -17,7 +17,7 @@ import { block, columnWith, rowWith, type Block, type Body, type BodyFields, typ
 import { hiddenOf, leftOut, merge } from "./hide";
 import { lockedHtml, type Where } from "./locked";
 import { given, phoneGapOf, phonePadOf, phoneSidesDiffer, spaceRows, type Reading } from "./spacing";
-import { blockTool, NOT_IN_DOCUMENTS, type Place } from "./tools";
+import { blockTool, LOCKED, NOT_DRAWN_BY_OLDER_EDITORS, type Place } from "./tools";
 import { MAX_EMAIL_WIDTH, MAX_PAGE_MARGIN, PageMargins } from "./tool-defaults";
 import { builderBorder, builderFont, cssPx, cssSides, writtenPx, type Values } from "./values";
 
@@ -145,8 +145,8 @@ export function raise(element: React.ReactElement): Raised {
     report,
     put,
     sayLeftOut,
-    locked: (node, path, why, around) => {
-      report.push(`${path}: ${why}: ${root.type === "Document" ? `it's an HTML block of its own markup in the design: ${NOT_IN_DOCUMENTS}` : "it's an HTML block of its own markup in the builder (it can be moved, not edited)"}`);
+    locked: (node, path, why, around, readBack) => {
+      report.push(`${path}: ${why}: ${LOCKED}${root.type === "Document" ? `; ${NOT_DRAWN_BY_OLDER_EDITORS}` : ""}`);
       const own = at(path);
       // In a stack, it's drawn as wide as the stack gives it, its block's width in the builder, and placed across it by
       // the stack's alignItems: its own width (a share of it, a Button's) is then its own, once. In a Row, its column is
@@ -161,14 +161,43 @@ export function raise(element: React.ReactElement): Raised {
       const width = (stacked ? (own.available ?? own.width) : (own.width ?? own.available)) ?? Number(resolvedRoot.width);
       // A Section (your own element's too, laid out as one) spans the window, with no place across its root: it's drawn
       // directly in the root, where it goes, not in a Column.
-      const across = stacked && own.type !== "Section" ? parent.style.alignItems : undefined;
-      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked ? {} : { cell: { stacksOnPhones: !sideBySide } }) };
+      // What's read back as itself (a Document's Menu or Video) is drawn as Elements draws it in the template: in the
+      // text styles and the theme it has there, placed by its stack. Two things follow what fromDesign() returns, and
+      // draw the same: where its stack places it at its start (start, stretch), it has no Column around it, as it has
+      // none once it's back; and in a Row it comes back in a Column of its own, so it's drawn as in one, not as a
+      // Row's cell (tools.ts leaves out the sizes its Row took).
+      const given = stacked && own.type !== "Section" ? parent.style.alignItems : undefined;
+      const across = readBack && (given === "start" || given === "stretch") ? undefined : given;
+      // It fills the builder's column, the one it's written in or one it's moved to. Where the template itself keeps it
+      // narrower than that (a stack around it with a width or a limit of its own, which no builder column holds), that
+      // limit is a box in the block, placed as the stack the narrow one is in places it. (A Row's child, this block or
+      // a stack around it, is in a builder column, which has its width there.)
+      const kept = ((): Where["kept"] => {
+        if (!readBack || parent?.type === "Row") return undefined;
+        const up = (from: string) => from.replace(/\.children\[\d+\]$/, "");
+        for (let around = up(path); around !== up(around); around = up(around)) {
+          const stackAround = resolved.get(around);
+          const outer = parentOf(around);
+          if (!stackAround || !outer || outer.type === "Row") return undefined;
+          if (stackAround.style.width === undefined && stackAround.style.maxWidth === undefined) continue;
+          // Its place as Elements gives a box of its own width one: that stack's alignItems, else that stack's text
+          // alignment, a side, which is a start or an end by the root's direction.
+          const across = outer.style.alignItems;
+          const side = outer.text.textAlign;
+          const byText = side === "center" ? "center" : (side === "right") !== (root.props?.dir === "rtl") && side !== "justify" ? "end" : "start";
+          return { maxWidth: Math.round(width), alignItems: across === "center" || across === "end" ? across : across === undefined ? byText : "start" };
+        }
+        return undefined;
+      })();
+      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked || readBack ? {} : { cell: { stacksOnPhones: !sideBySide } }), ...(readBack ? { fills: true, ...(kept ? { kept } : {}) } : {}) };
       const shareOfRow = typeof own.mobile?.maxWidth === "string" && own.mobile.maxWidth.trim().endsWith("%") && resolvedRoot.type !== "Email";
       const leftOut = !stacked && sideBySide ? [...(own.mobile?.width !== undefined ? ["mobile.width"] : []), ...(shareOfRow ? ["mobile.maxWidth"] : [])] : [];
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);
       // Hidden where it is as the builder's block too, so the space around it goes with it (its markup hides it as well):
       // as laid out, where what a custom element renders is hidden too.
-      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
+      // An id its block holds itself isn't in its markup too: an id is one element's.
+      const { id: _id, ...unnamed } = node;
+      return put({ ...lockedHtml(readBack ? unnamed : node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,

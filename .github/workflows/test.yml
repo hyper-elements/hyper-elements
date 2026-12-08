@@ -131,14 +131,21 @@ jobs:
       # bytes for the two together, templates and the `elements` key (349,212 measured); 350,800 bytes for a block
       # map of every root, the page writer marking its blocks as the email writer does (829 bytes more, 350,381 measured);
       # 352,600 bytes for a design drawn as part of a wider one (the builder's HTML blocks), on a phone where that one
-      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured).
+      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured);
+      # 352,800 bytes for a Video with an empty title, or one of only characters with nothing to read, named "Video" by
+      # every writer (212 bytes more, 352,598 measured), and a part of a design of one size written without phone rules
+      # (19 bytes more, 352,617 measured); those characters by Unicode's own lists are 24 bytes less (352,593 measured);
+      # 353,100 bytes for a part's image that's only drawn over what's under it, which lets clicks through to it (283
+      # bytes more, 352,876 measured); 353,500 bytes for what a custom element renders given to a part's caller, a
+      # part's options taken apart from the caller's own, and four more characters with nothing to read in a Video's
+      # title (359 bytes more, 353,235 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=352600
+          MAX_SIZE=353500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -184,16 +191,25 @@ jobs:
       # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured).
+      # and read back (12,476 bytes more, 555,240 measured); 563,300 bytes for a Document's Menu and Video as HTML blocks
+      # that come back as themselves by the builder's values each carries, while those and its markup are unchanged (an
+      # empty value kept as null or left out isn't a change), each filling its column as it fills its place once it's
+      # back, every Video in a Document's HTML blocks its thumbnail linked to it with a play icon clicks go through, a
+      # Document's HTML blocks without phone rules and with its direction, and the editor version said for them (8,247
+      # bytes more than `main` builds, 554,877; 563,124 measured);
       # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
       # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
-      # more: 554,877 measured before, 557,907 with them).
+      # more: 554,877 measured before, 557,907 with them); 566,400 bytes for the two together (566,154 measured);
+      # 569,900 bytes for a Document's Menu and Video (their font on the block, a Row's child in the Column it comes
+      # back in, a width the template keeps them to in a box placed where its narrow Column sits), read through what
+      # a store does to a value, a custom element's Video as its thumbnail, and an HTML block's markup in a <div>
+      # (3,604 bytes more, 569,758 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=558200
+          MAX_SIZE=569900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

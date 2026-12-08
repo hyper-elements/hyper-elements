@@ -3,7 +3,7 @@
  * document when it has an `<html>` or a `<body>`). Every walk is iterative and each element is visited a fixed number
  * of times, so a deep or huge input costs its length and can't overflow the stack.
  */
-import { genericWords, targetProblem } from "./checks";
+import { blank, genericWords, targetProblem } from "./checks";
 import { quote } from "./quote";
 import type { HtmlElement, HtmlTree } from "./tokenize";
 
@@ -14,8 +14,6 @@ export interface HtmlFound {
   column: number;
 }
 
-/** Text that shows nothing: spaces (Unicode's too) and format characters. */
-const BLANK = /^[\s\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]*$/;
 /** What isn't read out: a script's or a style's text, and the head. */
 const UNREAD = new Set(["script", "style", "head", "template", "noscript"]);
 const HEADING = /^h[1-6]$/;
@@ -56,7 +54,7 @@ function wordsOf(link: HtmlElement): { words: string; alt: string } {
       if (child.type === "text" || !UNREAD.has(child.name)) stack.push(child);
     }
   }
-  const tidy = (s: string) => (BLANK.test(s) ? "" : s.replace(/\s+/g, " ").trim());
+  const tidy = (s: string) => (blank(s) ? "" : s.replace(/\s+/g, " ").trim());
   return { words: tidy(words), alt: tidy(alt) };
 }
 
@@ -87,7 +85,7 @@ export function checkHtml(tree: HtmlTree, on: (id: string, scope: "both" | "docu
     let any = element.name === "img" && attr(element, "alt") !== "";
     for (const child of element.children) {
       if (any) break;
-      any = child.type === "text" ? !BLANK.test(child.text) : !!shows.get(child);
+      any = child.type === "text" ? !blank(child.text) : !!shows.get(child);
     }
     shows.set(element, any);
   }
@@ -142,7 +140,7 @@ function findTitle(root: HtmlElement): boolean {
   while (stack.length) {
     const element = stack.pop()!;
     if (element.name === "title") {
-      if (element.children.some((c) => c.type === "text" && !BLANK.test(c.text))) return true;
+      if (element.children.some((c) => c.type === "text" && !blank(c.text))) return true;
       continue;
     }
     for (const child of element.children) if (child.type === "element" && child.name !== "script" && child.name !== "style") stack.push(child);

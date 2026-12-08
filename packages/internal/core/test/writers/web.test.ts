@@ -1,9 +1,12 @@
 import { JSDOM } from "jsdom";
-import { ElementsError } from "../../src";
+import { defineCustomComponent, ElementsError } from "../../src";
 import { phoneWidth, prepareTemplate, renderTemplate, validateTemplate } from "../../src/writers";
 
 const page = (children: unknown[], extra: Record<string, unknown> = {}) => ({ root: { type: "Page", props: { width: 600 }, children, ...extra } });
-const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
+// A part's options (writers/shared/part.ts) are given apart from the caller's own.
+const PART = ["phoneBelow", "fixed", "cell", "clicksThrough", "rendered"];
+const split = (options: Record<string, unknown>) => [Object.fromEntries(Object.entries(options).filter(([key]) => !PART.includes(key))), Object.fromEntries(Object.entries(options).filter(([key]) => PART.includes(key)))] as const;
+const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, ...split(options));
 
 describe("web HTML", () => {
   it("writes a whole document: shell, title, language, the window's background", () => {
@@ -122,6 +125,94 @@ describe("web HTML", () => {
     expect(sections.head).toContain(`.${run}{max-width:none!important}`);
     // As wide as a phone's window or wider, or not told: nothing to fill.
     for (const [width, options] of [[480, { phoneBelow: 480 }], [300, {}]] as const) expect(web(part(words, width), options).head).not.toContain("max-width:none");
+  });
+
+  it("has no phone layout where it's drawn as part of a design of one size (fixed): its phone rules are left out, its desktop rules always apply", () => {
+    const part = {
+      root: {
+        type: "Page",
+        props: { width: 300 },
+        children: [
+          { type: "Text", hidden: { mobile: true }, mobile: { fontSize: 20 }, children: ["Words"] },
+          { type: "Text", hidden: { desktop: true }, children: ["Phones only"] },
+        ],
+      },
+    };
+    // A page of its own has a rule for each.
+    const own = web(part).head;
+    expect(own).toMatch(/@media \(max-width: 480px\)\{[^@]*font-size:20px!important[^@]*display:none!important/);
+    expect(own).toMatch(/@media \(min-width: 481px\)\{\.\w+\{display:none!important\}\}/);
+    // Part of a Document has none for phones, and what's hidden on desktops is hidden whatever the window.
+    const { head } = web(part, { fixed: true });
+    expect(head).not.toContain("@media");
+    expect(head).not.toContain("font-size:20px");
+    expect(head.match(/display:none/g)).toHaveLength(1);
+    expect(head).toMatch(/<style>\.\w+\{display:none!important\}<\/style>/);
+  });
+
+  it("takes a part's options apart from its caller's own: a key of one's name among the options changes nothing", () => {
+    const icon = "https://example.com/icon.png";
+    const page = {
+      root: {
+        type: "Page",
+        props: { width: 300 },
+        children: [
+          { type: "Row", children: [{ type: "Column", style: { width: "30%" }, mobile: { fontSize: 20 }, children: [{ type: "Text", children: ["A"] }] }, { type: "Column", children: [{ type: "Image", props: { src: icon, alt: "" } }] }] },
+          { type: "Video", props: { src: "https://vimeo.com/76979871" } },
+        ],
+      },
+    };
+    const part = { phoneBelow: 900, fixed: true, cell: { path: "root.children[0].children[0]", stacksOnPhones: true }, clicksThrough: icon, rendered: () => ({ type: "Text", children: ["Changed"] }) };
+    const plain = renderTemplate(page);
+    // Each is a part's: given as one, the page is another.
+    for (const [key, value] of Object.entries(part)) {
+      if (key !== "rendered") expect(renderTemplate(page, {}, { [key]: value }).html, key).not.toBe(plain.html);
+      // Among the options, as render() passes its caller's on, it's no option at all.
+      expect(renderTemplate(page, { [key]: value } as never).html, key).toBe(plain.html);
+    }
+    expect(renderTemplate(page, part as never).html).toBe(plain.html);
+    expect(validateTemplate(page, part as never)).toEqual(validateTemplate(page));
+  });
+
+  it("gives a part what each custom element renders, checked, to show its own way (rendered), the ones nested in it too", () => {
+    const Clip = defineCustomComponent({ type: "acme.Clip", label: "Clip", props: {}, expand: () => ({ type: "Video", props: { src: "https://vimeo.com/76979871", title: "Tour" } }) });
+    const Card = defineCustomComponent({ type: "acme.Card", label: "Card", props: {}, expand: () => ({ type: "Column", style: { padding: 8 }, children: [{ type: "Text", children: ["Card"] }, { type: "acme.Clip" }] }) });
+    const page = { root: { type: "Page", children: [{ type: "acme.Card" }, { type: "acme.Clip" }, { type: "Video", props: { src: "https://vimeo.com/76979871", title: "Own" } }] } };
+    const components = [Card, Clip];
+    const seen: string[] = [];
+    // Each Video as a line of words: what the caller draws in its place.
+    const words = (node: { type: string; props?: Record<string, unknown>; children?: unknown[] }): never =>
+      (node.type === "Video" ? { type: "Text", children: [`Watch ${String(node.props?.title)}`] } : node.children ? { ...node, children: node.children.map((child) => (typeof child === "string" ? child : words(child as never))) } : node) as never;
+    const rendered = (node: { type: string }) => (seen.push(node.type), words(node));
+    const plain = renderTemplate(page, { components });
+    expect(plain.body.match(/<iframe/g)).toHaveLength(3);
+    const part = renderTemplate(page, { components }, { rendered });
+    // What the Card renders, then the Clip in it, then the Clip alone; the template's own Video isn't a custom element's.
+    expect(seen).toEqual(["Column", "Video", "Video"]);
+    expect(part.body.match(/<iframe/g)).toHaveLength(1);
+    expect(part.body.match(/Watch Tour/g)).toHaveLength(2);
+    expect(part.body).toContain("Card");
+    expect(part.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    // Among its caller's options, as render() passes them on, it's never called.
+    expect(renderTemplate(page, { components, rendered } as never).body).toBe(plain.body);
+    expect(seen).toHaveLength(3);
+  });
+
+  it("lets clicks through the image a part says is only drawn over what's under it (clicksThrough), and reads no markup of the template's own for it", () => {
+    const icon = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%2F%3E";
+    const image = (src: string, alt: string) => ({ type: "Image", props: { src, alt }, style: { width: 64 } });
+    // The same tag, written by hand in an Html.
+    const raw = `<img src="${icon}" alt="" width="64" style="width:64px">`;
+    const part = page([image(icon, ""), image(icon, "Play"), image("https://example.com/a.png", ""), { type: "Html", props: { html: raw } }]);
+    const tags = (options: Record<string, unknown>) => web(part, options).body.match(/<img [^>]*>/g)!;
+    // The image of that address with no alternate text, first in its style; not one with words to read, nor another
+    // image, nor the Html's, which is as given.
+    const told = tags({ clicksThrough: icon });
+    expect(told.map((tag) => tag.includes("pointer-events"))).toEqual([true, false, false, false]);
+    expect(told[0]).toContain(' style="pointer-events:none;');
+    expect(told[3]).toBe(raw);
+    // Not told, or told another address: none.
+    for (const options of [{}, { clicksThrough: "https://example.com/a.png#other" }]) expect(tags(options).join("")).not.toContain("pointer-events");
   });
 
   it("says where each root is on a phone (phoneWidth), as its writer puts its phone styles", () => {
@@ -506,6 +597,8 @@ describe("web HTML", () => {
       '<div style="align-self:flex-start;width:100%;max-width:400px"><div style="position:relative;height:0;padding-bottom:56.25%;overflow:hidden"><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="Launch" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen="" loading="lazy" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"></iframe></div></div>'
     );
     expect(web(page([{ type: "Video", props: { src: "https://player.vimeo.com/video/76979871" } }])).body).toContain('src="https://player.vimeo.com/video/76979871"');
+    // An empty title is "Video", so the player has a name a screen reader can say.
+    expect(web(page([{ type: "Video", props: { src: "https://vimeo.com/76979871", title: "" } }])).body).toContain('title="Video"');
   });
 
   it("writes an Html block's markup as it is, in one div, with its id, classes and place in a Row on it", () => {

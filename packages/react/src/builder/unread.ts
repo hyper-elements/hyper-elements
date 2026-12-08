@@ -9,8 +9,11 @@ import type { Values } from "./read-values";
 import { HIDDEN } from "./manifest";
 import { same } from "./reading";
 
-/** What draws nothing: the editor's own flags, and the earlier adapter's payload (`_elements`). */
-const NOTHING = ["_meta", "_styleGuide", "_elements", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked", "synced", "sync", "suggestions", "ai_banner", "hideDesktop", "hideMobile", "_override"];
+/**
+ * What draws nothing: the editor's own flags, the earlier adapter's payload (`_elements`), and what a Document's Menu or
+ * Video carries in its HTML block (`_drawnFrom`, drawn-from.ts), said where it isn't read.
+ */
+const NOTHING = ["_meta", "_styleGuide", "_elements", "_drawnFrom", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked", "synced", "sync", "suggestions", "ai_banner", "hideDesktop", "hideMobile", "_override"];
 const TEXT = ["text", "textJson", "color", "textAlign", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "linkStyle", "textDirection", "containerPadding"];
 const TEXT_PHONE = ["containerPadding", "fontSize", "lineHeight", "textAlign", "letterSpacing", "hideMobile"];
 
@@ -32,7 +35,8 @@ const READ: Record<string, { values: string[]; phone: string[] }> = {
   menu: { values: ["menu", "linkColor", "padding", "fontFamily", "fontWeight", "textColor", "fontSize", "letterSpacing", "layout", "align", "separator", "containerPadding"], phone: ["containerPadding", "fontSize", "hideMobile"] },
   social: { values: ["icons", "spacing", "align", "iconSize", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
   video: { values: ["video", "textAlign", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
-  html: { values: ["html", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
+  // Its font draws nothing: toDesign() names a Document's Menu's on its HTML block, for the builder to load it.
+  html: { values: ["html", "containerPadding", "fontFamily"], phone: ["containerPadding", "hideMobile"] },
   // Its columns and rows are counts of its table's; a header and a footer are printed on every page in Elements, so
   // `repeat…OnEachPage` turned off isn't read.
   table: {

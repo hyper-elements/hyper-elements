@@ -307,9 +307,19 @@ describe("merge syntax and videos", () => {
     expect(only("merge-syntax", email(<Image src={IMG} alt="{{brand}} logo" />, { previewText: "Hello {{first_name}}, your order has shipped" }))).toEqual([]);
   });
 
-  it("video-title: a Video with the default title", () => {
-    expect(only("video-title", email(<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" />))).toHaveLength(1);
+  it("video-title: a Video with the default title, or an empty one", () => {
+    const messages = (title?: string) => only("video-title", email(<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title={title} />)).map((found) => found.message);
+    expect(messages()).toEqual(['The video\'s title is the default, "Video"']);
+    expect(messages("Video")).toEqual(['The video\'s title is the default, "Video"']);
+    // One with no characters, or only ones that draw nothing (a space, a zero-width space), is empty, and said so.
+    // Whichever they are: the braille pattern of no dots, Hangul's fillers, a joiner, a variation selector, a next-line
+    // character, a tag character. The titles Elements names "Video".
+    for (const title of ["", " ", "\u200b", "\u200b \ufeff", "\u2800", "\u3164", "\u115f\u1160\uffa0", "\u034f", "\ufe0f", "\u0085", "\u{e0020}", "\u2800 \u3164\u200b"]) {
+      expect(messages(title), JSON.stringify(title)).toEqual(["The video's title is empty"]);
+    }
     expect(only("video-title", email(<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="How we glaze a bowl" />))).toEqual([]);
+    // One character that draws is a title, those characters around it or not.
+    for (const title of ["\u2800Launch", "\u25b6\ufe0f", "\u3164.", "\u0301"]) expect(messages(title), JSON.stringify(title)).toEqual([]);
   });
 });
 

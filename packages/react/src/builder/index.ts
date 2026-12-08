@@ -1,8 +1,10 @@
 /**
  * The builder adapter: a template in the new components as the Unlayer builder's design JSON, and
- * a design (edited in the builder or not) back as a template. The design holds no Elements data: a style or prop a
- * tool has no field for is a hidden property of that tool (manifest.ts), kept in the design with no editor yet. What
- * the builder can't arrange comes back as the builder holds it: the same look, flatter.
+ * a design (edited in the builder or not) back as a template. The design holds the builder's own values, and two
+ * things for Elements alone: a style or prop a tool has no field for is a hidden property of that tool (manifest.ts),
+ * kept in the design with no editor yet, and a Document's Menu or Video, an HTML block there, carries the values the
+ * builder's menu or video tool would hold (drawn-from.ts). What the builder can't arrange comes back as the builder
+ * holds it: the same look, flatter.
  */
 import type React from "react";
 import { printTemplate, toElement } from "./print";
@@ -37,8 +39,9 @@ export interface FromDesignOptions {
   name?: string;
   /**
    * Your sanitizer for a design's markup, as today's exporters take it in their config: every builder `html` block's
-   * markup, and every text's (before it's read, as theirs is), goes through it. Without one, a design's markup is
-   * kept as it is: give one where a design can hold untrusted content.
+   * markup, and every text's (before it's read, as theirs is), goes through it. A Document's Menu or Video that comes
+   * back as itself is read from the builder's values, as a menu or video block is, not from its markup. Without one,
+   * a design's markup is kept as it is: give one where a design can hold untrusted content.
    */
   toSafeHtml?: (html: string) => string;
 }

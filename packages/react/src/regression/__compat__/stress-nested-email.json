@@ -598,9 +598,9 @@
   "report": [
    "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out",
    "root.children[0].children[1]: the builder draws a Row's border on its columns, which fill the row: the 32px around the Row goes inside the line, so the line is as wide as the row",
-   "root.children[0].children[1].children[0].children[1]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
-   "root.children[0].children[1].children[1]: a Grid isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)",
-   "root.children[0].children[2]: a Layer isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved, not edited)"
+   "root.children[0].children[1].children[0].children[1]: a Row isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
+   "root.children[0].children[1].children[1]: a Grid isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)",
+   "root.children[0].children[2]: a Layer isn't a tool of the builder's: it's an HTML block of its own markup in the builder (it can be moved; no tool edits it)"
   ]
  }
 }

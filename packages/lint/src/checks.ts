@@ -1,5 +1,16 @@
-/** What the template rules and the HTML rules both check: link words, link targets, merge syntax, alternate text. */
+/** What the template rules and the HTML rules both check: blank text, link words, link targets, merge syntax, alternate text. */
 import { quote } from "./quote";
+
+/**
+ * Text with nothing to read: Unicode's white space, the characters it says to draw nothing for by default (format
+ * characters, fillers such as Hangul's, variation selectors), and the braille pattern of no dots. Unicode's own lists,
+ * not what one browser draws (a box, for a few its fonts lack). The characters Elements counts for a Video's title
+ * (core's `videoTitle`), which this package can't import: keep the two alike.
+ */
+const BLANK = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+
+/** Whether text has nothing to read: none, or only such characters. */
+export const blank = (text: string): boolean => BLANK.test(text);
 
 /** Words that don't say where a link goes, compared without case and with the punctuation and arrows around them. */
 const GENERIC = new Set(["click here", "here", "read more", "learn more", "more", "link", "this", "go"]);

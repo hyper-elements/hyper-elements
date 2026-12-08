@@ -12,7 +12,7 @@ Holds: nothing.
 Props:
 - `src`: *video* (required). The video's YouTube or Vimeo link.
 - `thumbnail`: *asset*. The image an email shows, linked to the video. A YouTube video's own where there's none; a Vimeo video's can't be found without the network.
-- `title`: text (default `"Video"`). The player's title on a page, the thumbnail's alternate text in an email.
+- `title`: text (default `"Video"`). The player's title on a page, the thumbnail's alternate text in an email. An empty one, or one of only characters that draw nothing, is "Video".
 
 `style`:
 - `width`: a length (a number of px, %) (Size)

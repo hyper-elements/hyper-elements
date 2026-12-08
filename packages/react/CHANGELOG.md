@@ -4,6 +4,52 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### A Document's HTML blocks, Menu and Video in the builder
+
+The Unlayer editor's document mode draws and exports HTML blocks from version 1.544.0, so `toDesign()`'s `report` no
+longer says it doesn't. For what `toDesign()` writes as an HTML block in a `Document`, `report` says an editor user can
+move it and no tool edits it, and that editor versions before 1.544.0 keep it but don't draw or export it. For an `Html`
+block, it says only the second. In every root, an HTML block's line now ends "(it can be moved; no tool edits it)", not
+"(it can be moved, not edited)": the builder's HTML field shows its markup, and what's typed there is saved. Code that
+matches `report`'s lines needs the new wording.
+
+The editor's document mode has no menu or video tool, so a `Document`'s `Menu` and `Video` were blocks the editor kept
+but didn't show, and `report` said nothing. They're now HTML blocks of their own markup, and `report` says so: a `Menu`
+its links, and a `Video` its thumbnail linked to it with a play icon over it (a link with its title where it has no
+thumbnail), with its width and alignment. Each one's block fills its column in the editor, the one it's written in or
+one an editor user moves it to, as the `Menu` or `Video` fills its place once it's read back; one a `Column` of a width
+or a limit of its own is around keeps that width. It's drawn as Elements draws it, in the text styles and the theme it
+inherits. `fromDesign()` returns those the builder holds (the `Document`'s color, font and weight, and the block's own),
+not a line height, a size or a case it only inherits. A `Menu`'s block names its
+font, so the editor loads a web font no other block is in. Elements' own PDF of a `Document` draws the thumbnail
+without the icon. A `Video` inside another HTML block of a `Document` (a box in a column, a `Layer`) is its thumbnail
+too, not a player, and so is one your own `defineElement()` renders. A `Document` has no phone layout, so its HTML
+blocks are written without phone rules, and with its `dir` (`"auto"` too), so what's inside a block runs in the
+`Document`'s direction. A row's columns run in the editor's own direction: for a right-to-left `Document`, pass
+`textDirection: "rtl"` when you create the editor, or call `setTextDirection("rtl")` on it. An `Email`'s and a `Page`'s
+are unchanged, but for one tag: every HTML block's markup is now in a `<div>`, not a `<main>`, so the editor's
+exported page doesn't name a main content for each block.
+
+The editor's document mode draws these blocks from version 1.544.0. Without a `version`, `createEditor()` loads the
+editor's stable release, which can be older: pass `version: "latest"` or a version number.
+
+`fromDesign()` reads a `Document`'s `Menu` and `Video` back as a `Menu` and a `Video`, as before: their HTML block
+holds the values the builder's menu or video would (`_drawnFrom`), which the editor keeps, and they're read while its
+markup and those values are as `toDesign()` wrote them. White space at the markup's ends, which a key in the builder's
+HTML field adds, doesn't count, nor do the usual things a store does to a value: an empty one (`""`, an empty list)
+kept as `null` or left out, a string's ends trimmed, a line break saved another way. A string comes back as the store
+kept it. Once its markup is
+edited, or those values are changed, it's an `Html` block of the markup the builder shows, and `report` says so. An id
+on one is its HTML block's own, so the builder's export has it once. Store the design whole: a store that leaves
+`_drawnFrom` out gives an `Html` block with no line in `report`. And read a design with the version that wrote it, or a
+later one: an earlier version reads these blocks as `Html` blocks, and says `_drawnFrom` isn't read.
+
+A `Video` whose title is empty, or only characters that draw nothing (a zero-width space), is named "Video", as one
+without a title is: its link's words, its thumbnail's alternate text and its player's title, in an `Email`, a `Page`,
+a PDF, an image, and in the builder a `Document`'s HTML block and any HTML block that holds one (a `Layer`, a box in a
+column) in an `Email` or a `Page`. An `Email`'s and a `Page`'s video block in the builder holds the title as it's
+given.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
@@ -149,7 +195,8 @@ hidden on phones or desktops, is still an HTML block.
   table, its `width` and its `maxWidth` are the builder's, and a row's and a cell's `id` are kept. The builder writes
   no id that starts with `u_`, as its own do, so `report` says where one is kept and not written.
 - These need an Unlayer editor whose table has them. An older one ignores the fields it doesn't know.
-- In a `Document`, the builder's document mode keeps an HTML block but doesn't draw or export it, so a Document's
+- In a `Document`, the builder's document mode before editor 1.544.0 keeps an HTML block but doesn't draw or export
+  it, so a Document's
   tables were missing from the builder's page and its PDF. A Document's `Table` is the builder's table all the same,
   and `report` says what it draws otherwise: a header row below the table's first rows is a row in bold, a row with
   fewer cells than the table's columns has empty cells, a table narrower than its place sits at its left, one wider

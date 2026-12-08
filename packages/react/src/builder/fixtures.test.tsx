@@ -18,7 +18,7 @@ import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign, type DisplayMode } from "./index";
 import { HIDDEN } from "./manifest";
 import { seen, type Seen } from "./testing/reader";
-import { everyTool, invoice, sample, TEMPLATES } from "./testing/templates";
+import { everyTool, invoice, menuAndVideos, sample, TEMPLATES } from "./testing/templates";
 
 const tree = (element: React.ReactElement): Node => collectTemplate(element).document!.root;
 
@@ -65,6 +65,17 @@ describe("designs the real builder saved", () => {
     ["every-tool.saved-in-builder", everyTool, "email", ["block 0 (Heading) own", "block 2 (Button) own", "block 3 (Link) own", "block 5 (Text) runs", "block 11 (Text) hidden"]],
     // The body had no background written: the builder's grey.
     ["invoice.saved-in-builder", invoice, "document", [0, 1, 2, 3, 4, 5, 6].map((i) => `block ${i} (${i === 1 ? "Heading" : "Text"}) behind`)],
+    // A Document's Menu and Videos as HTML blocks, saved by the stable editor (which keeps them but doesn't draw them)
+    // and the latest, each adding its own values to every block (an anchor, a display condition): they come back as
+    // themselves, by the values the blocks carry. The editors that saved them had no page format controls (a plan's),
+    // so they saved the page's margin as "auto", 96px, not the 48px written, as toDesign()'s report says they do. The
+    // page is narrower: the Videos as wide as it, and what's placed by its width, differ by that.
+    ...["1.531.0", "1.549.0"].map((version): [string, React.ReactElement, DisplayMode, string[]] => [
+      `menu-and-videos.saved-in-builder-${version}`,
+      menuAndVideos,
+      "document",
+      ["block 2 (Video) width", "block 3 (Video) width", "block 4 (Video) x", "block 5 (Video) width", "block 6 (Text) x"],
+    ]),
     // A heading's words changed in the builder's editor; the button's hover is the builder's default (white on blue);
     // the logo's width is from before the example's images followed the editor's.
     ["SpotifyPremiumWelcome.edited-in-builder", <codemodSpotify.SpotifyPremiumWelcome key="spotify" />, "email", ["block 0 (Image) width", "block 3 (Heading) runs", "block 5 (Button) own"]],

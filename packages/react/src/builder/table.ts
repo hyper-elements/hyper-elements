@@ -15,8 +15,8 @@
  *
  * An Email's or a Page's Table is the builder's table only where the builder draws it as it is: an HTML block of its
  * markup draws it exactly there, so a table the builder would draw otherwise stays one, and the report says why. A
- * Document's is always the builder's table (the builder doesn't draw an HTML block in a document), what it draws
- * otherwise said.
+ * Document's is always the builder's table, what it draws otherwise said, but a column of a fixed width and a
+ * half-transparent background, which have no line in the report: a choice (`exact`, in tableValues, says why).
  */
 import type { Border, BorderSide, Json, Node, ResolvedNode } from "@hyper-elements/core";
 import { leftOut } from "./hide";
@@ -195,6 +195,10 @@ export function builderTableNode(node: Node, path: string, place: TablePlace, pa
  */
 export function tableValues(node: Node, path: string, place: TablePlace, align: "left" | "center" | "right" | "justify" = "left"): Values | string {
   const own = place.at(path);
+  // A Document's table stays the builder's table even where the builder draws it otherwise (a column of a fixed width,
+  // a half-transparent background, a width or a max width of 0: the three the report has no line for, below). A choice,
+  // not a limit: an HTML block would draw it exactly, from editor 1.544.0, but a Document is usually an invoice or a
+  // report, which is mostly tables, and most of it would then be blocks nobody can edit in the builder.
   const exact = place.at("root").type !== "Document";
   const partsOf = (parent: Node, at: string): Part[] =>
     (parent.children ?? []).flatMap((child, i) => (typeof child === "string" ? [] : [{ node: child, own: place.at(`${at}.children[${i}]`), path: `${at}.children[${i}]` }]));

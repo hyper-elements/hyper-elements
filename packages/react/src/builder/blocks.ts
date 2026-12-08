@@ -11,8 +11,9 @@ import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
 import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
+import { readDrawnFrom } from "./drawn-from";
 import { readHidden } from "./hide";
-import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
+import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, videoUrl, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, tooDeep, withParagraphMargin } from "./text";
 import { textTool } from "./text-tool";
 import { sayUnread } from "./unread";
@@ -68,7 +69,7 @@ function button(values: Values, context: Context): Node[] {
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
   if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`);
-  tagged(rich.html, "its label", context.say);
+  tagged(rich.html, "its label", context.note ?? context.say);
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
   const node = make("Button", { id: givenId(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false) });
@@ -155,8 +156,9 @@ function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
   const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
-  if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set");
-  for (const item of items) tagged(item.text, "a menu item's text", context.say);
+  // An item with no link is "#" until it has one, and a menu with no items has none yet: noted, nothing being left out.
+  if (items.some((item) => item.empty) || !items.length) (context.note ?? context.say)('a menu item with no link in the builder: it\'s "#" until one is set');
+  for (const item of items) tagged(item.text, "a menu item's text", context.note ?? context.say);
   const size = px(values.fontSize ?? "14px");
   const style = defined({
     color: unless(color(values.linkColor), defaults.color),
@@ -191,11 +193,9 @@ function social(values: Values, context: Context): Node[] {
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
-const VIDEO_URLS: Record<string, (id: string) => string> = { youtube: (id) => `https://www.youtube.com/watch?v=${id}`, vimeo: (id) => `https://vimeo.com/${id}` };
-
 function video(values: Values, context: Context): Node[] {
   const value = obj(values.video);
-  const url = typeof value.videoId === "string" && /^[\w-]+$/.test(value.videoId) ? (typeof value.type === "string" && Object.hasOwn(VIDEO_URLS, value.type) ? VIDEO_URLS[value.type](value.videoId) : undefined) : str(value.url);
+  const url = videoUrl(values.video);
   if (!url) {
     context.say("a video with no YouTube or Vimeo URL in the builder: left out");
     return [];
@@ -265,6 +265,9 @@ const DEFAULTS = new Map<string, Values>([
 
 /** A builder block as nodes: its component, in a Column for its place where it needs one; none for a tool Elements has no component for. */
 export function readBlock(type: unknown, values: Values, context: Context, slot?: Slot): Node[] {
+  // A Document's Menu or Video, an HTML block in the builder: read by its tool's values while neither they nor its markup are changed.
+  const drawn = type === "html" ? readDrawnFrom(values, context, (tool, carried, quiet) => readBlock(tool, carried, quiet, slot)) : undefined;
+  if (drawn) return drawn;
   const read = typeof type === "string" ? READERS.get(type) : undefined;
   if (!read) {
     context.say(`a ${typeof type === "string" ? type : "block"} of the builder's has no element in Elements: left out`);
