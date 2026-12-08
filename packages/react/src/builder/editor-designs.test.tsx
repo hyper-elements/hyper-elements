@@ -9,7 +9,10 @@ import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
 import { Button, Email, Heading, Html, LineBreak, Link, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
+import { checkTemplate } from "./check";
 import { fromDesign, toDesign } from "./index";
+import { issuesOf } from "./report";
+import { decode } from "./values";
 
 type Tool = { type: string; values: Record<string, any> };
 const contents = (design: { body: { rows: Array<{ columns: Array<{ contents: Tool[] }> }> } }): Tool[] => design.body.rows.flatMap((row) => row.columns.flatMap((column) => column.contents));
@@ -335,6 +338,9 @@ describe("what the editor draws that Elements holds, read so (where its text was
       // Written back with it, and read again the same.
       expect(fromDesign(toDesign(back.element).design).code).toBe(back.code);
     }
+    // A link held as a hidden property reads its target as a Link's href does: none for _self, as a link has none.
+    const held = (target: string) => decode("link", { name: "web", values: { href: "https://x.test/", target } });
+    expect([held("_parent"), held("_top"), held("_self"), held("_other")]).toEqual([{ href: "https://x.test/", target: "_parent" }, { href: "https://x.test/", target: "_top" }, "https://x.test/", "https://x.test/"]);
   });
 
   it("a run's own line height, on its Span, a superscript's too, and written back so", async () => {
@@ -539,21 +545,22 @@ describe("a design's ids, where the editor writes them", () => {
 
   it("an id a template doesn't take is one it does, and the design's links to it are too: said", () => {
     const design = written();
-    const [heading, button, paragraph] = contents(design);
+    const [heading, button, paragraph, table] = contents(design);
     heading.values._meta.htmlID = "9intro";
     paragraph.values._meta.htmlID = "my intro";
+    table.values._meta.htmlID = "???";
     button.values.href = { name: "web", values: { href: "#9intro" } };
     design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#my%20intro">Jump</a></p>' } }, { type: "html", values: { html: '<a href="#9intro">Up</a> <a href=#9intro data-href="#9intro">Top</a> <a href="&#35;9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } });
     const out = read(design);
     expect(out.report).toEqual([
       'rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro", and the design\'s links to it are too',
       'rows[0].columns[0].contents[2]: its id "my intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "my-intro", and the design\'s links to it are too',
+      'rows[0].columns[0].contents[3]: its id "???" has nothing a template\'s id takes: left out',
     ]);
     expect(idsIn(out.root)).toEqual([
       ["Heading", "id-9intro"],
       ["Button", "bt"],
       ["Text", "my-intro"],
-      ["Table", "tb"],
     ]);
     expect(linksIn(out.root)).toEqual(["#id-9intro", "#my-intro"]);
     expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a> <a href=#id-9intro data-href="#9intro">Top</a> <a href="#id-9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } }] });
@@ -647,6 +654,23 @@ describe("the report as data", () => {
     expect(at(2)).toEqual([expect.objectContaining({ code: "builder/markup", id: paragraph.values._meta.htmlID })]);
     expect(at(4)).toEqual([expect.objectContaining({ code: "builder/block-left-out", id: "u_content_survey_1" })]);
     expect(out.issues.find((issue) => issue.message.includes("text-shadow"))).toBeDefined();
+  });
+
+  it("each line with the code it's given: an image with no URL, a page break beside a column, a link a Button can't write, a name", () => {
+    const image = holding({ type: "image", values: { src: { url: "" }, _meta: { htmlID: "u_content_image_1" } } });
+    expect(fromDesign(image).issues).toEqual([{ code: "builder/block-left-out", path: "rows[0].columns[0].contents[0]", id: "u_content_image_1", message: "an image with no URL in the builder: left out" }]);
+    const broken = written();
+    const row = broken.body.rows[0];
+    broken.body.rows = [{ ...row, cells: [1, 1], columns: [{ ...row.columns[0], contents: [{ type: "page_break", values: {} }, ...row.columns[0].contents.slice(2, 3)] }, { ...row.columns[0], contents: row.columns[0].contents.slice(2, 3) }] }];
+    expect(fromDesign(broken, { displayMode: "document" }).issues).toEqual([{ code: "builder/block-left-out", path: "rows[0]", id: "u_row_1", message: "a page break in a column beside others: a page break is the Document's, between its pages: left out" }]);
+    const button = toolOf("button");
+    button.values.href = { name: "web", values: { href: "javascript:alert(1)" } };
+    expect(fromDesign(holding(button)).issues).toEqual([expect.objectContaining({ code: "builder/link-unset", message: 'its link "javascript:alert(1)" isn\'t one Elements writes: it\'s "#"' })]);
+    expect(fromDesign(written(), { name: "my-email" }).issues).toEqual([{ code: "builder/written-otherwise", path: "", message: 'the component\'s name "my-email" isn\'t one JavaScript can write: it\'s named Template' }]);
+    // (A node read as no element, which the reading makes none of, is left out before it's written.)
+    const report: string[] = [];
+    checkTemplate({ type: "Email", children: [{ type: "Nope" }] }, report);
+    expect(issuesOf(report, {}, () => undefined)).toEqual([{ code: "builder/block-left-out", path: "root.children[0]", message: '"Nope" isn\'t an element: left out' }]);
   });
 
   it("a line about a value the template doesn't hold is left out, about the whole design has no place", () => {

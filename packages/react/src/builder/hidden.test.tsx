@@ -303,6 +303,10 @@ describe("what's hidden on a device in a Section: the space around what shows th
     const [first, second] = JSON.parse(JSON.stringify(promo.design)).body.rows[0].columns[0].contents;
     expect([first.type, first.values._meta.htmlID, first.values.containerPadding, first.values._override]).toEqual(["paragraph", "promo", "8px 8px 0px", { mobile: { hideMobile: true } }]);
     expect([second.values._meta.htmlID, second.values._override]).toEqual(["u_content_paragraph_2", { mobile: { hideMobile: true } }]);
+    // Where that block has an id of its own, the Column's is left out, and said.
+    const named = toDesign(<Page><Column><Column id="promo" hidden={{ mobile: true }}><Text id="lead">Promotion</Text><Text>Today</Text></Column></Column></Page>);
+    expect(named.report).toEqual(["root.children[0].children[0]: its id promo, where its first block has one of its own or there's none: left out"]);
+    expect(JSON.parse(JSON.stringify(named.design)).body.rows[0].columns[0].contents[0].values._meta.htmlID).toBe("lead");
     // At the top too: its blocks in the row of what's beside it, not a row of its own.
     const top = toDesign(<Email><Text>A</Text><Column hidden={{ mobile: true }} style={{ padding: 8 }}><Text>B</Text><Text>C</Text></Column></Email>);
     expect(top.report).toEqual([]);
