@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Email, Heading, LineBreak, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Email, Heading, LineBreak, Link, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -576,6 +576,20 @@ describe("a design's ids, where the editor writes them", () => {
       ["TableCell", "id-9intro"],
     ]);
     expect(linksIn(out.root)).toEqual(["#id-9intro-3"]);
+  });
+
+  it("toDesign() numbers its blocks past the ids a template has, and its counters from there", () => {
+    const design = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_content_paragraph_1">The introduction</Link> and <Link href="#u_content_paragraph_7">the end</Link>
+        </Text>
+        <Text id="u_content_paragraph_1">Introduction</Text>
+        <Text id="u_content_paragraph_7">The end</Text>
+      </Email>
+    ).design;
+    expect(contents(design).map((tool) => tool.values._meta.htmlID)).toEqual(["u_content_paragraph_2", "u_content_paragraph_1", "u_content_paragraph_7"]);
+    expect(design.counters.u_content_paragraph).toBe(7);
   });
 
   it("says an id or an anchor nothing written holds (an empty paragraph's): links to it go nowhere", () => {

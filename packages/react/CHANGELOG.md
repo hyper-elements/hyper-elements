@@ -49,6 +49,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   nowhere. A block's id is on the box its padding is in (a `Column`
   around an `Image` or a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on
   the block, inside that padding. `report` says the body's own id is left out: a root has no id.
+- `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
+  refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
+  Before, a block it numbered could have the id of one further on, and a link to it went to the first.
 - `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
   Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
