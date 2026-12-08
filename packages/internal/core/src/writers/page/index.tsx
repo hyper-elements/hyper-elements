@@ -160,8 +160,8 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   const { written, found } = writeMarked(options.blockMap, writeBody, root.type === "Document" ? "document" : root.type === "Canvas" ? "canvas" : "page");
   const { sheet, markup: body } = written;
 
-  // A Canvas and a Document are of a fixed size, whatever the window: no phone layout.
-  const fixed = !root.definition.responsive;
+  // A Canvas and a Document are of a fixed size, whatever the window: no phone layout. Nor has a part of one (`fixed`).
+  const fixed = !root.definition.responsive || !!options.fixed;
   const phoneWidth = options.phoneBelow ?? pagePhoneWidth(root);
   const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth + 1}px)`), document ? documentCss(root) : ""].join("");
   const head = [

@@ -15,6 +15,12 @@ export interface PartOptions {
    */
   phoneBelow?: number;
   /**
+   * The wider design is of one size whatever the window (a Document, whose part is drawn as a Page's): the part has no
+   * phone layout either. Its phone rules are left out and its desktop rules always apply, as in the design's own
+   * output.
+   */
+  fixed?: boolean;
+  /**
    * A Row's child drawn on its own as its cell, the only child of a Row in the part: its place in the part
    * ("root.children[0].children[0]"). What it is there, or what it renders where it's a custom element, fills its
    * cell, taking none of the sizes its Row took already to give it its cell: its width and flex, and a limit that's a

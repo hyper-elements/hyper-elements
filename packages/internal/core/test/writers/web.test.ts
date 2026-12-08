@@ -124,6 +124,29 @@ describe("web HTML", () => {
     for (const [width, options] of [[480, { phoneBelow: 480 }], [300, {}]] as const) expect(web(part(words, width), options).head).not.toContain("max-width:none");
   });
 
+  it("has no phone layout where it's drawn as part of a design of one size (fixed): its phone rules are left out, its desktop rules always apply", () => {
+    const part = {
+      root: {
+        type: "Page",
+        props: { width: 300 },
+        children: [
+          { type: "Text", hidden: { mobile: true }, mobile: { fontSize: 20 }, children: ["Words"] },
+          { type: "Text", hidden: { desktop: true }, children: ["Phones only"] },
+        ],
+      },
+    };
+    // A page of its own has a rule for each.
+    const own = web(part).head;
+    expect(own).toMatch(/@media \(max-width: 480px\)\{[^@]*font-size:20px!important[^@]*display:none!important/);
+    expect(own).toMatch(/@media \(min-width: 481px\)\{\.\w+\{display:none!important\}\}/);
+    // Part of a Document has none for phones, and what's hidden on desktops is hidden whatever the window.
+    const { head } = web(part, { fixed: true });
+    expect(head).not.toContain("@media");
+    expect(head).not.toContain("font-size:20px");
+    expect(head.match(/display:none/g)).toHaveLength(1);
+    expect(head).toMatch(/<style>\.\w+\{display:none!important\}<\/style>/);
+  });
+
   it("says where each root is on a phone (phoneWidth), as its writer puts its phone styles", () => {
     const rootOf = (type: string, props: Record<string, unknown> = {}) => prepareTemplate({ root: { type, props, children: [{ type: "Text", children: ["Words"] }] } }).resolved!.root;
     // An Email's width and 20px, a Page's breakpoint, none for a Document.
