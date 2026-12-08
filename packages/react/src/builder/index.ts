@@ -27,6 +27,8 @@ export interface ToDesignOptions {
  * `assets`, an Email's pictures linking the files render() returns for them.
  */
 export function toDesign(element: React.ReactElement, options: ToDesignOptions): DesignResult;
+/** With options that may be left out (`ToDesignOptions | undefined`), passed on as they are. */
+export function toDesign(element: React.ReactElement, options: ToDesignOptions | undefined): DesignResult;
 /** A template in the new components (an `<Email>`, a `<Page>` or a `<Document>`) as the builder's design JSON. */
 export function toDesign(element: React.ReactElement): DesignResult;
 export function toDesign(element: React.ReactElement, options?: ToDesignOptions): DesignResult {
