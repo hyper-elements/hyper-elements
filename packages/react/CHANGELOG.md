@@ -9,19 +9,29 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 `renderPdf()` no longer cuts off what doesn't fit a page: it goes on to the next, with the `PageHeader` and
 `PageFooter` on each page and each `PageNumber` numbered for the pages there are.
 - Text splits between its lines, two at least on each side, right to left too.
-- A Section, a Column and a List split between and inside what they hold, keeping their top padding and border on
-  their first part and their bottom ones on the page they end on.
-- A Table splits between its rows, its header rows again on top of each page.
+- A Section and a Column split between and inside what they hold, a List between its items, keeping their top
+  padding and border on their first part and their bottom ones on the page they end on. A list item, a table row and
+  an `Html` block stay whole (see Known limits in `docs/render-pdf.md`).
+- A Table splits between its rows, its header rows again on top of each page and its footer rows at the foot of each.
 - A Row of Columns taller than a page goes on by its columns.
-- A Heading goes on with what follows it.
+- A Heading goes on with what follows it, and a Section or a Column it opens goes on with it.
 
-A Document whose pages fit has the same pages as before, with three changes: a list item's text stays inside the
-right margin (it ran up to 17 points into it), an SVG image in a line of text leaves its room empty instead of
-showing its alt text, and the print HTML clips a page's content above its footer. See "Pages that flow" in
-`docs/render-pdf.md`.
+A Document whose pages fit has the same pages as before, with these changes:
+- A list item's text stays inside the right margin (it ran up to 17 points into it), so a list's text aligned right
+  or centered sits up to 17 points further left.
+- In a list written right to left (`dir="rtl"`), each item's marker is on its right, beside its text, as the HTML
+  draws it, its number read "1.". It was on its left.
+- Text written right to left is laid out right to left: a paragraph's closing full stop is on its left, where it was
+  on its right.
+- An Image with no width given, and no size in its `src`, is drawn as wide as its file, no wider than its parent, as
+  the print HTML draws it. It drew nothing.
+- An SVG image in a line of text leaves its room empty instead of showing its alt text.
+- The print HTML clips a page's content above its footer.
+
+See "Pages that flow" in `docs/render-pdf.md`.
 
 - **The same pages everywhere:** `renderPdf()` returns its `plan`, and `render(design, { plan })` draws the print
-  HTML with the PDF's pages.
+  HTML with the PDF's pages, each paragraph broken into lines where the PDF breaks it.
 - **A plan without drawing:** `paginate(design)` makes the plan without drawing the PDF. Its text is measured with
   react-pdf's own layout (`@react-pdf/textkit`, a new optional peer).
 - **Where everything landed:** `layoutDocument(design)` gives each page and each block where its PDF lays it out.
@@ -35,7 +45,11 @@ showing its alt text, and the print HTML clips a page's content above its footer
   - `pdf/measure`: a paginator guessed a block it can't measure exactly.
   - `pdf/layer`: text over a Layer is taller than the Layer, which the PDF doesn't draw.
   - `pdf/layout`: the installed react-pdf doesn't say where it laid the PDF out.
-  - `render/plan`: a plan made from another version of the Document.
+  - `render/plan`: a plan made from another version of the Document, or without its `design`, is drawn as written.
+- **New errors:**
+  - `render/plan`: what's given as `plan` isn't one.
+  - `pdf/page`: the Document's margins leave no room on its page. `renderPdf()` never returned for one.
+  - `pdf/textkit`: `createPaginator()` can't load `@react-pdf/textkit`, or not the version react-pdf lays text out with.
 
 ### A builder design's pages
 
