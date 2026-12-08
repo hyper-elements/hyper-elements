@@ -118,6 +118,21 @@ describe("toDesign", () => {
       expect(report.filter((line) => line.includes("is a picture")).map((line) => line.split(":")[0])).toEqual(["root.children[1].children[0]", "root.children[2]"]);
     });
 
+    it("are sized as a share of the column the builder puts them in", () => {
+      const badge = (fill: string) => (
+        <Svg width={24} height={24}>
+          <Rect width={24} height={24} style={{ fill }} />
+        </Svg>
+      );
+      const shares = (email: React.ReactElement) => blocks(toDesign(email, { assets }).design).filter((content) => content.type === "image").map((image) => (image.values.src as { maxWidth: string }).maxWidth);
+      // A Row's child is its own column, 24px inside: all of it, not 24px of the Row's 600.
+      expect(shares(<Email><Row style={{ gap: 8 }}>{badge("#00aa00")}<Text>Verified</Text></Row></Email>)).toEqual(["100%"]);
+      // In a Column of the Row, its share of the Column (296px inside, the gap's half at its side).
+      expect(shares(<Email><Row style={{ gap: 8 }}><Column>{badge("#0000aa")}</Column><Column><Text>Verified</Text></Column></Row></Email>)).toEqual(["8.11%"]);
+      // A Row with room free: the builder's column fills it.
+      expect(shares(<Email><Row>{badge("#00aa00")}</Row></Email>)).toEqual(["4%"]);
+    });
+
     it("link the same files with a baseUrl written without its last slash", async () => {
       const bare = { ...assets, baseUrl: "https://cdn.example.com/email" };
       const { files } = await (await import("../primitives")).render(launch, { assets: bare });
