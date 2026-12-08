@@ -91,12 +91,7 @@ export function writeDocument(root: ResolvedNode, context: WriteContext, reserve
  * and painted (paint.ts), with the Plan and what it was made from.
  */
 export function flowDocument(root: ResolvedNode, context: WriteContext, document: DrawnDocument, placed: PlacedPage[], reserve?: number, texts?: ReadonlyMap<string, { number: number; total: number }>): { document: DrawnDocument; plan: Plan; measured: MeasuredPage[] } {
-  const measured = measure(document, placed);
-  const planned: PlannedPage[] = document.pages.flatMap((page, i) => {
-    const pages = measured[i] ? flowPage(page, measured[i], i) : undefined;
-    // A page that couldn't be planned (a block that wasn't measured) stays as it was written.
-    return pages ?? [{ from: i, parts: page.content.map((block) => ({ path: block.path!, part: 0, first: true, last: true })) }];
-  });
+  const { planned, measured } = planPages(document, placed);
   const { header, footer } = documentPages(root);
   const write = new Writer(context, root);
   // One painter for each page as written: its blocks indexed once, however many pages it goes on to.
@@ -112,6 +107,20 @@ export function flowDocument(root: ResolvedNode, context: WriteContext, document
     return { ...page, content, header: header && write.block(header, root), footer: footer && write.block(footer, root) };
   });
   return { document: { ...document, pages }, plan: { pages: planned, ...(reserve !== undefined ? { numbers: reserve } : {}), ...(texts?.size ? { numbered: Object.fromEntries(texts) } : {}) }, measured };
+}
+
+/**
+ * A Document's pages as written (`document`, as an engine laid them out: `placed`), planned: each page's content on as
+ * many pages as it needs, each block placed whole with its lines (flow.ts). A page that fits is one page, as written.
+ */
+export function planPages(document: DrawnDocument, placed: PlacedPage[]): { planned: PlannedPage[]; measured: MeasuredPage[] } {
+  const measured = measure(document, placed);
+  const planned: PlannedPage[] = document.pages.flatMap((page, i) => {
+    const pages = measured[i] ? flowPage(page, measured[i], i) : undefined;
+    // A page that couldn't be planned (a block that wasn't measured) stays as it was written.
+    return pages ?? [{ from: i, parts: page.content.map((block) => ({ path: block.path!, part: 0, first: true, last: true })) }];
+  });
+  return { planned, measured };
 }
 
 const gap = (node: ResolvedNode): Style => (typeof node.style.gap === "number" ? { gap: pt(node.style.gap) } : {});

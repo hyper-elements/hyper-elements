@@ -118,10 +118,12 @@ export function documentLayout(root: ResolvedNode, pages: Page[], placed: Placed
       return blocks.map((block): DocumentNode => {
         const node = nodes.get(block.path);
         const cut = outside.some((path) => inside(block.path, path)) ? undefined : cutOf(block, room);
-        const part = parts.get(block.path);
+        const planned = parts.get(block.path);
+        // A block of text all on this page (no part of it goes on) is drawn as written: the lines its plan lists are its own.
+        const part = planned && planned.first && planned.last ? { ...planned, lines: undefined } : planned;
         const count = block.lines?.length ?? part?.lines?.length;
         // All of it on this page (no part of it goes on): its text as this page draws it, with its page numbers.
-        const text = texts?.(block.path, i, part === undefined || (part.first && part.last && !part.lines));
+        const text = texts?.(block.path, i, part === undefined || (part.first && part.last));
         const lineBoxes = text !== undefined ? documentLines(text, block, part) : undefined;
         return {
           path: block.path,

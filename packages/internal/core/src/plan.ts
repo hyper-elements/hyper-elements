@@ -146,5 +146,11 @@ export function designPrint(root: ResolvedNode): string {
   return hash.hex();
 }
 
-/** A part that's its block whole, as written. */
+/** A part that's its block whole, as written, with nothing of what draws it listed. */
 export const isWhole = (part: PlannedPart) => part.first && part.last && !part.lines && !part.children;
+
+/**
+ * A part that's all of its block and of what's in it (its lines or its blocks listed, each whole): what a PDF draws as
+ * written. The print HTML draws such a part's lines as listed, where the PDF has them (writers/page/flowed.ts).
+ */
+export const isComplete = (part: PlannedPart): boolean => part.first && part.last && !part.empty && (part.children ?? []).every(isComplete);

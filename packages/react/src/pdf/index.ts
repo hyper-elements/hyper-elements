@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, LAYOUT_VERSION, pageHash, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
+import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, LAYOUT_VERSION, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
 import type { FontFace, Plan } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -374,6 +374,9 @@ function planned(document: ReturnType<typeof written>, laid: PlacedPage[] | unde
     const flowed = flowDocument(root, context, written, laid);
     pages = flowed.document;
     plan = { ...flowed.plan, design: document.print };
+  } else if (laid) {
+    // Each page as written, each block whole with its lines as laid out, which the print HTML draws as the PDF does.
+    plan = { pages: planPages(written, laid).planned, design: document.print };
   }
   return { pages, plan };
 }

@@ -12,7 +12,7 @@
  * doesn't: its rows would be stretched with it in the print HTML, which a browser draws as a table.
  */
 import type { Block, Run, Style } from "./model";
-import { isWhole, type PlannedLine, type PlannedPart } from "../plan";
+import { isComplete, type PlannedLine, type PlannedPart } from "../plan";
 import { runsText, splitRuns } from "./runs";
 
 const TOP = ["paddingTop", "borderTopWidth", "borderTopStyle", "borderTopColor", "borderTopLeftRadius", "borderTopRightRadius"];
@@ -163,7 +163,8 @@ export class Painter {
     const block = this.blocks.get(part.path)!;
     // A Row's column with nothing on this page: its width, so the others stay in their places, and nothing drawn.
     if (part.empty) return { kind: "box", style: { width: "style" in block ? block.style.width : undefined, flexShrink: 0, flexGrow: 0 }, children: [] };
-    if (isWhole(part)) return block;
+    // All of it on this page: drawn as written (its lines, where the plan lists them, are those it's laid out in).
+    if (isComplete(part)) return block;
     const painted = this.painted(part, block);
     return part.last || (block.kind === "box" && block.splits === "rows") ? painted : filling(painted, inRow);
   }

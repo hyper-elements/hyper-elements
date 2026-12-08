@@ -2,13 +2,19 @@
  * The print HTML drawn from a Document's plan (`render(design, { plan })`) has its PDF's pages: as many sheets when
  * Chromium prints it, each with the same words, nothing cut off its content's room, and a part that goes on to the next
  * page down to the room's foot. Chromium lays out the HTML; pdf.js
- * reads the PDF. Arial, the HTML's font, has Helvetica's widths, the PDF's.
+ * reads the PDF. Arial, the HTML's font, has Helvetica's widths, the PDF's; or both draw the same font file.
+ *
+ * A sheet's words are those Chromium shows: each word drawn inside the room its content is clipped to (or inside the
+ * sheet, a header's and a footer's), not its text, which holds a line clipped off the foot of the room too.
  */
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { ReactElement } from "react";
 import { Column, Document, Heading, LineBreak, Link, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render } from "@hyper-elements/react";
-import { renderPdf } from "../../../src/pdf";
+import { renderPdf, type PdfOptions } from "../../../src/pdf";
 
 let browser: Browser;
 beforeAll(async () => {
@@ -18,6 +24,27 @@ afterAll(async () => browser?.close());
 
 const font = { fontFamily: "Arial, Helvetica, sans-serif" };
 const words = (text: string) => text.replace(/\s+/g, "");
+
+/** A font file both draw: the PDF given its bytes, the HTML its data URI. */
+const liberation = new Uint8Array(readFileSync(join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "standard_fonts", "LiberationSans-Regular.ttf")));
+const liberationFace = { family: "Liberation", src: `data:font/ttf;base64,${Buffer.from(liberation).toString("base64")}` };
+
+/** Ordinary prose, the same every run: sentences of common words of every length, some with commas. */
+function prose(paragraphs: number, words: number): string[] {
+  const vocabulary = "the a of and to in is that it was for on are with as his they be at one have this from or had by word but what some we can out other were all there when up use your how said an each she which do their time if will way about many then them write would like so these her long make thing see him two has look more day could go come did number sound no most people my over know water than call first who may down side been now find any new work part take get place made live where after back little only round man year came show every good me give our under name very through just form sentence great think say help low line differ turn cause much mean before move right boy old too same tell does set three want air well also play small end put home read hand port large spell add even land here must big high such follow act why ask men change went light kind off need house picture try us again animal point mother world near build self earth father".split(" ");
+  let seed = 7;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  return Array.from({ length: paragraphs }, () => {
+    const out: string[] = [];
+    for (let i = 0; i < words; i++) {
+      const word = vocabulary[Math.floor(next() * vocabulary.length)];
+      out.push(i === 0 || out[i - 1].endsWith(".") ? word[0].toUpperCase() + word.slice(1) : word);
+      if (i === words - 1 || next() < 0.08) out[i] += ".";
+      else if (next() < 0.06) out[i] += ",";
+    }
+    return out.join(" ");
+  });
+}
 
 /** Each PDF page's words. */
 async function pdfPages(pdf: Uint8Array): Promise<string[]> {
@@ -31,6 +58,13 @@ async function pdfPages(pdf: Uint8Array): Promise<string[]> {
 }
 
 const designs: Record<string, ReactElement> = {
+  "40 paragraphs of prose on Letter, in one font file": (
+    <Document size="Letter" fonts={[liberationFace]} style={{ fontFamily: "Liberation" }}>
+      {prose(40, 65).map((text, i) => (
+        <Text key={i}>{text}</Text>
+      ))}
+    </Document>
+  ),
   "long text, a header and a footer": (
     <Document style={font}>
       <PageHeader>
@@ -88,25 +122,43 @@ const designs: Record<string, ReactElement> = {
   ),
 };
 
+/** What a design's PDF is drawn with: the font file its HTML loads. */
+const given: Record<string, PdfOptions> = { "40 paragraphs of prose on Letter, in one font file": { fonts: [{ family: "Liberation", src: liberation }] } };
+
 /** The designs whose pages end in a block that goes on to the next (a paragraph, a Section, a Row). */
 const continuing = new Set(["a justified paragraph with bold runs", "a table with a header row, in a padded Section", "a Row of Columns taller than a page, centered"]);
 
 describe("a Document's print HTML drawn from its plan", () => {
   for (const [name, design] of Object.entries(designs)) {
     it(`has its PDF's pages, each with the same words, nothing cut off: ${name}`, async () => {
-      const { pdf, plan, diagnostics } = await renderPdf(design);
+      const { pdf, plan, diagnostics } = await renderPdf(design, given[name]);
       expect(diagnostics).toEqual([]);
       const expected = await pdfPages(pdf);
       expect(expected.length).toBeGreaterThan(1);
       const { html } = await render(design, { plan });
       const page = await browser.newPage();
       await page.setContent(html);
+      await page.evaluate(() => document.fonts.ready);
       const sheets = await page.evaluate(() =>
         [...document.querySelectorAll(".elements-page")].map((sheet) => {
-          const room = sheet.querySelector(":scope > div") as HTMLElement;
+          // The room its content is clipped to (its header, if it has one, is before it).
+          const room = [...sheet.children].find((child) => getComputedStyle(child).overflow === "hidden") as HTMLElement;
           const last = room.lastElementChild!;
+          // Each word it shows: drawn whole inside the room (or the sheet, a header's and a footer's), not clipped off it.
+          const shown: string[] = [];
+          const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const clip = (room.contains(node) ? room : sheet).getBoundingClientRect();
+            for (const match of node.textContent!.matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(node, match.index!);
+              range.setEnd(node, match.index! + match[0].length);
+              const rects = [...range.getClientRects()];
+              if (rects.length && rects.every((rect) => rect.top >= clip.top - 0.5 && rect.bottom <= clip.bottom + 0.5)) shown.push(match[0]);
+            }
+          }
           // How far above the room's foot its last block ends.
-          return { words: (sheet as HTMLElement).innerText, overflow: room.scrollHeight - room.clientHeight, short: room.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom };
+          return { words: shown.join(""), overflow: room.scrollHeight - room.clientHeight, short: room.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom };
         })
       );
       const printed = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1").match(/\/Type\s*\/Page\b/g)?.length;

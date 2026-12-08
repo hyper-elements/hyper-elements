@@ -14,6 +14,8 @@
  * - Anything else stays whole: an image, a drawing, a Button, a block with a set height. One taller than a page stays
  *   where it starts and is cut off there (it would be on any page).
  * - A heading isn't left last on a page: it goes on with what follows it.
+ * - A block placed whole carries its lines (a block of text's, as measured) and its blocks (a stack's), so the print HTML
+ *   draws each line where the PDF does: a browser's own line breaks can differ by a word.
  *
  * What's fitted first: the content (each page takes at least one block, or part of one), then orphans and widows,
  * then keeping a heading with what follows.
@@ -103,11 +105,24 @@ const empty = (piece: Piece): PlannedPart => ({ path: piece.measured.path, part:
 /** A Row's column once its last part is placed: it keeps its room on the pages its Row goes on to. */
 const ended = (piece: Piece): Piece => ({ ...piece, whole: false, ended: true, parts: piece.parts + 1 });
 
+/**
+ * A piece placed whole: its block as written, with what draws it where its PDF does. A block of text's lines as
+ * measured, and a stack's blocks (each whole), so the print HTML draws each line of each paragraph where the PDF does,
+ * not where the browser would break it.
+ */
+function entire(piece: Piece): PlannedPart {
+  const { block, measured } = piece;
+  const part: PlannedPart = { path: measured.path, part: 0, first: true, last: true };
+  if (piece.children) part.children = piece.children.map(entire);
+  else if (block.kind === "text" && block.splits === "lines" && block.style.height === undefined && measured.lines?.length) part.lines = measured.lines.map(planned);
+  return part;
+}
+
 /** What's left of a piece, as its last part: whole as written, or the part of it left (a Row's column that's ended, empty). */
 function rest(piece: Piece): PlannedPart {
   const { path } = piece.measured;
   if (piece.ended) return empty(piece);
-  if (piece.whole) return { path, part: 0, first: true, last: true };
+  if (piece.whole) return entire(piece);
   if (piece.text) return { path, part: piece.parts, first: false, last: true, lines: piece.measured.lines!.slice(piece.text.from).map(planned) };
   return { path, part: piece.parts, first: false, last: true, children: (piece.children ?? []).map(rest) };
 }

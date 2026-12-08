@@ -1,4 +1,5 @@
 import type { Plan, PlannedPart } from "@hyper-elements/core";
+import { isComplete } from "@hyper-elements/core/pdf";
 
 /** A part of a builder design on a page: where it is in the design's body, its id there, and whether it starts or ends there. */
 export interface DesignPagePart {
@@ -54,7 +55,8 @@ export function designPages(plan: Plan, parts: Readonly<Record<string, { at: str
       // A Row's column with nothing on this page keeps its room there and draws nothing.
       if (part.empty) return;
       note(part.path, part.first, part.last);
-      if (part.children) part.children.forEach(visit);
+      // A part whole on the page (with its blocks listed, or not): all that's in it is there.
+      if (part.children && !isComplete(part)) part.children.forEach(visit);
       else within(part.path, part.first, part.last);
     };
     page.parts.forEach(visit);
