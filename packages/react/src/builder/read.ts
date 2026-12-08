@@ -5,8 +5,9 @@
  */
 import type { Child, Json, Node } from "@hyper-elements/core";
 import { BodyDefaults, PageMargins } from "./tool-defaults";
-import { color, fontWeight, font, px, serviceTag, type Sides, type Values } from "./read-values";
+import { bodyFont, color, fontWeight, px, serviceTag, type Sides, type Values } from "./read-values";
 import type { Context } from "./blocks";
+import { familyKey } from "./fonts";
 import { readHidden } from "./hide";
 import { withoutMalformed } from "./malformed";
 import { readRow } from "./rows";
@@ -66,11 +67,13 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   const items = all.flatMap((row) => [row, ...arr(obj(row).columns).flatMap((column) => [column, ...arr(obj(column).contents)])]).map((item) => obj(obj(item).values));
   if (items.some((held) => held.hideMobile === true || held.hideDesktop === true)) report.push("body: what it hides on phones or on desktop is written as an older design's, which the builder moves when it opens one: left out, so it shows. Open it in the builder and save it first");
   // A web font the builder loads from a stylesheet (a Google Fonts URL); a root's fonts are font files, and a stylesheet
-  // toDesign wrote for one of them comes back as that font.
-  const ownFonts = new Set(arr(root.props?.fonts).map((face) => obj(face).family));
-  // (A table's header, content and footer each have a font of their own.)
+  // toDesign wrote for one of them, named in any case, comes back as that font.
+  const ownFonts = new Set(arr(root.props?.fonts).map((face) => familyKey(obj(face).family)));
+  // (A table's header, content and footer each have a font of their own. The table's own `fontFamily`, which toDesign()
+  // writes for builders before 1.547.0, names no font: it only carries their weights.)
   const fontsOf = (held: Values) => [held.fontFamily, held.headerFontFamily, held.contentFontFamily, held.footerFontFamily].map(obj);
-  const webFonts = [...new Set([values, ...items].flatMap(fontsOf).filter((family) => typeof family.url === "string" && family.url && !ownFonts.has(family.label)).map((family) => String(family.label ?? family.value)))];
+  const named = (family: Values) => (family.label ?? family.value) !== undefined;
+  const webFonts = [...new Set([values, ...items].flatMap(fontsOf).filter((family) => typeof family.url === "string" && family.url && named(family) && !ownFonts.has(familyKey(family.label))).map((family) => String(family.label ?? family.value)))];
   if (webFonts.length) report.push(`body: ${webFonts.join(", ")}: web fonts the builder loads from a stylesheet, which a root doesn't take (its fonts are font files): left out, so text shows in the next font of its stack`);
   const tags = [...new Set(wordsIn(all, 12).flatMap((text) => [...text.matchAll(/\[\[\s*[\w.-]+\s*\]\]/g)].map((match) => match[0])))];
   if (tags.length) report.push(`body: ${tags.join(", ")}: design tags are filled in by the builder, from what it's given: written as they are`);
@@ -103,10 +106,11 @@ function rootOf(mode: DisplayMode, values: Values, say: (message: string) => voi
     props.margin = margin && !(margin.top === 48 && margin.right === 48 && margin.bottom === 48 && margin.left === 48) ? margin : undefined;
   }
   const { margin: _margin, ...rest } = hidden.props;
+  const stack = bodyFont(values.fontFamily);
   const style = defined({
     backgroundColor: color(values.backgroundColor),
     color: typeof values.textColor === "string" && values.textColor && values.textColor.toLowerCase() !== "#000000" ? values.textColor : undefined,
-    fontFamily: font(values.fontFamily) !== "Arial, Helvetica, sans-serif" ? font(values.fontFamily) : undefined,
+    fontFamily: stack !== "Arial, Helvetica, sans-serif" ? stack : undefined,
     fontWeight: fontWeight(values.fontWeight) !== 400 ? fontWeight(values.fontWeight) : undefined,
   });
   const node: Node = { type };
