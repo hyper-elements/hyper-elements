@@ -10,13 +10,41 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   builder as columns of space, where its `justifyContent` puts it: after the children, before them for `end`, on both
   sides for `center` and between them for `space-between` (after them in an `Email`, as Elements draws it there). So
   the builder draws each child as wide as Elements does. Before, the builder stretched the children's columns across
-  the whole row: a 300px `Column` in a 600px `Email` was 600px wide. A column of space holds an invisible line, as the
-  builder needs something in a column, and is hidden on phones where the Row stacks, so the child fills the screen
-  there as it does in Elements. `fromDesign()` reads it back as a `Column` holding an invisible `Divider`, drawn the
-  same.
+  the whole row: a 300px `Column` in a 600px `Email` was 600px wide. A column of space holds a block with no height,
+  as the builder needs something in a column: where the Row's columns stack it takes no room, so the child fills the
+  screen there as it does in Elements, with no phone values needed. `fromDesign()` reads it back as a `Column` holding
+  that `Html` block, drawn the same. Where none of the Row's children shows on phones, its room is hidden there too;
+  where none shows on desktops, the Row has no room there.
+- A Row's border is its columns' in the builder, so a column of space has the Row's lines on it. Where the Row stacks,
+  that column is hidden on phones and the child beside it takes the Row's side line there. Those are the builder's
+  phone values. They need a plan with Mobile Design Mode and an editor that hides a column on a device (1.553.0 and
+  later), and for the side line in a `Page`, an editor that draws a column's phone border there. In an `Email` they
+  start at 480px, and the builder stacks its columns from the email's width + 20px down. Where the columns stack and
+  the phone values don't apply, the Row's border is split: the column of space's lines are drawn above or below the
+  child. `report` doesn't say so. A Row with no border needs none of this.
+- In a `Row` with `stackOnMobile={false}`, a child alone that holds a px width, and fits a 320px screen with the Row's
+  sides, goes in one whole column at that width, at the side the room leaves it, with no column of space, so it's as
+  wide on a phone as Elements keeps it: a `Button` or a `Divider` with no padding at any side, and at the left a
+  `Text` or a `Heading` with no padding or border. In a `Page` or a `Document`, a `Button` alone does at any width:
+  the builder narrows it with the screen, as Elements does. A `Table` alone at the left keeps its own sizes there,
+  whatever its width (in an `Email`, a `Table` whose only size is a px `width`). The Row's padding, and the space
+  above and below the Row, are then the child's block's (its `containerPadding`), on phones too. Any other wider
+  child, one hidden on phones or on desktops, one the builder holds as an HTML block, a `List`, and a child in a Row
+  that runs right to left keep their columns of space, and narrow with them. In an `Email`, children that are each a
+  `Button`, a `Divider`, a `Text` or a `Heading` with no padding or border, each of a px width, and together fit a
+  320px screen, keep their widths beside their columns of space, which give way first. Any other child of a px width
+  narrows with its column on a screen narrower than the root, as a px `Column` does.
+- The room is placed for the direction the builder's rows run in, which is its editor's: for a root with `dir="rtl"`,
+  call `unlayer.setTextDirection("rtl")` when you load the design, or a Row's children sit at the other side. A `Row`
+  with a `dir` of its own has its children at its own side of the row, in the root's order.
+- In a root with `dir="rtl"`, a Row's side padding and side lines are the builder's columns' at those sides: its first
+  column is at the right there, so it takes the Row's right ones. Before, it took the left ones, which the builder
+  drew inside the row. This changes the design written for a right-to-left Row with side padding or side lines and
+  more than one column, with room left or not.
 - A Row's child that isn't a `Column` (a `Button`, an `Image`, a `Divider`, a `Text`, a `Table`) fills its column where
   the Row sizes it, as Elements draws it in its cell. Before, its own width was taken again inside its column: a
-  `Button` with `width: "50%"` beside a `Text` was a quarter of the row wide in the builder.
+  `Button` with `width: "50%"` beside a `Text` was a quarter of the row wide in the builder. A block of text takes no
+  width of its own there, so its padding and its border stay inside its column.
   A `Divider` with padding keeps its own `width` in a `Page` and a `Document`, which draw its line that long inside
   its padding.
 - In a `Row` with `stackOnMobile={false}`, the width on phones (`mobile.width`) of a child that isn't a `Column` is left
@@ -30,7 +58,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - A `Table` in a Row with room beside it fills a column as wide as it is, and `report` no longer says it keeps its width
   on phones. Before, it kept its width inside a column that shared the room. The builder's columns are shares of the
   row, so in a `Page`, and on phones in a Row with `stackOnMobile={false}`, a column of a px width narrows on a screen
-  narrower than the root, as a px `Column` does.
+  narrower than the root, as a px `Column` does (a `Table` alone at the left of such a Row keeps its sizes, above).
 - A `Row` that turns its lines above and below off on phones (`mobile.border`), as one read back from the builder does,
   draws them on its columns again, which the builder stretches to the row's height, unless a `Column` in it has its own
   line on that side. Before, `toDesign()` wrote them as
