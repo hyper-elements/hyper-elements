@@ -996,28 +996,48 @@
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"font-size:9.5px;line-height:1.4\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-weight:600;font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;text-transform:uppercase;letter-spacing:1.1px\",\"text\":\"Work\"}]}]}}",
                 "width": 59.16,
                 "padding": "0px 0px 8px",
-                "color": "#6b675f"
+                "color": "#6b675f",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#1c1b19"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"font-size:9.5px;line-height:1.4\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-weight:600;font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;text-transform:uppercase;letter-spacing:1.1px\",\"text\":\"Hours\"}]}]}}",
                 "width": 9.61,
                 "padding": "0px 0px 8px",
                 "color": "#6b675f",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#1c1b19"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"font-size:9.5px;line-height:1.4\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-weight:600;font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;text-transform:uppercase;letter-spacing:1.1px\",\"text\":\"Rate\"}]}]}}",
                 "width": 10.81,
                 "padding": "0px 0px 8px",
                 "color": "#6b675f",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#1c1b19"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"font-size:9.5px;line-height:1.4\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-weight:600;font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;text-transform:uppercase;letter-spacing:1.1px\",\"text\":\"Amount\"}]}]}}",
                 "width": 20.42,
                 "padding": "0px 0px 8px",
                 "color": "#6b675f",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#1c1b19"
+                }
                }
               ],
               "height": 22
@@ -1029,25 +1049,45 @@
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Technical design drawings\"},{\"type\":\"linebreak\",\"version\":1},{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:10.5px;color:#6b675f\",\"text\":\"Plans, sections and elevations at 1:50; key details at 1:5\"}]}]}}",
                 "width": 59.16,
-                "padding": "10px 16px 11px 0px"
+                "padding": "10px 16px 11px 0px",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"64\"}]}]}}",
                 "width": 9.61,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"£95\"}]}]}}",
                 "width": 10.81,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"6,080.00\"}]}]}}",
                 "width": 20.42,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                }
               ],
               "height": 42
@@ -1057,25 +1097,45 @@
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Specification and schedules\"},{\"type\":\"linebreak\",\"version\":1},{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:10.5px;color:#6b675f\",\"text\":\"Doors, windows, finishes and ironmongery\"}]}]}}",
                 "width": 59.16,
-                "padding": "10px 16px 11px 0px"
+                "padding": "10px 16px 11px 0px",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"36\"}]}]}}",
                 "width": 9.61,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"£85\"}]}]}}",
                 "width": 10.81,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"3,060.00\"}]}]}}",
                 "width": 20.42,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                }
               ],
               "height": 42
@@ -1085,25 +1145,45 @@
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Structural coordination\"},{\"type\":\"linebreak\",\"version\":1},{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:10.5px;color:#6b675f\",\"text\":\"With Hale Engineering: steel frame and foundations\"}]}]}}",
                 "width": 59.16,
-                "padding": "10px 16px 11px 0px"
+                "padding": "10px 16px 11px 0px",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"22\"}]}]}}",
                 "width": 9.61,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"£95\"}]}]}}",
                 "width": 10.81,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"2,090.00\"}]}]}}",
                 "width": 20.42,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                }
               ],
               "height": 42
@@ -1113,25 +1193,45 @@
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Planning conditions\"},{\"type\":\"linebreak\",\"version\":1},{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:10.5px;color:#6b675f\",\"text\":\"Materials, landscaping and drainage: conditions 3, 5 and 9\"}]}]}}",
                 "width": 59.16,
-                "padding": "10px 16px 11px 0px"
+                "padding": "10px 16px 11px 0px",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"18\"}]}]}}",
                 "width": 9.61,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"£95\"}]}]}}",
                 "width": 10.81,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"1,710.00\"}]}]}}",
                 "width": 20.42,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                }
               ],
               "height": 42
@@ -1141,25 +1241,45 @@
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Site visits and minutes\"},{\"type\":\"linebreak\",\"version\":1},{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:10.5px;color:#6b675f\",\"text\":\"Four visits, 2 September to 28 October\"}]}]}}",
                 "width": 59.16,
-                "padding": "10px 16px 11px 0px"
+                "padding": "10px 16px 11px 0px",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"16\"}]}]}}",
                 "width": 9.61,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"£95\"}]}]}}",
                 "width": 10.81,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"1,520.00\"}]}]}}",
                 "width": 20.42,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                }
               ],
               "height": 42
@@ -1169,25 +1289,45 @@
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Expenses, at cost\"},{\"type\":\"linebreak\",\"version\":1},{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"font-family:'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:10.5px;color:#6b675f\",\"text\":\"Printing and rail travel; receipts attached\"}]}]}}",
                 "width": 59.16,
-                "padding": "10px 16px 11px 0px"
+                "padding": "10px 16px 11px 0px",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"—\"}]}]}}",
                 "width": 9.61,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"—\"}]}]}}",
                 "width": 10.81,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"316.00\"}]}]}}",
                 "width": 20.42,
                 "padding": "10px 0px 11px",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderBottomWidth": "1px",
+                 "borderBottomStyle": "solid",
+                 "borderBottomColor": "#dad6cd"
+                }
                }
               ],
               "height": 42
@@ -1200,16 +1340,11 @@
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"font-size:13.5px;line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Subtotal\"}]}]}}",
-                "width": 9.61,
+                "width": 20.42,
                 "padding": "8px 0px",
                 "verticalAlign": "bottom",
+                "colSpan": 2,
                 "color": "#6b675f"
-               },
-               {
-                "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[]}]}}",
-                "width": 10.81,
-                "padding": "8px 0px",
-                "verticalAlign": "bottom"
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"14,776.00\"}]}]}}",
@@ -1229,16 +1364,11 @@
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"font-size:13.5px;line-height:1.45\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"VAT at 20%\"}]}]}}",
-                "width": 9.61,
+                "width": 20.42,
                 "padding": "8px 0px",
                 "verticalAlign": "bottom",
+                "colSpan": 2,
                 "color": "#6b675f"
-               },
-               {
-                "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[]}]}}",
-                "width": 10.81,
-                "padding": "8px 0px",
-                "verticalAlign": "bottom"
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"2,955.20\"}]}]}}",
@@ -1258,15 +1388,15 @@
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Total due\"}]}]}}",
-                "width": 9.61,
+                "width": 20.42,
                 "padding": "12px 0px 1px",
-                "verticalAlign": "bottom"
-               },
-               {
-                "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[]}]}}",
-                "width": 10.81,
-                "padding": "12px 0px 1px",
-                "verticalAlign": "bottom"
+                "verticalAlign": "bottom",
+                "colSpan": 2,
+                "border": {
+                 "borderTopWidth": "1px",
+                 "borderTopStyle": "solid",
+                 "borderTopColor": "#1c1b19"
+                }
                },
                {
                 "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"style\":\"font-size:26px;line-height:1.1\",\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"letter-spacing:-0.3px\",\"text\":\"£17,731.20\"}]}]}}",
@@ -1274,16 +1404,29 @@
                 "padding": "10px 0px 0px",
                 "verticalAlign": "bottom",
                 "color": "#24513d",
-                "textAlign": "right"
+                "textAlign": "right",
+                "border": {
+                 "borderTopWidth": "1px",
+                 "borderTopStyle": "solid",
+                 "borderTopColor": "#1c1b19"
+                }
                }
               ],
               "height": 39
              }
             ],
-            "footers": []
+            "footers": [],
+            "columnWidths": [
+             59.16,
+             9.61,
+             10.81,
+             20.42
+            ]
            },
            "columns": 4,
            "rows": 9,
+           "width": "100%",
+           "maxWidth": "100%",
            "border": {
             "borderTopWidth": "0px",
             "borderTopStyle": "solid",
@@ -1385,6 +1528,7 @@
             ]
            },
            "footerColor": "#1c1b19",
+           "borderCollapse": "separate",
            "fontFamily": {
             "url": "data:text/css,",
             "weights": [
@@ -2553,7 +2697,7 @@
           "type": "html",
           "values": {
            "containerPadding": "0px",
-           "html": "<main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"64 hours\" style=\"align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"325\" height=\"10\" fill=\"#24513d\"></rect></svg></main>",
+           "html": "<style>@media (max-width: 480px){.emfqa6{flex-direction:column!important;align-items:stretch!important}.emfqa6>*{flex:0 0 auto!important;width:auto!important;max-width:100%!important;align-self:stretch!important}}</style><main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><div class=\"emfqa6\" style=\"display:flex\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"64 hours\" style=\"flex:1 1 0%;min-width:0;align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"325\" height=\"10\" fill=\"#24513d\"></rect></svg></div></main>",
            "_meta": {
             "htmlID": "u_content_html_1",
             "htmlClassNames": "u_content_html"
@@ -2760,7 +2904,7 @@
           "type": "html",
           "values": {
            "containerPadding": "0px",
-           "html": "<main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"36 hours\" style=\"align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"183\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></main>",
+           "html": "<style>@media (max-width: 480px){.emfqa6{flex-direction:column!important;align-items:stretch!important}.emfqa6>*{flex:0 0 auto!important;width:auto!important;max-width:100%!important;align-self:stretch!important}}</style><main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><div class=\"emfqa6\" style=\"display:flex\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"36 hours\" style=\"flex:1 1 0%;min-width:0;align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"183\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></div></main>",
            "_meta": {
             "htmlID": "u_content_html_2",
             "htmlClassNames": "u_content_html"
@@ -2967,7 +3111,7 @@
           "type": "html",
           "values": {
            "containerPadding": "0px",
-           "html": "<main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"22 hours\" style=\"align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"112\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></main>",
+           "html": "<style>@media (max-width: 480px){.emfqa6{flex-direction:column!important;align-items:stretch!important}.emfqa6>*{flex:0 0 auto!important;width:auto!important;max-width:100%!important;align-self:stretch!important}}</style><main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><div class=\"emfqa6\" style=\"display:flex\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"22 hours\" style=\"flex:1 1 0%;min-width:0;align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"112\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></div></main>",
            "_meta": {
             "htmlID": "u_content_html_3",
             "htmlClassNames": "u_content_html"
@@ -3174,7 +3318,7 @@
           "type": "html",
           "values": {
            "containerPadding": "0px",
-           "html": "<main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"18 hours\" style=\"align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"91\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></main>",
+           "html": "<style>@media (max-width: 480px){.emfqa6{flex-direction:column!important;align-items:stretch!important}.emfqa6>*{flex:0 0 auto!important;width:auto!important;max-width:100%!important;align-self:stretch!important}}</style><main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><div class=\"emfqa6\" style=\"display:flex\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"18 hours\" style=\"flex:1 1 0%;min-width:0;align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"91\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></div></main>",
            "_meta": {
             "htmlID": "u_content_html_4",
             "htmlClassNames": "u_content_html"
@@ -3381,7 +3525,7 @@
           "type": "html",
           "values": {
            "containerPadding": "0px",
-           "html": "<main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"16 hours\" style=\"align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"81\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></main>",
+           "html": "<style>@media (max-width: 480px){.emfqa6{flex-direction:column!important;align-items:stretch!important}.emfqa6>*{flex:0 0 auto!important;width:auto!important;max-width:100%!important;align-self:stretch!important}}</style><main style=\"width:100%;max-width:325px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><div class=\"emfqa6\" style=\"display:flex\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"325\" height=\"10\" viewBox=\"0 0 325 10\" role=\"img\" aria-label=\"16 hours\" style=\"flex:1 1 0%;min-width:0;align-self:flex-start;display:block;flex:none\"><rect x=\"0\" y=\"0\" width=\"81\" height=\"10\" fill=\"#b9c7bc\"></rect></svg></div></main>",
            "_meta": {
             "htmlID": "u_content_html_5",
             "htmlClassNames": "u_content_html"
@@ -3620,7 +3764,7 @@
           "type": "html",
           "values": {
            "containerPadding": "16px 0px 0px",
-           "html": "<main style=\"width:100%;max-width:665px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"665\" height=\"121\" viewBox=\"0 0 665 121\" role=\"img\" aria-label=\"Hours by week, from 14 to 22\" style=\"align-self:flex-start;display:block;flex:none\"><rect x=\"19\" y=\"49\" width=\"36\" height=\"71\" fill=\"#b9c7bc\"></rect><rect x=\"93\" y=\"28\" width=\"36\" height=\"92\" fill=\"#b9c7bc\"></rect><rect x=\"167\" y=\"8\" width=\"36\" height=\"112\" fill=\"#24513d\"></rect><rect x=\"241\" y=\"18\" width=\"36\" height=\"102\" fill=\"#b9c7bc\"></rect><rect x=\"315\" y=\"39\" width=\"36\" height=\"81\" fill=\"#b9c7bc\"></rect><rect x=\"388\" y=\"59\" width=\"36\" height=\"61\" fill=\"#b9c7bc\"></rect><rect x=\"462\" y=\"23\" width=\"36\" height=\"97\" fill=\"#b9c7bc\"></rect><rect x=\"536\" y=\"13\" width=\"36\" height=\"107\" fill=\"#b9c7bc\"></rect><rect x=\"610\" y=\"49\" width=\"36\" height=\"71\" fill=\"#b9c7bc\"></rect><rect x=\"0\" y=\"120\" width=\"665\" height=\"1\" fill=\"#1c1b19\"></rect></svg></main>",
+           "html": "<main style=\"width:100%;max-width:666px;margin:0 auto;display:flex;flex-direction:column;overflow-wrap:break-word;color:#1c1b19;font-family:Newsreader, Georgia, &#39;Times New Roman&#39;, serif;font-size:14px;font-weight:400;font-style:normal;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"665\" height=\"121\" viewBox=\"0 0 665 121\" role=\"img\" aria-label=\"Hours by week, from 14 to 22\" style=\"align-self:flex-start;display:block;flex:none\"><rect x=\"19\" y=\"49\" width=\"36\" height=\"71\" fill=\"#b9c7bc\"></rect><rect x=\"93\" y=\"28\" width=\"36\" height=\"92\" fill=\"#b9c7bc\"></rect><rect x=\"167\" y=\"8\" width=\"36\" height=\"112\" fill=\"#24513d\"></rect><rect x=\"241\" y=\"18\" width=\"36\" height=\"102\" fill=\"#b9c7bc\"></rect><rect x=\"315\" y=\"39\" width=\"36\" height=\"81\" fill=\"#b9c7bc\"></rect><rect x=\"388\" y=\"59\" width=\"36\" height=\"61\" fill=\"#b9c7bc\"></rect><rect x=\"462\" y=\"23\" width=\"36\" height=\"97\" fill=\"#b9c7bc\"></rect><rect x=\"536\" y=\"13\" width=\"36\" height=\"107\" fill=\"#b9c7bc\"></rect><rect x=\"610\" y=\"49\" width=\"36\" height=\"71\" fill=\"#b9c7bc\"></rect><rect x=\"0\" y=\"120\" width=\"665\" height=\"1\" fill=\"#1c1b19\"></rect></svg></main>",
            "_meta": {
             "htmlID": "u_content_html_6",
             "htmlClassNames": "u_content_html"
@@ -4426,19 +4570,21 @@
            },
            "columns": 4,
            "rows": 4,
+           "width": "100%",
+           "maxWidth": "100%",
            "border": {
-            "borderTopWidth": "1px",
+            "borderTopWidth": "0px",
             "borderTopStyle": "solid",
-            "borderTopColor": "#dad6cd",
+            "borderTopColor": "transparent",
             "borderLeftWidth": "0px",
             "borderLeftStyle": "solid",
             "borderLeftColor": "transparent",
             "borderRightWidth": "0px",
             "borderRightStyle": "solid",
             "borderRightColor": "transparent",
-            "borderBottomWidth": "1px",
+            "borderBottomWidth": "0px",
             "borderBottomStyle": "solid",
-            "borderBottomColor": "#dad6cd"
+            "borderBottomColor": "transparent"
            },
            "stripedRows": false,
            "stripedRowsBackgroundColor": "#CCC",
@@ -4902,8 +5048,6 @@
   "report": [
    "root: a PageNumber goes to the builder as its token ({{page_number}}), which the editor's PDF prints as it is: the builder has no page numbers yet",
    "root.children[0].children[2]: the builder's row has no place for style.padding: left out",
-   "root.children[0].children[3]: its cells' borders aren't one border around every cell, the only one the builder's table draws: left out",
-   "root.children[0].children[3]: a cell spanning columns is a cell for each column in the builder's table, its words in the first: the builder's table has no cells across columns",
    "root.children[0].children[4]: the builder's row has no place for style.padding: left out",
    "root.children[1].children[2].children[1].children[0].children[1]: a Svg isn't a tool of the builder's: it's an HTML block of its own markup in the design: the builder's document mode keeps it but doesn't draw or export it, so what's in it isn't in the builder's PDF",
    "root.children[1].children[2].children[1].children[1].children[1]: a Svg isn't a tool of the builder's: it's an HTML block of its own markup in the design: the builder's document mode keeps it but doesn't draw or export it, so what's in it isn't in the builder's PDF",
@@ -4911,7 +5055,8 @@
    "root.children[1].children[2].children[1].children[3].children[1]: a Svg isn't a tool of the builder's: it's an HTML block of its own markup in the design: the builder's document mode keeps it but doesn't draw or export it, so what's in it isn't in the builder's PDF",
    "root.children[1].children[2].children[1].children[4].children[1]: a Svg isn't a tool of the builder's: it's an HTML block of its own markup in the design: the builder's document mode keeps it but doesn't draw or export it, so what's in it isn't in the builder's PDF",
    "root.children[1].children[3].children[1].children[0]: a Svg isn't a tool of the builder's: it's an HTML block of its own markup in the design: the builder's document mode keeps it but doesn't draw or export it, so what's in it isn't in the builder's PDF",
-   "root.children[1].children[4].children[1]: the line between rows is drawn above the first row and below the last one too in the builder's table, which draws its lines around each row"
+   "root: the page (A4 portrait, margin 56px 64px 44px): the builder draws it as A4 portrait, margin 64px on plans with page format controls (one margin for every side: the widest), and changes it to A4 portrait, margin 96px on other plans, which a save there keeps for every plan",
+   "root: its footer: the builder draws a document's header and footer, and puts them in its PDF, only on plans with headers and footers"
   ]
  },
  "pdf": {

@@ -190,7 +190,8 @@
        "locked": false,
        "_override": {
         "mobile": {
-         "noStackMobile": true
+         "noStackMobile": true,
+         "padding": "20px 0px 10px"
         }
        },
        "cells": [
@@ -323,7 +324,8 @@
            "letterSpacing": "-0.6px",
            "_override": {
             "mobile": {
-             "fontSize": "28px"
+             "fontSize": "28px",
+             "containerPadding": "16px 32px 0px"
             }
            }
           }
@@ -377,7 +379,12 @@
             ]
            },
            "fontWeight": 600,
-           "letterSpacing": "0px"
+           "letterSpacing": "0px",
+           "_override": {
+            "mobile": {
+             "containerPadding": "16px 32px 0px"
+            }
+           }
           }
          },
          {
@@ -429,7 +436,12 @@
             ]
            },
            "fontWeight": 600,
-           "letterSpacing": "0px"
+           "letterSpacing": "0px",
+           "_override": {
+            "mobile": {
+             "containerPadding": "16px 32px 0px"
+            }
+           }
           }
          },
          {
@@ -467,7 +479,12 @@
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
-           "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Would a voucher for the café help?\"}]}]}}"
+           "textJson": "{\"root\":{\"type\":\"root\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"children\":[{\"type\":\"extended-paragraph\",\"version\":1,\"format\":\"\",\"indent\":0,\"direction\":null,\"textFormat\":0,\"textStyle\":\"\",\"isInlineTool\":false,\"children\":[{\"type\":\"extended-text\",\"version\":1,\"detail\":0,\"format\":0,\"mode\":\"normal\",\"style\":\"\",\"text\":\"Would a voucher for the café help?\"}]}]}}",
+           "_override": {
+            "mobile": {
+             "containerPadding": "16px 32px 0px"
+            }
+           }
           }
          }
         ],
@@ -700,7 +717,8 @@
        "locked": false,
        "_override": {
         "mobile": {
-         "noStackMobile": true
+         "noStackMobile": true,
+         "padding": "16px 0px 0px"
         }
        },
        "cells": [
@@ -765,7 +783,12 @@
             ]
            },
            "fontWeight": 600,
-           "letterSpacing": "0px"
+           "letterSpacing": "0px",
+           "_override": {
+            "mobile": {
+             "containerPadding": "16px 32px 28px"
+            }
+           }
           }
          }
         ],
@@ -880,7 +903,7 @@
    "schemaVersion": 27
   },
   "report": [
-   "root.children[0]: the builder's row has no place for mobile.padding, mobile.gap: left out",
+   "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out",
    "root.children[0].children[6]: the builder's button has no place for style.alignSelf, mobile.alignSelf: left out"
   ]
  }
