@@ -1561,6 +1561,7 @@
          {
           "kind": "box",
           "path": "root.children[1].children[2].children[4]",
+          "foot": true,
           "style": {
            "flexDirection": "row"
           },
