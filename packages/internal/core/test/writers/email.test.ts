@@ -712,8 +712,14 @@ describe("email HTML", () => {
     expect(untitled.text).toBe("Video (https://vimeo.com/76979871)");
     expect(render(email([{ type: "Video", props: { src: "https://youtu.be/dQw4w9WgXcQ", title: "  " } }])).body).toMatch(/<a href="https:\/\/youtu\.be\/dQw4w9WgXcQ" title="Video"><img [^>]*alt="Video"/);
     // So is one of characters that draw nothing (a zero-width space, a byte order mark): a link of them has no name either.
-    for (const title of ["\u200b", " \u200b\ufeff"]) {
+    // Whichever they are: the braille pattern of no dots, Hangul's fillers, a joiner, a variation selector, a next-line
+    // character, a tag character.
+    for (const title of ["\u200b", " \u200b\ufeff", "\u2800", "\u3164", "\u115f\u1160\uffa0", "\u034f", "\ufe0f", "\u0085", "\u{e0020}", "\u2800 \u3164\u200b"]) {
       expect(render(email([{ type: "Video", props: { src: "https://vimeo.com/76979871", title } }])).body, JSON.stringify(title)).toContain('<a href="https://vimeo.com/76979871">Video</a>');
+    }
+    // A title with one character that draws is kept as given, those characters too (a sign and its variation selector).
+    for (const title of ["\u2800Launch", "\u25b6\ufe0f", "\u3164.", "\u0301"]) {
+      expect(render(email([{ type: "Video", props: { src: "https://vimeo.com/76979871", title } }])).body, JSON.stringify(title)).toContain(`<a href="https://vimeo.com/76979871">${title}</a>`);
     }
     expect(vimeo.diagnostics.map((d) => [d.code, d.path])).toContainEqual(["email/video-thumbnail", "root.children[0].props.thumbnail"]);
     // In a Grid, at its place in the template, not in the Rows the Grid lays it out in.
