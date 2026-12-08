@@ -183,15 +183,21 @@ export function emailImages(options: EmailImagesOptions = {}): PictureDrawer {
     contentType: "image/png",
     async draw({ root, layout }) {
       readable(layout, "image");
-      // The Email's fonts are the picture's: one with no file is an error only where the picture's text names it.
-      const { context, diagnostics, found, strict } = readied(root, [], { fonts, images, scale }, false, true);
+      // The Email's fonts are the picture's: one with no file is an error only where the picture's text names it. What
+      // can't be drawn at all is said as everything else: of emailImages()'s options.
+      let read: ReturnType<typeof readied>;
+      try {
+        read = readied(root, [], { fonts, images, scale }, false, true);
+      } catch (error) {
+        throw error instanceof ElementsError ? new ElementsError(error.diagnostics.map(ofEmailImages)) : error;
+      }
+      const { context, diagnostics, found, strict } = read;
       const { layout: measured, sizes } = await measure(context, { strict, scale });
       // A font or a character with no file is an error: the picture would be in another type than the email around it,
       // or show boxes. What runs past it is a warning, as for any Canvas. Fonts are given to emailImages() here.
       const all = [...diagnostics, ...found, ...otherFamilies(root, context.fonts), ...rightToLeft(root), ...measured.diagnostics].map((d) => ({
-        ...d,
+        ...ofEmailImages(d),
         ...(d.code === "image/font" || d.code === "image/glyph" ? { severity: "error" as const } : {}),
-        message: d.message.replace(/renderImage's fonts option/g, "emailImages({ fonts })"),
       }));
       if (all.some((d) => d.severity === "error")) throw new ElementsError(all);
       const canvas = writeCanvas(root, { families: context.families, fallback: context.fallback, fonts: context.fonts, image: context.image, sizes });
@@ -199,6 +205,9 @@ export function emailImages(options: EmailImagesOptions = {}): PictureDrawer {
     },
   };
 }
+
+/** A finding of renderImage()'s, said of emailImages()'s options, which give an Email's pictures their files. */
+const ofEmailImages = (d: Diagnostic): Diagnostic => ({ ...d, message: d.message.replace(/renderImage's (fonts|images) option/g, "emailImages({ $1 })") });
 
 /** Given to prepare(): this entry decides a template's measured rules, so they're handed over, not refused. */
 const DECIDES = Symbol.for("hyper-elements.decides-measured");

@@ -78,6 +78,19 @@ describe("an Email's Canvas through render() and emailImages()", () => {
     const found = (error as ElementsError).diagnostics.filter((d) => d.severity === "error");
     expect(found.map((d) => d.code)).toContain("image/font");
     expect(found.every((d) => d.path.startsWith("root.children[0].children[1]"))).toBe(true);
+    // Said of emailImages()'s options, not renderImage()'s: with no font at all, and an image with no file.
+    expect(found.map((d) => d.message).join("\n")).toContain("emailImages({ fonts })");
+    const photo = (
+      <Email>
+        <Canvas width={20} height={20} alt="Logo">
+          <Image src={{ src: "https://example.com/logo.png", width: 20, height: 20 }} alt="" />
+        </Canvas>
+      </Email>
+    );
+    const unloaded = (await render(photo, { assets: { baseUrl: BASE, draw: emailImages() } }).catch((e: unknown) => e)) as ElementsError;
+    expect(unloaded.diagnostics.map((d) => d.code)).toContain("image/image");
+    expect(unloaded.diagnostics.map((d) => d.message).join("\n")).toContain("emailImages({ images })");
+    expect([...found, ...unloaded.diagnostics].map((d) => d.message).join("\n")).not.toContain("renderImage");
     // A family the Email loads as a web font, with another family's file given: an error too, not a warning and a
     // picture in another type than the email around it.
     const webFont = (
