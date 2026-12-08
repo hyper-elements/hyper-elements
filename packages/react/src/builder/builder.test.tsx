@@ -439,6 +439,8 @@ describe("toDesign", () => {
     for (const given of [
       null, "video", [], { tool: "video", values: [], htmlHash: "0" }, { tool: "video", values: {} }, { ...intact, values: {} }, { ...intact, tool: "video" }, { ...intact, valuesHash: undefined },
       forged("menu", {}), forged("video", intact.values), { ...forged("menu", intact.values), tool: "html" },
+      // Another tool's name, or a name every object has, with a hash made for it: there's no reader for it.
+      forged("button" as "menu", intact.values), forged("html" as "menu", intact.values), forged("constructor" as "menu", intact.values), forged("toString" as "menu", intact.values),
       asVideo({ videoId: "76979871" }), asVideo({ type: "tiktok", videoId: "76979871" }), asVideo({ type: "vimeo", videoId: "" }), asVideo({ url: "" }), asVideo({ url: "https://a.test/launch.mp4" }),
       items([1, 2]), items([null]), items([item("x".repeat(201))]),
       // An item's link the reader can't read (it would be "#"), or none at all; a hidden property that doesn't parse.
