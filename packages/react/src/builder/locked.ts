@@ -44,14 +44,19 @@ export interface Where {
   /**
    * It's read back as itself (a Document's Menu or Video), and then fills its place as any Menu or Video does: its
    * block has no width of its own either, so in a column an editor user moves it to the builder draws it as wide as
-   * Elements will. Not where the template itself keeps it narrower than its column (a Column's width or limit around
-   * it, which no builder column holds): raise.ts leaves this out there, and the block keeps that width.
+   * Elements will.
    */
   fills?: boolean;
+  /**
+   * The width the template itself keeps it to, narrower than its column (a Column's width or limit around it, which no
+   * builder column holds): a box of that width at most in the block, placed across by the stack the narrow Column is
+   * in (`alignItems`), so it's where Elements draws it, in a right-to-left Document too.
+   */
+  kept?: { maxWidth: number; alignItems: Json };
 }
 
 /** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet. */
-function renderSubtree(node: Node, width: number, root: Node, components: unknown, given: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, fills }: Where): string {
+function renderSubtree(node: Node, width: number, root: Node, components: unknown, given: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, fills, kept }: Where): string {
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
@@ -73,9 +78,13 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   const phone = narrow && phoneWidth !== undefined ? { mobile: { width: "100%" } } : {};
   // The theme it sees where it is: the template's, with each scope around it in a Column of its tokens, read as they
   // are in place, so what a custom element in it renders is themed as it was there.
-  const placed = scopes.reduceRight<Node>((inner, tokens) => ({ type: "Column", tokens, children: [inner] }), wrapped ? { type: "Column", style: around, ...phone, children: [inCell] } : inCell);
+  const inPlace: Node = wrapped ? { type: "Column", style: around, ...phone, children: [inCell] } : inCell;
+  // The width the template keeps it to, around that: a box as wide as its place up to the limit, in a Column of the
+  // block's width that places it.
+  const limited: Node = kept ? { type: "Column", style: { alignItems: kept.alignItems }, children: [{ type: "Column", style: { width: "100%", maxWidth: kept.maxWidth }, children: [inPlace] }] } : inPlace;
+  const placed = scopes.reduceRight<Node>((inner, tokens) => ({ type: "Column", tokens, children: [inner] }), limited);
   // Its place in the page drawn: in each scope, in the Column around it, in its Row.
-  const at = `root${".children[0]".repeat(1 + scopes.length + (wrapped ? 1 : 0) + (cell ? 1 : 0))}`;
+  const at = `root${".children[0]".repeat(1 + scopes.length + (kept ? 2 : 0) + (wrapped ? 1 : 0) + (cell ? 1 : 0))}`;
   // The root's text styles, not its background: the builder draws the body's color, and its rows' and columns', behind
   // the block, so the block painting the body's over them would hide a Section's own. Nor its alignItems, which places
   // the root's own children only: the stack the block is in gives it its place (`alignItems`, above).

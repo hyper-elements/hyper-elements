@@ -200,15 +200,16 @@ jobs:
       # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
       # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
       # more: 554,877 measured before, 557,907 with them); 566,400 bytes for the two together (566,154 measured);
-      # 569,400 bytes for a Document's Menu and Video (their font on the block, a Row's child in the Column it comes
-      # back in, a width the template keeps them to), read through what a store does to a value, a custom element's
-      # Video as its thumbnail, and an HTML block's markup in a <div> (2,841 bytes more, 568,995 measured).
+      # 569,900 bytes for a Document's Menu and Video (their font on the block, a Row's child in the Column it comes
+      # back in, a width the template keeps them to in a box placed where its narrow Column sits), read through what
+      # a store does to a value, a custom element's Video as its thumbnail, and an HTML block's markup in a <div>
+      # (3,604 bytes more, 569,758 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=569400
+          MAX_SIZE=569900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

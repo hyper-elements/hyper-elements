@@ -168,20 +168,28 @@ export function raise(element: React.ReactElement): Raised {
       // Row's cell (tools.ts leaves out the sizes its Row took).
       const given = stacked && own.type !== "Section" ? parent.style.alignItems : undefined;
       const across = readBack && (given === "start" || given === "stretch") ? undefined : given;
-      // It fills the builder's column, the one it's written in or one it's moved to, unless the template itself keeps
-      // it narrower than that: a stack around it with a width or a limit of its own, which no builder column holds
-      // (a Row's child, this block or a stack around it, is in a builder column, which has its width there).
-      const limited = (() => {
-        if (parent?.type === "Row") return false;
-        const up = (at: string) => at.replace(/\.children\[\d+\]$/, "");
-        for (let at = up(path); at !== up(at); at = up(at)) {
-          const stackAround = resolved.get(at);
-          if (!stackAround || parentOf(at)?.type === "Row") return false;
-          if (stackAround.style.width !== undefined || stackAround.style.maxWidth !== undefined) return true;
+      // It fills the builder's column, the one it's written in or one it's moved to. Where the template itself keeps it
+      // narrower than that (a stack around it with a width or a limit of its own, which no builder column holds), that
+      // limit is a box in the block, placed as the stack the narrow one is in places it. (A Row's child, this block or
+      // a stack around it, is in a builder column, which has its width there.)
+      const kept = ((): Where["kept"] => {
+        if (!readBack || parent?.type === "Row") return undefined;
+        const up = (from: string) => from.replace(/\.children\[\d+\]$/, "");
+        for (let around = up(path); around !== up(around); around = up(around)) {
+          const stackAround = resolved.get(around);
+          const outer = parentOf(around);
+          if (!stackAround || !outer || outer.type === "Row") return undefined;
+          if (stackAround.style.width === undefined && stackAround.style.maxWidth === undefined) continue;
+          // Its place as Elements gives a box of its own width one: that stack's alignItems, else that stack's text
+          // alignment, a side, which is a start or an end by the root's direction.
+          const across = outer.style.alignItems;
+          const side = outer.text.textAlign;
+          const byText = side === "center" ? "center" : (side === "right") !== (root.props?.dir === "rtl") && side !== "justify" ? "end" : "start";
+          return { maxWidth: Math.round(width), alignItems: across === "center" || across === "end" ? across : across === undefined ? byText : "start" };
         }
-        return false;
+        return undefined;
       })();
-      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked || readBack ? {} : { cell: { stacksOnPhones: !sideBySide } }), ...(readBack && !limited ? { fills: true } : {}) };
+      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked || readBack ? {} : { cell: { stacksOnPhones: !sideBySide } }), ...(readBack ? { fills: true, ...(kept ? { kept } : {}) } : {}) };
       const shareOfRow = typeof own.mobile?.maxWidth === "string" && own.mobile.maxWidth.trim().endsWith("%") && resolvedRoot.type !== "Email";
       const leftOut = !stacked && sideBySide ? [...(own.mobile?.width !== undefined ? ["mobile.width"] : []), ...(shareOfRow ? ["mobile.maxWidth"] : [])] : [];
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);

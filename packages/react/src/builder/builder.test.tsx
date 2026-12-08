@@ -1155,10 +1155,11 @@ describe("toDesign", () => {
   it("keeps a Document's Menu or Video as narrow as the template keeps it: a Column's width or limit around it, which no builder column holds", () => {
     const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
     const items = [{ text: "Pricing", href: "https://a.test/pricing" }];
-    const opening = (template: React.ReactElement) => blocks(toDesign(template).design).filter((content) => content.values._drawnFrom).map((content) => /^(?:<style>[^]*?<\/style>)?<div[^>]*>/.exec(String(content.values.html))![0]);
-    expect(opening(<Document><Column style={{ maxWidth: 300 }}><Video src={youtube} /><Menu items={items} /></Column></Document>)).toEqual([expect.stringContaining("max-width:300px;"), expect.stringContaining("max-width:300px;")]);
-    expect(opening(<Document><Column style={{ width: 240 }}><Video src={youtube} /></Column></Document>)).toEqual([expect.stringContaining("max-width:240px;")]);
-    expect(opening(<Document><Column style={{ maxWidth: "50%" }}><Column><Video src={youtube} /></Column></Column></Document>)).toEqual([expect.stringContaining("max-width:349px;")]);
+    // The limit is on a box in the block (its third opening tag), which is as wide as its column.
+    const opening = (template: React.ReactElement) => blocks(toDesign(template).design).filter((content) => content.values._drawnFrom).map((content) => /^(?:<style>[^]*?<\/style>)?(?:<div[^>]*>){1,3}/.exec(String(content.values.html))![0]);
+    expect(opening(<Document><Column style={{ maxWidth: 300 }}><Video src={youtube} /><Menu items={items} /></Column></Document>)).toEqual([expect.stringContaining("max-width:300px"), expect.stringContaining("max-width:300px")]);
+    expect(opening(<Document><Column style={{ width: 240 }}><Video src={youtube} /></Column></Document>)).toEqual([expect.stringContaining("max-width:240px")]);
+    expect(opening(<Document><Column style={{ maxWidth: "50%" }}><Column><Video src={youtube} /></Column></Column></Document>)).toEqual([expect.stringContaining("max-width:349px")]);
     // A Row's Column is a builder column, which holds its width: the block fills it, there or where it's moved to.
     const inColumns = opening(<Document><Row><Column style={{ width: "33%" }}><Video src={youtube} /></Column><Column style={{ width: "67%" }}><Menu items={items} /></Column></Row></Document>);
     expect(inColumns).toHaveLength(2);
@@ -1169,6 +1170,35 @@ describe("toDesign", () => {
     // And both come back as themselves.
     const { design } = toDesign(<Document><Column style={{ maxWidth: 300 }}><Video src={youtube} /><Menu items={items} /></Column></Document>);
     expect(fromDesign(design, { displayMode: "document" }).code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Video", "<Menu"]);
+  });
+
+  it("places a Document's Menu or Video the template keeps narrow where its narrow Column sits, not in the middle of the builder's column", () => {
+    const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const video = <Video src={youtube} />;
+    const html = (template: React.ReactElement) => String(blocks(toDesign(template).design).find((content) => content.values._drawnFrom)!.values.html).replace(/^<style>[^]*?<\/style>/, "");
+    // The block is as wide as its column, and the limit is on a box in it, placed by the stack the narrow Column is in.
+    const start = html(<Document><Column style={{ maxWidth: 300 }}>{video}</Column></Document>);
+    const box = (place: string, limit: number) => new RegExp(`^<div( dir="rtl")? style="width:100%;(?!max-width)[^"]*"><div style="display:flex;flex-direction:column"><div style="align-self:${place};[^"]*width:100%;max-width:${limit}px"`);
+    expect(html(<Document><Column style={{ maxWidth: 300 }}>{video}</Column></Document>)).toMatch(box("flex-start", 300));
+    expect(html(<Document style={{ alignItems: "center" }}><Column style={{ maxWidth: 300 }}>{video}</Column></Document>)).toMatch(box("center", 300));
+    expect(html(<Document style={{ alignItems: "end" }}><Column style={{ width: 240 }}>{video}</Column></Document>)).toMatch(box("flex-end", 240));
+    // Where no alignItems places it, its stack's text alignment does.
+    expect(html(<Document style={{ textAlign: "center" }}><Column style={{ maxWidth: 300 }}>{video}</Column></Document>)).toMatch(box("center", 300));
+    expect(html(<Document style={{ textAlign: "right" }}><Column style={{ maxWidth: 300 }}>{video}</Column></Document>)).toMatch(box("flex-end", 300));
+    expect(html(<Document style={{ textAlign: "right", alignItems: "start" }}><Column style={{ maxWidth: 300 }}>{video}</Column></Document>)).toMatch(box("flex-start", 300));
+    expect(html(<Document dir="rtl" style={{ textAlign: "left" }}><Column style={{ maxWidth: 300 }}>{video}</Column></Document>)).toMatch(box("flex-end", 300));
+    // The limit may be a stack further out: it's still that one's place.
+    expect(html(<Document style={{ alignItems: "center" }}><Column style={{ maxWidth: "50%" }}><Column>{video}</Column></Column></Document>)).toMatch(box("center", 349));
+    // A right-to-left Document's start is its right: the block has its direction, and nothing places it by a side.
+    const rightToLeft = html(<Document dir="rtl"><Column style={{ maxWidth: 300 }}>{video}</Column></Document>);
+    expect(rightToLeft).toMatch(/^<div dir="rtl"/);
+    expect(rightToLeft).toMatch(box("flex-start", 300));
+    expect(rightToLeft).not.toMatch(/margin-(left|right)|flex-end/);
+    // And it comes back as itself.
+    const { design } = toDesign(<Document><Column style={{ maxWidth: 300 }}>{video}<Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} /></Column></Document>);
+    const read = fromDesign(design, { displayMode: "document" });
+    expect(read.code.match(/<(Html|Menu|Video)\b/g)).toEqual(["<Video", "<Menu"]);
+    expect(read.report).toEqual([]);
   });
 
   it("reads back a design whose carried text holds a long run of spaces in no more time than its length: a store's design isn't the library's own", () => {
