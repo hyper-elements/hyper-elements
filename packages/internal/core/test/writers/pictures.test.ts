@@ -147,8 +147,13 @@ describe("a Canvas in an Email", () => {
         const cut = prepared.pictures![0]!;
         // What the layout gives its place: its Image's parent's text (a Link gives a picture what it's given).
         const given = where === "a Link" ? up(up(cut.laidOut)) : up(cut.laidOut);
+        // An Svg draws no text: none of it, nor a direction or a language, so it's the same picture anywhere.
+        if (picture === svg) {
+          expect([cut.document.root.style, cut.document.root.props!.dir, cut.document.root.props!.lang, cut.document.root.props!.fonts], label).toEqual([undefined, undefined, undefined, undefined]);
+          continue;
+        }
         const drawn: Record<string, unknown> = { ...(cut.document.root.style as Record<string, unknown>) };
-        if (picture === canvas) delete drawn.backgroundColor;
+        delete drawn.backgroundColor;
         expect(drawn, label).toEqual(stylesOfText(at(prepared.resolved!.root, given)!.text));
         // Its direction and language: those the Email writes around its Image.
         const img = images(renderTemplate(template, options).html)[0]!;
@@ -173,6 +178,16 @@ describe("a Canvas in an Email", () => {
     expect(src(email([card()]), "other")).not.toEqual(one);
     // The same picture twice: one file.
     expect(new Set(src(email([card(), card()]))).size).toBe(1);
+    // An Svg draws no text: the same file under another color, size, language or font, and with another title.
+    const moon = (title: string) => ({ type: "Svg", props: { width: 40, height: 20, title }, children: [{ type: "Circle", props: { cx: 20, cy: 10, r: 8 } }] });
+    const svgs = src(
+      email([
+        moon("A moon"),
+        { type: "Section", style: { color: "#ff0000", fontSize: 30 }, children: [moon("The moon")] },
+        { type: "Row", props: { dir: "rtl" }, children: [{ type: "Column", children: [moon("La lune")] }] },
+      ], { props: { width: 600, lang: "de", fonts: [{ family: "Inter", src: "https://fonts.example.com/inter.woff" }] } })
+    );
+    expect(new Set([...svgs, ...src(email([moon("A moon")]))]).size).toBe(1);
   });
 
   it("draws each file once, and rejects with its errors at the Canvas's place where one can't be drawn", async () => {

@@ -225,9 +225,12 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       }
       width = Math.ceil(box.width);
       height = Math.ceil(box.height);
-      const { id: _, hidden: __, field: ___, mobile: ____, style, ...rest } = node;
+      const { id: _, hidden: __, field: ___, mobile: ____, style, props: given, ...rest } = node;
       const { flex: _f, ...own } = (style ?? {}) as Record<string, Json>;
-      canvas = { type: "Canvas", props: { width, height }, style: stylesOfText(inherited), children: [{ ...rest, ...(Object.keys(own).length ? { style: own } : {}) }] };
+      // It draws shapes, no text: the text styles, language and fonts around it, and its title (its alt), change
+      // nothing in its picture, so they're not in it (nor in its file's name).
+      const { title: _t, ...drawn } = (given ?? {}) as Record<string, Json>;
+      canvas = { type: "Canvas", props: { width, height }, children: [{ ...rest, props: drawn, ...(Object.keys(own).length ? { style: own } : {}) }] };
     } else {
       width = toPx(node.props?.width ?? 1200, null) ?? 1200;
       height = toPx(node.props?.height ?? 630, null) ?? 630;
@@ -237,13 +240,15 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       const text = directed(inherited, node.props?.dir, (node.style as Record<string, Json> | undefined)?.textAlign);
       canvas = { ...rest, props: { ...props, width, height }, style: { ...stylesOfText(text), ...((node.style ?? {}) as Record<string, Json>) } };
     }
-    // Its direction, language and fonts as where it is (a Row's direction, the Email's), under its own.
+    // A Canvas's direction, language and fonts as where it is (a Row's direction, the Email's), under its own.
     const props = canvas.props as Record<string, Json>;
-    if (props.dir === undefined && dir !== undefined) props.dir = dir;
-    for (const key of FROM_ROOT) if (props[key] === undefined && root.props?.[key] !== undefined) props[key] = root.props[key]!;
-    const fonts = [...(Array.isArray(props.fonts) ? (props.fonts as Json[]) : []), ...rootFonts];
-    if (fonts.length) props.fonts = fonts;
-    else delete props.fonts;
+    if (!svg) {
+      if (props.dir === undefined && dir !== undefined) props.dir = dir;
+      for (const key of FROM_ROOT) if (props[key] === undefined && root.props?.[key] !== undefined) props[key] = root.props[key]!;
+      const fonts = [...(Array.isArray(props.fonts) ? (props.fonts as Json[]) : []), ...rootFonts];
+      if (fonts.length) props.fonts = fonts;
+      else delete props.fonts;
+    }
 
     // Read as the template was: with its theme (what's left of it in the nodes is read against it), merged already.
     const cutOut: ElementsDocument = { root: canvas, ...(theme !== undefined ? { theme } : {}), merged: true };
