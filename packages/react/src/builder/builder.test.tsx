@@ -138,6 +138,24 @@ describe("toDesign", () => {
       const { files } = await (await import("../primitives")).render(launch, { assets: bare });
       const images = blocks(toDesign(launch, { assets: bare }).design).filter((content) => content.type === "image");
       expect(images.map((image) => (image.values.src as { url: string }).url)).toEqual(files!.map((file) => `https://cdn.example.com/email/${file.name}`));
+      // In a block kept as HTML (a box in a column), its Image links the file at the same URL.
+      const boxed = (
+        <Email>
+          <Row>
+            <Column>
+              <Column style={{ backgroundColor: "#eeeeee" }}>
+                <Svg width={40} height={20}>
+                  <Rect width={40} height={20} style={{ fill: "#1e1b4b" }} />
+                </Svg>
+              </Column>
+            </Column>
+          </Row>
+        </Email>
+      );
+      const [file] = (await (await import("../primitives")).render(boxed, { assets: bare })).files!;
+      const html = blocks(toDesign(boxed, { assets: bare }).design).filter((content) => content.type === "html").map((content) => String(content.values.html));
+      expect(html).toHaveLength(1);
+      expect([...html[0]!.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`https://cdn.example.com/email/${file!.name}`]);
     });
 
     it("need the assets render() takes, and say so", () => {
@@ -212,12 +230,12 @@ describe("toDesign", () => {
         label: "Logo",
         props: {},
         render: () => (
-          <Svg width={20} height={20}>
-            <Rect width={20} height={20} style={{ fill: "#ff0000" }} />
-          </Svg>
+          <Canvas width={20} height={20} alt="Acme">
+            <Text>A</Text>
+          </Canvas>
         ),
       });
-      // (Its language is the picture's, which the block drawn on its own doesn't have: its file is named otherwise there.)
+      // (Its text's language is the picture's, which the block drawn on its own doesn't have: its file is named otherwise there.)
       const email = (
         <Email lang="en">
           <Logo />
@@ -231,20 +249,20 @@ describe("toDesign", () => {
     });
 
     it("in a block drawn as HTML link each its own file, the one render() returns for it there", async () => {
-      // Two pictures in a custom element, its block drawn on its own: each named otherwise there (no language).
+      // Two pictures in a custom element, its block drawn on its own: each named otherwise there (no language for its text).
       const Badges = defineElement({
         type: "acme.Badges",
         label: "Badges",
         props: {},
         render: () => (
           <Column>
-            <Svg width={20} height={20}>
-              <Rect width={20} height={20} style={{ fill: "#ff0000" }} />
-            </Svg>
+            <Canvas width={20} height={20} alt="A">
+              <Text>A</Text>
+            </Canvas>
             <Column style={{ padding: 4 }}>
-              <Svg width={30} height={20}>
-                <Rect width={30} height={20} style={{ fill: "#0000ff" }} />
-              </Svg>
+              <Canvas width={30} height={20} alt="B">
+                <Text>B</Text>
+              </Canvas>
             </Column>
           </Column>
         ),
