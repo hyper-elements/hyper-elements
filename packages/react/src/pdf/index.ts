@@ -359,7 +359,13 @@ function written(element: ReactElement | Snapshot, setup: Setup, check: boolean)
   const families = new Set(fonts.map((font) => font.family));
   if (check) found.push(...missingFaces(root, fonts, setup.given), ...beyondStandard(root, families));
   const context = { families, fonts, image: (src: string) => images.get(src), date: setup.date };
-  return { root, context, written: writeDocument(root, context), diagnostics, found, print: designPrint(root) };
+  const pages = writeDocument(root, context);
+  // Margins that leave no room on the page: nothing could be drawn there, and react-pdf would add pages without end.
+  const page = pages.pages[0];
+  if (page && (page.contentHeight <= 0 || page.width - page.margin.left - page.margin.right <= 0)) {
+    throw new ElementsError([...diagnostics, { code: "pdf/page", severity: "error", message: "The Document's margins leave no room on its page: make them smaller than the page", path: "root.props.margin" }]);
+  }
+  return { root, context, written: pages, diagnostics, found, print: designPrint(root) };
 }
 
 /** A Document's pages planned from where they were laid out (`laid`): as written where they fit. */

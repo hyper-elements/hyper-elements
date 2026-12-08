@@ -1005,6 +1005,21 @@ describe("renderPdf", () => {
     });
   });
 
+  it("rejects a Document whose margins leave no room on its page (pdf/page), rather than add pages without end", async () => {
+    for (const margin of [400, { top: 48, bottom: 48, left: 300, right: 300 }]) {
+      const design = (
+        <Document size="A5" margin={margin}>
+          <Text>Hi</Text>
+        </Document>
+      );
+      const codes = (error: unknown) => (error as { diagnostics?: { code: string }[] }).diagnostics?.map(({ code }) => code);
+      expect(codes(await renderPdf(design).catch((error: unknown) => error)), JSON.stringify(margin)).toContain("pdf/page");
+      expect(codes(await paginate(design).catch((error: unknown) => error))).toContain("pdf/page");
+      const paginator = await createPaginator();
+      expect(codes((() => { try { paginator.paginate(design); } catch (error) { return error; } })())).toContain("pdf/page");
+    }
+  });
+
   it("writes a Document only", async () => {
     await expect(
       renderPdf(
