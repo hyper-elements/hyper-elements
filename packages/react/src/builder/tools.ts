@@ -301,9 +301,9 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
           }
         }
         // Its id is its first block's (as fromDesign() reads a text tool of several paragraphs: one Column, its id the
-        // tool's), where that block has none of its own; else it's said. (Not an id the builder names its rows and
-        // columns with, which fromDesign() gives a Column a row is read as: the row it's in is named so again.)
-        if (node.id && !ROW_IDS.test(node.id)) {
+        // tool's), where that block has none of its own; else it's said. (fromDesign() keeps an id the builder named a
+        // row or a column with only where the design refers to it, so it's kept here too: writeParts numbers past it.)
+        if (node.id) {
           const first = blocks[0];
           if (first && !(first.values._meta as { htmlID?: string } | undefined)?.htmlID) first.values = { ...first.values, ...meta(node.id, first.tool) };
           else place.report.push(`${path}: its id ${node.id}, where its first block has one of its own or there's none: left out`);
@@ -332,8 +332,6 @@ function inText(html: string, text: Record<string, Json>): string {
 const TOOLS: Record<string, string> = { Heading: "heading", Text: "paragraph", List: "paragraph", Button: "button", Image: "image", Link: "image", Divider: "divider", Menu: "menu", Social: "social", Video: "video", Html: "html", Table: "table" };
 
 /** An id the template gives a block, as the builder's (its element's id). */
-/** The ids the builder names its rows and columns with (design.ts). */
-const ROW_IDS = /^u_(row|header|footer|column)_\d+$/;
 const meta = (id: string | undefined, tool = "html"): Values => (id ? { _meta: { htmlID: id, htmlClassNames: `u_content_${tool}` } } : {});
 
 const TEXT_STYLES = ["color", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textAlign", "textTransform"];

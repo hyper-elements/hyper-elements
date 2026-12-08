@@ -39,8 +39,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
   `Html` block. Where no paragraph of it is read, it still is.
 - Ids come back where something can use them. `fromDesign()` keeps an id the builder numbered (`u_content_text_1`,
-  `u_row_1`) where the design refers to it, in a link, a selector or a script, and leaves out the rest, as the editor
-  writes none in an email. Before, it left out every id that looked numbered, so a link to one went nowhere. A row's or
+  `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves out
+  the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to one
+  went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or
   a tool's anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id.
   Before, an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does
   (`id-9intro`, `my-intro`) that the design doesn't have already, and the design's links to it change with it, in an

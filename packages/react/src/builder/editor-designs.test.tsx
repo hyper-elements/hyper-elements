@@ -592,6 +592,21 @@ describe("a design's ids, where the editor writes them", () => {
     expect(design.counters.u_content_paragraph).toBe(7);
   });
 
+  it("a numbered id the design refers to stays on what it's on, through toDesign() and back: a column's, a padded block's", () => {
+    const paragraph = toolOf("paragraph");
+    paragraph.values._meta.htmlID = "u_content_paragraph_1";
+    const columned = holding(paragraph);
+    columned.body.rows[0].columns[0].values._meta = { htmlID: "u_column_42", htmlClassNames: "u_column" };
+    const image = { type: "image", values: { src: { url: "https://example.com/a.png", width: 100, height: 50 }, containerPadding: "20px", _meta: { htmlID: "u_header_42", htmlClassNames: "u_content_image" } } };
+    const padded = holding(image);
+    for (const design of [columned, padded]) design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#u_column_42">The column</a> and <a href="#u_header_42">the image</a></p>' } });
+    const back = (design: unknown) => idsIn(read(toDesign(fromDesign(design).element).design).root);
+    expect(idsIn(read(columned).root)).toEqual([["Column", "u_column_42"]]);
+    expect(back(columned)).toEqual([["Text", "u_column_42"]]);
+    expect(idsIn(read(padded).root)).toEqual([["Column", "u_header_42"]]);
+    expect(back(padded)).toEqual([["Column", "u_header_42"]]);
+  });
+
   it("says an id or an anchor nothing written holds (an empty paragraph's): links to it go nowhere", () => {
     const design = written();
     design.body.rows[0].columns[0].contents.push({ type: "paragraph", values: { text: "<p></p>", anchor: "details" } }, { type: "paragraph", values: { text: '<p><a href="#details">The details</a></p>' } });

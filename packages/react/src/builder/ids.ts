@@ -28,8 +28,11 @@ export function uniqueIds(root: Node): Node {
   return visit(root);
 }
 
-/** An id the builder numbers itself (its rows', columns', blocks' and body's): a template has no use for one nothing refers to. */
-const NUMBERED = /^u_(row|column|body|content_[a-z0-9_]+)_?\d*$/;
+/**
+ * An id the builder numbers itself (its rows', a Document's header and footer rows', columns', blocks' and body's): a
+ * template has no use for one nothing refers to.
+ */
+const NUMBERED = /^u_(row|header|footer|column|body|content_[a-z0-9_]+)_?\d*$/;
 /** An id a template takes: a letter, then letters, digits, `-` and `_`. */
 const VALID = /^[A-Za-z][\w-]*$/;
 
