@@ -466,8 +466,9 @@ async function checkRowSidePadding(page) {
 }
 
 /**
- * Section 14: a block the builder keeps as markup fills its place, whatever draws it there. A page's <main> is
- * centered by its margins: in a flex box those shrink it to its words, unless it has a width.
+ * Section 14: a block the builder keeps as markup fills its place, whatever draws it there. Its outer element (a
+ * <div>, where a page's is its <main>) is centered by its margins: in a flex box those shrink it to its words, unless
+ * it has a width.
  */
 async function checkLockedBlock(page) {
   const { design } = toDesign(h(Page, { width: 1000 }, h(Layer, { style: { height: 100 } }, h(Text, null, "Locked"))));
@@ -476,7 +477,8 @@ async function checkLockedBlock(page) {
   for (const display of ["block", "flex", "grid"]) {
     await page.setContent(`<!DOCTYPE html><body style="margin:0"><div style="display:${display};flex-direction:column;width:800px">${block.values.html}</div></body>`);
     const { left, width } = await page.evaluate(() => {
-      const { left, width } = document.querySelector("main").getBoundingClientRect();
+      // The block's outer element: the first <div> in its place (a <style> of its own may come before it).
+      const { left, width } = document.querySelector("body > div > div").getBoundingClientRect();
       return { left, width };
     });
     if (left !== 0 || width !== 800) problems.push(`in a display:${display} place 800px wide, it's ${Math.round(width)}px wide, ${Math.round(left)}px from its left`);
