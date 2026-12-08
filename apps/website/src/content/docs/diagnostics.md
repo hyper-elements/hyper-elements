@@ -122,7 +122,7 @@ try {
 | `mobile/not-supported` | Phone styles in a Document or a Canvas, which have no phone width |
 | `hidden/not-supported` | `hidden` in a Document or a Canvas |
 | `hover/not-allowed` | A hover style the element doesn't take |
-| `children/not-allowed` | A child the element can't hold: a Heading in a Text, a root inside a root |
+| `children/not-allowed` | A child the element can't hold: a Heading in a Text, a root inside a root (a `Canvas` in a `Page`, a `Document` or a `Canvas` is `element/not-supported`) |
 | `children/text-not-allowed` | Loose text where it can't go, such as straight in a Row. Put it in a Text or Heading |
 | `children/one-only` | A second `PageHeader` or `PageFooter` in a Document |
 | `id/duplicate` | Two elements with one `id` |

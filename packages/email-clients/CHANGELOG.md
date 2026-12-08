@@ -4,6 +4,9 @@ Each release records the models package it was tested with.
 
 ## Unreleased
 
+- **`renderInEmailClients()` returns an Email's picture files**: given `assets`, its result has `render()`'s `files`,
+  the PNG of each Canvas and Svg the email links to. Before, it drew them and kept them, so an app called `render()`
+  again for them.
 - **A Page, a Document or a Canvas is still refused by `renderInEmailClients()`** (`email-clients/not-an-email`) now that
   core gives every root a block map: it reads the root from the map's first entry, where it went by there being no
   map. An earlier 0.5.x of this package with the core that maps every root would preview such a design as an email

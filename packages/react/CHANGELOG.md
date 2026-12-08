@@ -123,7 +123,8 @@ const { html, files } = await render(<Launch />, {
   `emailImages()` draws with Satori and resvg (the image entry's optional peers). A web font the email loads that a
   picture's text is in, without its file there, or a character no font given has, is an error; text in another family
   whose file isn't given is drawn in the first font given, with a warning (`image/font-family`). Text in a script
-  written right to left (Hebrew, Arabic) is an error too (`image/direction`): an image draws it left to right.
+  written right to left (Hebrew, Arabic) is an error too (`image/direction`), which `validate()` gives as well: an
+  image draws it left to right. Its digits aren't: they run left to right.
 - Each file is named by the SHA-256 of what's drawn and what draws it (the scale, the fonts' and images' bytes, the
   template's theme, and the versions of this package, Satori and resvg), so the same picture is the same HTML and the
   same file everywhere, on Node and Bun, and a name never changes what it shows. Where a version can't be read (an app
@@ -136,9 +137,14 @@ const { html, files } = await render(<Launch />, {
   as a merge tag, a link in one (it can't be clicked: put the picture in a `Link`), text with no `alt` or no
   background, one wider than its column (classic Outlook shows it at its width), and body copy that's best as `Text`.
 - A `Link` takes a `Canvas` in an Email, and a `Canvas` takes `alt`. A Canvas's width and height can be any px from
-  1, and it has no phone styles.
+  1, drawn on whole pixels (300.5 is drawn as 301), and it has no phone styles. A `Grid` in one is laid out as in any
+  Canvas.
+- A template's slot in an Email takes a `Canvas` as content, as it takes an `Svg`.
+- A `Canvas` inside a `Page`, a `Document` or another `Canvas` is now `element/not-supported`, which names the roots
+  that take one; it was `children/not-allowed`. Code that matched the old code needs the new one.
 - `toDesign(element, { assets })` takes the same `assets`: each picture goes to the Unlayer builder as an image of its
-  file, linking the file `render()` returns.
+  file, linking the file `render()` returns, sized as a share of the column the builder puts it in. `toDesign()` takes
+  options typed `ToDesignOptions | undefined` too.
 
 ### Groups and transforms in an Svg
 
