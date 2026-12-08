@@ -44,31 +44,30 @@ const px = (points: number) => Math.round((points / 0.75) * 100) / 100;
 export type NodeTexts = (path: string, page: number, whole?: boolean) => string | undefined;
 
 /**
- * Each node's text, as the page model holds it: its block of text's, or the text that's `of` it. A page's header and
- * footer, and a block all on a page, as that page draws them (`drawn`: with that page's numbers); a part of a block of
- * text that goes on, as it was measured before it flowed (`written`: its lines are in all of its text).
+ * Each node's text, as the page model holds it: its block of text's, or the text that's `of` it (a list item's
+ * paragraphs beside the Lists in it, one after another, a line break between). A page's header and footer, and a block
+ * all on a page, as that page draws them (`drawn`: with that page's numbers); a part of a block of text that goes on, as
+ * it was measured before it flowed (`written`: its lines are in all of its text).
  */
 export function nodeTexts(written: DrawnDocument, drawn: DrawnDocument = written): NodeTexts {
-  const visit = (out: Map<string, string>) => (block: Block | undefined) => {
-    if (!block) return;
-    if (block.kind === "text") {
-      const path = block.path ?? block.of;
-      const text = runsText(block.runs, block.style);
-      if (path !== undefined && text !== undefined && !out.has(path)) out.set(path, text);
-    } else if (block.kind === "box" || block.kind === "link") block.children.forEach(visit(out));
+  /** The texts in some blocks of a page, by their nodes' paths. */
+  const textsIn = (blocks: Array<Block | undefined>): Map<string, string> => {
+    const out = new Map<string, string>();
+    const visit = (block: Block | undefined) => {
+      if (!block) return;
+      if (block.kind === "text") {
+        const path = block.path ?? block.of;
+        const text = runsText(block.runs, block.style);
+        if (path !== undefined && text !== undefined) out.set(path, out.has(path) ? `${out.get(path)}\n${text}` : text);
+      } else if (block.kind === "box" || block.kind === "link") block.children.forEach(visit);
+    };
+    blocks.forEach(visit);
+    return out;
   };
   const content = new Map<string, string>();
-  for (const page of written.pages) page.content.forEach(visit(content));
-  const around = drawn.pages.map((page) => {
-    const out = new Map<string, string>();
-    [page.header, page.footer].forEach(visit(out));
-    return out;
-  });
-  const whole = drawn.pages.map((page) => {
-    const out = new Map<string, string>();
-    page.content.forEach(visit(out));
-    return out;
-  });
+  for (const page of written.pages) for (const [path, text] of textsIn(page.content)) if (!content.has(path)) content.set(path, text);
+  const around = drawn.pages.map((page) => textsIn([page.header, page.footer]));
+  const whole = drawn.pages.map((page) => textsIn(page.content));
   return (path, page, all) => around[page]?.get(path) ?? (all ? whole[page]?.get(path) : undefined) ?? content.get(path);
 }
 

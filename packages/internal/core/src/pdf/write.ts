@@ -405,9 +405,8 @@ class Writer {
       } else text.push(child);
     }
     flush();
-    // A list item that's one paragraph: its text is the item's (`of` it).
-    if (parts.length === 1 && parts[0].kind === "text") return [{ ...parts[0], of: item.path }];
-    return parts;
+    // Its own text is the item's (`of` it), a paragraph or more beside the Lists in it.
+    return parts.map((part) => (part.kind === "text" ? { ...part, of: item.path } : part));
   }
 
   table(node: ResolvedNode, placed: Style): Block {

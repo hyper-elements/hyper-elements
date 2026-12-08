@@ -238,6 +238,32 @@ describe("a paginator's layout with its lines", () => {
     expect(caretBox(layout, { path: node("broken").path, offset: 7 })).toEqual({ page: 1, x: content.x, y: after.y, height: after.height });
   });
 
+  it("puts a caret in a list item's own text where a list follows it in the item, each paragraph its own", async () => {
+    const layout = await laidOut(
+      <Document style={{ fontFamily: "Liberation" }}>
+        <List>
+          <ListItem>First item</ListItem>
+          <ListItem>
+            Own text of the second
+            <List>
+              <ListItem>Nested one</ListItem>
+            </List>
+          </ListItem>
+        </List>
+      </Document>
+    );
+    const second = layout.nodes.find((node) => node.path === "root.children[0].children[1]")!;
+    expect(second.text).toBe("Own text of the second");
+    const [line] = second.lineBoxes!;
+    const hit = caretAt(layout, { page: 1, x: line.x + line.width / 2, y: line.y + line.height / 2 })!;
+    expect(hit.path).toBe(second.path);
+    expect(hit.offset).toBeGreaterThan(0);
+    expect(hit.offset).toBeLessThan(second.text!.length);
+    // The nested item's text is its own.
+    const nested = layout.nodes.find((node) => node.path === "root.children[0].children[1].children[1].children[0]")!;
+    expect(nested.text).toBe("Nested one");
+  });
+
   it("has a split paragraph's blank line where the paragraph drawn whole has it, with its carets, in every alignment", async () => {
     // A letter that fits its page, or, with a deep bottom margin, goes on to a second, its first part drawn line by line.
     // Between its greeting's line break and its body's: nothing, spaces, or spaces in a larger size (a line 72px tall).
