@@ -219,6 +219,10 @@ describe("a Canvas in an Email", () => {
     for (const bad of [{ baseUrl: "cdn/", draw: drawer() }, { baseUrl: "https://cdn.example.com/?v=2", draw: drawer() }, { baseUrl: "https://cdn.example.com/", draw: {} }]) {
       expect(() => renderTemplate(email([card()]), { assets: bad as never })).toThrow("assets");
     }
+    // null is no assets: nothing to say where nothing needs them, and what to pass where a picture does.
+    expect(renderTemplate(email([{ type: "Text", children: ["x"] }]), { assets: null as never }).diagnostics).toEqual([]);
+    expect(renderTemplate({ root: { type: "Page", children: [{ type: "Text", children: ["x"] }] } }, { assets: null as never }).diagnostics).toEqual([]);
+    expect(() => renderTemplate(email([card()]), { assets: null as never })).toThrow("email/canvas-assets");
   });
 
   it("links its file in the folder baseUrl names, with or without its last slash", () => {

@@ -98,7 +98,8 @@ const goodBase = (url: string) => {
 
 /** What's wrong with `assets` as given: nothing for a well-formed option. */
 export function checkAssetsOption(assets: unknown): Diagnostic[] {
-  if (assets === undefined) return [];
+  // null is no assets, as undefined is (`assets: hasPictures ? given : null`).
+  if (assets === undefined || assets === null) return [];
   if (!assets || typeof assets !== "object" || Array.isArray(assets)) return [optionError(`assets takes { baseUrl, draw }, not ${JSON.stringify(assets) ?? typeof assets}`)];
   const { baseUrl, draw } = assets as Record<string, unknown>;
   const out: Diagnostic[] = [];
