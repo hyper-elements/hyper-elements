@@ -302,6 +302,8 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
 function readParagraph(attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], cell = false): TextPart | undefined {
   const d = declarations(styleOf(attrs));
   const own: Record<string, Json> = {};
+  // `!important` makes an earlier declaration win over a later one of its name, which `d` doesn't know: it stays markup.
+  if (/!\s*important/i.test(styleOf(attrs))) left.push("a paragraph's style with !important");
   if (d["line-height"] !== undefined) {
     const height = /^(\d*\.?\d+)%$/.exec(d["line-height"]);
     if (height) own.lineHeight = Number(height[1]) / 100;

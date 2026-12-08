@@ -304,6 +304,10 @@ describe("what the editor draws that Elements holds, read so (where its text was
     const clear = paragraphs({ textJson: rich(block([words("Clear")], "background-color: transparent"), block([words("Plain")])) });
     expect(clear.report).toEqual([]);
     expect(clear.root.children[0].children[0]).toEqual({ type: "Text", children: ["Clear"] });
+    // An earlier `!important` one wins over a later transparent one: that paragraph stays its markup, red behind it.
+    const important = paragraphs({ textJson: rich(block([words("Red")], "background-color: #ff0000 !important; background-color: transparent"), block([words("Plain")])) });
+    expect(important.report).toEqual(["rows[0].columns[0].contents[0]: its text's 1st block, a paragraph, has what a Text doesn't hold (a paragraph's style with !important): that block is an Html block of its markup"]);
+    expect(important.root.children[0].children[0]).toMatchObject({ type: "Html", props: { html: expect.stringContaining("background-color: #ff0000 !important") } });
   });
 
   it("a link's class, data- attributes, download and rel, in its attrs", async () => {
