@@ -233,8 +233,9 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       const { title: _t, ...drawn } = (given ?? {}) as Record<string, Json>;
       canvas = { type: "Canvas", props: { width, height }, children: [{ ...rest, props: drawn, ...(Object.keys(own).length ? { style: own } : {}) }] };
     } else {
-      width = toPx(node.props?.width ?? 1200, null) ?? 1200;
-      height = toPx(node.props?.height ?? 630, null) ?? 630;
+      // Drawn on whole pixels, as an Svg is: its file, its PNG, its Image and the builder's all say one size.
+      width = Math.ceil(toPx(node.props?.width ?? 1200, null) ?? 1200);
+      height = Math.ceil(toPx(node.props?.height ?? 630, null) ?? 630);
       const { id: _, hidden: __, field: ___, mobile: ____, ...rest } = node;
       const { alt: _alt, ...props } = (node.props ?? {}) as Record<string, Json>;
       // Its own direction sets where its text starts, unless it's aligned (as the resolver does, in place).

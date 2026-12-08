@@ -342,6 +342,10 @@ describe("an Svg on its own in an Email", () => {
   it("draws a fraction of a pixel on a whole one, and leaves out one of no size", () => {
     const fraction = renderTemplate(email([svg({ props: { width: 600, height: 20.51 } }), svg({ props: { width: 40, height: 0.4 } })]), { assets: assets() });
     expect(images(fraction.html).map((img) => img.getAttribute("height"))).toEqual(["21", "1"]);
+    // A Canvas too: its file, its PNG and its Image say one size.
+    const canvas = renderTemplate(email([card({ props: { width: 300.5, height: 120.25, alt: "Launch night" } })]), { assets: assets() });
+    expect([canvas.pictures![0]!.width, canvas.pictures![0]!.height, canvas.pictures![0]!.document.root.props!.width, canvas.pictures![0]!.document.root.props!.height]).toEqual([301, 121, 301, 121]);
+    expect(images(canvas.html).map((img) => [img.getAttribute("width"), img.getAttribute("height")])).toEqual([["301", "121"]]);
     const none = renderTemplate(email([{ type: "Text", children: ["x"] }, svg({ props: { width: 0, height: 20 } })]), { assets: assets() });
     expect(images(none.html)).toEqual([]);
     expect(none.pictures).toBeUndefined();
