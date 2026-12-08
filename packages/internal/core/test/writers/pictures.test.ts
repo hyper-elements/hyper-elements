@@ -203,6 +203,17 @@ describe("a Canvas in an Email", () => {
     const failing: PictureDrawer = { ...drawer(), draw: async () => Promise.reject(new ElementsError([{ code: "image/font", severity: "error", message: "no font", path: "root.children[0]" }])) };
     const error = await finishRender(renderTemplate(email([{ type: "Text", children: ["x"] }, card()]), { assets: assets(failing as never) }), { assets: assets(failing as never) }).catch((e: unknown) => e);
     expect((error as ElementsError).diagnostics.map((d) => [d.code, d.path])).toEqual([["image/font", "root.children[1].children[0]"]]);
+    // Another copy of Elements' ElementsError (the drawer's entry loaded as a second copy, as under Bun): the same.
+    class OtherElementsError extends Error {
+      override name = "ElementsError";
+      constructor(readonly diagnostics: ElementsError["diagnostics"]) {
+        super("no font");
+      }
+    }
+    const otherCopy: PictureDrawer = { ...drawer(), draw: async () => Promise.reject(new OtherElementsError([{ code: "image/font", severity: "error", message: "no font", path: "root" }])) };
+    const fromCopy = await finishRender(renderTemplate(email([card()]), { assets: assets(otherCopy as never) }), { assets: assets(otherCopy as never) }).catch((e: unknown) => e);
+    expect(fromCopy).toBeInstanceOf(ElementsError);
+    expect((fromCopy as ElementsError).diagnostics.map((d) => [d.code, d.path])).toEqual([["image/font", "root.children[0]"]]);
     const broken: PictureDrawer = { ...drawer(), draw: async () => Promise.reject(new Error("engine gone")) };
     const other = await finishRender(renderTemplate(email([card()]), { assets: assets(broken as never) }), { assets: assets(broken as never) }).catch((e: unknown) => e);
     expect((other as ElementsError).diagnostics.map((d) => [d.code, d.path, d.message])).toEqual([["email/canvas-draw", "root.children[0]", "This picture couldn't be drawn: engine gone"]]);

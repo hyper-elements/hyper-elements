@@ -298,7 +298,8 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
       try {
         drawn = await draw.draw({ document: picture.document, width: picture.width, height: picture.height, root: prepared.resolved.root, layout: LAYOUT_VERSION });
       } catch (error) {
-        if (error instanceof ElementsError) throw new ElementsError(error.diagnostics.map((d) => ({ ...d, path: picture.at(d.path) })));
+        const said = elementsDiagnostics(error);
+        if (said) throw new ElementsError(said.map((d) => ({ ...d, path: picture.at(d.path) })));
         const why = error instanceof Error ? error.message : String(error);
         throw new ElementsError([{ code: "email/canvas-draw", severity: "error", message: `This picture couldn't be drawn: ${why}`, path: picture.path, ...(picture.nodeId ? { nodeId: picture.nodeId } : {}) }]);
       }
@@ -308,4 +309,15 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
   );
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: pictures[0]!.path }));
   return { ...result, diagnostics: once([...result.diagnostics, ...found.flat(), ...notes]), files };
+}
+
+/**
+ * An ElementsError's diagnostics, this copy's or another's: a drawer's entry imports Elements by its name, and a
+ * runtime can load that as a second copy (Bun did, in the CLI's tests), so its ElementsError is known by its name and
+ * its diagnostics.
+ */
+function elementsDiagnostics(error: unknown): Diagnostic[] | undefined {
+  if (error instanceof ElementsError) return error.diagnostics;
+  const other = error as { name?: unknown; diagnostics?: unknown };
+  return error instanceof Error && other.name === "ElementsError" && Array.isArray(other.diagnostics) ? (other.diagnostics as Diagnostic[]) : undefined;
 }
