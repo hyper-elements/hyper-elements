@@ -903,6 +903,30 @@ describe("a Document's content that doesn't fit its page", () => {
     expect((await paginate(design)).plan).toEqual(plan);
   });
 
+  it("draws every paragraph on a page in the print HTML on its PDF's lines, not only the one that splits: a browser can't wrap one to a line more", async () => {
+    const design = (
+      <Document size="A5">
+        {Array.from({ length: 10 }, (_, i) => (
+          <Text key={i}>{sentences(12, `paragraph ${i + 1}`)}</Text>
+        ))}
+      </Document>
+    );
+    const { pdf, plan } = await renderPdf(design);
+    expect(plan.pages.length).toBeGreaterThan(1);
+    // Each page's lines in the PDF, by their baselines, and in the print HTML, each on a line of its own that doesn't wrap.
+    const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+    const pdfLines: string[][] = [];
+    for (let n = 1; n <= document.numPages; n++) {
+      const items = (await (await document.getPage(n)).getTextContent()).items.filter((item): item is { str: string; transform: number[] } & typeof item => "str" in item && item.str.trim() !== "");
+      const rows = new Map<number, string>();
+      for (const item of items) rows.set(Math.round(item.transform[5]), (rows.get(Math.round(item.transform[5])) ?? "") + item.str);
+      pdfLines.push([...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row.replace(/\s+/g, "")));
+    }
+    const { body } = await render(design, { plan });
+    const htmlLines = body.match(/<section [\s\S]*?<\/section>/g)!.map((page) => [...page.matchAll(/<span style="display:block;white-space:nowrap[^"]*">([\s\S]*?)<\/span>/g)].map((line) => line[1].replace(/<[^>]+>/g, "").replace(/\s+/g, "")));
+    expect(htmlLines).toEqual(pdfLines);
+  });
+
   it("draws a merge tag the PDF breaks between lines once in the print HTML, on the first of them, with no hyphen", async () => {
     const tag = "{{customer_account_reference_number}}";
     const design = (
