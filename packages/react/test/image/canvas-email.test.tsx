@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Canvas, Circle, defineElement, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, render, validate } from "@hyper-elements/react";
+import { Canvas, Circle, defineElement, defineTheme, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, render, validate } from "@hyper-elements/react";
 import { emailImages, renderImage, type ImageFont } from "../../src/image";
 import { pixel, pngSize } from "./png";
 
@@ -316,6 +316,28 @@ describe("an Email's picture, as the Canvas it is", () => {
       const alone = await renderImage(canvas, { fonts, scale: 2 });
       const { files } = await render(<Email>{canvas}</Email>, { assets: { baseUrl: BASE, draw: emailImages({ fonts }) } });
       expect(Buffer.from(files![0]!.bytes).equals(Buffer.from(alone.image))).toBe(true);
+    }
+  });
+
+  it("takes the colors of where it is in a themed Email, not the theme's background and text color", async () => {
+    // The theme's surface colors are the Email's; the Section sets its own. A Canvas with none of its own is
+    // see-through, its text the Section's red, as with no theme.
+    const theme = defineTheme({ colors: { background: "#0000ff", foreground: "#00ff00" } });
+    const email = (themed: boolean) => (
+      <Email theme={themed ? theme : undefined} style={{ fontFamily: "Liberation Sans" }}>
+        <Section style={{ backgroundColor: "#ffffff", color: "#ff0000" }}>
+          <Canvas width={200} height={60} alt="Hello">
+            <Text style={{ fontSize: 40 }}>Hello</Text>
+          </Canvas>
+        </Section>
+      </Email>
+    );
+    for (const themed of [false, true]) {
+      const { files } = await render(email(themed), { assets: { baseUrl: BASE, draw: emailImages({ fonts, scale: 1 }) } });
+      expect(await pixel(files![0]!.bytes, 196, 56)).toEqual([0, 0, 0, 0]);
+      const line = await Promise.all(Array.from({ length: 120 }, (_, x) => pixel(files![0]!.bytes, x, 25)));
+      expect(line.filter(([r, g, b, a]) => r! > 200 && g! < 60 && b! < 60 && a! > 200).length).toBeGreaterThan(5);
+      expect(line.filter(([r, g, b, a]) => g! > 200 && r! < 60 && b! < 60 && a! > 200).length).toBe(0);
     }
   });
 

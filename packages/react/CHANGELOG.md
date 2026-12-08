@@ -119,7 +119,8 @@ const { html, files } = await render(<Launch />, {
 - The email gets an ordinary `<img>` of each picture, at its size and fluid on phones, with its `alt`. Where images
   don't load, it shows the alt on the picture's background color, in a color that reads on it: `Image` takes a
   `backgroundColor` for this too.
-- A picture is drawn as a Canvas, its text in the text styles and fonts of where it is in the email.
+- A picture is drawn as a Canvas, its text in the text styles and fonts of where it is in the email. In a themed
+  Email too: the theme's background and body text are the Email's, not a picture's.
   `emailImages()` draws with Satori and resvg (the image entry's optional peers). A web font the email loads that a
   picture's text is in, without its file there, or a character no font given has, is an error; text in another family
   whose file isn't given is drawn in the first font given, with a warning (`image/font-family`). Text in a script

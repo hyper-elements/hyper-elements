@@ -366,7 +366,9 @@ function readNode(input: unknown, path: string, parent: ComponentDefinition | nu
       environment: context.environment,
       definition,
       props: propsWithDefaults(definition, node.props),
-      roles: isRoot || !SCOPES.has(definition.type) ? "all" : scope ? scopePaths(scope) : new Set<string>(),
+      // A root's surface (background, body text) is the template's: a Canvas in an Email is a picture there, and takes
+      // the text styles of where it is, as a Text does, not the theme's surface over them.
+      roles: isRoot ? (parent === null ? "all" : new Set<string>()) : !SCOPES.has(definition.type) ? "all" : scope ? scopePaths(scope) : new Set<string>(),
       conditionAllowed: (name) => {
         const condition = CONDITIONS.find((c) => c.name === name);
         return !condition?.roots || condition.roots(context.root);

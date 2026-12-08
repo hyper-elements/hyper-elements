@@ -134,6 +134,7 @@ describe("a Canvas in an Email", () => {
       "a Link": (p) => ({ children: [{ type: "Section", style: outer, children: [{ type: "Link", props: { href: "https://example.com" }, children: [p] }] }] }),
       "a custom element": () => ({ children: [{ type: "Section", style: outer, children: [{ type: "acme.Holder" }] }] }),
       "a theme and a scope": (p) => ({ children: [{ type: "Section", tokens: { colors: { foreground: "#00aa00" }, fontSizes: { body: 19 } }, children: [p] }], root: { theme: { colors: { foreground: "#222222" } } } }),
+      "a themed Email": (p) => ({ children: [{ type: "Section", style: outer, children: [p] }], root: { theme: { colors: { background: "#0000ff", foreground: "#00ff00" }, fontSizes: { body: 31 } } } }),
       "an Email right to left, in Arabic": (p) => ({ children: [{ type: "Section", style: inner, children: [p] }], root: { props: { width: 600, dir: "rtl", lang: "ar" } } }),
     };
     const at = (node: ResolvedNode, path: string): ResolvedNode | undefined => (node.path === path ? node : node.children.flatMap((c) => (typeof c === "string" ? [] : [at(c, path)])).find(Boolean));
@@ -256,6 +257,14 @@ describe("a Canvas in an Email", () => {
       { assets: assets() }
     );
     expect(scoped.pictures![0]!.document.root.style).toMatchObject({ backgroundColor: "#00ff00" });
+    // The theme's surface (its background and body text) is the Email's: a picture takes where it is's, and one with
+    // no background of its own has none. A Canvas that's the root takes the theme's surface, as any root does.
+    const surface = { colors: { background: "#0000ff", foreground: "#00ff00" } };
+    const surfaced = renderTemplate(email([{ type: "Section", style: { color: "#ff0000" }, children: [card({ style: {} })] }], { theme: surface }), { assets: assets() });
+    expect(surfaced.pictures![0]!.document.root.style).toMatchObject({ color: "#ff0000" });
+    expect(surfaced.pictures![0]!.document.root.style!.backgroundColor).toBeUndefined();
+    const alone = prepareTemplate({ root: { type: "Canvas", props: { width: 300, height: 100 }, theme: surface, children: [{ type: "Text", children: ["Hi"] }] } });
+    expect([alone.resolved!.root.style.backgroundColor, alone.resolved!.root.text.color]).toEqual(["#0000ff", "#00ff00"]);
     // Another theme is another picture.
     const other = renderTemplate(email([card({}, [{ type: "Text", style: { apply: ["loud"] }, children: ["Loud"] }])], { theme: { ...theme, colors: { brand: "#00ff00" } } }), { assets: assets() });
     expect(other.pictures![0]!.name).not.toBe(written.pictures![0]!.name);
