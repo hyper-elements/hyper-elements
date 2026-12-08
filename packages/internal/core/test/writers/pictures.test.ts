@@ -361,6 +361,13 @@ describe("what a picture can't do, said where it is", () => {
     expect(codes([card({}, [{ type: "Text", children: ["Hi *|FNAME|*"] }])]).map((c) => c[0])).toEqual(["email/canvas-merge-tag"]);
   });
 
+  it("refuses text in a script written right to left, which a picture draws left to right, but not its digits", () => {
+    expect(codes([card({}, [{ type: "Text", children: ["Hello ", { type: "Span", children: ["שלום"] }] }])])).toEqual([["image/direction", "error", "root.children[0].children[0].children[1]"]]);
+    expect(codes([card({}, [{ type: "Text", children: ["مرحبا"] }])])).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
+    // Arabic-Indic and Persian digits run left to right.
+    expect(codes([card({}, [{ type: "Text", children: ["Sale ٥٠ ۵۰"] }])])).toEqual([]);
+  });
+
   it("says a link in it can't be clicked", () => {
     expect(codes([card({}, [{ type: "Text", children: ["Go to ", { type: "Link", props: { href: "https://example.com" }, children: ["the site"] }] }])])).toEqual([["email/canvas-link", "warning", "root.children[0].children[0].children[1]"]]);
   });

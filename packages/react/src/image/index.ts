@@ -10,7 +10,7 @@
  * by URL, or data: URIs). An image needs at least one font: its text is drawn with the fonts it's given.
  * templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, drawnText, fontStack, LAYOUT_VERSION, satoriResvg, sha256Hex, utf8Encode, writeCanvas, type Asset, type Font } from "@hyper-elements/core/image";
+import { assetParts, drawnText, fontStack, LAYOUT_VERSION, RIGHT_TO_LEFT, satoriResvg, sha256Hex, utf8Encode, writeCanvas, type Asset, type Font } from "@hyper-elements/core/image";
 import { installedVersion } from "./engines";
 import { measure, type ImageLayout } from "./layout";
 
@@ -381,12 +381,10 @@ function missingFaces(root: ResolvedNode, fonts: Font[], strict = false): Diagno
   return [...out.values()];
 }
 
-/** A letter of a script written right to left (Hebrew, Arabic, Syriac, Thaana, N'Ko and their forms). */
-const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
-
 /**
- * Text in a right-to-left script, which the engine draws left to right (its letters reversed, Arabic's unjoined): an
- * error in an Email's picture, the email's own text being right. Said once for each place.
+ * Text in a right-to-left script (core's RIGHT_TO_LEFT), which the engine draws left to right (its letters reversed,
+ * Arabic's unjoined): an error in an Email's picture, the email's own text being right. Said once for each place.
+ * validate() says it of what's written; this, of what's drawn (text from props too).
  */
 function rightToLeft(root: ResolvedNode): Diagnostic[] {
   const out: Diagnostic[] = [];

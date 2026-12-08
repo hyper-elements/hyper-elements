@@ -163,19 +163,33 @@ interface Contents {
   mergeTags: string[];
   /** Text that reads as a sending service's merge tag (`{{name}}`, `*|FNAME|*`). */
   tagLike: string[];
+  /** Text in a script written right to left, by the node it's in. */
+  rightToLeft: Array<{ path: string; text: string }>;
 }
+
+/**
+ * A letter of a script written right to left (Hebrew, Arabic and others), which an image draws left to right, its
+ * letters reversed. Not their digits, which run left to right.
+ */
+export const RIGHT_TO_LEFT = /[\u0590-\u065f\u066a-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
 const TAG_LIKE = /\{\{[^}]*\}\}|\{%[^%]*%\}|\*\|[A-Za-z0-9_:]+\|\*|%%[^%\s]+%%/;
 
-function contents(node: Node, path: string, out: Contents = { words: 0, links: [], mergeTags: [], tagLike: [] }): Contents {
+function contents(node: Node, path: string, out: Contents = { words: 0, links: [], mergeTags: [], tagLike: [], rightToLeft: [] }): Contents {
   if (node.type === "Link" || node.type === "Button") out.links.push(path);
   if (node.type === "MergeTag") out.mergeTags.push(path);
+  let backwards = false;
   node.children?.forEach((child, index) => {
     const at = `${path}.children[${index}]`;
     if (isNode(child)) contents(child, at, out);
     else if (typeof child === "string") {
       out.words += child.split(/\s+/).filter(Boolean).length;
       if (TAG_LIKE.test(child)) out.tagLike.push(at);
+      // Said once for each node, at the node.
+      if (!backwards && RIGHT_TO_LEFT.test(child)) {
+        backwards = true;
+        out.rightToLeft.push({ path, text: child });
+      }
     }
   });
   return out;
@@ -290,6 +304,9 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
     }
     for (const path of found.tagLike) {
       report({ code: "email/canvas-merge-tag", severity: "warning", message: `This text in a ${kind} reads as a merge tag: it's drawn into the picture as written, and the sending service can't fill it in`, fix: "put it in a Text beside or over the picture", at: path }, node.id);
+    }
+    for (const { path, text } of found.rightToLeft) {
+      report({ code: "image/direction", severity: "error", message: `"${text.trim().slice(0, 40)}" is in a script written right to left, which a picture draws left to right, its letters reversed`, fix: "put that text in a Text beside or over the picture", at: path }, node.id);
     }
     for (const path of found.links) {
       report({ code: "email/canvas-link", severity: "warning", message: `A link in a ${kind} is drawn into its picture: it can't be clicked`, fix: `put the ${kind} in a Link, so the picture links there`, at: path }, node.id);
