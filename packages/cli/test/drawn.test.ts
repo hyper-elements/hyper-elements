@@ -1,12 +1,13 @@
 /**
  * A Document's PDF and a Canvas's PNG or SVG: what `render` writes for them, the engines they need from the project,
  * an Elements from before templateAssets() (its HTML, as before), Bun (a Document's PDF isn't Node's byte for byte
- * there: exit 2), and the gallery's and stress set's Canvases whose fonts are WOFF2 only.
+ * there: exit 2), the gallery's and stress set's Canvases whose fonts are WOFF2 only, and an Email's pictures (each
+ * Canvas in it): written in --assets-dir by `render`, beside the previews by `preview`, drawn by `check --rendered`.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, pngSize, project, REPO, serve, withFixtures, type Server } from "./helpers";
+import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, withFixtures, WITH_ENGINES, type Server } from "./helpers";
 
 const FONTS = `[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }, { family: "Inter", src: "../fonts/Inter-Bold.ttf", weight: 700 }]`;
 const codes = (line: { diagnostics: Array<{ code: string }> }) => line.diagnostics.map((d) => d.code);
@@ -74,6 +75,71 @@ describe("a Canvas", () => {
     const ran = await cli(dir, ["render", "cards", "--json"]);
     expect(ran.code).toBe(1);
     expect(lines(ran)[0]).toMatchObject({ status: "error", outputs: [], diagnostics: [{ code: "image/font", severity: "error" }] });
+  });
+});
+
+describe("an Email's pictures", () => {
+  const URL = "https://cdn.example.com/launch/";
+
+  it("render fails without --assets-url, saying to give it; with it, writes them in <out>/assets (or --assets-dir, and with --stdout too), linked under it", async () => {
+    const dir = withFixtures(project({ "emails/launch.tsx": pictureEmail() }, { modules: WITH_ENGINES }));
+    const missing = await cli(dir, ["render", "emails", "--json"]);
+    expect(missing.code).toBe(1);
+    expect(lines(missing)[0]).toMatchObject({ status: "error", outputs: [] });
+    expect(lines(missing)[0].diagnostics.filter((d: { severity: string }) => d.severity === "error")).toEqual([
+      expect.objectContaining({ code: "email/canvas-assets", fix: "give --assets-url <url>: render writes the files to <out>/assets/ (or --assets-dir), to upload there" }),
+    ]);
+    expect(existsSync(join(dir, "out"))).toBe(false);
+
+    const ran = await cli(dir, ["render", "emails", "--json", "--assets-url", URL]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(0);
+    const [picture, ...others] = readdirSync(join(dir, "out/assets"));
+    expect(others).toEqual([]);
+    expect(picture).toMatch(PICTURE);
+    expect(lines(ran)[0]).toMatchObject({ root: "Email", status: "ok", outputs: [`out/assets/${picture}`, "out/emails/launch.html", "out/emails/launch.txt"] });
+    expect(codes(lines(ran)[0])).not.toContain("image/engine-version");
+    expect(pngSize(readFileSync(join(dir, "out/assets", picture)))).toEqual({ width: 400, height: 160 });
+    expect(readFileSync(join(dir, "out/emails/launch.html"), "utf8")).toContain(`src="${URL}${picture}"`);
+
+    const elsewhere = await cli(dir, ["render", "emails", "--json", "--out", "out2", "--assets-url", URL, "--assets-dir", "upload"]);
+    expect(elsewhere.code, elsewhere.stdout + elsewhere.stderr).toBe(0);
+    expect(readdirSync(join(dir, "upload"))).toEqual([picture]);
+    expect(existsSync(join(dir, "out2/assets"))).toBe(false);
+
+    const stdout = await cli(dir, ["render", "emails/launch.tsx", "--stdout", "--out", "out3", "--assets-url", URL]);
+    expect(stdout.code, stdout.stderr).toBe(0);
+    expect(stdout.stdout).toContain(`src="${URL}${picture}"`);
+    expect(readdirSync(join(dir, "out3"))).toEqual(["assets"]);
+    expect(readdirSync(join(dir, "out3/assets"))).toEqual([picture]);
+  });
+
+  it("check --rendered draws them, writing nothing: a picture it can't draw fails it", async () => {
+    const dir = withFixtures(project({ "emails/launch.tsx": pictureEmail(), "broken/launch.tsx": pictureEmail("[]") }, { modules: WITH_ENGINES }));
+    const ran = await cli(dir, ["check", "emails", "--rendered", "--json"]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(0);
+    expect(lines(ran)[0]).toMatchObject({ status: "ok" });
+    const broken = await cli(dir, ["check", "broken", "--rendered", "--json"]);
+    expect(broken.code).toBe(1);
+    expect(codes(lines(broken)[0])).toContain("image/font");
+    expect(existsSync(join(dir, "out"))).toBe(false);
+  });
+
+  it("preview writes them beside the previews, in assets/, each preview linking them there", async () => {
+    const dir = withFixtures(project({ "emails/launch.tsx": pictureEmail() }, { modules: { ...WITH_ENGINES, "@hyper-elements/email-clients": "@hyper-elements/email-clients" } }));
+    const ran = await cli(dir, ["preview", "emails", "--json", "--clients", "gmail,outlook"]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(0);
+    const folder = join(dir, "out/clients/emails/launch");
+    const [picture, ...others] = readdirSync(join(folder, "assets"));
+    expect(others).toEqual([]);
+    expect(picture).toMatch(PICTURE);
+    const [line] = lines(ran);
+    expect(line.outputs).toContain(`out/clients/emails/launch/assets/${picture}`);
+    expect(line.previews.length).toBeGreaterThan(1);
+    for (const preview of line.previews) {
+      const html = readFileSync(join(dir, preview.path), "utf8");
+      expect(html).toContain(`./assets/${picture}`);
+      expect(html).not.toContain("http://a/");
+    }
   });
 });
 

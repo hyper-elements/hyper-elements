@@ -219,6 +219,21 @@ describe("render's PDF and image options", () => {
     expect(parseArgs(["render", "emails", "--clients", "gmail,outlook"])).toMatchObject({ clients: ["gmail", "outlook"] });
   });
 
+  it("--assets-url and --assets-dir: an http(s) URL with no query or fragment; a folder, with the URL", () => {
+    expect(parseArgs(["render", "emails", "--assets-url", "https://cdn.example.com/e/", "--assets-dir", "upload"])).toMatchObject({ assetsUrl: "https://cdn.example.com/e/", assetsDir: "upload" });
+    expect(parseArgs(["check", "emails", "--rendered", "--assets-url", "http://localhost:8080/e"])).toMatchObject({ assetsUrl: "http://localhost:8080/e" });
+    for (const argv of [
+      ["render", "a", "--assets-dir", "upload"],
+      ["render", "a", "--assets-url", "cdn.example.com/e/"],
+      ["render", "a", "--assets-url", "https://cdn.example.com/e/?v=2"],
+      ["render", "a", "--assets-url", "https://cdn.example.com/e/#top"],
+      ["check", "a", "--assets-url", "https://cdn.example.com/e/", "--assets-dir", "upload"],
+      ["preview", "a", "--assets-url", "https://cdn.example.com/e/"],
+    ]) {
+      expect(() => parseArgs(argv), argv.join(" ")).toThrow(UsageError);
+    }
+  });
+
   it("refuses what they don't take", () => {
     for (const argv of [["render", "a", "--format", "jpg"], ["render", "a", "--scale", "0"], ["render", "a", "--scale", "two"], ["render", "a", "--refresh", "--offline"], ["check", "a", "--html"], ["check", "a", "--format", "svg"], ["outline", "a", "--offline"]]) {
       expect(() => parseArgs(argv), argv.join(" ")).toThrow(UsageError);

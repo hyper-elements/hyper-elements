@@ -26,8 +26,9 @@ import { formatDiagnostics } from "./format";
 import { inputLine, inputText, summaryText, type Outcome } from "./output";
 import { expandValues } from "./values-files";
 import { readTrust, trusted, untrusted, type Trust } from "./trust";
+import { assetsFolder, writePictures } from "./pictures";
 import { clientsFolder, drawPreviews, NO_BROWSER_HELP, NO_PLAYWRIGHT_CORE_HELP, planPreviewFolders, servePreviews, writePreviews } from "./preview";
-import type { CaptureMessage, ChildInput, ChildMessage, Diagnostic, Group, Late, PreviewFile, ResultMessage, SlotsNeeded, SlotsReply, StartMessage, SummaryLine, TrustList } from "./protocol";
+import type { CaptureMessage, ChildInput, ChildMessage, Diagnostic, Group, Late, PictureFile, PreviewFile, ResultMessage, SlotsNeeded, SlotsReply, StartMessage, SummaryLine, TrustList } from "./protocol";
 
 export interface Io {
   cwd: string;
@@ -172,6 +173,7 @@ export function runChild(
       pretty: args.pretty || undefined,
       clients: args.clients,
       rendered: args.rendered || undefined,
+      ...(command === "render" || command === "check" ? { assetsUrl: args.assetsUrl } : {}),
       ...(command === "preview" ? { dark: args.dark || undefined, fonts: args.fonts } : {}),
       ...extra,
       ...(args.templateFormat ? { templateFormat: args.templateFormat } : {}),
@@ -594,7 +596,7 @@ export async function run(args: Args, io: Io, state: RunState = { folders: new S
   state.token = token;
   for (const input of templates) state.folders.add(dirname(input.file));
 
-  const outcomes = new Map<number, Outcome & { pending?: Record<string, string>; binary?: string[]; pendingPreviews?: PreviewFile[] }>();
+  const outcomes = new Map<number, Outcome & { pending?: Record<string, string>; binary?: string[]; pendingPreviews?: PreviewFile[]; pendingPictures?: PictureFile[] }>();
   const usage = new Set<number>();
   /** The inputs skipped because they aren't templates: a run where every input is one has no templates (exit 2). */
   const notTemplates = new Set<number>();
@@ -688,6 +690,7 @@ export async function run(args: Args, io: Io, state: RunState = { folders: new S
         ...(template ? { template } : {}),
         ...(templateChild && result.layout ? { layout: result.layout } : {}),
         ...(result.previews ? { pendingPreviews: result.previews } : {}),
+        ...(result.pictures ? { pendingPictures: result.pictures } : {}),
         ...(args.command === "inspect" ? { inspection: result.inspection ?? null } : {}),
       });
       return;
@@ -854,8 +857,10 @@ export async function run(args: Args, io: Io, state: RunState = { folders: new S
     const outcome = outcomes.get(input.id)!;
     const pending = outcome.pending;
     const binary = new Set(outcome.binary ?? []);
+    const pictures = outcome.pendingPictures;
     delete outcome.pending;
     delete outcome.binary;
+    delete outcome.pendingPictures;
     /** An output as it's written: a file's bytes (sent as base64), or text. */
     const data = (extension: string) => (binary.has(extension) ? new Uint8Array(Buffer.from(pending![extension], "base64")) : pending![extension]);
     const added = extra.get(input.id);
@@ -866,6 +871,8 @@ export async function run(args: Args, io: Io, state: RunState = { folders: new S
       const files = outcome.pendingPreviews;
       delete outcome.pendingPreviews;
       if (files && outcome.status === "ok") writePreviews(outcome, files, previewFolders!.get(input.id)!, cwd);
+      // Beside the previews, which link them there.
+      if (pictures && outcome.status === "ok") writePictures(outcome, pictures, join(previewFolders!.get(input.id)!, "assets"), cwd);
       continue;
     }
     if (!pending || outcome.status !== "ok") continue;
@@ -874,6 +881,11 @@ export async function run(args: Args, io: Io, state: RunState = { folders: new S
       continue;
     }
     if (args.command !== "render") continue;
+    // An Email's pictures, in --assets-dir: with --stdout too, where the HTML links them.
+    if (pictures) {
+      writePictures(outcome, pictures, assetsFolder(args, cwd), cwd);
+      if (outcome.status !== "ok") continue;
+    }
     if (args.stdout) {
       // The root's main output: an Email's or a Page's HTML, a Document's PDF, a Canvas's image (or the HTML written instead).
       const main = (RENDER_OUTPUTS[outcome.root ?? ""] ?? ["html"]).find((extension) => pending[extension] !== undefined) ?? "html";

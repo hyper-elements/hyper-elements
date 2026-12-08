@@ -328,6 +328,34 @@ export default function Card() {
 `;
 }
 
+/** An Email with a picture: a Canvas (200 by 80, drawn at twice its size) whose text is in Inter, the fixtures' fonts. */
+export function pictureEmail(fonts = `[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }]`): string {
+  return `import { Canvas, Email, Text } from "@hyper-elements/react";
+export default function Launch() {
+  return (
+    <Email>
+      <Text>Beside the picture</Text>
+      <Canvas width={200} height={80} alt="Launch night" fonts={${fonts}} style={{ backgroundColor: "#1e1b4b", color: "#ffffff", fontFamily: "Inter", padding: 16 }}>
+        <Text>Launch night</Text>
+      </Canvas>
+    </Email>
+  );
+}
+`;
+}
+
+/** A picture's file name, as Elements names it. */
+export const PICTURE = /^[0-9a-f]{32}-2x\.png$/;
+
+/** What a project with an Email's pictures links: Elements, and the engines beside it, as an app installs its peers. */
+export const WITH_ENGINES: Record<string, string> = {
+  react: "react",
+  "react-dom": "react-dom",
+  "@hyper-elements/react": "@hyper-elements/react",
+  satori: join(REPO, "packages", "react", "node_modules", "satori"),
+  "@resvg/resvg-js": join(REPO, "packages", "react", "node_modules", "@resvg", "resvg-js"),
+};
+
 /** A Document template (its text in Inter) with these fonts and children. */
 export function documentTemplate(fonts: string, children = "<Text>Invoice</Text>", imports = ""): string {
   return `import { Document, Image, Text } from "@hyper-elements/react";

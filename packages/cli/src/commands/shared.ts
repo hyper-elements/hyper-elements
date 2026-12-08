@@ -31,7 +31,7 @@ export interface TemplateContext {
   scale?: number;
 }
 
-export type CommandResult = Pick<ResultMessage, "status" | "diagnostics" | "outputs" | "binary" | "error" | "previews" | "inspection" | "usage">;
+export type CommandResult = Pick<ResultMessage, "status" | "diagnostics" | "outputs" | "binary" | "error" | "previews" | "pictures" | "inspection" | "usage">;
 
 /** What the run was asked can't be done for this template (exit 2). */
 export class UsageFailure extends Error {}
