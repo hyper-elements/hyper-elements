@@ -43,6 +43,13 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
   in a `Column`, and at the top a row of its own.
 
+### More of what the builder's editor holds
+
+- A link's `href.target` takes `"_parent"` and `"_top"`, beside `"_blank"` and `"_self"`: from a page shown in a
+  frame, the link opens in the frame's parent or the whole window. Outside a frame they open where `"_self"` does.
+  `fromDesign()` reads a link with either target into its `href`, where it made the tool an `Html` block (in rich text)
+  or left the link out (a button's, an image's or a menu item's), and `toDesign()` writes it back.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows

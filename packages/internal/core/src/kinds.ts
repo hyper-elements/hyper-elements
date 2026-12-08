@@ -927,7 +927,12 @@ export function asset(): Kind<AssetInput, Asset> {
   });
 }
 
-export type LinkTarget = "_blank" | "_self";
+/**
+ * Where a link opens: a new window (`_blank`), its own (`_self`), or, from a page shown in a frame, the frame's parent
+ * (`_parent`) or the whole window (`_top`). Outside a frame, `_parent` and `_top` open where `_self` does.
+ */
+export type LinkTarget = "_blank" | "_self" | "_parent" | "_top";
+const LINK_TARGETS: readonly string[] = ["_blank", "_self", "_parent", "_top"];
 export type LinkInput = string | { href: string; target?: LinkTarget };
 export type LinkValue = string | { href: string; target?: LinkTarget };
 
@@ -979,13 +984,13 @@ export function link(): Kind<LinkInput, LinkValue> {
       if (extra) return fail(`"${extra}" isn't part of a link; expected href or target`);
       const target = (input as Record<string, unknown>).target;
       if (target === undefined) return ok(href ? href.trim() : { href });
-      if (target !== "_blank" && target !== "_self") return fail(`a link's target is "_blank" or "_self", not ${show(target)}`);
-      return ok({ href: href.trim(), target });
+      if (typeof target !== "string" || !LINK_TARGETS.includes(target)) return fail(`a link's target is "_blank", "_self", "_parent" or "_top", not ${show(target)}`);
+      return ok({ href: href.trim(), target: target as LinkTarget });
     },
     jsonSchema: () => ({
       anyOf: [
         { type: "string", minLength: 1 },
-        { type: "object", required: ["href"], properties: { href: { type: "string" }, target: { enum: ["_blank", "_self"] } }, additionalProperties: false },
+        { type: "object", required: ["href"], properties: { href: { type: "string" }, target: { enum: [...LINK_TARGETS] } }, additionalProperties: false },
       ],
     }),
   });

@@ -7,7 +7,7 @@
  * target or an attribute a run doesn't take) is said in `left`, and the block keeps its legacy HTML.
  */
 import type { Json } from "@hyper-elements/core";
-import { holdsKept } from "./read-values";
+import { holdsKept, LINK_TARGETS } from "./read-values";
 
 /** A run that isn't words: a Span, a Link or a LineBreak, as the new engine's node. */
 export interface RunNode {
@@ -232,7 +232,7 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       const style = runStyle(attrs.style, left, builder);
       const href = attrs.href ?? "";
       const target = attrs.target;
-      // A Link writes its href, where it opens (a new window, "_blank", or its own, "_self") and its style (and, read
+      // A Link writes its href, where it opens ("_blank", "_self", "_parent" or "_top") and its style (and, read
       // for the builder, its title and label): another target, or another attribute (its rel), isn't written. Read for
       // the builder, a rel of noopener and noreferrer only (the builder's editor writes one) is dropped: Elements
       // writes `noopener noreferrer` on a link opening a new window, and on one opening in its own they change nothing
@@ -243,9 +243,10 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       const more = builder ? Object.fromEntries(Object.entries(attrs).filter(([name]) => name === "class" || name === "download" || (name === "rel" && !safeRel) || /^data-[\w.:-]+$/.test(name))) : {};
       const taken = ["href", "target", "style", ...(builder ? ["title", "aria-label"] : []), ...(safeRel ? ["rel"] : []), ...Object.keys(more)];
       if (!href || Object.keys(attrs).some((name) => !taken.includes(name))) left.push("a link with no href, or with attributes a Link doesn't take");
-      if (target !== undefined && target !== "_blank" && target !== "_self") left.push(`a link opening in ${JSON.stringify(target)}`);
+      const targeted = target !== undefined && LINK_TARGETS.includes(target);
+      if (target !== undefined && !targeted) left.push(`a link opening in ${JSON.stringify(target)}`);
       const labels = builder ? Object.fromEntries((["title", "aria-label"] as const).filter((name) => attrs[name] !== undefined).map((name) => [name, attrs[name]])) : {};
-      const props = { href: target === "_blank" || target === "_self" ? { href, target } : href, ...labels, ...(Object.keys(more).length ? { attrs: more } : {}) };
+      const props = { href: targeted ? { href, target } : href, ...labels, ...(Object.keys(more).length ? { attrs: more } : {}) };
       stack.push(...opened({ tag, node: { type: "Link", props, ...(Object.keys(style).length ? { style } : {}) }, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
       continue;
     }

@@ -149,6 +149,9 @@ describe("links and images", () => {
     expect(value(link(), "mailto:hi@example.com")).toBe("mailto:hi@example.com");
     expect(value(link(), "{{unsubscribe_url}}")).toBe("{{unsubscribe_url}}");
     expect(value(link(), { href: "/docs", target: "_blank" })).toEqual({ href: "/docs", target: "_blank" });
+    // Opening in a frame's parent, or the whole window, from a page shown in a frame.
+    expect(value(link(), { href: "/docs", target: "_parent" })).toEqual({ href: "/docs", target: "_parent" });
+    expect(value(link(), { href: "/docs", target: "_top" })).toEqual({ href: "/docs", target: "_top" });
     expect(value(asset(), { src: "https://example.com/a.png", width: 120 })).toEqual({ src: "https://example.com/a.png", width: 120 });
     expect(value(asset(), "data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
   });
@@ -156,7 +159,7 @@ describe("links and images", () => {
     for (const input of ["javascript:alert(1)", " JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "data:text/html,<b>", "vbscript:x", "file:///etc/passwd"]) rejects(link(), input);
     rejects(asset(), "data:text/html;base64,AAAA");
     rejects(asset(), "javascript:alert(1)");
-    rejects(link(), { href: "https://example.com", target: "_top" });
+    rejects(link(), { href: "https://example.com", target: "frame" });
   });
   it("takes a link to nothing only as { href: \"\" }: an empty string is a mistake", () => {
     expect(value(link(), { href: "" })).toEqual({ href: "" });

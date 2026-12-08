@@ -68,7 +68,8 @@ describe("parseRuns()", () => {
     expect(left("<p>One</p><p>Two</p>")).toEqual(["a <p> with the browser's margins", "a <p> with the browser's margins"]);
     expect(left('<p style="margin-top: 0">One</p>')).toEqual(["a <p> with the browser's margins"]);
     expect(left('<p style="margin: 0">One</p>\n<p style="margin: 0">Two</p>')).toEqual(["white space between paragraphs"]);
-    expect(left('<a href="https://example.com" target="_parent">Open</a>')).toEqual(['a link opening in "_parent"']);
+    expect(left('<a href="https://example.com" target="frame">Open</a>')).toEqual(['a link opening in "frame"']);
+    expect(left('<a href="https://example.com" target="_parent">Open</a><a href="https://example.com" target="_top">Open</a>')).toEqual([]);
     expect(left('<a href="https://example.com" rel="nofollow">Open</a>')).toHaveLength(1);
     expect(left('<a href="https://example.com/?a=1&b=2">Open</a>')).toEqual([]);
     expect(left('<a href="https://example.com/?a=1&copy=2">Open</a>')).toEqual(["an entity without its semicolon"]);

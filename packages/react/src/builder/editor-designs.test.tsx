@@ -247,6 +247,29 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(["class", "data-id", "download", "rel", "target"].map((name) => a.getAttribute(name))).toEqual(["cta", "7", "f.pdf", "nofollow", "_blank"]);
   });
 
+  it("a link opening in its frame's parent or the whole window, its target in its href, and written back so", async () => {
+    const link = (target: string) => ({ type: "extended-link", version: 1, url: `https://x.test/${target}`, target, format: "", indent: 0, direction: null, children: [words(target)] });
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([link("_parent"), words(" "), link("_top")]));
+    const button = toolOf("button");
+    button.values.href = { name: "web", values: { href: "https://x.test/go", target: "_parent" } };
+    for (const [design, links] of [
+      [holding(tool), [{ type: "Link", props: { href: { href: "https://x.test/_parent", target: "_parent" } } }, " ", { type: "Link", props: { href: { href: "https://x.test/_top", target: "_top" } } }]],
+      [holding(button), undefined],
+    ] as const) {
+      const back = fromDesign(design);
+      expect(back.report).toEqual([]);
+      const root = collectTemplate(back.element).document!.root as any;
+      if (links) expect(root.children[0].children).toMatchObject(links);
+      else expect(root.children[0]).toMatchObject({ type: "Button", props: { href: { href: "https://x.test/go", target: "_parent" } } });
+      // Drawn with its target, and no rel: it doesn't open a new window.
+      const anchors = [...new JSDOM((await render(back.element)).html).window.document.querySelectorAll("a")];
+      expect(anchors.map((a) => [a.getAttribute("target"), a.getAttribute("rel")])).toEqual(links ? [["_parent", null], ["_top", null]] : [["_parent", null]]);
+      // Written back with it, and read again the same.
+      expect(fromDesign(toDesign(back.element).design).code).toBe(back.code);
+    }
+  });
+
   it("an underline and a strike in one run's style, as a Span of each (as its format bits are read)", () => {
     const out = paragraphs({ textJson: rich(block([{ ...words("Both"), style: "text-decoration: underline line-through;" }])) });
     expect(out.report).toEqual([]);

@@ -9,7 +9,7 @@ import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDef
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
 import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
-import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, type Values } from "./read-values";
+import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
@@ -23,7 +23,7 @@ export type { Context, Slot };
 /**
  * A link as Elements', read as Elements 0.2's components read one (every shape their writers read: a URL, the builder's
  * `{ name, values, attrs }`, an email's or a phone's link with its URL in `attrs`, `{ url, target }`): its target
- * where it says a new window, the URL alone otherwise. None where it has no URL; where it holds what a link here
+ * where it opens somewhere other than its own window, the URL alone otherwise. None where it has no URL; where it holds what a link here
  * can't (a class, attributes of its own, a click handler, another target), that's said and it's left out.
  */
 function link(value: unknown, say: (message: string) => void, what = "its link"): Json | undefined {
@@ -33,7 +33,8 @@ function link(value: unknown, say: (message: string) => void, what = "its link")
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
   const given = obj(value);
   const target = str(obj(given.values).target) || str(obj(given.attrs).target) || ("url" in given ? str(given.target) : undefined);
-  return target === "_blank" ? { href, target: "_blank" } : href;
+  // ("_self" is where a link opens with no target.)
+  return target && target !== "_self" && LINK_TARGETS.includes(target) ? { href, target } : href;
 }
 
 function button(values: Values, context: Context): Node[] {

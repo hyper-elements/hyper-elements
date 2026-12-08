@@ -6,7 +6,7 @@
  * by the same kind, and one that doesn't parse is left out and said.
  */
 import { definitionOf, linkParts, type Border, type Insets, type Json, type LinkValue } from "@hyper-elements/core";
-import { border as legacyBorder, px, sides, type Values } from "./read-values";
+import { border as legacyBorder, LINK_TARGETS, px, sides, type Values } from "./read-values";
 
 export type { Values };
 
@@ -104,7 +104,7 @@ export function decode(kind: string, value: unknown): unknown {
       if (!link || typeof link !== "object" || !link.values) return value;
       const { href, target } = link.values;
       // ("_self" is what a link does with no target.)
-      return target === "_blank" ? { href, target } : href;
+      return typeof target === "string" && target !== "_self" && LINK_TARGETS.includes(target) ? { href, target } : href;
     }
     case "asset": {
       const asset = value as { url?: unknown; width?: unknown; height?: unknown };

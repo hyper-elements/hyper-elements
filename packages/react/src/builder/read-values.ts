@@ -8,6 +8,9 @@ import type { Json } from "@hyper-elements/core";
 import type { Run } from "./read-runs";
 
 export type Values = Record<string, any>;
+
+/** Where a link in Elements opens (a Link's `href.target`). */
+export const LINK_TARGETS: readonly string[] = ["_blank", "_self", "_parent", "_top"];
 export type Sides = { top: number; right: number; bottom: number; left: number };
 
 /** px from 12, "12" or "12px"; undefined for anything else. */
@@ -82,7 +85,7 @@ export const ALIGN: Record<string, "start" | "center" | "end"> = { left: "start"
  * A legacy link as the new engine's, read as legacy's exporters read it (normalizeLinkValue: a URL, the builder's
  * `{ name, values: { href, target }, attrs }`, or `{ url, target }`), its quotes and angle brackets encoded as legacy
  * encodes them: null where it has no URL (legacy writes no link, or `href=""`), undefined where it holds what a link
- * here can't (a target other than _blank or _self, a class or attributes of its own, a click handler).
+ * here can't (a target Elements doesn't write, a class or attributes of its own, a click handler).
  */
 export function webLink(value: unknown): Json | null | undefined {
   const link = normalizeLinkValue(value);
@@ -92,7 +95,7 @@ export function webLink(value: unknown): Json | null | undefined {
   const own = customAttrs && typeof customAttrs === "object" ? Object.values(customAttrs).some((v) => typeof v === "string" && v.trim()) : false;
   if (names || onClick || own) return undefined;
   if (url === undefined || url === null || url === "") return null;
-  if (typeof url !== "string" || (target !== undefined && target !== "_blank" && target !== "_self")) return undefined;
+  if (typeof url !== "string" || (target !== undefined && !LINK_TARGETS.includes(target))) return undefined;
   const href = encodedUrl(url);
   return target ? { href, target } : href;
 }
