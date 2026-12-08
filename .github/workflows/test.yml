@@ -184,23 +184,16 @@ jobs:
       # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured); 560,600 bytes for the room a Row's children leave as columns
-      # of space, a Row's child filling its column, the Row's side lines in its edge columns, its lines on its columns where
-      # it turns them off on phones, and a column's phone border read back (5,267 bytes more than main's 554,877, 560,144
-      # measured); 562,200 bytes for a padded Divider's own width in a Page and a Document, a child's phone width and its
-      # phone limit that's a share of the Row left out and reported in a Row that stays side by side, and a width the
-      # template didn't write kept out of the report (1,623 bytes more, 561,767 measured); 567,100 bytes for a block of
-      # text a Row sizes taking no width of its own, the room and the Row's sides placed by the direction the Row and the
-      # builder's rows run in, a column of space of no height, a child alone in a Row that stays side by side in one
-      # whole column at its px width, its block holding the Row's padding and the space around the Row on each device,
-      # an Email's children keeping the px widths that fit the narrowest phone, and no room where no child shows (4,910
-      # bytes more, 566,677 measured).
+      # and read back (12,476 bytes more, 555,240 measured); 563,100 bytes for the room a plain Row's children leave as columns
+      # of space of no height, a child the Row sizes filling its column there (a block of text with no width of its own),
+      # that column's block written again as it was read back, and the reason said where any other Row's columns fill
+      # the row (7,831 bytes more than main's 554,877, 562,708 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=567100
+          MAX_SIZE=563100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
