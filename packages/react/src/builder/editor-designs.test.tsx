@@ -500,6 +500,17 @@ describe("a design's ids, where the editor writes them", () => {
     ]);
   });
 
+  it("a block's id on the box its padding is in, as the editor writes it, and back on its tool", async () => {
+    const image = { type: "image", values: { src: { url: "https://example.com/a.png", width: 100, height: 50 }, containerPadding: "20px", _meta: { htmlID: "hero", htmlClassNames: "u_content_image" } } };
+    const design = holding(image);
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    expect(idsIn(out.root)).toEqual([["Column", "hero"]]);
+    const page = new JSDOM((await render(fromDesign(design).element)).html).window.document;
+    expect(page.querySelector("#hero img")).not.toBeNull();
+    expect(contents(toDesign(fromDesign(design).element).design).map((tool) => [tool.type, tool.values._meta.htmlID, tool.values.containerPadding])).toEqual([["image", "hero", "20px"]]);
+  });
+
   it("a row's or a tool's anchor is its id where it has none of its own; beside one, the design's links to it go to that id", () => {
     const design = written();
     const [heading, button, paragraph] = contents(design);

@@ -44,8 +44,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   a tool's anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id.
   Before, an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does
   (`id-9intro`, `my-intro`), and the design's links to it change with it: `report` says so. Before, `9intro` was left
-  out and `my intro` became `myintro`, its links unchanged. `report` says the body's own id is left out: a root has no
-  id.
+  out and `my intro` became `myintro`, its links unchanged. A block's id is on the box its padding is in (a `Column`
+  around an `Image` or a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on
+  the block, inside that padding. `report` says the body's own id is left out: a root has no id.
 - `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
   Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block

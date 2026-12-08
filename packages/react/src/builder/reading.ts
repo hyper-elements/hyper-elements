@@ -69,12 +69,14 @@ export function make(type: string, parts: { id?: string; props?: Record<string, 
 /** Whether hidden properties give a block a box of its own (its padding inside it). */
 export const boxOf = (hidden: HiddenParts) => ["backgroundColor", "border", "borderRadius", "width", "maxWidth", "padding"].some((key) => key in hidden.style);
 
-/** A block in its place: a Column around it with the place's padding and alignment, where it has either. */
+/** A block in its place: a Column around it with the place's padding and alignment, where it has either, and its id. */
 export function placed(node: Node, padding: Sides | undefined, align: string | undefined, phonePadding: Sides | undefined, hiddenOn: Node["hidden"]): Node {
   const alignItems = align && align !== "left" ? alignOf(align) : undefined;
   const visible = !hiddenOn || (!hiddenOn.mobile && !hiddenOn.desktop);
   if (!some(padding) && !alignItems && !phonePadding) return visible ? node : { ...node, hidden: { ...node.hidden, ...hiddenOn } };
-  return make("Column", { style: defined({ padding: some(padding), alignItems }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: hiddenOn, children: [node] });
+  // Its id is the Column's, the box the builder writes it on (its padding in it), where a selector finds it.
+  const { id, ...inner } = node;
+  return make("Column", { id, style: defined({ padding: some(padding), alignItems }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: hiddenOn, children: [inner] });
 }
 
 /** A block's text styles from its fields, those it takes anyway left out. */
