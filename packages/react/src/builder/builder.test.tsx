@@ -440,7 +440,7 @@ describe("toDesign", () => {
       null, "video", [], { tool: "video", values: [], htmlHash: "0" }, { tool: "video", values: {} }, { ...intact, values: {} }, { ...intact, tool: "video" }, { ...intact, valuesHash: undefined },
       forged("menu", {}), forged("video", intact.values), { ...forged("menu", intact.values), tool: "html" },
       asVideo({ videoId: "76979871" }), asVideo({ type: "tiktok", videoId: "76979871" }), asVideo({ type: "vimeo", videoId: "" }), asVideo({ url: "" }), asVideo({ url: "https://a.test/launch.mp4" }),
-      items([1, 2]), items([{ link: item("").link }]), items([item("x".repeat(201))]),
+      items([1, 2]), items([null]), items([item("x".repeat(201))]),
       // An item's link the reader can't read (it would be "#"), or none at all; a hidden property that doesn't parse.
       items([{ ...item("Pricing"), link: false }]), items([{ key: "1", text: "Pricing" }]), forged("menu", { ...intact.values, lineHeight: "tall" }),
     ]) {
@@ -602,6 +602,65 @@ describe("toDesign", () => {
         "rows[0].columns[0].contents[0]: its markup, drawn for a Video, was edited: read as an Html block",
         "rows[0].columns[0].contents[1]: its markup, drawn for a Menu, was edited: read as an Html block",
       ]);
+    }
+  });
+
+  it("reads a Document's Menu and Video back as themselves from a store that keeps an empty value as null or leaves it out, as an Email's menu and video blocks are", () => {
+    const { design } = toDesign(
+      <Document>
+        <PageHeader>
+          <Menu items={[{ text: "Home", href: "https://a.test" }]} />
+        </PageHeader>
+        <Menu id="nav" items={[{ text: "Pricing", href: { href: "" } }, { text: "", href: "https://a.test/docs" }]} layout="vertical" />
+        <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="" />
+        <Row>
+          <Column>
+            <Menu items={[{ text: "Terms", href: "https://a.test/terms" }]} separator="|" />
+          </Column>
+          <Column>
+            <Text>Beside</Text>
+          </Column>
+        </Row>
+      </Document>
+    );
+    const drawn = (saved: unknown) => everyBlock(saved).filter((content) => content.values._drawnFrom);
+    // What the first three carry holds empty values: a separator of none, a link not set yet, an item and a title of no words.
+    expect(drawn(design).map((content) => JSON.stringify(content.values._drawnFrom.values).includes('""'))).toEqual([true, true, true, false]);
+    const kinds = (code: string) => code.match(/<(Html|Menu|Video)\b/g);
+    const own = (code: string) => code.split("\n").filter((line) => /<(Menu|Video)\b/.test(line));
+    const written = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+    expect(kinds(written.code)).toEqual(["<Menu", "<Menu", "<Video", "<Menu"]);
+    // A store's own way with an empty value, all through the design: "" kept as null (a framework's default for what a
+    // form sends), or left out.
+    const emptyAs = (empty: null | undefined) => JSON.parse(JSON.stringify(design), (_key, value) => (value === "" ? empty : value));
+    for (const empty of [null, undefined]) {
+      const saved = emptyAs(empty);
+      expect(JSON.stringify(saved), String(empty)).not.toContain('""');
+      const back = fromDesign(saved, { displayMode: "document" });
+      expect(kinds(back.code), String(empty)).toEqual(kinds(written.code));
+      expect(own(back.code), String(empty)).toEqual(own(written.code));
+      expect(back.report.filter((line) => line.includes("_drawnFrom")), String(empty)).toEqual([]);
+    }
+    // Kept as null, the design reads as it was written, to the word.
+    const nulled = fromDesign(emptyAs(null), { displayMode: "document" });
+    expect(nulled.code).toBe(written.code);
+    expect(nulled.report).toEqual(written.report);
+    // A value emptied, or an empty one filled in, is a change like any other: the block's markup then, and said.
+    for (const [at, change] of [
+      [3, (values: Values) => (values.separator = null)],
+      [3, (values: Values) => delete values.separator],
+      [0, (values: Values) => (values.separator = "|")],
+      [1, (values: Values) => (values.menu.items[1].text = "Docs")],
+      [1, (values: Values) => (values.menu.items[0].link.values.href = "https://a.test/pricing")],
+      [2, (values: Values) => (values.title = "Launch")],
+    ] as const) {
+      for (const empty of [null, undefined]) {
+        const saved = emptyAs(empty);
+        change(drawn(saved)[at].values._drawnFrom.values);
+        const back = fromDesign(saved, { displayMode: "document" });
+        expect(kinds(back.code), `${at} ${String(change)}`).toEqual(kinds(written.code)!.map((kind, i) => (i === at ? "<Html" : kind)));
+        expect(back.report.filter((line) => line.includes("_drawnFrom")), `${at} ${String(change)}`).toEqual([expect.stringMatching(/: its _drawnFrom isn't one toDesign\(\) writes: read as an Html block$/)]);
+      }
     }
   });
 

@@ -4,9 +4,10 @@
  * markup and one of those values. The builder keeps values its tools don't show, as it keeps hidden properties.
  * fromDesign() reads the block back as the Menu or Video while both are as toDesign() wrote them, and as an Html block
  * once either is changed. White space at the markup's ends isn't a change: a key in the builder's HTML field adds it
- * (Enter after the last tag), and nothing is drawn for it. The hashes tell a change, they don't stop one: a design made
- * by hand can carry values that aren't its markup's, so what comes back is held to what a menu or video block of the
- * builder's could give.
+ * (Enter after the last tag), and nothing is drawn for it. Nor is an empty value kept another way: a store can keep ""
+ * as null, or leave it out, and the builder's readers read the three alike. The hashes tell a change, they don't stop
+ * one: a design made by hand can carry values that aren't its markup's, so what comes back is held to what a menu or
+ * video block of the builder's could give.
  */
 import { merge } from "./hide";
 import { problemsOf } from "./check";
@@ -24,14 +25,22 @@ export const DRAWN_FROM = "_drawnFrom";
 /** What an HTML block can be drawn from: a Document's Menu or Video, by its tool. */
 const DRAWN: Record<string, string> = { menu: "Menu", video: "Video" };
 
+/** Words, or none: an empty value isn't in what's read (`withoutEmpty`). */
+const wordsOrNone = (value: unknown) => value === undefined || typeof value === "string";
+
 /**
  * Whether carried values hold what the tool's reader reads a block by, as toDesign() writes it: a menu's items, each
- * with its words and its link (one with no URL too: a link not set yet); a video's YouTube or Vimeo URL, as the video
- * reader finds it.
+ * with its words and its link's values (a URL, or none: a link not set yet); a video's YouTube or Vimeo URL, as the
+ * video reader finds it.
  */
 const READABLE: Record<string, (values: Values) => boolean> = {
   menu: (values) =>
-    Array.isArray(obj(values.menu).items) && (obj(values.menu).items as unknown[]).every((item) => typeof obj(item).text === "string" && typeof obj(obj(obj(item).link).values).href === "string"),
+    Array.isArray(obj(values.menu).items) &&
+    (obj(values.menu).items as unknown[]).every((item) => {
+      const link = obj(item).link;
+      const held = link && typeof link === "object" ? (link as Values).values : undefined;
+      return wordsOrNone(obj(item).text) && !!held && typeof held === "object" && !Array.isArray(held) && wordsOrNone((held as Values).href);
+    }),
   video: (values) => videoParts(videoUrl(values.video) ?? "") !== undefined,
 };
 
@@ -61,6 +70,25 @@ function withoutEndSpace(html: string): string {
 const inOrder = (value: unknown): unknown =>
   Array.isArray(value) ? value.map(inOrder) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, inOrder((value as Values)[key])])) : value;
 
+/** An empty value: none, null or "". A store can keep one as another, and the builder's readers read the three alike. */
+const isEmpty = (value: unknown) => value === undefined || value === null || value === "";
+
+/**
+ * A value without its empty ones: an object's are left out, and a list's are null, so the rest keep their places.
+ * What's compared and what's read of what a block carries, so a store's own way with an empty value changes neither:
+ * "" kept as null (a framework's default for what a form sends), or left out.
+ */
+const withoutEmpty = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map((held) => (isEmpty(held) ? null : withoutEmpty(held)))
+    : value && typeof value === "object"
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([, held]) => !isEmpty(held))
+            .map(([key, held]) => [key, withoutEmpty(held)])
+        )
+      : value;
+
 /** Deeper than a tool's values go by far (a menu's are six levels, down to an item's link's own): values nested deeper aren't toDesign()'s. */
 const DEEPEST = 16;
 
@@ -68,10 +96,10 @@ const DEEPEST = 16;
 const deeper = (value: unknown, levels: number): boolean => !!value && typeof value === "object" && (levels === 0 || Object.values(value).some((held) => deeper(held, levels - 1)));
 
 /**
- * A hash of the values a block carries for its tool: what tells values changed since toDesign() wrote them. None for
- * values nested too deep to be a tool's, which aren't walked: a design made by hand can hold any.
+ * A hash of the values a block carries for its tool, without the empty ones: what tells values changed since
+ * toDesign() wrote them. (Values nested too deep to be a tool's aren't walked: a block read is checked for them first.)
  */
-const valuesHash = (tool: string, values: Values): string | undefined => (deeper(values, DEEPEST) ? undefined : hashOf(JSON.stringify([tool, inOrder(values)])));
+const valuesHash = (tool: string, values: Values): string => hashOf(JSON.stringify([tool, inOrder(withoutEmpty(values))]));
 
 /** A block's values but those every block has (its place's spacing, its id, its hiding): its tool's own, phone ones too. */
 const toolsOwn = (values: Values): Values => Object.fromEntries(Object.entries(values).filter(([key]) => key === "_override" || !CONTENT.includes(key)));
@@ -112,8 +140,10 @@ export function readDrawnFrom(values: Values, context: Context, read: ReadTool):
   if (given === undefined) return undefined;
   const notWritten = () => context.say(`its ${DRAWN_FROM} isn't one toDesign() writes: read as an Html block`);
   const { tool, values: held, htmlHash, valuesHash: heldHash } = (given && typeof given === "object" && !Array.isArray(given) ? given : {}) as Values;
-  // What's read of what it carries is its tool's own, and so is what's hashed.
-  const carried = held && typeof held === "object" && !Array.isArray(held) ? toolsOwn(held as Values) : undefined;
+  // What's read of what it carries is its tool's own, without its empty values, and so is what's hashed. None of
+  // values nested too deep to be a tool's, which aren't walked: a design made by hand can hold any.
+  const own = held && typeof held === "object" && !Array.isArray(held) ? toolsOwn(held as Values) : undefined;
+  const carried = own && !deeper(own, DEEPEST) ? (withoutEmpty(own) as Values) : undefined;
   if (typeof tool !== "string" || !Object.hasOwn(DRAWN, tool) || !carried || typeof htmlHash !== "string" || typeof heldHash !== "string" || heldHash !== valuesHash(tool, carried) || !READABLE[tool](carried)) {
     notWritten();
     return undefined;
