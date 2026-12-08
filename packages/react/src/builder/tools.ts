@@ -29,8 +29,12 @@ export interface Place {
   report: string[];
   put<T extends { values: Values }>(made: T, values?: Values): T;
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
-  /** An HTML block of the node's own markup; `idOnBlock` where the block holds the node's id itself, so its markup is drawn without it. */
-  locked(node: Node, path: string, why: string, around: Sides, idOnBlock?: boolean): Block;
+  /**
+   * An HTML block of the node's own markup; `readBack` where fromDesign() reads the block back as the node itself (a
+   * Document's Menu or Video): the block holds the node's id, so its markup is drawn without it, and the markup fills
+   * its block, as the node fills its place.
+   */
+  locked(node: Node, path: string, why: string, around: Sides, readBack?: boolean): Block;
   stack(node: Node, path: string, around: Sides): Block[];
   /** The text styles a block takes from its parents that the root's don't give it. */
   textAround(path: string): Record<string, Json>;

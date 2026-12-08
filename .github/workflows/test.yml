@@ -191,9 +191,10 @@ jobs:
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
       # and read back (12,476 bytes more, 555,240 measured); 563,300 bytes for a Document's Menu and Video as HTML blocks
       # that come back as themselves by the builder's values each carries, while those and its markup are unchanged (an
-      # empty value kept as null or left out isn't a change), every Video in a Document's HTML blocks its thumbnail
-      # linked to it with a play icon clicks go through, a Document's HTML blocks without phone rules and with its
-      # direction, and the editor version said for them (8,104 bytes more than `main` builds, 554,877; 562,981 measured).
+      # empty value kept as null or left out isn't a change), each filling its column as it fills its place once it's
+      # back, every Video in a Document's HTML blocks its thumbnail linked to it with a play icon clicks go through, a
+      # Document's HTML blocks without phone rules and with its direction, and the editor version said for them (8,247
+      # bytes more than `main` builds, 554,877; 563,124 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"

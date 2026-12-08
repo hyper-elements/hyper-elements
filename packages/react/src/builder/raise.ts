@@ -145,7 +145,7 @@ export function raise(element: React.ReactElement): Raised {
     report,
     put,
     sayLeftOut,
-    locked: (node, path, why, around, idOnBlock) => {
+    locked: (node, path, why, around, readBack) => {
       report.push(`${path}: ${why}: ${LOCKED}${root.type === "Document" ? `; ${NOT_DRAWN_BY_OLDER_EDITORS}` : ""}`);
       const own = at(path);
       // In a stack, it's drawn as wide as the stack gives it, its block's width in the builder, and placed across it by
@@ -162,7 +162,7 @@ export function raise(element: React.ReactElement): Raised {
       // A Section (your own element's too, laid out as one) spans the window, with no place across its root: it's drawn
       // directly in the root, where it goes, not in a Column.
       const across = stacked && own.type !== "Section" ? parent.style.alignItems : undefined;
-      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked ? {} : { cell: { stacksOnPhones: !sideBySide } }) };
+      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked ? {} : { cell: { stacksOnPhones: !sideBySide } }), ...(readBack ? { fills: true } : {}) };
       const shareOfRow = typeof own.mobile?.maxWidth === "string" && own.mobile.maxWidth.trim().endsWith("%") && resolvedRoot.type !== "Email";
       const leftOut = !stacked && sideBySide ? [...(own.mobile?.width !== undefined ? ["mobile.width"] : []), ...(shareOfRow ? ["mobile.maxWidth"] : [])] : [];
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);
@@ -170,7 +170,7 @@ export function raise(element: React.ReactElement): Raised {
       // as laid out, where what a custom element renders is hidden too.
       // An id its block holds itself isn't in its markup too: an id is one element's.
       const { id: _id, ...unnamed } = node;
-      return put({ ...lockedHtml(idOnBlock ? unnamed : node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
+      return put({ ...lockedHtml(readBack ? unnamed : node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,

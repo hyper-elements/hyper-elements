@@ -40,10 +40,16 @@ export interface Where {
    * what it renders where it's a custom element). `stacksOnPhones: false` where its Row stays side by side on phones.
    */
   cell?: { stacksOnPhones: boolean };
+  /**
+   * It's read back as itself (a Document's Menu or Video), and then fills its place as any Menu or Video does: its
+   * block has no width of its own either, so in a column an editor user moves it to the builder draws it as wide as
+   * Elements will.
+   */
+  fills?: boolean;
 }
 
 /** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet. */
-function renderSubtree(node: Node, width: number, root: Node, components: unknown, inherited: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell }: Where): string {
+function renderSubtree(node: Node, width: number, root: Node, components: unknown, inherited: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, fills }: Where): string {
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
@@ -51,7 +57,9 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // its Row leaves none), as Elements draws it there. (None where its root's margins are wider than its page, a width
   // below 0, which a template can't take: it's drawn in the narrowest page then, as the builder, whose margins are
   // narrower, has room for it.)
-  const narrow = drawn >= 0 && drawn < 200;
+  // Not what fills its place (`fills`), which has no width of its block's: it's as wide as the builder's column is,
+  // the one it's written in (as wide as its place) or another.
+  const narrow = drawn >= 0 && drawn < 200 && !fills;
   // A Document's page numbers as the builder's tokens, which a Page can hold.
   const tokens = (n: Node): Node =>
     n.type === "PageNumber" ? { type: "MergeTag", props: { name: n.props?.total ? "page_count" : "page_number" } } : n.children ? { ...n, children: n.children.map((child) => (typeof child === "string" ? child : tokens(child))) } : n;
@@ -91,7 +99,9 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
   // A Document's has its direction too (the page writer puts it on <html>, which a block has none of), so the builder
   // draws a right-to-left one's block as Elements does whatever direction the builder itself runs in.
-  const filled = body.replace(/^<main( class="[^"]*")? style="/, `<main${document && dir.dir ? ` dir="${dir.dir}"` : ""}$1 style="width:100%;`);
+  // What fills its place isn't kept to the page's width either: its <main>'s first declaration, left out.
+  const opening = fills ? /^<main( class="[^"]*")? style="(?:max-width:\d+px;)?/ : /^<main( class="[^"]*")? style="/;
+  const filled = body.replace(opening, `<main${document && dir.dir ? ` dir="${dir.dir}"` : ""}$1 style="width:100%;`);
   return withParagraphMargin(style + filled, "margin-top:1em;margin-bottom:1em");
 }
 

@@ -14,11 +14,12 @@ it says only the second. Code that matches `report`'s lines needs the new wordin
 The editor's document mode has no menu or video tool, so a `Document`'s `Menu` and `Video` were blocks the editor kept
 but didn't show, and `report` said nothing. They're now HTML blocks of their own markup, and `report` says so: a `Menu`
 its links, and a `Video` its thumbnail linked to it with a play icon over it (a link with its title where it has no
-thumbnail), with its width and alignment. Elements' own PDF of a `Document` draws the thumbnail without the icon. A
-`Video` inside another HTML block of a `Document` (a box in a column, a `Layer`) is its thumbnail too, not a player;
-one your own `defineElement()` renders is still its player there. A `Document` has no phone layout, so its HTML
-blocks are written without phone rules, and with its `dir`, so the editor draws a right-to-left one's where Elements
-does. An `Email`'s and a `Page`'s are unchanged.
+thumbnail), with its width and alignment. Each one's block fills its column in the editor, the one it's written in or
+one an editor user moves it to, as the `Menu` or `Video` fills its place once it's read back. Elements' own PDF of a
+`Document` draws the thumbnail without the icon. A `Video` inside another HTML block of a `Document` (a box in a
+column, a `Layer`) is its thumbnail too, not a player; one your own `defineElement()` renders is still its player
+there. A `Document` has no phone layout, so its HTML blocks are written without phone rules, and with its `dir`, so the
+editor draws a right-to-left one's where Elements does. An `Email`'s and a `Page`'s are unchanged.
 
 `fromDesign()` reads a `Document`'s `Menu` and `Video` back as a `Menu` and a `Video`, as before: their HTML block
 holds the values the builder's menu or video would (`_drawnFrom`), which the editor keeps, and they're read while its

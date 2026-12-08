@@ -733,11 +733,12 @@ describe("toDesign", () => {
       </Document>
     );
     expect(blocks(design).map((content) => content.type)).toEqual(["html", "html", "html", "paragraph"]);
-    // Drawn in the narrowest page, with no width of their own: the builder's own margin leaves them room.
-    for (const content of blocks(design).slice(0, 3)) {
-      expect(content.values.html).toMatch(/^(<style>[^]*?<\/style>)?<main style="width:100%;max-width:200px;/);
+    // Drawn in the narrowest page, with no width of their own: the builder's own margin leaves them room. The Layer is
+    // kept to that page's width; the Menu and the Video fill the builder's column, as they do once they're back.
+    blocks(design).slice(0, 3).forEach((content, at) => {
+      expect(content.values.html).toMatch(at < 2 ? /^(<style>[^]*?<\/style>)?<main style="width:100%;margin:0 auto;/ : /^(<style>[^]*?<\/style>)?<main style="width:100%;max-width:200px;/);
       expect(content.values.html).not.toMatch(/[;"]width:(0|-\d+(px)?)[;"]/);
-    }
+    });
     expect(blocks(design)[0].values.html).toContain(">Pricing</a>");
   });
 
@@ -900,8 +901,8 @@ describe("toDesign", () => {
     for (const src of ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://vimeo.com/76979871"]) {
       const placedAt = (alignItems: "start" | "center" | "end") => {
         const [video] = blocks(toDesign(<Document><Column style={{ alignItems }}><Video src={src} style={{ width: 300 }} /></Column></Document>).design);
-        // The block is as wide as the Video's place, and the Video's 300px in it, where its parent puts it.
-        expect(video.values.html, src).toMatch(/max-width:698px/);
+        // The block fills its column, the Video's place, and the Video's 300px in it, where its parent puts it.
+        expect(video.values.html, src).toMatch(/^<main style="width:100%;margin:0 auto;/);
         return /<div style="align-self:([\w-]+);[^"]*width:300px">/.exec(video.values.html)?.[1];
       };
       expect([placedAt("start"), placedAt("center"), placedAt("end")], src).toEqual(["flex-start", "center", "flex-end"]);
@@ -918,11 +919,61 @@ describe("toDesign", () => {
       // Each Video is an HTML block: one beside the text, two side by side.
       expect(videos).toHaveLength(row.key === "p" ? 1 : 2);
       for (const video of videos) {
-        // The block is as wide as its column (349px of the 698px Row), and nothing in it sets the Video's width again.
-        expect(video.values.html).toMatch(/max-width:349px/);
+        // The block fills its column (349px of the 698px Row), and nothing in it sets the Video's width again.
+        expect(video.values.html).toMatch(/^<main style="width:100%;margin:0 auto;/);
         expect(video.values.html).not.toMatch(/width:(50%|600px)/);
       }
     }
+  });
+
+  it("draws a Document's Menu or Video as wide as its column, the one it's written in or one it's moved to, as it fills its place once it's back", () => {
+    const video = <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" />;
+    const menu = <Menu items={[{ text: "A", href: "https://a.test" }, { text: "B", href: "https://b.test" }]} />;
+    // What a block's markup opens with: its <main>, and what's first in it.
+    const opening = (content: { values: Values }) => /^(?:<style>[^]*?<\/style>)?(<main[^>]*><div[^>]*>)/.exec(String(content.values.html))![1];
+    const htmls = (design: any) => blocks(design).filter((content) => content.type === "html");
+    // A Row whose first Column is `first` wide: its second has what's left of the page's 698px (half of it, by default).
+    const beside = (first: number | undefined, child: React.ReactElement) => (
+      <Row>
+        <Column style={first === undefined ? undefined : { width: first }}>
+          <Text>Beside</Text>
+        </Column>
+        <Column>{child}</Column>
+      </Row>
+    );
+    // In half the page, in 150px and in 1px of it (narrower than a page can be), and where there's no room: its <main>
+    // fills its block, with no width limit, and nothing around it has its place's width.
+    for (const first of [undefined, 548, 697, 698]) {
+      const { design } = toDesign(<Document>{beside(first, video)}{beside(first, menu)}<Text>Across</Text></Document>);
+      expect(htmls(design).map((content) => content.values._drawnFrom.tool), String(first)).toEqual(["video", "menu"]);
+      for (const content of htmls(design)) {
+        expect(opening(content), String(first)).toMatch(/^<main style="width:100%;margin:0 auto;/);
+        expect(opening(content), String(first)).not.toMatch(/max-width|[;"]width:\d+(px)?[;"]/);
+      }
+      // Moved to the page's width in the editor (each block as it was, in the last row's one column), it comes back as
+      // itself with no width of its own, so Elements draws it as wide as that column: as its block is drawn there.
+      const moved = JSON.parse(JSON.stringify(design));
+      for (const row of moved.body.rows.slice(0, 2)) moved.body.rows[2].columns[0].contents.push(...row.columns[1].contents.splice(0));
+      const back = fromDesign(moved, { displayMode: "document" });
+      expect(back.report, String(first)).toEqual([]);
+      expect(back.code, String(first)).toContain('<Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" />');
+      expect(back.code, String(first)).toContain('<Menu items={[{ text: "A", href: "https://a.test" }, { text: "B", href: "https://b.test" }]} />');
+    }
+    // What comes back as an Html block is the markup it went as, at the width it was drawn for: a Document's box (a
+    // Video in it too) and its Layer keep their width limit, and in 150px the Column of their place's width.
+    const box = <Column style={{ backgroundColor: "#eeeeee", padding: 8 }}>{video}</Column>;
+    const layer = (
+      <Layer>
+        <Text>Over</Text>
+        <Text>Under</Text>
+      </Layer>
+    );
+    const kept = htmls(toDesign(<Document>{beside(undefined, box)}{beside(undefined, layer)}{beside(548, box)}</Document>).design);
+    expect(kept.map((content) => content.values._drawnFrom)).toEqual([undefined, undefined, undefined]);
+    expect(kept.map((content) => /^<main style="width:100%;(max-width:\d+px);/.exec(opening(content))?.[1])).toEqual(["max-width:349px", "max-width:349px", "max-width:200px"]);
+    expect(opening(kept[2])).toMatch(/<div style="[^"]*;width:150px">$/);
+    // So does a Page's box, as before.
+    expect(opening(htmls(toDesign(<Page>{beside(undefined, box)}</Page>).design)[0])).toMatch(/^<main style="width:100%;max-width:600px;/);
   });
 
   it("draws a themed Document's Video, in the root's theme and a Section's tokens, at its variant's width", () => {
