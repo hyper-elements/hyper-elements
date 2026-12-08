@@ -39,6 +39,8 @@ describe("a Canvas in an Email", () => {
     // Images off: its background, its alt text in the text's font, in a color that reads on it (the email's black
     // doesn't, on this dark blue: white does).
     const style = img!.getAttribute("style")!;
+    // As wide as its column up to its own width, its height in proportion: phones shrink it.
+    expect(style).toMatch(/(?:^|;)width:100%;max-width:300px;height:auto(?:;|$)/);
     expect(style).toContain("background-color:#1e1b4b");
     expect(style).toMatch(/[;"]color:#fff(fff)?;font-family:Arial, Helvetica, sans-serif;font-size:16px/);
     // On a light background, the text's own color.
