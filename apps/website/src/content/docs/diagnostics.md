@@ -129,7 +129,7 @@ try {
 | `id/invalid` | An `id` that doesn't start with a letter |
 | `mobile/invalid`, `hover/invalid`, `hidden/invalid` | A `mobile`, `hover` or `hidden` value that isn't one they take |
 | `target/unsupported` | An element the output can't draw, such as a `PageNumber` your own element renders in an email |
-| `email/canvas-assets` | An Email with a `Canvas` or an `Svg` rendered without `assets`: each is a picture, a PNG file the email links to (see [Email](/docs/outputs/email#a-canvas)) |
+| `email/canvas-assets` | An Email with a `Canvas` or an `Svg` rendered without `assets` (from the command line, without `--assets-url`): each is a picture, a PNG file the email links to (see [Email](/docs/outputs/email#a-canvas)) |
 | `render/assets` | An `assets` option `render()` can't use: a `baseUrl` that isn't an http or https URL, or a `draw` that isn't `emailImages()`'s |
 | `email/canvas-merge-tag` | A `MergeTag` in a picture: it would be drawn as written, never filled in |
 | `email/canvas-draw` | A picture that couldn't be drawn: the message says why |

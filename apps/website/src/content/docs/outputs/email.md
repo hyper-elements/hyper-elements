@@ -95,6 +95,8 @@ const { html, files } = await render(<Launch />, {
 for (const file of files ?? []) await upload(`email/${file.name}`, file.bytes, file.contentType);
 ```
 
+`templateAssets(email)`, from `@hyper-elements/react/image` too, lists the fonts and images the pictures are drawn with, each once, to load and pass to `emailImages()`. From the command line, [`render --assets-url`](/docs/cli/reference#an-emails-pictures) loads them and writes the files for you.
+
 ```tsx
 <Section>
   <Link href="https://example.com/launch">

@@ -53,7 +53,7 @@ Welcome.PreviewProps = { name: "Ada" };
 | Command | What it does |
 |---|---|
 | `render <files or folders…>` | Writes each design's output under `--out` (default `out/`), at its path relative to the current folder (or `--base <dir>`), whatever else is given with it: an Email's `name.html` and `name.txt`, a Page's `name.html`, a Document's `name.pdf` (with `--html`, its print HTML `name.html` too), a Canvas's `name.png` (`name.svg` with `--format svg`; `--scale 2` for twice the pixels). `--stdout` writes one design's HTML, PDF or image to stdout; `--pretty` indents the HTML. Where the project has `@hyper-elements/email-clients`, an Email's and a Page's HTML is rendered with its email client checks, as `check` runs them (`--clients` picks the clients). |
-| `check <files or folders…>` | Validates each design and writes nothing. Where the project has `@hyper-elements/email-clients`, its email client checks run too (`--clients gmail,outlook` picks the clients); [lint](#lint)'s checks run on an Email and a Page (`--no-lint` leaves them out). `--rendered` also renders, for the checks only the written HTML has (Gmail's size limit). `--max-warnings N` fails the run past N warnings. An HTML email is checked too: see [Any HTML email](#any-html-email). |
+| `check <files or folders…>` | Validates each design and writes nothing. Where the project has `@hyper-elements/email-clients`, its email client checks run too (`--clients gmail,outlook` picks the clients); [lint](#lint)'s checks run on an Email and a Page (`--no-lint` leaves them out). `--rendered` also renders, for the checks only the written HTML has (Gmail's size limit), drawing an Email's pictures (linked under `--assets-url`, or a stand-in). `--max-warnings N` fails the run past N warnings. An HTML email is checked too: see [Any HTML email](#any-html-email). |
 | `outline <file>` | Prints the design laid out: each block with its width. |
 | `preview <files or folders…>` | Writes each Email as the email clients draw it, with the project's `@hyper-elements/email-clients` (`renderInEmailClients()`): one self-contained HTML file per client and variant, in `<out>/clients/<its path>/<name>/` (its path from the current folder, or `--base`), named by the preview (`outlook.html`, `gmail.mac.html`, `apple-mail.dark.html`). `--clients`, `--dark` and `--fonts inline` are `renderInEmailClients()`'s options. `--findings` draws each file in Chromium and reports what it found; `--screenshots` also writes a PNG of each; `--serve` serves them on `127.0.0.1`. See [Previews](#previews); an HTML email is previewed too ([Any HTML email](#any-html-email)). |
 | `inspect <files or folders…>` | Lists what each design holds, as `inspect()` gives it: each element at its path, what it's given, whether its root takes it, and the problems found on it. |
@@ -95,6 +95,21 @@ draw fails with `image/font`. A Document without one is drawn in standard PDF fo
 
 With an Elements from before `templateAssets()` (0.4.3 adds it), a Document and a Canvas still write their HTML, with
 a `cli/html-only` note.
+
+### An Email's pictures
+
+A Canvas in an Email (or an `Svg` on its own) is a picture, a PNG file the email links to. `--assets-url <url>` says
+where the files will be hosted: `render` links each under it and writes it in `<out>/assets/` (or `--assets-dir <dir>`;
+with `--stdout` too), to upload there. Each file is one of the design's `outputs`, named by what it shows
+(`<hash>-2x.png`), so an uploaded file never changes.
+
+```sh
+npx hyper-elements render emails/ --assets-url https://cdn.example.com/email/
+```
+
+Without `--assets-url`, an Email with a picture fails with `email/canvas-assets` (exit 1). The pictures are drawn as a
+Canvas is, with `satori` and `@resvg/resvg-js`, from the fonts and images loaded as above. `check --rendered` draws
+them too, linked under `--assets-url` or a stand-in, and `preview` and `dev` write them where their files link them.
 
 ## Templates
 
@@ -202,7 +217,9 @@ code, as loading any design does.
 
 `preview` needs `@hyper-elements/email-clients` where the design is (`npm i -D @hyper-elements/email-clients`; without
 it, exit 2). A design whose root isn't an Email is skipped, and each preview `renderInEmailClients()` doesn't make (a
-client with no model to draw with, a dark mode not measured) is an `info` diagnostic, `cli/preview-skipped`.
+client with no model to draw with, a dark mode not measured) is an `info` diagnostic, `cli/preview-skipped`. An Email's
+pictures are written beside its previews, in `assets/`, and each preview links them there (an email-clients that doesn't
+return them is a `cli/preview-pictures` warning).
 
 Without `--findings` it writes the files and needs no browser: open one in Chromium, wait for
 `<html data-email-client-ready>` and read `#email-client-findings` (the
@@ -291,7 +308,7 @@ Where the email client models can't be used, both commands do as email-clients d
 `dev` prints its URL and serves, until Ctrl-C (exit 0), a page that lists the designs and shows the one picked: an
 Email or a Page at desktop width and at 375px, a Document's PDF, a Canvas's image, its diagnostics (with the email client
 checks where the project has `@hyper-elements/email-clients`), and, for an Email with email-clients, links to its
-previews in each email client (`preview`'s files). It takes `render`'s `--props`, `--public`, `--offline` and
+previews in each email client (`preview`'s files), with an Email's pictures served where its HTML links them. It takes `render`'s `--props`, `--public`, `--offline` and
 `--timeout`, and `preview`'s `--clients`, `--dark` and `--fonts`; it writes nothing in the project (what it renders is
 kept in a temporary folder of its own, removed when it exits), and what's wrong is said on the page and on stderr. Under
 Bun, a Document shows `cli/bun` instead of its PDF, as `render` does there. It serves on a free port; `--port <n>` picks
