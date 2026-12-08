@@ -16,7 +16,7 @@
  * HTML needs neither React nor @hyper-elements/react (optional peers): only a template loads core.
  */
 import type React from "react";
-import type { Diagnostic, ElementsPlugin, RenderedFile, RenderOptions } from "@hyper-elements/react";
+import type { Diagnostic, ElementsPlugin, RenderOptions } from "@hyper-elements/react";
 import { checkCore, loadCore, versionMismatch } from "./core";
 import { checkComputers, checkWidths, DEFAULT_PREVIEW_CLIENTS, variantsOf, type Computer, type EmailClientPreview, type PreviewClient, type Skipped } from "./clients";
 import { checkClients, EMAIL_CLIENTS, type EmailClient } from "./email-clients";
@@ -65,9 +65,10 @@ export interface EmailClientsResult<D = Diagnostic> {
   diagnostics: D[];
   /**
    * For a template with `assets`, render()'s `files`: the PNG of each Canvas (and Svg) the email links to, to upload
-   * under `assets.baseUrl`; the previews show them from there, as the email does.
+   * under `assets.baseUrl`; the previews show them from there, as the email does. (Its shape is written out: the
+   * @hyper-elements/react releases this package takes before the one with pictures have no RenderedFile.)
    */
-  files?: RenderedFile[];
+  files?: Array<{ name: string; contentType: string; bytes: Uint8Array; width: number; height: number }>;
 }
 
 /**

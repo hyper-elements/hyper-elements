@@ -17,6 +17,16 @@ describe.runIf(built || !!process.env.CI)("the built package", () => {
     expect(built, "dist/index.js and dist/index.cjs: run pnpm build first").toBe(true);
   });
 
+  it("declares its types with only those @hyper-elements/react 0.5.0 exports, the oldest its peer range takes", () => {
+    // A type a later release added fails to compile in an app on an older one (TS2305), however the app calls it.
+    const OF_0_5_0 = ["Diagnostic", "ElementsPlugin", "RenderOptions"];
+    for (const file of ["dist/index.d.ts", "dist/index.d.cts"]) {
+      const names = [...readFileSync(join(dir, file), "utf8").matchAll(/import(?: type)? \{([^}]*)\} from ['"]@hyper-elements\/react['"]/g)].flatMap((m) => m[1]!.split(",").map((name) => name.trim().replace(/^type /, "")).filter(Boolean));
+      expect(names.length, file).toBeGreaterThan(0);
+      expect(names.filter((name) => !OF_0_5_0.includes(name)), file).toEqual([]);
+    }
+  });
+
   it("imports in both module formats, without a browser, and writes previews", async () => {
     const esm = await import(join(dir, "dist/index.js"));
     const cjs = createRequire(join(dir, "package.json"))(join(dir, "dist/index.cjs"));
