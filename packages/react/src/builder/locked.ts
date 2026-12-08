@@ -47,10 +47,11 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
-  // Narrower than a page can be, it has its width in a Column around it. (None where its root has no room for it, its
-  // margins wider than its page: it's drawn in the narrowest page then, as the builder, whose margins are narrower,
-  // has room for it.)
-  const narrow = drawn > 0 && drawn < 200;
+  // Narrower than a page can be, it has its width in a Column around it: 0px where its place has no room (a column
+  // its Row leaves none), as Elements draws it there. (None where its root's margins are wider than its page, a width
+  // below 0, which a template can't take: it's drawn in the narrowest page then, as the builder, whose margins are
+  // narrower, has room for it.)
+  const narrow = drawn >= 0 && drawn < 200;
   // A Document's page numbers as the builder's tokens, which a Page can hold.
   const tokens = (n: Node): Node =>
     n.type === "PageNumber" ? { type: "MergeTag", props: { name: n.props?.total ? "page_count" : "page_number" } } : n.children ? { ...n, children: n.children.map((child) => (typeof child === "string" ? child : tokens(child))) } : n;

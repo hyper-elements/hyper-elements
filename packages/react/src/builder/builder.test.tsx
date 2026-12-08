@@ -673,6 +673,39 @@ describe("toDesign", () => {
     expect(blocks(design)[0].values.html).toContain(">Pricing</a>");
   });
 
+  it("draws an HTML block in a place with no room 0px wide, as Elements draws it there, not in the narrowest page", () => {
+    const layer = (
+      <Layer>
+        <Image src={{ src: "https://x.test/a.png", width: 600, height: 200 }} alt="" />
+        <Text>Over</Text>
+      </Layer>
+    );
+    const html = (template: React.ReactElement): string => blocks(toDesign(template).design).find((content) => content.type === "html")!.values.html;
+    // A Row's first Column, `wide`, leaves the second what's left of the root's width.
+    const beside = (Root: typeof Email | typeof Page, wide: number) =>
+      html(
+        <Root>
+          <Row>
+            <Column style={{ width: wide }}>
+              <Text>Wide</Text>
+            </Column>
+            <Column>{layer}</Column>
+          </Row>
+        </Root>
+      );
+    // In a Column 0px wide, its image 0px wide.
+    const none = /<div( class="\w+")? style="[^"]*;width:0"><div style="display:grid;[^"]*"><img [^>]*? width="0"/;
+    expect(beside(Page, 1200)).toMatch(none);
+    // An Email's, in a table 0px wide at most, its image there no height.
+    expect(beside(Email, 600)).toMatch(/<table [^>]*? style="max-width:0"><tr><td>/);
+    expect(beside(Email, 600)).toMatch(/<td background="https:\/\/x\.test\/a\.png" height="0"/);
+    // A Document's, its margins leaving exactly none (a Letter page is 816px wide): the same. Wider margins are the test above.
+    expect(html(<Document size="Letter" margin={408}>{layer}</Document>)).toMatch(none);
+    // With 1px of room, 1px wide.
+    expect(beside(Page, 1199)).toMatch(/;width:1px"><div style="display:grid;[^"]*"><img [^>]*? width="1"/);
+    expect(beside(Email, 599)).toMatch(/<table [^>]*? style="max-width:1px"><tr><td>/);
+  });
+
   it("names a Video with an empty title \"Video\" in a Document's HTML block, so its link has words a screen reader can say", () => {
     for (const [src, link] of [
       ["https://vimeo.com/76979871", /<a [^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*>Video<\/a>/],
