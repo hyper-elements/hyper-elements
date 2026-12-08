@@ -45,13 +45,24 @@ const add = (a: Sides, b: Partial<Sides>): Sides => ({ top: a.top + (b.top ?? 0)
 const padding = (node: { style?: Record<string, Json> }): Sides => (node.style?.padding as Sides | undefined) ?? ZERO;
 const ALIGN: Record<string, TextAlign> = { start: "left", center: "center", end: "right", stretch: "left" };
 /** Where something of its own size sits in a stack: its alignItems, else its text's alignment. */
-const alignIn = (stack: ResolvedNode): TextAlign => (stack.style.alignItems ? ALIGN[String(stack.style.alignItems)] : stack.text.textAlign);
+export const alignIn = (stack: ResolvedNode): TextAlign => (stack.style.alignItems ? ALIGN[String(stack.style.alignItems)] : stack.text.textAlign);
 const length = (value: Json | undefined) => (value === undefined ? undefined : typeof value === "number" ? cssPx(value) : String(value));
 
 /** A text block with a box of its own: its padding is inside the box, apart from its place's spacing. */
 const TEXT_BOX = ["backgroundColor", "border", "borderRadius", "width", "maxWidth"];
 /** Why a text block with part of it hidden on a device is an HTML block (runs.ts, `hidesPart`). */
 const HIDDEN_PART = "part of a text hidden on phones or on desktops (words, a link, a list item) isn't something the builder's text holds";
+/**
+ * A Row's child without the sizes its Row took already to give it its column (its width, and a limit that's a share of
+ * the Row; its flex is drawn nowhere but in a Row), as core draws a Row's child in its cell: what a Document's Menu and
+ * Video are drawn and read back with there, in the Column fromDesign() gives them.
+ */
+const inColumn = (node: Node): Node => {
+  const style = Object.fromEntries(Object.entries(node.style ?? {}).filter(([key, value]) => key !== "width" && !(key === "maxWidth" && typeof value === "string" && value.trim().endsWith("%"))));
+  if (Object.keys(style).length === Object.keys(node.style ?? {}).length) return node;
+  const { style: _style, ...rest } = node;
+  return Object.keys(style).length ? { ...rest, style } : rest;
+};
 const boxed = (node: Node) => TEXT_BOX.some((key) => node.style?.[key] !== undefined);
 
 /** A block's text styles as the builder's fields, from its node as resolved (inherited ones too). */
@@ -92,6 +103,10 @@ const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign
  * `room` is how wide the builder draws inside its column, which is wider than Elements' where the Row has room free.
  */
 export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
+  if (parent.type === "Row" && (node.type === "Menu" || node.type === "Video") && place.at("root").type === "Document") {
+    const filling = inColumn(node);
+    if (filling !== node) return blockTool(filling, path, parent, around, place, room);
+  }
   const own = place.at(path);
   const id = meta(node.id, TOOLS[node.type]);
   const hiding = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined };
@@ -240,7 +255,12 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         ...id,
       };
       const all = merge(values, hiddenOf("menu", node));
-      if (place.at("root").type === "Document") return drawnAs(node, path, "a Menu isn't a tool of the builder's document mode", around, "menu", all, place);
+      if (place.at("root").type === "Document") {
+        // Drawn in the font, size, weight and letter spacing its values hold, its own or what it inherits: they come
+        // back on the Menu, where what's around it doesn't give them.
+        const held = { fontFamily: String(style.fontFamily ?? text.fontFamily), fontSize: Number(style.fontSize ?? text.fontSize), fontWeight: Number(style.fontWeight ?? text.fontWeight), letterSpacing: Number(style.letterSpacing ?? text.letterSpacing ?? 0) };
+        return drawnAs({ ...node, style: { ...node.style, ...held } }, path, "a Menu isn't a tool of the builder's document mode", around, "menu", all, place);
+      }
       return place.put(block("menu", hiding), all);
     }
     case "Social": {
@@ -341,7 +361,11 @@ const TOOLS: Record<string, string> = { Heading: "heading", Text: "paragraph", L
  */
 const drawnAs = (node: Node, path: string, why: string, around: Sides, tool: "menu" | "video", values: Values, place: Place): Block => {
   const made = place.locked(node, path, why, around, true);
-  return place.put(made, { ...drawnFrom(tool, values, String(made.values.html)), ...meta(node.id) });
+  // Its font is named on the block too, which draws nothing there: the builder loads the fonts its blocks name (a web
+  // font from the stylesheet fonts.ts gives each), not those their markup or what they carry does, so a Menu in a web
+  // font no other block is in is drawn in it, as the builder's own menu block is.
+  const font = values.fontFamily !== undefined ? { fontFamily: values.fontFamily } : {};
+  return place.put(made, { ...font, ...drawnFrom(tool, values, String(made.values.html)), ...meta(node.id) });
 };
 
 /** An id the template gives a block, as the builder's (its element's id). */

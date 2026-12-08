@@ -35,7 +35,8 @@ const READ: Record<string, { values: string[]; phone: string[] }> = {
   menu: { values: ["menu", "linkColor", "padding", "fontFamily", "fontWeight", "textColor", "fontSize", "letterSpacing", "layout", "align", "separator", "containerPadding"], phone: ["containerPadding", "fontSize", "hideMobile"] },
   social: { values: ["icons", "spacing", "align", "iconSize", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
   video: { values: ["video", "textAlign", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
-  html: { values: ["html", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
+  // Its font draws nothing: toDesign() names a Document's Menu's on its HTML block, for the builder to load it.
+  html: { values: ["html", "containerPadding", "fontFamily"], phone: ["containerPadding", "hideMobile"] },
   // Its columns and rows are counts of its table's; a header and a footer are printed on every page in Elements, so
   // `repeat…OnEachPage` turned off isn't read.
   table: {

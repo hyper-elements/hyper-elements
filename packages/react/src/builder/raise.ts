@@ -17,7 +17,8 @@ import { block, columnWith, rowWith, type Block, type Body, type BodyFields, typ
 import { hiddenOf, leftOut, merge } from "./hide";
 import { lockedHtml, type Where } from "./locked";
 import { given, phoneGapOf, phonePadOf, phoneSidesDiffer, spaceRows, type Reading } from "./spacing";
-import { blockTool, LOCKED, NOT_DRAWN_BY_OLDER_EDITORS, type Place } from "./tools";
+import { alignOf } from "./reading";
+import { alignIn, blockTool, LOCKED, NOT_DRAWN_BY_OLDER_EDITORS, type Place } from "./tools";
 import { MAX_EMAIL_WIDTH, MAX_PAGE_MARGIN, PageMargins } from "./tool-defaults";
 import { builderBorder, builderFont, cssPx, cssSides, writtenPx, type Values } from "./values";
 
@@ -161,8 +162,15 @@ export function raise(element: React.ReactElement): Raised {
       const width = (stacked ? (own.available ?? own.width) : (own.width ?? own.available)) ?? Number(resolvedRoot.width);
       // A Section (your own element's too, laid out as one) spans the window, with no place across its root: it's drawn
       // directly in the root, where it goes, not in a Column.
-      const across = stacked && own.type !== "Section" ? parent.style.alignItems : undefined;
-      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked ? {} : { cell: { stacksOnPhones: !sideBySide } }), ...(readBack ? { fills: true } : {}) };
+      // What's read back as itself is placed as fromDesign() places it. A Video, as its values say (tools.ts, `alignIn`):
+      // by its parent's alignItems, else by its text's alignment, which the Column fromDesign() puts around it then
+      // gives as alignItems, and none where that's the start (start, stretch, left). A Menu fills its stack wherever
+      // that places its children, so it has no Column around it. In a Row it comes back in a Column of its own, so it's
+      // drawn as in one, not as a Row's cell: tools.ts leaves out the sizes its Row took.
+      const back = parent ? alignIn(parent) : "left";
+      const placedBack = node.type === "Video" && back !== "left" ? alignOf(back) : undefined;
+      const across = readBack ? placedBack : stacked && own.type !== "Section" ? parent.style.alignItems : undefined;
+      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked || readBack ? {} : { cell: { stacksOnPhones: !sideBySide } }), ...(readBack ? { fills: true } : {}) };
       const shareOfRow = typeof own.mobile?.maxWidth === "string" && own.mobile.maxWidth.trim().endsWith("%") && resolvedRoot.type !== "Email";
       const leftOut = !stacked && sideBySide ? [...(own.mobile?.width !== undefined ? ["mobile.width"] : []), ...(shareOfRow ? ["mobile.maxWidth"] : [])] : [];
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);

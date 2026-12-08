@@ -8,12 +8,13 @@ import { faceWeights } from "./fonts";
 import { withParagraphMargin } from "./text";
 import { fromDesign, toDesign } from "./index";
 import { textJsonHtml } from "./text-json";
-import { invoice, lineItems } from "./testing/templates";
+import { invoice, lineItems, menuAndVideos } from "./testing/templates";
 import { TableDefaults } from "./tool-defaults";
 import { CONTENT } from "./manifest";
 import { drawnFrom } from "./drawn-from";
 
 type Values = Record<string, any>;
+type Design = any;
 const blocks = (design: any): Array<{ type: string; values: Values }> => design.body.rows.flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
 /** A design's blocks, its page header's and footer's too. */
 const everyBlock = (design: any): Array<{ type: string; values: Values }> =>
@@ -610,9 +611,10 @@ describe("toDesign", () => {
     expect(forged("menu", intact.values)).toEqual(intact);
     for (const given of [
       null, "video", [], { tool: "video", values: [], htmlHash: "0" }, { tool: "video", values: {} }, { ...intact, values: {} }, { ...intact, tool: "video" }, { ...intact, valuesHash: undefined },
-      forged("menu", {}), forged("video", intact.values), { ...forged("menu", intact.values), tool: "html" },
+      forged("video", {}), forged("video", intact.values), { ...forged("menu", intact.values), tool: "html" },
       // Another tool's name, or a name every object has, with a hash made for it: there's no reader for it.
       forged("button" as "menu", intact.values), forged("html" as "menu", intact.values), forged("constructor" as "menu", intact.values), forged("toString" as "menu", intact.values),
+      forged("__proto__" as "menu", intact.values), forged("__defineGetter__" as "menu", intact.values), forged("hasOwnProperty" as "menu", intact.values),
       asVideo({ videoId: "76979871" }), asVideo({ type: "tiktok", videoId: "76979871" }), asVideo({ type: "vimeo", videoId: "" }), asVideo({ url: "" }), asVideo({ url: "https://a.test/launch.mp4" }),
       items([1, 2]), items([null]), items([item("x".repeat(201))]),
       // An item's link the reader can't read (it would be "#"), or none at all; a hidden property that doesn't parse.
@@ -625,6 +627,10 @@ describe("toDesign", () => {
       expect(oddBack.code).toContain("Pricing");
       expect(oddBack.report, JSON.stringify(given)).toEqual(["rows[0].columns[0].contents[2]: its _drawnFrom isn't one toDesign() writes: read as an Html block"]);
     }
+    // A menu holding nothing is a menu block's all the same, one with no items: a store can leave every empty value out.
+    const bare = saved();
+    blocks(bare)[2].values._drawnFrom = forged("menu", {});
+    expect(fromDesign(bare, { displayMode: "document" }).code).toContain("<Menu items={[]} />");
     // What the Menu takes is read as it went: 200 characters of words, the most a menu item has.
     const long = saved();
     blocks(long)[2].values._drawnFrom = items([item("x".repeat(200))]);
@@ -733,6 +739,8 @@ describe("toDesign", () => {
     for (const [name, root] of [
       ["the Menu's own font", <Document fonts={[face]}><Menu items={items} style={geist} /></Document>],
       ["the root's font", <Document fonts={[face]} style={geist}><Menu items={items} /></Document>],
+      // After another block in its column, not its first.
+      ["a Menu after another block", <Document fonts={[face]}><Text>Before</Text><Menu items={items} style={geist} /><Text>After</Text></Document>],
       // Wherever a block is: in the page header, in a Row's second Column, in the page footer.
       ["a font in the page header, a second Column and the page footer", <Document fonts={[face]}><PageHeader><Menu items={items} style={geist} /></PageHeader><Row><Column><Text>Beside</Text></Column><Column><Menu items={items} style={geist} /></Column></Row><PageFooter><Menu items={items} style={geist} /></PageFooter></Document>],
     ] as const) {
@@ -742,6 +750,10 @@ describe("toDesign", () => {
       // The builder loads a font from its stylesheet's URL, written on every font of the design once its blocks are:
       // on the one the HTML block carries too, as on an Email's menu block.
       for (const menu of menus) expect(menu.values._drawnFrom.values.fontFamily, name).toMatchObject({ label: "Geist", url: expect.stringMatching(/^data:text\/css/) });
+      // And on the font the block itself names, which is where the builder finds the fonts to load: no other block
+      // is in this one in the first case.
+      for (const menu of menus) expect(menu.values.fontFamily, name).toEqual(menu.values._drawnFrom.values.fontFamily);
+      if (name === "the Menu's own font") expect(JSON.stringify(design.body.values.fontFamily ?? null), name).not.toContain("Geist");
       const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
       expect(back.code.match(/<(Html|Menu)\b/g), name).toEqual(menus.map(() => "<Menu"));
       expect(back.code, name).toContain("<Menu items={[{ text: \"Pricing\", href: \"https://a.test/pricing\" }]}");
@@ -842,6 +854,85 @@ describe("toDesign", () => {
     }
   });
 
+  it("reads a Document's Menu and Video back as themselves whatever a store does to their values that an Email's menu and video blocks are read through", () => {
+    // Values a store has its own way with: a space at an end of a separator, an item and a title, a Windows line break
+    // in an item and a title, a Menu with no items, empty words, and the characters a framework's trim takes with
+    // white space (a zero-width space, a left-to-right mark, a NUL) at the ends of an item, one of only a space.
+    const edges = (
+      <Document>
+        <PageHeader>
+          <Menu items={[{ text: "Home", href: "https://a.test" }]} />
+        </PageHeader>
+        <Menu id="empty" items={[]} />
+        <Menu items={[{ text: "Pricing ", href: "https://a.test/pricing" }, { text: " Docs", href: { href: "" } }, { text: "", href: "https://a.test/blog" }]} separator=" | " />
+        <Menu items={[{ text: "Two\r\nlines", href: "https://a.test/two" }, { text: "Plain\nbreak", href: "https://a.test/plain" }]} layout="vertical" />
+        <Video src="https://vimeo.com/76979871" title="Launch " />
+        <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title={"Lau\r\nnch"} />
+        <Video src="https://vimeo.com/76979871" title="" />
+        <Menu items={[{ text: "\u200bZero\u200e", href: "https://a.test/zero" }, { text: "\0Nul\0", href: "https://a.test/nul" }, { text: " ", href: "https://a.test/space" }]} separator=" " />
+      </Document>
+    );
+    // Every value of a design through a store's function, the deepest first.
+    const through = (value: unknown, store: (value: unknown) => unknown): unknown =>
+      store(Array.isArray(value) ? value.map((held) => through(held, store)) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, held]) => [key, through(held, store)])) : value);
+    const keys = (value: unknown, kept: (entry: [string, unknown]) => boolean) => (value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(kept)) : value);
+    const words = (change: (text: string) => string) => (value: unknown) => (typeof value === "string" ? change(value) : value);
+    const empty = (held: unknown) => held === "" || held === null || (!!held && typeof held === "object" && Object.keys(held).length === 0);
+    // A block's own lists, which a design can't do without, aren't a store's to drop: only what a tool's values hold.
+    const inValues = (store: (value: unknown) => unknown) => (design: Design) =>
+      JSON.parse(JSON.stringify(design), function (this: unknown, key, value) { return key === "_drawnFrom" ? { ...value, values: through(value.values, store) } : value; });
+    const everywhere = (store: (value: unknown) => unknown) => (design: Design) => through(JSON.parse(JSON.stringify(design)), store) as Design;
+    const stores: Array<[string, (design: Design) => Design, boolean]> = [
+      // [what the store does, the design through it, whether it changes words (what's read is then the words as stored)]
+      [`"" kept as null`, everywhere((value) => (value === "" ? null : value)), false],
+      [`"" left out`, everywhere((value) => keys(value, ([, held]) => held !== "")), false],
+      ["null, empty lists and empty objects left out", inValues((value) => keys(value, ([, held]) => !empty(held))), false],
+      ["its keys in another order", everywhere((value) => (value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? 1 : -1))) : value)), false],
+      ["every string trimmed", everywhere(words((text) => text.trim())), true],
+      ["every string trimmed of a zero-width space, a left-to-right mark and a NUL too, as Laravel does", everywhere(words((text) => text.replace(/^[\s\u200b\u200e\0]+|[\s\u200b\u200e\0]+$/g, ""))), true],
+      ["a Windows line break as a plain one", everywhere(words((text) => text.replace(/\r\n/g, "\n"))), true],
+      ["a plain line break as a Windows one", everywhere(words((text) => text.replace(/\r?\n/g, "\r\n"))), true],
+      ["all of them", (design) => inValues((value) => keys(value, ([, held]) => !empty(held)))(everywhere(words((text) => text.trim().replace(/\r\n/g, "\n")))(design)), true],
+    ];
+    const kinds = (code: string) => code.match(/<(Html|Menu|Video)\b/g);
+    const own = (code: string) => code.split("\n").filter((line) => /<(Menu|Video)\b/.test(line));
+    const carrying = (design: Design) => everyBlock(design).filter((content) => content.values._drawnFrom).length;
+    for (const [name, template, count] of [["edges", edges, 8], ["menuAndVideos", menuAndVideos, 6]] as const) {
+      const { design } = toDesign(template);
+      expect(carrying(design), name).toBe(count);
+      const written = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
+      expect(kinds(written.code), name).toHaveLength(count);
+      expect(written.code, name).not.toContain("<Html");
+      for (const [does, store, changesWords] of stores) {
+        const saved = store(design);
+        expect(carrying(saved), `${name}: ${does}`).toBe(count);
+        const back = fromDesign(saved, { displayMode: "document" });
+        expect(kinds(back.code), `${name}: ${does}`).toEqual(kinds(written.code));
+        expect(back.report.filter((line) => /_drawnFrom|was edited/.test(line)), `${name}: ${does}`).toEqual([]);
+        if (!changesWords) expect(own(back.code), `${name}: ${does}`).toEqual(own(written.code));
+      }
+    }
+    // What's read is the words as the design holds them: as written where no store touched them, as stored where one did.
+    const untouched = fromDesign(JSON.parse(JSON.stringify(toDesign(edges).design)), { displayMode: "document" }).code;
+    for (const held of ['"Pricing "', '" Docs"', 'separator=" | "', 'title="Launch "', String.raw`Two\r\nlines`]) expect(untouched, held).toContain(held);
+    const trimmed = fromDesign(stores[4][1](toDesign(edges).design), { displayMode: "document" }).code;
+    for (const held of ['"Pricing"', '"Docs"', 'separator="|"', 'title="Launch"']) expect(trimmed, held).toContain(held);
+    for (const held of ['"Pricing "', '" Docs"', '" | "']) expect(trimmed, held).not.toContain(held);
+    expect(fromDesign(stores[6][1](toDesign(edges).design), { displayMode: "document" }).code).toContain(String.raw`Two\nlines`);
+    // The stores change what they're said to: the edges' design holds each kind of value.
+    const { design } = toDesign(edges);
+    const text = JSON.stringify(design);
+    for (const held of ['""', '"items":[]', "Pricing \"", '" | "', "Two\\r\\nlines", "Plain\\nbreak"]) expect(text, held).toContain(held);
+    for (const [does, store] of stores) expect(JSON.stringify(store(design)), does).not.toBe(text);
+    // A word changed is a change still, through any of them.
+    for (const [does, store] of stores) {
+      const saved = store(design);
+      const menu = everyBlock(saved).filter((content) => content.values._drawnFrom)[2];
+      menu.values._drawnFrom.values.menu.items[0].text = "Prices";
+      expect(kinds(fromDesign(saved, { displayMode: "document" }).code)![2], does).toBe("<Html");
+    }
+  });
+
   it("keeps a Document's Menu a Menu whatever its HTML block holds for itself, and says of it what's said of a menu block's", () => {
     const menu = <Menu items={[{ text: "Pricing", href: "https://a.test/pricing" }]} />;
     const at = "rows[0].columns[0].contents[0]";
@@ -908,7 +999,7 @@ describe("toDesign", () => {
     // Drawn in the narrowest page, with no width of their own: the builder's own margin leaves them room. The Layer is
     // kept to that page's width; the Menu and the Video fill the builder's column, as they do once they're back.
     blocks(design).slice(0, 3).forEach((content, at) => {
-      expect(content.values.html).toMatch(at < 2 ? /^(<style>[^]*?<\/style>)?<main style="width:100%;margin:0 auto;/ : /^(<style>[^]*?<\/style>)?<main style="width:100%;max-width:200px;/);
+      expect(content.values.html).toMatch(at < 2 ? /^(<style>[^]*?<\/style>)?<div style="width:100%;margin:0 auto;/ : /^(<style>[^]*?<\/style>)?<div style="width:100%;max-width:200px;/);
       expect(content.values.html).not.toMatch(/[;"]width:(0|-\d+(px)?)[;"]/);
     });
     expect(blocks(design)[0].values.html).toContain(">Pricing</a>");
@@ -983,23 +1074,114 @@ describe("toDesign", () => {
     for (const html of htmls(<Email>{box}{layer}</Email>)) expect(html).toContain("@media (max-width: 620px){");
   });
 
+  it("writes what fromDesign() returns of a Document's Menu and Video as the same design again: each block is drawn in the styles it comes back in", () => {
+    const items = [{ text: "Pricing", href: "https://a.test/pricing" }];
+    const vimeo = "https://vimeo.com/76979871";
+    const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const theme = defineTheme({
+      colors: { background: "#ffffff", foreground: "#0b1020", primary: "#4f46e5", muted: "#5b6478" },
+      fonts: { body: "Inter, Arial, sans-serif" },
+      fontSizes: { body: 16, small: 13 },
+      lineHeights: { body: 1.6 },
+      components: { Menu: { separatorColor: "{colors.muted}" } },
+    });
+    const cases: Array<[string, React.ReactElement, number]> = [
+      // A theme's tokens, which a design doesn't hold: the line height of its text, a Menu's color and size.
+      ["a theme", <Document theme={theme}><Menu items={items} separator="|" style={{ color: token("colors.primary"), fontSize: token("fontSizes.small") }} /><Video src={vimeo} title="Launch" style={{ width: 300 }} /><Video src={youtube} /></Document>, 3],
+      ["a scope's tokens", <Document theme={theme}><Column tokens={{ colors: { primary: "#ff0000" } }}><Menu items={items} style={{ color: token("colors.primary") }} /><Video src={vimeo} title="Launch" /></Column></Document>, 2],
+      // The root's text styles the builder's body has no field for, one at a time and together.
+      ...(["lineHeight", "fontSize", "letterSpacing", "textAlign", "textTransform", "fontStyle"] as const).map((key): [string, React.ReactElement, number] => [
+        `the root's ${key}`,
+        <Document style={{ [key]: { lineHeight: 1.6, fontSize: 18, letterSpacing: 1, textAlign: "right", textTransform: "uppercase", fontStyle: "italic" }[key] }}><Menu items={items} layout="vertical" /><Video src={vimeo} title="Launch" /><Text>Words</Text></Document>,
+        2,
+      ]),
+      // And those it has one for.
+      ["the root's color, font and weight", <Document style={{ color: "#ff0000", fontFamily: "Georgia, serif", fontWeight: 700 }}><Menu items={items} /><Video src={vimeo} title="Launch" /></Document>, 2],
+      // A Column's, which is its blocks in the builder.
+      ["a Column's text styles", <Document><Column style={{ fontSize: 30, textTransform: "uppercase", textAlign: "center", color: "#00aa00", fontFamily: "Georgia, serif", letterSpacing: 2, lineHeight: 2 }}><Menu items={[...items, ...items]} layout="vertical" /><Video src={vimeo} title="Launch" /><Text>Words</Text></Column></Document>, 2],
+      // Where its stack places it, in a Row, in the page header.
+      ["a stack's alignItems", <Document style={{ alignItems: "center", textAlign: "right" }}><Video src={vimeo} title="Launch" /><Menu items={items} /></Document>, 2],
+      ["a Row", <Document style={{ textAlign: "right", fontSize: 20 }}><PageHeader><Menu items={items} /></PageHeader><Row><Column><Video src={vimeo} title="Launch" /></Column><Column style={{ alignItems: "center" }}><Video src={youtube} style={{ width: 100 }} /><Menu items={items} /></Column></Row><Video src={vimeo} title="Tour" /></Document>, 5],
+      // Directly in a Row, where its width, its flex and a share it's limited to are its column's: it comes back in a
+      // Column of that width, without them, and is drawn filling it both times.
+      ...([{ width: "50%" }, { width: 120 }, { maxWidth: "50%" }, { maxWidth: 100 }, { flex: 2 }, {}] as const).map((style): [string, React.ReactElement, number] => [
+        `a Video in a Row with ${JSON.stringify(style)}`,
+        <Document><Row><Video src={youtube} style={style} /><Text>Beside</Text></Row></Document>,
+        1,
+      ]),
+      ["a Menu and a Video in a Row that places its children", <Document><Row style={{ alignItems: "center", textAlign: "center" }}><Menu items={items} /><Video src={vimeo} title="Launch" style={{ maxWidth: 100 }} /></Row></Document>, 2],
+      // A stack that places its children at its start, where fromDesign() puts no Column around the Video.
+      ...(["start", "stretch", "center", "end"] as const).map((alignItems): [string, React.ReactElement, number] => [`a stack's alignItems ${alignItems}`, <Document style={{ alignItems }}><Video src={youtube} style={{ width: 200 }} /></Document>, 1]),
+    ];
+    for (const [name, template, count] of cases) {
+      const first = toDesign(template).design;
+      const read = fromDesign(JSON.parse(JSON.stringify(first)), { displayMode: "document" });
+      expect(read.code.match(/<(Html|Menu|Video)\b/g)?.filter((kind) => kind !== "<Html"), name).toHaveLength(count);
+      expect(everyBlock(first).filter((content) => content.values._drawnFrom), name).toHaveLength(count);
+      expect(read.report, name).toEqual([]);
+      // What the builder draws of each block is what Elements draws of the template that comes back: the same markup.
+      const second = toDesign(read.element).design;
+      expect(everyBlock(second).map((content) => content.values.html), name).toEqual(everyBlock(first).map((content) => content.values.html));
+      expect(second, name).toEqual(first);
+    }
+    // A Row's child comes back without the width its Row took: its Column has it.
+    const inRow = toDesign(<Document><Row><Video src={youtube} style={{ width: "50%" }} /><Text>Beside</Text></Row></Document>).design;
+    expect(blocks(inRow)[0].values._drawnFrom.values.width).toBeUndefined();
+    // Nor is it drawn with a size its Row took: it fills its column, as Elements draws a Row's child in its cell.
+    for (const style of [{ width: "50%" }, { maxWidth: "50%" }, { flex: 2 }]) {
+      const [video] = blocks(toDesign(<Document><Row><Video src={youtube} style={style} /><Text>Beside</Text></Row></Document>).design);
+      expect(video.values.html, JSON.stringify(style)).not.toMatch(/width:50%|flex:2/);
+      expect(JSON.stringify(video.values._drawnFrom.values), JSON.stringify(style)).not.toMatch(/50%|"flex"/);
+    }
+    expect(fromDesign(inRow, { displayMode: "document" }).code).toMatch(/<Column style=\{\{ width: "50%" \}\}>\s*<Video src="[^"]+" \/>/);
+    // The body holds the root's color, font and weight, so a block is drawn in them; not in the root's others.
+    const [menu] = blocks(toDesign(<Document style={{ color: "#ff0000", fontFamily: "Georgia, serif", textTransform: "uppercase", lineHeight: 2 }}><Menu items={items} /></Document>).design);
+    expect(menu.values.html).toMatch(/^<div style="[^"]*color:#f00;font-family:Georgia, serif;[^"]*line-height:1\.5;[^"]*text-transform:none"/);
+  });
+
+  it("writes no HTML block as a page's main content: a design's blocks are parts of one page, which has one at most", () => {
+    const layer = <Layer><Image src={{ src: "https://x.test/a.png", width: 600, height: 200 }} alt="" /><Text>Over</Text></Layer>;
+    const children = [
+      <Menu key="m" items={[{ text: "A", href: "https://a.test" }]} />,
+      <Video key="v" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" />,
+      <Row key="r"><Column><Text>A</Text></Column><Column><Column style={{ backgroundColor: "#eeeeee", padding: 8 }}><Text>B</Text></Column></Column></Row>,
+      layer,
+    ];
+    for (const [root, count] of [[<Document key="d">{children}</Document>, 4], [<Document key="t" theme={defineTheme({ colors: { primary: "#0055ff" } })}>{children}</Document>, 4], [<Page key="p">{children}{layer}</Page>, 3], [<Email key="e">{layer}{layer}</Email>, 2]] as const) {
+      const written = blocks(toDesign(root).design).filter((content) => content.type === "html").map((content) => String(content.values.html));
+      expect(written, String(root.key)).toHaveLength(count);
+      for (const html of written) {
+        // The exported page would hold a <main> for each (a screen reader names each "main"): a <div> each, closed as one.
+        expect(html, String(root.key)).not.toMatch(/<\/?main\b/);
+        if (root.type !== Email) expect(html, String(root.key)).toMatch(/^(?:<style>[^]*?<\/style>)?<div[^>]* style="width:100%;[^]*<\/div>$/);
+      }
+    }
+  });
+
   it("writes a Document's direction on its HTML blocks' markup, so the builder draws a right-to-left one's Menu and Video where Elements does", () => {
     const children = [
       <Menu key="m" items={[{ text: "A", href: "https://a.test" }]} />,
       <Video key="v" src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" style={{ width: 300 }} />,
       <Layer key="l"><Image src={{ src: "https://x.test/a.png", width: 600, height: 200 }} alt="" /><Text>Over</Text></Layer>,
     ];
-    const mains = (template: React.ReactElement): string[] => blocks(toDesign(template).design).map((content) => /<main[^>]*>/.exec(String(content.values.html))![0]);
-    for (const dir of ["rtl", "ltr"] as const) {
+    const mains = (template: React.ReactElement): string[] => blocks(toDesign(template).design).map((content) => /^(?:<style>[^]*?<\/style>)?(<div[^>]*>)/.exec(String(content.values.html))![1]);
+    // "auto" too: each block's direction is then its own text's.
+    for (const dir of ["rtl", "ltr", "auto"] as const) {
       const written = mains(<Document dir={dir}>{children}</Document>);
       expect(written).toHaveLength(3);
-      for (const main of written) expect(main, dir).toMatch(new RegExp(`^<main dir="${dir}"( class="\\w+")? style="width:100%;`));
+      for (const main of written) expect(main, dir).toMatch(new RegExp(`^<div dir="${dir}"( class="\\w+")? style="width:100%;`));
     }
     // None where the Document says none: the builder's own direction is the block's.
-    for (const main of mains(<Document>{children}</Document>)) expect(main).toMatch(/^<main( class="\w+")? style="width:100%;/);
+    for (const main of mains(<Document>{children}</Document>)) expect(main).toMatch(/^<div( class="\w+")? style="width:100%;/);
     // A Page's blocks are as they were.
     const page = toDesign(<Page dir="rtl">{children[2]}</Page>).design;
-    expect(String(blocks(page)[0].values.html)).toMatch(/<main( class="\w+")? style="width:100%;/);
+    expect(String(blocks(page)[0].values.html)).toMatch(/^(?:<style>[^]*?<\/style>)?<div( class="\w+")? style="width:100%;/);
+    // So are an Email's and a Page's with "auto": their blocks hold no direction of their own.
+    for (const template of [<Email dir="auto">{children[2]}</Email>, <Page dir="auto">{children[2]}</Page>]) {
+      const [block] = blocks(toDesign(template).design);
+      expect(block.type).toBe("html");
+      expect(String(block.values.html)).not.toContain(`dir="auto"`);
+    }
     // And it comes back: the Menu and the Video as themselves.
     const { design } = toDesign(<Document dir="rtl">{children}</Document>);
     const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "document" });
@@ -1074,7 +1256,7 @@ describe("toDesign", () => {
       const placedAt = (alignItems: "start" | "center" | "end") => {
         const [video] = blocks(toDesign(<Document><Column style={{ alignItems }}><Video src={src} style={{ width: 300 }} /></Column></Document>).design);
         // The block fills its column, the Video's place, and the Video's 300px in it, where its parent puts it.
-        expect(video.values.html, src).toMatch(/^<main style="width:100%;margin:0 auto;/);
+        expect(video.values.html, src).toMatch(/^<div style="width:100%;margin:0 auto;/);
         return /<div style="align-self:([\w-]+);[^"]*width:300px">/.exec(video.values.html)?.[1];
       };
       expect([placedAt("start"), placedAt("center"), placedAt("end")], src).toEqual(["flex-start", "center", "flex-end"]);
@@ -1092,7 +1274,7 @@ describe("toDesign", () => {
       expect(videos).toHaveLength(row.key === "p" ? 1 : 2);
       for (const video of videos) {
         // The block fills its column (349px of the 698px Row), and nothing in it sets the Video's width again.
-        expect(video.values.html).toMatch(/^<main style="width:100%;margin:0 auto;/);
+        expect(video.values.html).toMatch(/^<div style="width:100%;margin:0 auto;/);
         expect(video.values.html).not.toMatch(/width:(50%|600px)/);
       }
     }
@@ -1101,8 +1283,8 @@ describe("toDesign", () => {
   it("draws a Document's Menu or Video as wide as its column, the one it's written in or one it's moved to, as it fills its place once it's back", () => {
     const video = <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="Launch" />;
     const menu = <Menu items={[{ text: "A", href: "https://a.test" }, { text: "B", href: "https://b.test" }]} />;
-    // What a block's markup opens with: its <main>, and what's first in it.
-    const opening = (content: { values: Values }) => /^(?:<style>[^]*?<\/style>)?(<main[^>]*><div[^>]*>)/.exec(String(content.values.html))![1];
+    // What a block's markup opens with: its page's element, and what's first in it.
+    const opening = (content: { values: Values }) => /^(?:<style>[^]*?<\/style>)?(<div[^>]*><div[^>]*>)/.exec(String(content.values.html))![1];
     const htmls = (design: any) => blocks(design).filter((content) => content.type === "html");
     // A Row whose first Column is `first` wide: its second has what's left of the page's 698px (half of it, by default).
     const beside = (first: number | undefined, child: React.ReactElement) => (
@@ -1113,13 +1295,13 @@ describe("toDesign", () => {
         <Column>{child}</Column>
       </Row>
     );
-    // In half the page, in 150px and in 1px of it (narrower than a page can be), and where there's no room: its <main>
+    // In half the page, in 150px and in 1px of it (narrower than a page can be), and where there's no room: its page's element
     // fills its block, with no width limit, and nothing around it has its place's width.
     for (const first of [undefined, 548, 697, 698]) {
       const { design } = toDesign(<Document>{beside(first, video)}{beside(first, menu)}<Text>Across</Text></Document>);
       expect(htmls(design).map((content) => content.values._drawnFrom.tool), String(first)).toEqual(["video", "menu"]);
       for (const content of htmls(design)) {
-        expect(opening(content), String(first)).toMatch(/^<main style="width:100%;margin:0 auto;/);
+        expect(opening(content), String(first)).toMatch(/^<div style="width:100%;margin:0 auto;/);
         expect(opening(content), String(first)).not.toMatch(/max-width|[;"]width:\d+(px)?[;"]/);
       }
       // Moved to the page's width in the editor (each block as it was, in the last row's one column), it comes back as
@@ -1142,10 +1324,10 @@ describe("toDesign", () => {
     );
     const kept = htmls(toDesign(<Document>{beside(undefined, box)}{beside(undefined, layer)}{beside(548, box)}</Document>).design);
     expect(kept.map((content) => content.values._drawnFrom)).toEqual([undefined, undefined, undefined]);
-    expect(kept.map((content) => /^<main style="width:100%;(max-width:\d+px);/.exec(opening(content))?.[1])).toEqual(["max-width:349px", "max-width:349px", "max-width:200px"]);
+    expect(kept.map((content) => /^<div style="width:100%;(max-width:\d+px);/.exec(opening(content))?.[1])).toEqual(["max-width:349px", "max-width:349px", "max-width:200px"]);
     expect(opening(kept[2])).toMatch(/<div style="[^"]*;width:150px">$/);
     // So does a Page's box, as before.
-    expect(opening(htmls(toDesign(<Page>{beside(undefined, box)}</Page>).design)[0])).toMatch(/^<main style="width:100%;max-width:600px;/);
+    expect(opening(htmls(toDesign(<Page>{beside(undefined, box)}</Page>).design)[0])).toMatch(/^<div style="width:100%;max-width:600px;/);
   });
 
   it("draws a themed Document's Video, in the root's theme and a Section's tokens, at its variant's width", () => {
@@ -1167,13 +1349,37 @@ describe("toDesign", () => {
     expect(sized.values.html).toMatch(/<div style="[^"]*width:200px"><div style="display:grid;[^"]*"><div [^>]*><a /);
   });
 
-  it("converts a Document's custom elements nested in each other as before, a Video one renders its player there", () => {
-    const Inner = component({ type: "acme.Inner", label: "Inner", props: {}, render: () => <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" /> });
+  it("draws the Video a Document's custom element renders as its thumbnail too, as the same Video written there is; a Page's stays its player", () => {
+    const youtube = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const theme = defineTheme({ components: { Video: { width: "50%" }, Column: { backgroundColor: "#eeeeee" }, Link: { color: "#ff0000" } } });
+    const Inner = component({ type: "acme.Inner", label: "Inner", props: {}, render: () => <Video src={youtube} title="Launch" /> });
     const Outer = component({ type: "acme.Outer", label: "Outer", props: {}, render: () => <Column style={{ padding: 8 }}><Inner /></Column> });
-    const { design } = toDesign(<Document><Outer /><Inner /></Document>);
-    const html = blocks(design).map((content) => String(content.values.html)).join("");
-    // Core expands a custom element when it draws it, after toDesign() has printed the template's own Videos.
-    expect(html.match(/<iframe/g)?.length).toBe(2);
+    const Tour = component({ type: "acme.Tour", label: "Tour", props: {}, render: () => <Video src="https://vimeo.com/76979871" title="Tour" /> });
+    const htmlOf = (root: React.ReactElement) => blocks(toDesign(root).design).map((content) => String(content.values.html));
+    const [nested, alone, tour] = htmlOf(<Document><Outer /><Inner /><Tour /></Document>);
+    const thumbnail = /<a [^>]*href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ"[^>]*><img [^>]*src="https:\/\/img\.youtube\.com\/vi\/dQw4w9WgXcQ\/0\.jpg"[^>]*alt="Launch"/;
+    for (const html of [nested, alone]) {
+      // No player, which a PDF draws as an empty box: the thumbnail, linked, with the play icon letting clicks through.
+      expect(html).not.toContain("<iframe");
+      expect(html).toMatch(thumbnail);
+      expect(html).toMatch(/<img src="data:image\/svg\+xml,[^"]*" alt="" [^>]*style="pointer-events:none;/);
+    }
+    // A Vimeo video's thumbnail can't be found: a link with its title.
+    expect(tour).not.toContain("<iframe");
+    expect(tour).toMatch(/<a [^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*>Tour<\/a>/);
+    // As the same Video written in the template is drawn in the same place, with the template's theme or none.
+    const written = <Video src={youtube} title="Launch" />;
+    const inBox = (child: React.ReactElement) => <Layer><Text>Under</Text><Column style={{ padding: 8 }}>{child}</Column></Layer>;
+    for (const props of [{}, { theme }]) {
+      const [rendered] = htmlOf(<Document {...props}>{inBox(<Inner />)}</Document>).filter((html) => html.includes("youtube"));
+      const [direct] = htmlOf(<Document {...props}>{inBox(written)}</Document>).filter((html) => html.includes("youtube"));
+      expect(rendered).toMatch(thumbnail);
+      expect(rendered).toBe(direct);
+      // The theme's Video is half its place's width, and so is its thumbnail.
+      expect(rendered.includes("width:50%")).toBe("theme" in props);
+    }
+    // A Page plays it, in a custom element as anywhere.
+    expect(htmlOf(<Page><Outer /><Inner /></Page>).join("").match(/<iframe/g)).toHaveLength(2);
   });
 
   it("draws a Document's Video inside another HTML block as its thumbnail too, not a player; a Page's stays its player", () => {
@@ -2985,7 +3191,7 @@ describe("what the builder can't hold", () => {
       expect(onPhones, `${phone}`).toMatch(/\{font-size:30px!important/);
       expect(html, `${phone}`).not.toMatch(/@media \(max-width: 3\d\dpx\)/);
       // Its 300px content as wide as its column there, where the columns stack.
-      const capped = /(?:<table|<main)[^>]*class="(\w+)"[^>]*style="(?:width:100%;)?max-width:300px/.exec(html)?.[1];
+      const capped = /(?:<table|<div)[^>]*class="(\w+)"[^>]*style="(?:width:100%;)?max-width:300px/.exec(html)?.[1];
       expect(onPhones, `${phone}`).toContain(`.${capped}{max-width:none!important}`);
     }
     // In a column narrower than a page can be (100px), the box it's drawn in fills its column there too.

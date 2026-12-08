@@ -1,7 +1,7 @@
 /**
  * What no tool shows (a Layer, an Svg, a Table, a box in a column, a custom element, a Document's Menu or Video):
  * the new engine's own markup for it, in an HTML block of the builder's. It can be moved, duplicated or deleted there,
- * not edited; it comes back as an `Html` block, but a Document's Menu or Video, which comes back as itself while its
+ * and no tool edits it (the builder's HTML field shows its markup); it comes back as an `Html` block, but a Document's Menu or Video, which comes back as itself while its
  * markup and the values it carries aren't changed (drawn-from.ts). The builder's document mode draws one from editor
  * 1.544.0.
  */
@@ -19,6 +19,9 @@ type Sides = { top: number; right: number; bottom: number; left: number };
 export function lockedHtml(node: Node, width: number, root: Node, components: unknown, around: Sides, inherited: Record<string, Json> = {}, where: Where = {}): Block {
   return { ...block("html"), values: { html: renderSubtree(node, width, root, components, inherited, where), containerPadding: cssSides(around) } };
 }
+
+/** The root's text styles the builder's body holds, which come back on the root: its color, font and weight. */
+const BODY_TEXT = ["color", "fontFamily", "fontWeight"];
 
 /** Where a node is in its template, which its markup drawn on its own keeps. */
 export interface Where {
@@ -43,13 +46,20 @@ export interface Where {
   /**
    * It's read back as itself (a Document's Menu or Video), and then fills its place as any Menu or Video does: its
    * block has no width of its own either, so in a column an editor user moves it to the builder draws it as wide as
-   * Elements will.
+   * Elements will. And it's drawn in the text styles it's read back in: the root's that the builder's body holds (its
+   * color, font and weight), not the root's others nor its ancestors', which don't come back around it (a text block
+   * holds them itself; its tool's values hold a Menu's font, size, weight and letter spacing, tools.ts). So the builder
+   * draws it as Elements draws what fromDesign() returns, and that template is written as the same design again.
    */
   fills?: boolean;
 }
 
 /** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet. */
-function renderSubtree(node: Node, width: number, root: Node, components: unknown, inherited: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, fills }: Where): string {
+function renderSubtree(node: Node, width: number, root: Node, components: unknown, given: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, fills }: Where): string {
+  const inherited = fills ? {} : given;
+  // Nor in its theme's tokens, which a design doesn't hold: its own styles hold their values already (the theme is
+  // merged in), and the template that comes back has those.
+  if (fills) [theme, scopes] = [undefined, []];
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
@@ -77,13 +87,16 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // The root's text styles, not its background: the builder draws the body's color, and its rows' and columns', behind
   // the block, so the block painting the body's over them would hide a Section's own. Nor its alignItems, which places
   // the root's own children only: the stack the block is in gives it its place (`alignItems`, above).
-  const { backgroundColor: _, alignItems: _alignItems, ...rootStyle } = root.style ?? {};
+  const { backgroundColor: _, alignItems: _alignItems, ...rootText } = root.style ?? {};
+  const rootStyle = fills ? Object.fromEntries(Object.entries(rootText).filter(([key]) => BODY_TEXT.includes(key))) : rootText;
   // Its root's direction, which its text and its place in its stack run in (a Document's too: it's drawn as a Page).
-  const dir: Record<string, Json> = root.props?.dir === "rtl" || root.props?.dir === "ltr" ? { dir: root.props.dir } : {};
-  const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
+  // A Document's "auto" too: each block's is then its own text's, as the page's is its text's.
   const document = root.type === "Document";
-  // A Document's PDF can't play a video: each Video in the block as a PDF can show it, in the Video's place. (Its
-  // theme is merged in already; one a custom element renders is its player, as before: core expands it, after this.)
+  const dir: Record<string, Json> = root.props?.dir === "rtl" || root.props?.dir === "ltr" || (document && root.props?.dir === "auto") ? { dir: root.props.dir } : {};
+  const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
+  // A Document's PDF can't play a video: each Video in the block as a PDF can show it, in the Video's place (its theme
+  // is merged in already). So is one a custom element renders, which the template doesn't hold: core expands it, after
+  // this, and gives what it renders to `rendered`.
   const shown = document ? printVideos(page) : page;
   // A Document is of one size whatever the window, and so is its block (`fixed`): no phone rules, which a narrow page
   // or window would switch on (a Menu's separators hidden at 480px of content). And its play icons let clicks through
@@ -91,17 +104,19 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // in the block is never read for it.
   const part = {
     ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}),
-    ...(document ? { fixed: true, clicksThrough: PLAY_ICON_SRC } : {}),
+    ...(document ? { fixed: true, clicksThrough: PLAY_ICON_SRC, rendered: printVideos } : {}),
     ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}),
   };
-  const { head, body } = renderTemplate(theme ? { root: shown, theme, merged: true } : { root: shown }, { components: components as never, ...part });
+  const { head, body } = renderTemplate(theme ? { root: shown, theme, merged: true } : { root: shown }, { components: components as never }, part);
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
   // A Document's has its direction too (the page writer puts it on <html>, which a block has none of), so the builder
   // draws a right-to-left one's block as Elements does whatever direction the builder itself runs in.
   // What fills its place isn't kept to the page's width either: its <main>'s first declaration, left out.
+  // And it's a <div> in its block: a design's blocks are parts of one page, which has one main content at most, not
+  // one for each block (what the builder exports would name several to a screen reader).
   const opening = fills ? /^<main( class="[^"]*")? style="(?:max-width:\d+px;)?/ : /^<main( class="[^"]*")? style="/;
-  const filled = body.replace(opening, `<main${document && dir.dir ? ` dir="${dir.dir}"` : ""}$1 style="width:100%;`);
+  const filled = opening.test(body) ? body.replace(opening, `<div${document && dir.dir ? ` dir="${dir.dir}"` : ""}$1 style="width:100%;`).replace(/<\/main>$/, "</div>") : body;
   return withParagraphMargin(style + filled, "margin-top:1em;margin-bottom:1em");
 }
 

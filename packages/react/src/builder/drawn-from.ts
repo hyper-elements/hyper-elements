@@ -4,10 +4,11 @@
  * markup and one of those values. The builder keeps values its tools don't show, as it keeps hidden properties.
  * fromDesign() reads the block back as the Menu or Video while both are as toDesign() wrote them, and as an Html block
  * once either is changed. White space at the markup's ends isn't a change: a key in the builder's HTML field adds it
- * (Enter after the last tag), and nothing is drawn for it. Nor is an empty value kept another way: a store can keep ""
- * as null, or leave it out, and the builder's readers read the three alike. The hashes tell a change, they don't stop
- * one: a design made by hand can carry values that aren't its markup's, so what comes back is held to what a menu or
- * video block of the builder's could give.
+ * (Enter after the last tag), and nothing is drawn for it; nor is a line break written another way (the field writes a
+ * Windows one as a plain one). Nor are the usual things a store does to a value (`comparable`): an empty one ("", an
+ * empty list or object) kept as null or left out, a string's ends trimmed, its line breaks written another way. What's
+ * read is the values as the design holds them, a trimmed string as trimmed. The hashes tell a change, they don't stop one: a design made by hand can carry values that aren't its
+ * markup's, so what comes back is held to what a menu or video block of the builder's could give.
  */
 import { merge } from "./hide";
 import { problemsOf } from "./check";
@@ -35,8 +36,9 @@ const wordsOrNone = (value: unknown) => value === undefined || typeof value === 
  */
 const READABLE: Record<string, (values: Values) => boolean> = {
   menu: (values) =>
-    Array.isArray(obj(values.menu).items) &&
-    (obj(values.menu).items as unknown[]).every((item) => {
+    // No list is no items: a store can leave an empty one out, and the menu reader reads none then.
+    (obj(values.menu).items === undefined || Array.isArray(obj(values.menu).items)) &&
+    ((obj(values.menu).items ?? []) as unknown[]).every((item) => {
       const link = obj(item).link;
       const held = link && typeof link === "object" ? (link as Values).values : undefined;
       return wordsOrNone(obj(item).text) && !!held && typeof held === "object" && !Array.isArray(held) && wordsOrNone((held as Values).href);
@@ -58,7 +60,9 @@ const SPACE = " \t\n\f\r";
  * Markup without the white space at its ends, which draws nothing there: what's hashed of a block's markup. Walked
  * from each end, not matched: a design made by hand can hold any run of it.
  */
-function withoutEndSpace(html: string): string {
+function withoutEndSpace(given: string): string {
+  // A line break is one however it's written: the builder's HTML field writes a Windows one (CR LF) as LF at any key.
+  const html = given.replace(/\r\n?/g, "\n");
   let start = 0;
   let end = html.length;
   while (start < end && SPACE.includes(html[start])) start++;
@@ -70,24 +74,46 @@ function withoutEndSpace(html: string): string {
 const inOrder = (value: unknown): unknown =>
   Array.isArray(value) ? value.map(inOrder) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, inOrder((value as Values)[key])])) : value;
 
-/** An empty value: none, null or "". A store can keep one as another, and the builder's readers read the three alike. */
-const isEmpty = (value: unknown) => value === undefined || value === null || value === "";
+/** An empty value: none, null, "", or a list or an object with nothing in it. A store can keep one as another, or leave it out, and the builder's readers read them alike. */
+const isEmpty = (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "object" && Object.keys(value).length === 0);
 
 /**
- * A value without its empty ones: an object's are left out, and a list's are null, so the rest keep their places.
- * What's compared and what's read of what a block carries, so a store's own way with an empty value changes neither:
- * "" kept as null (a framework's default for what a form sends), or left out.
+ * A value without its empty ones: an object's are left out, and a list's are null, so the rest keep their places; a
+ * list or an object left with nothing is empty itself. What's compared and what's read of what a block carries, so a
+ * store's own way with an empty value changes neither: "" kept as null (a framework's default for what a form sends),
+ * or left out, as an empty list is by a store that keeps none.
  */
-const withoutEmpty = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map((held) => (isEmpty(held) ? null : withoutEmpty(held)))
-    : value && typeof value === "object"
-      ? Object.fromEntries(
-          Object.entries(value)
-            .filter(([, held]) => !isEmpty(held))
-            .map(([key, held]) => [key, withoutEmpty(held)])
-        )
-      : value;
+const withoutEmpty = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map((held) => kept(held) ?? null);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([key, held]) => [key, kept(held)] as const)
+      .filter(([, held]) => held !== undefined)
+  );
+};
+
+/** A value without its empty ones, or none where it's empty then. */
+const kept = (value: unknown): unknown => {
+  const held = withoutEmpty(value);
+  return isEmpty(held) ? undefined : held;
+};
+
+/** What a backend that trims a request's strings takes off their ends: white space, and with it a zero-width space, a left-to-right mark and a NUL (Laravel's TrimStrings). */
+const TRIMMED = /^[\s\u200b\u200e\0]+|[\s\u200b\u200e\0]+$/g;
+
+/**
+ * A value as it's compared: each string without what a store may change of it and the builder's readers read alike,
+ * the white space at its ends and how its line breaks are written. Only compared: what's read is the string as held.
+ */
+const comparable = (value: unknown): unknown =>
+  typeof value === "string"
+    ? value.replace(/\r\n?/g, "\n").replace(TRIMMED, "")
+    : Array.isArray(value)
+      ? value.map(comparable)
+      : value && typeof value === "object"
+        ? Object.fromEntries(Object.entries(value).map(([key, held]) => [key, comparable(held)]))
+        : value;
 
 /** Deeper than a tool's values go by far (a menu's are six levels, down to an item's link's own): values nested deeper aren't toDesign()'s. */
 const DEEPEST = 16;
@@ -96,10 +122,11 @@ const DEEPEST = 16;
 const deeper = (value: unknown, levels: number): boolean => !!value && typeof value === "object" && (levels === 0 || Object.values(value).some((held) => deeper(held, levels - 1)));
 
 /**
- * A hash of the values a block carries for its tool, without the empty ones: what tells values changed since
- * toDesign() wrote them. (Values nested too deep to be a tool's aren't walked: a block read is checked for them first.)
+ * A hash of the values a block carries for its tool, as they're compared and without the empty ones, in one order:
+ * what tells values changed since toDesign() wrote them, whatever a store did that the readers read alike. (Values
+ * nested too deep to be a tool's aren't walked: a block read is checked for them first.)
  */
-const valuesHash = (tool: string, values: Values): string => hashOf(JSON.stringify([tool, inOrder(withoutEmpty(values))]));
+const valuesHash = (tool: string, values: Values): string => hashOf(JSON.stringify([tool, inOrder(withoutEmpty(comparable(values)))]));
 
 /** A block's values but those every block has (its place's spacing, its id, its hiding): its tool's own, phone ones too. */
 const toolsOwn = (values: Values): Values => Object.fromEntries(Object.entries(values).filter(([key]) => key === "_override" || !CONTENT.includes(key)));
