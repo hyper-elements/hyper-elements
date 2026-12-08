@@ -10,7 +10,7 @@
  */
 import type { Json, Node } from "@hyper-elements/core";
 import { readHidden } from "./hide";
-import { border as readBorderSides, color, font, fontWeight, givenId, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
+import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque, writtenId } from "./table";
 import { readText, wordsOf } from "./text";
@@ -332,7 +332,7 @@ export function readTable(values: Values, context: Context): Node[] {
     borderCollapse: lined ? "collapse" : undefined,
     ...hiddenStyle,
   });
-  const node = make("Table", { id: givenId(values), props: hidden.props, style, mobile: hidden.mobile, children });
+  const node = make("Table", { id: context.id(values), props: hidden.props, style, mobile: hidden.mobile, children });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 

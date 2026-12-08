@@ -173,15 +173,6 @@ export function serviceTag(text: string): boolean {
 export const holdsKept = (text: string): boolean => text.includes("\uFDD0");
 
 /**
- * An id its author gave a row, column or block (legacy writes it; the ids it numbers itself aren't written), without
- * what would end its attribute.
- */
-export function givenId(values: Values): string | undefined {
-  const id = values._meta?.htmlID;
-  return typeof id === "string" && id && !/^u_(row|column|body|content_[a-z0-9_]+)_?\d*$/.test(id) ? id.replace(/["'<>&`\s\u0000-\u001f\u007f]/g, "") || undefined : undefined;
-}
-
-/**
  * Where a block, column or row is hidden: on desktop, or on phones, by its overrides (legacy reads only these: a flat
  * `hideDesktop` or `hideMobile` in its values hides nothing).
  */

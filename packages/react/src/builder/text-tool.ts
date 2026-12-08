@@ -5,7 +5,7 @@
  * Html block of its markup.
  */
 import { Heading as HeadingDefinition, type Json, type Node } from "@hyper-elements/core";
-import { color, fontWeight, font, givenId, hidden as hiddenOn, linkStyleOf, serviceTag, sides, some, styled, type Sides, type Values } from "./read-values";
+import { color, fontWeight, font, hidden as hiddenOn, linkStyleOf, serviceTag, sides, some, styled, type Sides, type Values } from "./read-values";
 import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
@@ -42,7 +42,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   if (serviceTag(html)) left.push("an email service's tag, kept as written");
   const containerPadding = sides(values.containerPadding ?? "10px") ?? ZERO;
   const phonePadding = sides(obj(obj(values._override).mobile).containerPadding);
-  const id = givenId(values);
+  const id = context.id(values);
   const props = defined({ ...(level && level !== 1 ? { level } : {}), dir: str(values.textDirection), ...hidden.props });
   const visibility = { ...hiddenOn(values), ...hidden.hidden };
   // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.

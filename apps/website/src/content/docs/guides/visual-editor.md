@@ -129,6 +129,8 @@ The space between blocks comes back as padding too. A `Column` with `gap: 16` co
 </Column>
 ```
 
+Ids come back where something can use them. An id the builder numbers itself (`u_content_text_1`) comes back only where the builder design refers to it, in a link, a selector or a script. A row's or a tool's anchor is its id where it has none of its own. An id a template doesn't take, such as `9intro`, becomes one it does (`id-9intro`), and the design's links to it change with it. The report says so.
+
 ### Untrusted builder designs: `toSafeHtml`
 
 A builder design's markup comes back as it is. If your builder designs can hold content you don't trust, pass your sanitizer as `toSafeHtml`, a function from an HTML string to a safe one. Every builder HTML block's markup, and every text's before it's read, goes through it:

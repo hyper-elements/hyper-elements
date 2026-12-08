@@ -8,6 +8,7 @@ import { BodyDefaults, PageMargins } from "./tool-defaults";
 import { color, fontWeight, font, px, serviceTag, type Sides, type Values } from "./read-values";
 import type { Context } from "./blocks";
 import { readHidden } from "./hide";
+import { designIds, withRenamedLinks } from "./ids";
 import { withoutMalformed } from "./malformed";
 import { note } from "./report";
 import { readRow } from "./rows";
@@ -26,6 +27,7 @@ const SIZES = new Set(["A3", "A4", "A5", "Letter", "Legal", "Tabloid"]);
 
 export function readDesign(given: unknown, displayMode: DisplayMode | undefined, report: string[], toSafeHtml?: (html: string) => string): Node {
   const design = withoutMalformed(given, report);
+  const ids = designIds(obj(design), report);
   const body = obj(obj(design).body);
   if (!Object.keys(body).length) report.push("the design has no body: an empty template");
   // A value the body doesn't have is the builder's default, as it gives it.
@@ -49,6 +51,7 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
     safe: (html) => (toSafeHtml ? toSafeHtml(html) : html),
     document: mode === "document",
     say: (message, code) => note(report, where, message, code),
+    id: ids.of,
   });
   const children: Child[] = [];
   const place = (list: unknown[], part: string) => list.flatMap((row, r) => readRow(obj(row), `${part}[${r}]`, { context, body: values, document: mode === "document", part: mode === "document" && part !== "rows" }));
@@ -75,7 +78,7 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   if (webFonts.length) report.push(`body: ${webFonts.join(", ")}: web fonts the builder loads from a stylesheet, which a root doesn't take (its fonts are font files): left out, so text shows in the next font of its stack`);
   const tags = [...new Set(wordsIn(all, 12).flatMap((text) => [...text.matchAll(/\[\[\s*[\w.-]+\s*\]\]/g)].map((match) => match[0])))];
   if (tags.length) note(report, "body", `${tags.join(", ")}: design tags are filled in by the builder, from what it's given: written as they are`, "builder/written-otherwise");
-  return { ...root, children };
+  return withRenamedLinks({ ...root, children }, ids.renamed);
 }
 
 /** The root, from the body's values. */

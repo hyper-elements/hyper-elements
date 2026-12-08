@@ -558,7 +558,6 @@ describe("an edit this adapter's review found lost", () => {
     const row = (design: any) => design.body.rows[0].values;
     const block = (design: any) => design.body.rows[0].columns[0].contents[0].values;
     expect(said((d) => (row(d).backgroundImage = { url: "https://x.test/bg.png", fullWidth: true, repeat: "no-repeat", size: "cover", position: "center" }))).toEqual(["rows[0]: its background image isn't one Elements draws: left out"]);
-    expect(said((d) => (row(d).anchor = "section-1"))).toEqual(["rows[0]: its anchor isn't read: links to it go nowhere"]);
     expect(said((d) => (row(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]: its display condition.*shown to everyone$/)]);
     expect(said((d) => (block(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]\.columns\[0\]\.contents\[0\]: its display condition/)]);
     expect(said((d) => (block(d)._languages = { fr: { text: "<p>Bonjour</p>", textJson: "{}" }, "pt-BR": { text: "<p>Olá</p>" } }))).toEqual(["rows[0].columns[0].contents[0]: its translations (fr, pt-BR) aren't read: only its own text is"]);

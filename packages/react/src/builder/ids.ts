@@ -1,5 +1,8 @@
 /** Ids a template can hold: a block duplicated in the builder keeps its id once, the others get the first free number after it. */
-import type { Node } from "@hyper-elements/core";
+import type { Json, Node } from "@hyper-elements/core";
+import type { Values } from "./read-values";
+import { obj } from "./reading";
+import { note } from "./report";
 
 export function uniqueIds(root: Node): Node {
   const taken = new Set<string>();
@@ -22,5 +25,123 @@ export function uniqueIds(root: Node): Node {
     }
     return { ...node, ...(id !== undefined ? { id } : {}), ...(node.children ? { children: node.children.map((child) => (typeof child === "string" ? child : visit(child))) } : {}) };
   };
+  return visit(root);
+}
+
+/** An id the builder numbers itself (its rows', columns', blocks' and body's): a template has no use for one nothing refers to. */
+const NUMBERED = /^u_(row|column|body|content_[a-z0-9_]+)_?\d*$/;
+/** An id a template takes: a letter, then letters, digits, `-` and `_`. */
+const VALID = /^[A-Za-z][\w-]*$/;
+
+/** The ids of a design's rows, columns and blocks in the template, and the links to change with them. */
+export interface DesignIds {
+  /** An item's id in the template, from its values: its own, else its anchor. */
+  of(values: Values): string | undefined;
+  /** A link's target where the id it points to is another in the template (`9intro` is `id-9intro`). */
+  renamed: Map<string, string>;
+}
+
+/**
+ * Each item's id as a template holds it. One the builder numbered (`u_content_text_1`) is kept only where something in
+ * the design refers to it (a link, a selector, a script), as it writes none in an email; any other is kept. An item's
+ * anchor, which the builder writes as a link target before it, is its id where it has none of its own. An id a template
+ * doesn't take is changed into one it does, and links to it with it: said.
+ */
+export function designIds(design: Values, report: string[]): DesignIds {
+  const body = obj(design.body);
+  const arr = (value: unknown): unknown[] => (Array.isArray(value) ? Array.from(value) : []);
+  const items: Array<[string, Values]> = [];
+  for (const part of ["headers", "rows", "footers"]) {
+    arr(body[part]).forEach((row, r) => {
+      items.push([`${part}[${r}]`, obj(obj(row).values)]);
+      arr(obj(row).columns).forEach((column, c) => {
+        items.push([`${part}[${r}].columns[${c}]`, obj(obj(column).values)]);
+        arr(obj(column).contents).forEach((content, i) => items.push([`${part}[${r}].columns[${c}].contents[${i}]`, obj(obj(content).values)]));
+      });
+    });
+  }
+  // What the design refers to: an id the builder numbered, anywhere but in an item's own id.
+  const referred = new Set<string>();
+  const stack: unknown[] = [design];
+  while (stack.length) {
+    const value = stack.pop();
+    if (typeof value === "string") for (const match of value.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
+    else if (value && typeof value === "object") for (const [key, held] of Object.entries(value)) if (key !== "_meta") stack.push(held);
+  }
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  const own = (values: Values) => {
+    const id = text(obj(values._meta).htmlID);
+    return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
+  };
+  const anchor = (values: Values) => text(values.anchor);
+  const owned = new Set(items.map(([, values]) => own(values)).filter((id): id is string => !!id && VALID.test(id)));
+  const taken = new Set([...owned, ...items.map(([, values]) => anchor(values)).filter((id): id is string => !!id && VALID.test(id))]);
+  /** Each id a template doesn't take, by the one it does (none where nothing of it is left). */
+  const changed = new Map<string, string | undefined>();
+  const renamed = new Map<string, string>();
+  const valid = (id: string) => {
+    if (VALID.test(id)) return id;
+    if (!changed.has(id)) {
+      const word = id.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "");
+      const base = word && !/^[A-Za-z]/.test(word) ? `id-${word}` : word;
+      let made = base;
+      for (let n = 2; made && taken.has(made); n++) made = `${base}-${n}`;
+      if (made) {
+        taken.add(made);
+        renamed.set(id, made);
+      }
+      changed.set(id, made || undefined);
+    }
+    return changed.get(id);
+  };
+  const of = (values: Values) => {
+    const id = own(values);
+    const name = anchor(values);
+    return (id === undefined ? undefined : valid(id)) ?? (name === undefined ? undefined : valid(name));
+  };
+  for (const [where, values] of items) {
+    const id = own(values);
+    const name = anchor(values);
+    const kept = id === undefined ? undefined : valid(id);
+    for (const [what, given] of [["id", id], ["anchor", kept ? undefined : name]] as const) {
+      if (given === undefined || VALID.test(given)) continue;
+      const made = valid(given);
+      if (made) note(report, where, `its ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise");
+      else report.push(`${where}: its ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`);
+    }
+    // An anchor beside an id of its own (the builder writes both): links to it go to that id.
+    if (name && kept && name !== kept) {
+      if (!owned.has(name)) renamed.set(name, kept);
+      note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
+    }
+  }
+  const bodyId = text(obj(obj(body.values)._meta).htmlID);
+  if (bodyId && (!NUMBERED.test(bodyId) || referred.has(bodyId))) report.push(`body: its id ${JSON.stringify(bodyId)} isn't written: a root has no id in Elements: left out`);
+  return { of, renamed };
+}
+
+/** The template with its links to a renamed id (a link's `#9intro`, an Html block's `href="#9intro"`) going to its new one. */
+export function withRenamedLinks(root: Node, renamed: ReadonlyMap<string, string>): Node {
+  if (!renamed.size) return root;
+  const target = (fragment: string) => {
+    let decoded = fragment;
+    try {
+      decoded = decodeURIComponent(fragment);
+    } catch {}
+    return renamed.get(fragment) ?? renamed.get(decoded);
+  };
+  /** A value with its links (each `href` in it) going to the renamed ids. */
+  const value = (held: Json, href: boolean): Json => {
+    if (typeof held === "string") return href && held.startsWith("#") && target(held.slice(1)) ? `#${target(held.slice(1))}` : held;
+    if (Array.isArray(held)) return held.map((item) => value(item, false));
+    if (held && typeof held === "object") return Object.fromEntries(Object.entries(held).map(([key, item]) => [key, value(item, key === "href")]));
+    return held;
+  };
+  const markup = (html: string) => html.replace(/(\bhref\s*=\s*)(["'])#([^"']*)\2/gi, (all, before: string, quote: string, fragment: string) => (target(fragment) ? `${before}${quote}#${target(fragment)}${quote}` : all));
+  const visit = (node: Node): Node => ({
+    ...node,
+    ...(node.props ? { props: Object.fromEntries(Object.entries(node.props).map(([key, held]) => [key, node.type === "Html" && key === "html" && typeof held === "string" ? markup(held) : value(held, key === "href")])) } : {}),
+    ...(node.children ? { children: node.children.map((child) => (typeof child === "string" ? child : visit(child))) } : {}),
+  });
   return visit(root);
 }

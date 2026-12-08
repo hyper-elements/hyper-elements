@@ -7,7 +7,7 @@
  */
 import type { Json, Node } from "@hyper-elements/core";
 import { ColumnDefaults, RowDefaults } from "./tool-defaults";
-import { color, givenId, hidden as hiddenOn, sides, some, type Sides, type Values } from "./read-values";
+import { color, hidden as hiddenOn, sides, some, type Sides, type Values } from "./read-values";
 import { readRadius } from "./reading";
 import { readBlock, type Context, type Slot } from "./blocks";
 import { readHidden } from "./hide";
@@ -74,10 +74,9 @@ function phoneOf(columnValues: Values): Record<string, Json> {
 }
 
 /** A column as a Column: its id, its share, its box and padding, its phone values and hiding. */
-function columnOf(columnValues: Values, children: Node[], share: string | undefined, say: (message: string) => void): Node {
+function columnOf(columnValues: Values, children: Node[], share: string | undefined, say: (message: string) => void, id: string | undefined): Node {
   const hidden = readHidden("column", "Column", columnValues, say);
   const phone = { ...phoneOf(columnValues), ...hidden.mobile };
-  const id = givenId(columnValues);
   const radius = readRadius(columnValues.borderRadius);
   if (radius === undefined && columnValues.borderRadius) say(`a column's border radius ${JSON.stringify(columnValues.borderRadius)} isn't one Elements draws: left out`);
   const style = defined({
@@ -134,6 +133,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   const values = { ...RowDefaults, ...obj(row.values) } as Values;
   const columns = arr(row.columns).map(obj).map((column) => ({ ...column, values: { ...ColumnDefaults, ...obj(column.values) } }));
   const say = at.context(where).say;
+  const idOf = at.context(where).id;
   if (!columns.length) {
     say("a row with no columns: left out", "builder/block-left-out");
     return [];
@@ -146,7 +146,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   const rowStyle = defined({ backgroundColor: color(values.columnsBackgroundColor), ...(alignItems && alignItems !== "start" ? { alignItems } : {}), ...rowOwn });
   const layout = columns.length > 1 || Object.keys(rowStyle).length > 0;
   // (A row with an id of its own is a Section, which holds it.)
-  const band = !!(givenId(values) && !layout) || color(values.backgroundColor) !== undefined || sectionBorder !== undefined;
+  const band = !!(idOf(values) && !layout) || color(values.backgroundColor) !== undefined || sectionBorder !== undefined;
   const padding = sides(values.padding) ?? ZERO;
   // Its padding on phones, where it's another.
   const given = sides(obj(obj(values._override).mobile).padding);
@@ -166,8 +166,8 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
       const total = cells.reduce((sum, cell) => sum + cell, 0);
       const shares = columns.length > 1 && total > 0 && cells.length === columns.length;
       if (columns.length > 1 && !shares) say("its columns' widths can't be read: they share the row equally", "builder/written-otherwise");
-      const id = givenId(values);
-      const children = columns.map((column, c) => columnOf(obj(column.values), blocks[c], shares ? `${Math.round((cells[c] / total) * 10000) / 100}%` : undefined, say));
+      const id = idOf(values);
+      const children = columns.map((column, c) => columnOf(obj(column.values), blocks[c], shares ? `${Math.round((cells[c] / total) * 10000) / 100}%` : undefined, say, idOf(obj(column.values))));
       const row = stretched(children, stacks);
       const mobile = { ...rowHidden.mobile, ...row.mobile, ...(phonePadding && !band ? { padding: phonePadding } : {}) };
       return [
@@ -181,7 +181,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
         },
       ];
     }
-    const column = columnOf(obj(columns[0].values), blocks[0], undefined, say);
+    const column = columnOf(obj(columns[0].values), blocks[0], undefined, say, idOf(obj(columns[0].values)));
     const space = band ? ZERO : padding;
     // The row's padding on phones, where no band holds it.
     const phone = band ? undefined : phonePadding;
@@ -202,7 +202,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   const banded = (nodes: Node[]): Node[] => {
     const visibility = hiddenOn(values);
     if (!band) return visibility ? nodes.map((node) => ({ ...node, hidden: { ...node.hidden, ...visibility } })) : nodes;
-    const id = givenId(values);
+    const id = idOf(values);
     const style = defined({ backgroundColor: color(values.backgroundColor), border: sectionBorder, padding: some(padding) });
     return [{ type: at.part ? "Column" : "Section", ...(id ? { id } : {}), style, ...(phonePadding ? { mobile: { padding: phonePadding } } : {}), ...(visibility ? { hidden: visibility } : {}), children: nodes }];
   };

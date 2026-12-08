@@ -9,7 +9,7 @@ import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDef
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
 import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
-import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
+import { color, fontWeight, font, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
@@ -72,7 +72,7 @@ function button(values: Values, context: Context): Node[] {
   tagged(rich.html, "its label", context.say);
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
-  const node = make("Button", { id: givenId(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags) });
+  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags) });
   return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -108,7 +108,7 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
   const node = make("Image", { props: defined({ src: asset, ...(alt ? { alt } : {}), ...hidden.props }), style, mobile });
   const href = link(values.action, context.say);
   const linked = href ? make("Link", { props: { href }, children: [node] }) : node;
-  const withId = givenId(values) ? { ...linked, id: givenId(values) } : linked;
+  const withId = context.id(values) ? { ...linked, id: context.id(values) } : linked;
   return [placed(withId, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -142,7 +142,7 @@ function divider(values: Values, context: Context): Node[] {
   const borderTop = { width: px(line.borderTopWidth) ?? 1, style: str(line.borderTopStyle) ?? "solid", color: str(line.borderTopColor) ?? "#BBBBBB" };
   const width = values.width === undefined || values.width === "100%" ? undefined : lineWidth(values.width);
   const node = make("Divider", {
-    id: givenId(values),
+    id: context.id(values),
     style: defined({ borderTop: unless(borderTop, { width: 1, style: "solid", color: "#bbbbbb" }), width, padding: some(sides(values.containerPadding ?? "10px")), ...hidden.style }),
     mobile: defined({ padding: sides(obj(obj(values._override).mobile).containerPadding), width: unless(lineWidth(obj(obj(values._override).mobile).width), width ?? "100%"), ...hidden.mobile }),
     hidden: { ...hiddenOn(values), ...hidden.hidden },
@@ -172,7 +172,7 @@ function menu(values: Values, context: Context): Node[] {
   });
   const props = defined({ items: items.map((item) => ({ text: item.text, href: item.href ?? "#" })) as Json, separator: str(values.separator) || undefined, layout: values.layout === "vertical" ? "vertical" : undefined, ...hidden.props });
   const phoneSize = px(obj(obj(values._override).mobile).fontSize);
-  const node = make("Menu", { id: givenId(values), props, style, mobile: { ...(phoneSize !== undefined && phoneSize !== size ? { fontSize: phoneSize } : {}), ...hidden.mobile } });
+  const node = make("Menu", { id: context.id(values), props, style, mobile: { ...(phoneSize !== undefined && phoneSize !== size ? { fontSize: phoneSize } : {}), ...hidden.mobile } });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -188,7 +188,7 @@ function social(values: Values, context: Context): Node[] {
   if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`, "builder/written-otherwise");
   const props = defined({ icons: icons.map((icon) => ({ name: String(icon.name), href: str(icon.url) ? String(icon.url) : { href: "" } })) as Json, iconType: iconType === "rounded" || iconType === "squared" ? iconType : undefined, size: unless(px(values.iconSize), 32), ...hidden.props });
   const style = defined({ gap: unless(px(values.spacing), defaults.gap), justifyContent: unless(alignOf(values.align ?? "center"), defaults.justifyContent), ...hidden.style });
-  const node = make("Social", { id: givenId(values), props, style, mobile: hidden.mobile });
+  const node = make("Social", { id: context.id(values), props, style, mobile: hidden.mobile });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -204,7 +204,7 @@ function video(values: Values, context: Context): Node[] {
   const hidden = readHidden("video", "Video", values, context.say);
   // Its picture, where it isn't the one a video of its kind takes anyway.
   const thumbnail: Record<string, Json> = str(value.thumbnail) && value.thumbnail !== videoParts(url)?.thumbnail ? { thumbnail: value.thumbnail as string } : {};
-  const node = make("Video", { id: givenId(values), props: { src: url, ...thumbnail, ...hidden.props }, style: hidden.style, mobile: hidden.mobile });
+  const node = make("Video", { id: context.id(values), props: { src: url, ...thumbnail, ...hidden.props }, style: hidden.style, mobile: hidden.mobile });
   return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -230,7 +230,7 @@ function withoutDefaultLine(html: string): string {
 
 function html(values: Values, context: Context): Node[] {
   const hidden = readHidden("html", "Html", values, context.say);
-  const node = make("Html", { id: givenId(values), props: { html: context.safe(withParagraphMargin(typeof values.html === "string" ? withoutDefaultLine(values.html) : "", "margin:0")), ...hidden.props } });
+  const node = make("Html", { id: context.id(values), props: { html: context.safe(withParagraphMargin(typeof values.html === "string" ? withoutDefaultLine(values.html) : "", "margin:0")), ...hidden.props } });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 

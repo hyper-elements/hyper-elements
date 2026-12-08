@@ -471,6 +471,88 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
   });
 });
 
+describe("a design's ids, where the editor writes them", () => {
+  /** Each id in a template read, with its node's type, in order. */
+  const idsIn = (node: any): string[][] => [...(node.id ? [[node.type, node.id]] : []), ...(node.children ?? []).flatMap((child: any) => (typeof child === "string" ? [] : idsIn(child)))];
+  /** Each link's target in a template read, in order. */
+  const linksIn = (node: any): string[] => [...(node.props?.href ? [node.props.href.href ?? node.props.href] : []), ...(node.children ?? []).flatMap((child: any) => (typeof child === "string" ? [] : linksIn(child)))];
+
+  it("keeps an id the builder numbered where the design refers to it (a link, a selector, a script), and no other", () => {
+    const design = written();
+    const [heading, button, paragraph, table] = contents(design);
+    heading.values._meta.htmlID = "u_content_heading_1";
+    button.values._meta.htmlID = "u_content_button_1";
+    paragraph.values._meta.htmlID = "u_content_paragraph_1";
+    table.values._meta.htmlID = "u_content_table_1";
+    design.body.rows[0].values._meta.htmlID = "u_row_1";
+    design.body.rows[0].columns[0].contents.push(
+      { type: "text", values: { text: '<p><a href="#u_content_heading_1">Back to top</a> or <a href="#u_row_1">the row</a></p>', _meta: { htmlID: "u_content_text_2" } } },
+      { type: "html", values: { html: "<style>#u_content_button_1 a { color: red }</style><script>document.getElementById('u_content_paragraph_1')</script>" } }
+    );
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    // (The table's id nothing refers to: none, as the editor writes none in an email.)
+    expect(idsIn(out.root)).toEqual([
+      ["Section", "u_row_1"],
+      ["Heading", "u_content_heading_1"],
+      ["Button", "u_content_button_1"],
+      ["Text", "u_content_paragraph_1"],
+    ]);
+  });
+
+  it("a row's or a tool's anchor is its id where it has none of its own; beside one, the design's links to it go to that id", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    design.body.rows[0].values.anchor = "pricing";
+    heading.values.anchor = "top";
+    paragraph.values._meta.htmlID = "u_content_paragraph_9";
+    paragraph.values.anchor = "intro";
+    button.values.href = { name: "web", values: { href: "#top" } };
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#pricing">Pricing</a> and <a href="#intro">the intro</a></p>' } });
+    const out = read(design);
+    expect(out.report).toEqual(['rows[0].columns[0].contents[0]: its anchor "top" is its id, "hd": the design\'s links to it go there']);
+    expect(idsIn(out.root)).toEqual([
+      ["Section", "pricing"],
+      ["Heading", "hd"],
+      ["Button", "bt"],
+      ["Text", "intro"],
+      ["Table", "tb"],
+    ]);
+    // The button's link to the heading's anchor goes to its id; the text's to the row's and its own anchor, as they are.
+    expect(linksIn(out.root)).toEqual(["#hd", "#pricing", "#intro"]);
+  });
+
+  it("an id a template doesn't take is one it does, and the design's links to it are too: said", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    heading.values._meta.htmlID = "9intro";
+    paragraph.values._meta.htmlID = "my intro";
+    button.values.href = { name: "web", values: { href: "#9intro" } };
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#my%20intro">Jump</a></p>' } }, { type: "html", values: { html: '<a href="#9intro">Up</a>' } });
+    const out = read(design);
+    expect(out.report).toEqual([
+      'rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro", and the design\'s links to it are too',
+      'rows[0].columns[0].contents[2]: its id "my intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "my-intro", and the design\'s links to it are too',
+    ]);
+    expect(idsIn(out.root)).toEqual([
+      ["Heading", "id-9intro"],
+      ["Button", "bt"],
+      ["Text", "my-intro"],
+      ["Table", "tb"],
+    ]);
+    expect(linksIn(out.root)).toEqual(["#id-9intro", "#my-intro"]);
+    expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a>' } }] });
+  });
+
+  it("says a body's own id is left out: a root has none", () => {
+    const design = written();
+    design.body.values._meta = { htmlID: "page", htmlClassNames: "u_body" };
+    expect(read(design).report).toEqual(['body: its id "page" isn\'t written: a root has no id in Elements: left out']);
+    design.body.values._meta.htmlID = "u_body";
+    expect(read(design).report).toEqual([]);
+  });
+});
+
 describe("the report as data", () => {
   /** A line of the report as text, from its data. */
   const line = (issue: { path: string; message: string }) => (issue.path ? `${issue.path}: ${issue.message}` : issue.message);

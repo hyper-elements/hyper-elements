@@ -1,7 +1,7 @@
 /**
  * What of an item's values fromDesign() doesn't read, said, as Elements 0.2's components' lowering failed closed on a value it doesn't read: one that
  * isn't empty, isn't its tool's default (what the builder fills in), and is neither read nor one that draws nothing (the
- * editor's own flags, a popup's settings) draws something the template won't (a row's background image, an anchor, a
+ * editor's own flags, a popup's settings) draws something the template won't (a row's background image, a
  * display condition, a phone value Elements has no place for).
  */
 import { BodyDefaults, ColumnDefaults, RowDefaults } from "./tool-defaults";
@@ -9,8 +9,8 @@ import type { Values } from "./read-values";
 import { HIDDEN } from "./manifest";
 import { same } from "./reading";
 
-/** What draws nothing: the editor's own flags, and the earlier adapter's payload (`_elements`). */
-const NOTHING = ["_meta", "_styleGuide", "_elements", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked", "synced", "sync", "suggestions", "ai_banner", "hideDesktop", "hideMobile", "_override"];
+/** What draws nothing: the editor's own flags, and the earlier adapter's payload (`_elements`); and an anchor, read as its item's id (ids.ts). */
+const NOTHING = ["_meta", "_styleGuide", "_elements", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked", "synced", "sync", "suggestions", "ai_banner", "hideDesktop", "hideMobile", "_override", "anchor"];
 const TEXT = ["text", "textJson", "color", "textAlign", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "linkStyle", "textDirection", "containerPadding"];
 const TEXT_PHONE = ["containerPadding", "fontSize", "lineHeight", "textAlign", "letterSpacing", "hideMobile"];
 
@@ -63,7 +63,6 @@ function empty(value: unknown): boolean {
 /** What a value of these is called in a line of the report. */
 const WHAT: Record<string, string> = {
   displayCondition: "display condition, which the builder's exporters keep for the email service to apply, isn't read: it's shown to everyone",
-  anchor: "anchor isn't read: links to it go nowhere",
   backgroundImage: "background image isn't one Elements draws: left out",
   linkStyle: "link style, the body's own, isn't one Elements draws for every link: left out",
   contentAlign: "content alignment isn't one Elements' root takes: its content is centered",

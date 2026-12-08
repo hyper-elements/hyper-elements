@@ -26,6 +26,8 @@ export interface Context {
   safe(html: string): string;
   document: boolean;
   say(message: string, code?: ReportCode): void;
+  /** A row's, column's or block's id in the template, from its values (ids.ts). */
+  id(values: Values): string | undefined;
 }
 
 export const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };

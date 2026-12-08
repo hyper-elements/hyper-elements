@@ -38,6 +38,14 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - A paragraph of it that a `Text` doesn't hold (a `text-shadow`, a class of its own) is an `Html` block of that
   paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
   `Html` block. Where no paragraph of it is read, it still is.
+- Ids come back where something can use them. `fromDesign()` keeps an id the builder numbered (`u_content_text_1`,
+  `u_row_1`) where the design refers to it, in a link, a selector or a script, and leaves out the rest, as the editor
+  writes none in an email. Before, it left out every id that looked numbered, so a link to one went nowhere. A row's or
+  a tool's anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id.
+  Before, an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does
+  (`id-9intro`, `my-intro`), and the design's links to it change with it: `report` says so. Before, `9intro` was left
+  out and `my intro` became `myintro`, its links unchanged. `report` says the body's own id is left out: a root has no
+  id.
 - `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
   Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
