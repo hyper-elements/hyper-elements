@@ -392,6 +392,18 @@ describe("a paginator's layout with its lines", () => {
     const last = typed.plan.pages.findIndex((page) => page.parts.some((part) => part.path === "root.children[46]"));
     expect(last).toBeGreaterThan(2);
     typed.plan.pages.forEach((page, i) => expect(page.hash === whole.plan.pages[i].hash, `page ${i + 1}`).toBe(i < last && !whole.plan.pages[i].parts.some((part) => part.path === "root.children[46]")));
+    // Typed into a paragraph on page 1 that goes on to page 2: page 2 draws the same words, from further into the
+    // paragraph's text, so its carets' offsets moved and its hash is another.
+    const long = (typed: string) => (
+      <Document>
+        <Text>{typed + sentences(200, "one long paragraph")}</Text>
+      </Document>
+    );
+    const before = paginator.paginate(long(""), { layout: true, diagnostics: false });
+    const after = paginator.paginate(long("12345"), { layout: true, diagnostics: false });
+    const second = (result: typeof before) => result.layout!.nodes.find((node) => node.page === 2)!.chars!;
+    expect(second(after)).toEqual({ start: second(before).start + 5, end: second(before).end + 5 });
+    expect(after.plan.pages[1].hash).not.toBe(before.plan.pages[1].hash);
   });
 
   it("hashes a page by what's drawn on it, in any process: its images' bytes and its fonts' files, not what was seen before", async () => {

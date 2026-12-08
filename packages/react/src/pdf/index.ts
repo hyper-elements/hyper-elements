@@ -317,7 +317,7 @@ function measureSome(measure: (document: DrawnDocument) => PlacedPage[] | undefi
 
 /** A plan with each page's hash: what's drawn on it, in its font files (core's pageHash(), fontsKey()). */
 function hashed(plan: Plan, pages: DrawnDocument, fonts = fontsKey(pages.fonts)): Plan {
-  return { ...plan, pages: plan.pages.map((page, i) => (pages.pages[i] ? { ...page, hash: pageHash(pages.pages[i], fonts) } : page)) };
+  return { ...plan, pages: plan.pages.map((page, i) => (pages.pages[i] ? { ...page, hash: pageHash(pages.pages[i], fonts, page.parts) } : page)) };
 }
 
 /**

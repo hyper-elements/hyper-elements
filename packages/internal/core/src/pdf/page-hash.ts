@@ -1,9 +1,10 @@
 /**
  * A page as painted, as a hash (PlannedPage's `hash`): its paper, margins and background, and every block of its
- * header, content and footer (kinds, styles, text, images, drawings). The same where nothing drawn on it changed, so a
- * page view keeps a page it drew.
+ * header, content and footer (kinds, styles, text, images, drawings), and where its parts are in their blocks (a split
+ * text's characters, counted from its start: an edit on a page before moves them). The same where nothing drawn on it
+ * changed and nothing on it moved in its text, so a page view keeps a page it drew, and its carets.
  */
-import { hasher } from "../plan";
+import { hasher, type PlannedPart } from "../plan";
 import { fingerprint } from "./bytes";
 import type { Block, Page, Run } from "./model";
 import { SourceCache } from "./source-cache";
@@ -23,10 +24,19 @@ const fileOf = (src: string): string => {
   return `#${hex}`;
 };
 
-/** `fonts`: what the page's text is drawn in (its font files', fontsKey()): another file under the same family is another page. */
-export function pageHash(page: Page, fonts = ""): string {
+/**
+ * `fonts`: what the page's text is drawn in (its font files', fontsKey()): another file under the same family is another
+ * page. `parts`: the plan's parts on it, each where it is in its block.
+ */
+export function pageHash(page: Page, fonts = "", parts: readonly PlannedPart[] = []): string {
   const hash = hasher();
   hash.add(fonts);
+  // Which part of its block each is, and where a split text's part starts in its text (its characters' offsets).
+  const part = (item: PlannedPart): void => {
+    hash.add(`${item.path}#${item.part}${item.first ? "<" : ""}${item.last ? ">" : ""}${item.lines && !item.first ? `@${item.lines[0]?.start}` : ""}(${item.children?.length ?? 0}`);
+    item.children?.forEach(part);
+  };
+  parts.forEach(part);
   const run = (item: Run) => {
     if (typeof item === "string") return hash.add(`"${item}`);
     if (item.kind === "image") return hash.add(`i${fileOf(item.src)}${JSON.stringify(item.style)}`);
