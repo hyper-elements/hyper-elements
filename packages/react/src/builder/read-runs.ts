@@ -123,7 +123,8 @@ function runStyle(css: string | undefined, left: string[], fonts = false, span =
     else if (name === "font-size" && pxOf(value) !== undefined) out.fontSize = pxOf(value)!;
     else if (name === "letter-spacing" && pxOf(value) !== undefined) out.letterSpacing = pxOf(value)!;
     else if (name === "font-family" && fonts && !/[!;<>]/.test(value)) out.fontFamily = value.replace(/'/g, '"');
-    else if (name === "line-height" && span && (value === "normal" || lineHeight(value) !== undefined)) out.lineHeight = value === "normal" ? value : lineHeight(value)!;
+    // (A line height is more than 0: a run's of 0 is left.)
+    else if (name === "line-height" && span && (value === "normal" || (lineHeight(value) !== undefined && parseFloat(value) > 0))) out.lineHeight = value === "normal" ? value : lineHeight(value)!;
     else left.push(`${name}: ${value}`);
   }
   return out;

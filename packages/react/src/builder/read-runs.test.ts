@@ -126,4 +126,9 @@ describe("parseRuns()", () => {
       expect(kept).toEqual({ children: [{ type: "Link", props: { href: { href: "https://x.test", target }, attrs: { rel: "noreferrer" } }, children: ["x"] }], left: [] });
     }
   });
+
+  it("reads, for the builder, a run's line height, but none of 0: a line height is more than 0", () => {
+    expect(parseRuns('<span style="line-height: 24px">x</span>', { builder: true })).toEqual({ children: [{ type: "Span", style: { lineHeight: "24px" }, children: ["x"] }], left: [] });
+    for (const zero of ["0px", "0%", "0.0px", "0"]) expect(parseRuns(`<span style="line-height: ${zero}">x</span>`, { builder: true }).left).toEqual([`line-height: ${zero}`]);
+  });
 });
