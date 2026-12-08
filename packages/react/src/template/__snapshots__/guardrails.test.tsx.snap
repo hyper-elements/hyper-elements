@@ -1,8 +1,9 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`slots > allow: "all" > resolves, for each root, to describeElements({ root })'s built-ins less the roots and Html 1`] = `
+exports[`slots > allow: "all" > resolves, for each root, to describeElements({ root })'s built-ins less the roots (but an Email's Canvas) and Html 1`] = `
 [
   "Button",
+  "Canvas",
   "Circle",
   "Column",
   "Divider",

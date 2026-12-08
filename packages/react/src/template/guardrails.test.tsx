@@ -123,6 +123,18 @@ describe("slots", () => {
     expect(codesOf(withHtml.check({ subject: "Hi", body: <Column><Html html="<b>x</b>" /></Column> }).diagnostics)).toEqual(["template/slot-element"]);
   });
 
+  it("takes a Canvas in an Email, where it's a picture, and never in a Page", () => {
+    const canvas = <Canvas width={200} height={80} alt="x" />;
+    for (const allow of ["all", [Canvas, Text]] as const) {
+      expect(errors(newsletter({ label: "Body", allow: allow === "all" ? "all" : [...allow] }).check({ subject: "Hi", body: canvas }).diagnostics)).toEqual([]);
+    }
+    // Not listed: refused as any element the slot doesn't take.
+    const textOnly = newsletter({ label: "Body", allow: [Text] }).check({ subject: "Hi", body: canvas });
+    expect(textOnly.diagnostics.find((d) => d.code === "template/slot-element")?.message).toContain("isn't one of the elements");
+    const page = newsletter({ label: "Body", allow: [Canvas, Text] }, {}, { root: "Page" }).check({ subject: "Hi", body: canvas });
+    expect(codesOf(page.diagnostics)).toEqual(["template/slot-element"]);
+  });
+
   it("allows a component() by its definition: a look-alike with its name is refused, and its Html never renders", () => {
     const Fake = component({ type: "acme.ProductCard", label: "Fake", props: { sku: prop.text({ label: "SKU", required: true }) }, render: () => <Column><Html html="<script>pwn()</script>" /></Column> });
     const genuine = body(<Column><ProductCard sku="A1" /><Button href="https://acme.com">Go</Button></Column>);
@@ -276,10 +288,11 @@ describe("slots", () => {
     const typesOf = (root: "Email" | "Page" | "Document" | "Canvas") =>
       describeElements({ root })
         .elements.map((c) => c.type)
-        .filter((t) => !["Email", "Page", "Document", "Canvas", "Html"].includes(t))
+        // An Email's Canvas is a picture in it, so content.
+        .filter((t) => !["Email", "Page", "Document", "Canvas", "Html"].includes(t) || (root === "Email" && t === "Canvas"))
         .sort();
 
-    it("resolves, for each root, to describeElements({ root })'s built-ins less the roots and Html", () => {
+    it("resolves, for each root, to describeElements({ root })'s built-ins less the roots (but an Email's Canvas) and Html", () => {
       const all = (root: "Email" | "Page" | "Document" | "Canvas") => {
         const Root = { Email, Page, Document, Canvas }[root] as React.FC<{ children?: React.ReactNode }>;
         const T = template({ id: "acme.All", version: "1.0.0", label: "All", root, fields: { body: field.slot({ label: "Body", allow: "all" }) }, example: {}, render: (v: { body?: React.ReactElement }) => <Root><Section field="body">{v.body}</Section></Root> } as never);
