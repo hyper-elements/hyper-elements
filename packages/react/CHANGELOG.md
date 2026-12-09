@@ -40,6 +40,75 @@ A `Page` takes CSS's own layout, with typed styles. Templates that use none of i
 - The builder (`toDesign()`) draws a Box as an HTML block of its own markup, and says which page styles its tools have
   no place for.
 
+### The builder keeps what's hidden on phones or desktops
+
+- A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
+  shown everywhere, with nothing in `report`, and `fromDesign()` read them back shown.
+- A `Text`, `Heading`, `List`, `Link` or `Button` with part of it hidden on phones or desktops (a `Span`, a `Link` or
+  a `ListItem` with `hidden`) is an HTML block, which keeps those words hidden there, and `report` says why: the
+  builder hides whole blocks only. Before, its words were written as plain text and showed everywhere, with nothing in
+  `report`. An editor user can move the block, not edit it. A block hidden as a whole is still the builder's own.
+- What's hidden on phones or desktops in a `Section`, in the root's content or in a Row's `Column` (a block, a `Row`,
+  a `Grid`, part of a plain `Column`) leaves the space around what shows there as Elements draws it: the padding
+  around what shows, and a gap only between children that show. A builder row or block whose space isn't the same on
+  desktops and phones gets a phone padding of its own. Where everything in a Section is hidden on a device, a row of
+  its own, shown there only, keeps its band. Before, a hidden first or last one took the Section's padding with it, so
+  on that device the next one sat against the Section's edge, and a gap could show next to nothing.
+- A `Section`'s or a plain `Column`'s own padding and gap on phones (`mobile.padding`, `mobile.gap`), and a `Row`'s
+  phone padding, are held there, as their padding and gap are: the padding at its top and bottom. Before, they were
+  left out, and `report` said so; it still says so for a phone padding that differs at the sides, which the builder
+  has no place for on phones.
+- `fromDesign()` reads a one-column row whose blocks include one hidden on a device, or one with a phone padding of its
+  own, as a `Column` around them that holds the row's and the column's space. Before, it folded that space into the
+  first and the last block, where a device that hid them, or their phone padding, dropped it.
+- A `Column` with `hidden` inside another `Column`, with only a `padding` and a `gap` and only blocks in it, is
+  written as its blocks, each hidden there. So a block hidden on a device comes back from `fromDesign()` and
+  `toDesign()` as its own tool. Before, that Column was an HTML block, which an editor user could move but not edit.
+  It still is when it has an `id`, an alignment, a text style or a phone value, or holds a `Column` or nothing.
+
+Every HTML block `toDesign()` writes (a Table the builder's table can't hold, a Layer, an Svg, your own
+`defineElement()`, and the blocks above) is now drawn closer to the way the design draws it, wherever it sits:
+
+- It's on a phone where its root is, an `Email`'s width and 20px or a `Page`'s breakpoint: its phone styles apply and
+  what it hides on phones or desktops switches there, and, narrower than that (in a column), it fills its column
+  there, as the column does when the columns stack. Before, an HTML block in a 300px column of a 600px Email switched
+  below 320px instead of 620px, so on most phones it showed what the Email hides there, kept its desktop styles, and
+  stayed 300px wide.
+- It's drawn as wide as the stack it's in gives it (its Section's or Column's width inside their padding), and placed
+  across it by the stack's `alignItems`, as Elements places it. A Row's own child fills its column, as it fills its
+  cell in Elements (a Button too, and what your own element renders): its width and flex, and a limit that's a share
+  of the Row, are the Row's, taken already. Where its Row stays side by side on phones, so is its phone width, which a
+  builder column has none of: `report` says it's left out. Its phone `maxWidth` is its own there too and stays, but in
+  a Page, where it's its cell, one that's a share of the Row is the Row's: left out, and said. Before, it was drawn at
+  its own width and centered: a 320px Svg in a Section that starts what it holds was in the middle, and a Text half as
+  wide as its Email or its Row was a quarter as wide. One case still differs: in a Page, a Row's child with a share of
+  the Row as its `maxWidth`, which Elements keeps on phones and the HTML block doesn't.
+- It runs in its root's direction: in an Email or a Page with `dir="rtl"`, its text is aligned and ordered right to
+  left. Before, it was drawn left to right.
+- Where what it's drawn from is hidden on phones or desktops, the builder's block is hidden there too, with its own
+  space; the Section's padding and gaps stay around what shows, as above. Before, only its markup was hidden, and its
+  space showed.
+
+This changes the builder design of an HTML block in a column, narrower than the stack it's in, hidden on a device, or
+in a right-to-left design; of what's hidden on a device in a Section; and of a Section, a Row or a plain Column with a
+phone padding or gap. It changes what `fromDesign()` reads from a one-column row with a block hidden on a device or a
+phone padding of its own. What Elements renders from a design is the same.
+
+### toDesign(): `report` says what the builder changes when it loads a design
+
+The lines describe editor 1.521.0 and later; earlier editors draw a `Document`'s page differently.
+
+- An `Email` wider than 900px: the builder makes it 900px wide.
+- A `Document`'s page, where the builder doesn't draw it as it is: the line says what plans with page format controls
+  draw and what other plans change it to, which a save there keeps for every plan. The builder has one margin for every
+  side, the widest, and draws it at most a quarter of the page's shorter side wide and 250px at most (198px on A4).
+  Plans without page format controls change the page to A4 portrait, with a 96px margin unless its margin is 0. A
+  `Document` that sets no margin has 48px, so it gets this line too.
+- A `Document`'s `PageHeader` and `PageFooter`: the builder draws them, and puts them in its PDF, only on plans with
+  headers and footers.
+
+The builder design `toDesign()` writes is the same as before; only `report` has the new lines.
+
 ### A block map for every root
 
 `render(design, { blockMap: true })` now returns `blocks` for a Page, a Document (its print HTML) and a Canvas (as HTML),
@@ -109,18 +178,27 @@ rows, each cell's words and each column's share go in, with what its rows share 
 the table's fields and each cell's own styles. A table with an image in a cell, or a row, a cell or words in a cell
 hidden on phones or desktops, is still an HTML block.
 
+- A table's lines are the builder's: the same lines around every cell are its border, a line between rows
+  (`rowBorder`) the builder's line between rows, and any other line a cell has is that cell's own border. Cells side
+  by side keep a line each unless the Table collapses them (`borderCollapse`).
+- A cell across columns (`colSpan`) is one merged cell of the builder's, as wide as its columns. A border around the
+  table, its `width` and its `maxWidth` are the builder's, and a row's and a cell's `id` are kept. The builder writes
+  no id that starts with `u_`, as its own do, so `report` says where one is kept and not written.
+- These need an Unlayer editor whose table has them. An older one ignores the fields it doesn't know.
 - In a `Document`, the builder's document mode keeps an HTML block but doesn't draw or export it, so a Document's
   tables were missing from the builder's page and its PDF. A Document's `Table` is the builder's table all the same,
-  and `report` says what it draws otherwise: the builder draws one border around every cell, so a line between rows
-  is drawn above the first row and below the last too, a cell spanning columns is a cell for each column, a header
-  row below the table's first rows is a row in bold, and other borders are left out.
+  and `report` says what it draws otherwise: a header row below the table's first rows is a row in bold, a row with
+  fewer cells than the table's columns has empty cells, a table narrower than its place sits at its left, one wider
+  than its place stops at its edge, and a border around it that collapses with its cells' lines is drawn outside them.
 - In an `Email` or a `Page`, an HTML block draws a table exactly, so a `Table` is the builder's table only where the
-  builder draws it as it is. One it would draw otherwise (a line between rows only, a cell spanning columns, a border
-  around the table, a width, a column of a fixed width, phone values, a half-transparent background) stays an HTML
-  block, as before, and `report` says why.
+  builder draws it as it is. One it would draw otherwise (a column of a fixed width, a row with fewer cells than its
+  columns, phone values, a half-transparent background, a width away from the left of its place or wider than it, in a
+  `Page` a px width with no `maxWidth`, which the builder's shrinks in a narrow window, or a border that collapses with
+  its cells' lines) stays an HTML block, as before, and `report` says why.
 
 `fromDesign()` reads the builder's table back as a `Table`, one made in the builder too, where it was left out before;
-a cell's paragraphs are its lines.
+a cell's paragraphs are its lines. Its lines are what the builder draws, and a px width keeps the builder's `maxWidth`
+of 100%. A row's or a cell's id that starts with `u_` is left out, as a block's is.
 
 ### An HTML block shows what's behind it
 
@@ -141,6 +219,29 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
+  but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
+  the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,
+  saved it at 400. `toDesign()` now lists on each of those fonts the weights its faces have and its blocks are at,
+  with the 400 and 700 the builder offered before, as plain numbers the builder names ("Semi Bold"): the field offers
+  them, and a selected block keeps its weight. A Table's header, content and footer fonts get the list too, which the
+  builder reads from 1.547.0 on. Before, it reads a table's weight fields from a font of the table's own, so a table
+  in a web font also gets a `fontFamily` holding every part's weights and an empty stylesheet (the builder only
+  checks it has one; a copy of the font's own would make the design bigger): it names no font, so it draws
+  nothing and the builder's text toolbar and export leave it alone, and selecting the table no longer puts its header
+  and footer at 700 and its content at 400. `fromDesign()` reads a
+  design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
+  an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
+  (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
+- **A root's font named in another case, or with an apostrophe, in the builder.** `toDesign()` gave a font from the
+  root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
+  Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next
+  font, unless another block named it exactly. It now matches the name ignoring case, as CSS does, and keeps an
+  apostrophe in a quoted name, so the builder shows the block in that font; `fromDesign()` reads such a
+  font back as the root's, not as a web font it leaves out, and no longer leaves out a root's own stack with an
+  apostrophe (`style={{ fontFamily: "\"Brother's Hand\", Arial" }}`). The builder's HTML export still loses the font
+  of a block whose stack is in double quotes, as `"Brother's Hand"` is, and the styles written after it, such as its
+  size and weight: it writes the stack into a style attribute that is in double quotes too.
 - **A Table's free column in classic Outlook.** Beside columns with their own px, an Email wrote the column with no
   width as `width: auto`, for every client to give it what's left. Word reads `width: auto` as no width, leaves the
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow

@@ -5,13 +5,15 @@
  * (from the component's definition), so it's what the builder's own editor for it would write; read back, it's parsed
  * by the same kind, and one that doesn't parse is left out and said.
  */
-import { definitionOf, linkParts, type Border, type Insets, type Json, type LinkValue } from "@hyper-elements/core";
+import { definitionOf, fontStack, linkParts, type Border, type Insets, type Json, type LinkValue } from "@hyper-elements/core";
 import { border as legacyBorder, px, sides, type Values } from "./read-values";
 
 export type { Values };
 
 const round = (n: number) => Math.round(n * 100) / 100;
 export const cssPx = (n: number) => `${round(n)}px`;
+/** A length in px as the builder design holds it (cssPx's number). */
+export const writtenPx = (n: number) => round(n);
 
 /** Sides as CSS, in as few values as say them ("10px", "10px 20px"); a Page's side in rem, em or calc() as written. */
 export function cssSides(s: Insets | Record<keyof Insets, number | string>): string {
@@ -47,8 +49,11 @@ export const cssLineHeight = (value: Json) => (typeof value === "number" ? `${ro
  */
 export const fieldLineHeight = (ratio: number) => `${Math.ceil(ratio * 100 - 1e-9)}%`;
 
-/** A font stack as the builder's `{ label, value }`: its first family the label. */
-export const builderFont = (stack: string) => ({ label: stack.split(",")[0].replace(/["']/g, "").trim(), value: stack });
+/** A stack's first family, unquoted: a quoted one ends at its closing quote (`"Foo, Bar"` is `Foo, Bar`), where fontStack splits at every comma. */
+const firstFamily = (stack: string): string => /^\s*(["'])(.*?)\1/.exec(stack)?.[2] ?? fontStack(stack)[0] ?? "";
+
+/** A font stack as the builder's `{ label, value }`: its first family the label, unquoted, an apostrophe in it kept. */
+export const builderFont = (stack: string) => ({ label: firstFamily(stack), value: stack });
 
 /** A link as the builder's: in the same window where the template gives no target, where the builder's own default is a new one. */
 export const builderLink = (value: LinkValue) => {
