@@ -188,17 +188,16 @@ jobs:
       # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
       # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
       # more: 554,877 measured before, 557,907 with them).
-      # 566,100 bytes for the room a plain Row's children leave as columns of space of no height, a child the Row sizes
-      # filling its column there (a block of text with no width of its own), that column's block written again as it was
-      # read back, and the reason said where any other Row's columns fill the row (7,831 bytes more, 565,738 measured).
-      # 568,800 bytes for an image's share of its column kept on phones where the columns stack, written and read back,
-      # and a block of text with its own phone width said (2,657 bytes more: 565,738 measured before, 568,395 with them).
+      # 570,400 bytes for the room a Row's Columns leave as columns of space of no height that its editor doesn't select,
+      # read back as the Row's justifyContent where they're even and draw nothing, the reason said where any other
+      # Row's columns fill the row, and an Image of 100% the editor stretches on phones read back with no phone limit
+      # (11,982 bytes more: 557,907 measured before, 569,889 with them).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=568800
+          MAX_SIZE=570400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
