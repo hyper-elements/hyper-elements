@@ -37,7 +37,7 @@ function edges(value: unknown): { left: number; right: number } {
 
 /** Left/right border widths from a per-side border object, parsed the same way
  *  the renderer's explodeBorder does (parseFloat per width). */
-function borderEdges(border: unknown): { left: number; right: number } {
+export function borderEdges(border: unknown): { left: number; right: number } {
   if (!border || typeof border !== "object") return { left: 0, right: 0 };
   const b = border as Record<string, unknown>;
   const width = (v: unknown) => parseFloat(`${v ?? ""}`) || 0;
@@ -63,7 +63,8 @@ function fixedContentWidth(contentWidth: unknown): number | undefined {
 /** Unlayer's body content width fallback when `contentWidth` isn't fixed px. */
 const FALLBACK_BODY_CONTENT_WIDTH = 500;
 /** Unlayer's default content-block padding when a block sets none. */
-const DEFAULT_CONTAINER_PADDING = "10px";
+/** A block's container padding where its values have none, as the builder's renderers and its reader take it. */
+export const DEFAULT_CONTAINER_PADDING = "10px";
 
 /**
  * A body `contentWidth` resolved to px: the fixed px value, or `fallback`

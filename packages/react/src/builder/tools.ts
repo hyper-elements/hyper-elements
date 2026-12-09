@@ -80,7 +80,8 @@ const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign
 
 /**
  * The tool a block is in the builder, with `around` its space in its column (its stack's gap, padding). In a Row,
- * `room` is how wide the builder draws inside its column, which is wider than Elements' where the Row has room free.
+ * `room` is how wide the builder draws inside its column, which is wider than Elements' where the Row has room free
+ * that no column of space keeps (room.ts).
  */
 export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
   const own = place.at(path);
@@ -323,7 +324,7 @@ const meta = (id: string | undefined, tool = "html"): Values => (id ? { _meta: {
 const TEXT_STYLES = ["color", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textAlign", "textTransform"];
 
 /** An image's width as the builder's: its share of its place, or as wide as its own size allows. */
-function imageWidth(image: ResolvedNode): Values {
+export function imageWidth(image: ResolvedNode): Values {
   const width = image.style.width;
   if (width === undefined) return { autoWidth: true, maxWidth: "100%" };
   if (typeof width === "string" && width.endsWith("%")) return { autoWidth: false, maxWidth: width };

@@ -904,6 +904,7 @@
   },
   "report": [
    "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out",
+   "root.children[0].children[5]: the builder's row has no room beside its columns here (a Row that stays side by side on phones): its columns fill the row",
    "root.children[0].children[6]: the builder's button has no place for style.alignSelf, mobile.alignSelf: left out"
   ]
  }

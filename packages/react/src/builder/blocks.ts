@@ -10,7 +10,7 @@ import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDe
 import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
 import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, type Values } from "./read-values";
-import { contentSlotWidth } from "./image-sizing";
+import { borderEdges, contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, tooDeep, withParagraphMargin } from "./text";
@@ -114,13 +114,18 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
 /**
  * Where a row's columns stack, today's image writer keeps an image with a share of its place no wider on phones than
  * that share of its place on desktop (its maximum is in px): the template's maximum, so it's no wider there either.
+ * But its editor fills the stacked column with an image of 100% whose file is at least as wide as that column, from
+ * 1.502.0 (the image tool's `fillsStackedColumn`): no maximum there.
  */
 function phoneCap(src: Values, values: Values, slot: Slot | undefined): Record<string, Json> {
   const share = typeof src.maxWidth === "string" && /^\s*\d*\.?\d+%\s*$/.test(src.maxWidth) ? parseFloat(src.maxWidth) : undefined;
   if (src.autoWidth !== false || share === undefined || !slot || slot.cells.length < 2 || !slot.stacks) return {};
-  const border = obj(values.imageBorder);
-  const borders = (px(border.borderLeftWidth) ?? 0) + (px(border.borderRightWidth) ?? 0);
-  const room = contentSlotWidth({ bodyValues: slot.body, rowValues: slot.row, rowCells: slot.cells, columnIndex: slot.index, columnValues: slot.column, containerPadding: values.containerPadding ?? "10px" }) - borders;
+  const place = { bodyValues: slot.body, rowValues: slot.row, columnValues: slot.column, containerPadding: values.containerPadding ?? "10px" };
+  const own = borderEdges(values.border);
+  const stacked = contentSlotWidth({ ...place, rowCells: [1], columnIndex: 0 }) - own.left - own.right;
+  if (`${src.maxWidth}` === "100%" && typeof src.width === "number" && src.width >= stacked) return {};
+  // Its share of its whole place, as the editor draws it: an Image's own border (`imageBorder`) isn't one it reads.
+  const room = contentSlotWidth({ ...place, rowCells: slot.cells, columnIndex: slot.index });
   return room > 0 ? { maxWidth: Math.round(((room * share) / 100) * 100) / 100 } : {};
 }
 

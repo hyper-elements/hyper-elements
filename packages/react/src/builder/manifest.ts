@@ -76,7 +76,8 @@ export const BUILDER_KEYS: Readonly<Record<string, readonly string[]>> = {
     // Not a field, but today's image writer reads it (see sectionBorder).
     "border",
   ],
-  column: ["backgroundColor", "padding", "border", "borderRadius", "_meta", "deletable", "locked", "_override"],
+  // Not a field, but its editor reads it on a column too: toDesign() writes a column of space it doesn't select (room.ts).
+  column: ["backgroundColor", "padding", "border", "borderRadius", "_meta", "deletable", "locked", "_override", "selectable"],
   paragraph: [...CONTENT, "text", "textJson", "color", "textAlign", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "linkStyle", "textDirection"],
   heading: [...CONTENT, "text", "textJson", "color", "textAlign", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "linkStyle", "textDirection", "headingType"],
   button: [...CONTENT, "text", "textJson", "href", "size", "fontFamily", "fontWeight", "buttonColors", "fontSize", "lineHeight", "letterSpacing", "border", "padding", "textAlign", "borderRadius", "textDirection"],

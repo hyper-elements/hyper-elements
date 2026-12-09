@@ -211,8 +211,10 @@ export function seen(element: React.ReactElement, { markup = new Set<string>() }
       // A text block's padding is where its words start, inside its box: compared as space, not as its own.
       delete own.padding;
       const boxed = !opaque && (own.backgroundColor !== undefined || own.border !== undefined);
-      // A line's length is its own, its padding around it, placed by its parent's text alignment.
-      const lineWidth = node.type === "Divider" ? lengthOf(node, room - p.left - p.right) : null;
+      // A line's length is its own, its padding around it, placed by its parent's text alignment. In an Email's Row its
+      // width is its cell's, which the line fills.
+      const fillsItsCell = parent.type === "Row" && root.type === "Email";
+      const lineWidth = node.type === "Divider" ? (fillsItsCell ? room - p.left - p.right : lengthOf(node, room - p.left - p.right)) : null;
       const lineAt = node.type === "Divider" && lineWidth !== null ? ({ center: (room - p.left - p.right - lineWidth) / 2, right: room - p.left - p.right - lineWidth } as Record<string, number>)[parent.text.textAlign] ?? 0 : 0;
       out.push({
         kind: node.type === "Text" || linkOfWords ? "Text" : opaque ? "Markup" : node.type,
@@ -247,17 +249,24 @@ export function seen(element: React.ReactElement, { markup = new Set<string>() }
         walk(child, inner.x + offset(child, node, inner.room), child.type === "Divider" ? inner.room : (child.width ?? inner.room), paint, here, node);
       });
     } else {
-      // Side by side: each child starts where the row does; after it, the most any of them leaves below.
+      // Side by side: each child starts after the one before it and the room the Row's justifyContent puts there (none
+      // between them in an Email, whose Row starts them at the left for space-between); after it, the most any of them
+      // leaves below. One that draws nothing and takes no height (a column that only keeps space) leaves what's above
+      // the Row to the others.
       const start = pending;
-      let after = 0;
-      let left = inner.x;
+      let after: number | undefined;
+      const room = children.every((child) => child.width !== null) ? Math.max(0, inner.room - children.reduce((sum, child) => sum + (child.width ?? 0), 0) - gap * Math.max(0, children.length - 1)) : 0;
+      const justify = node.style.justifyContent;
+      const between = justify === "space-between" && root.type !== "Email" && children.length > 1 ? room / (children.length - 1) : 0;
+      let left = inner.x + (justify === "center" ? room / 2 : justify === "end" ? room : 0);
       for (const child of children) {
         pending = start;
+        const drawn = out.length;
         walk(child, left, child.width ?? inner.room, paint, here, node);
-        after = Math.max(after, pending);
-        left += (child.width ?? 0) + gap;
+        if (out.length > drawn || pending !== start) after = Math.max(after ?? 0, pending);
+        left += (child.width ?? 0) + gap + between;
       }
-      pending = after;
+      pending = after ?? start;
     }
     pending += p.bottom + (lines ? 0 : line(node, "bottom"));
     if (lines?.bottom) drawLine(lines.bottom);

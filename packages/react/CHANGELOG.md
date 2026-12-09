@@ -4,6 +4,32 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### A Row keeps the room its Columns leave, in the builder
+
+- A `Row` whose `Column`s leave room (each with a width, together narrower than the Row) keeps that room in the builder
+  as columns of space, where its `justifyContent` puts it: after the Columns, before them for `end`, on both sides for
+  `center`, and between them for `space-between` in a `Page` and a `Document` (an `Email` draws them from the left, as
+  Elements does). So on desktop the builder draws each Column at Elements' place and width. Before, it stretched the
+  columns across the whole row: a 300px `Column` in a 600px `Email` was 600px wide. Where the columns stack on phones,
+  a column of space takes no room and each Column fills the screen, as before.
+- A column of space holds an `Html` block with no height and has no padding and no border. An editor user can't
+  select it or its block, and its block adds no stop to the editor's keyboard navigation (the column still adds one:
+  today's editor stops on every column of a row it can select). `fromDesign()` reads the columns of space back as the
+  Row's `justifyContent`; ones an editor user moved or resized to where no `justifyContent` puts them come back as
+  empty `Column`s of their width. The ids the builder numbers after a column of space (`u_column_3`,
+  `u_content_html_2`) move on by it.
+- `fromDesign()` reads an `Image` of `100%` in a column that stacks on phones with no `maxWidth` where its file is at
+  least as wide as the stacked column, as the editor stretches it there (editor 1.502.0 and later). Before, it kept it
+  no wider on phones than on desktop. An `Image` with a border keeps a phone `maxWidth` as wide as on desktop; before,
+  it was narrower by its share of the border.
+- Any other Row converts as before, and `report` now has a line for each one with room, with the first reason it
+  keeps none: `root.children[2]: the builder's row has no room beside its columns here (a Row with a border): its
+  columns fill the row`. Among them: a block placed directly in the Row instead of in a `Column`, a Row in a
+  `Document`'s page header or footer, a `Column` with a background or a border in a Row with side padding or a
+  gap, an `Image` the builder draws at another width on phones than Elements does, and less than 10px of room. The
+  [visual editing guide](https://hyperelements.dev/docs/guides/visual-editor) lists them all. A template with no Row
+  that keeps room gets the same design as before, with these lines added to its report.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
