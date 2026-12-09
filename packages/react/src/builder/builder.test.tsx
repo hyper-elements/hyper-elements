@@ -646,6 +646,22 @@ describe("a Row whose children leave room", () => {
   };
   /** A line of a border. */
   const line = { width: 1, style: "solid", color: "#000000" } as const;
+  /**
+   * What in a column of space's markup can take height, read from the markup as written: one element that isn't a div
+   * (an hr has its own lines), a second element or one in it, its words, and each declaration of its style that isn't
+   * a height, a line height or a font size of 0.
+   */
+  const tallBy = (html: string) => {
+    const { body } = new JSDOM(`<body>${html}</body>`).window.document;
+    const [element, ...more] = Array.from(body.children);
+    const declarations = (element?.getAttribute("style") ?? "").split(";").map((one) => one.trim()).filter(Boolean);
+    return [
+      ...(!element || more.length || element.children.length ? ["not one element"] : []),
+      ...(element && element.tagName !== "DIV" ? [`a ${element.tagName.toLowerCase()}`] : []),
+      ...(body.textContent?.trim() ? [`words: ${body.textContent.trim()}`] : []),
+      ...declarations.filter((one) => !/^(height|line-height|font-size)\s*:\s*0(px)?$/.test(one)),
+    ];
+  };
   /** A width for a root that takes one: a Document is as wide as its page. */
   const wide = (Root: unknown) => (Root === Document ? {} : { width: 600 });
   const half = <Column style={{ width: "50%" }}><Text>A</Text></Column>;
@@ -727,8 +743,11 @@ describe("a Row whose children leave room", () => {
           for (const column of row.columns) {
             expect(column.values._override).toBeUndefined();
             for (const block of column.contents) expect(block.values._override).toBeUndefined();
-            // A column of space has no padding and no border of its own.
-            if (isSpace(column)) expect(column.values).toMatchObject({ padding: "0px", border: {} });
+            // A column of space has no padding and no border of its own, and its block draws nothing that takes height.
+            if (isSpace(column)) {
+              expect(column.values).toMatchObject({ padding: "0px", border: {} });
+              expect(tallBy(column.contents[0].values.html)).toEqual([]);
+            }
           }
         }
       }
