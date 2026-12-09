@@ -174,8 +174,8 @@ export function raise(element: React.ReactElement): Raised {
     textAround,
   };
 
-  /** A stack's blocks, its gap above each but the first, its padding around them. */
-  const stack = (node: Node, path: string, own: ResolvedNode, around: Sides): Block[] => {
+  /** A stack's blocks, its gap above each but the first, its padding around them; `where` they're placed. */
+  const stack = (node: Node, path: string, own: ResolvedNode, around: Sides, where: Place = place): Block[] => {
     const gap = gapOf(own);
     const pad = add(padding(node), around);
     // An empty stack in it (a plain Column with nothing in it) is only space: it goes to the block after it.
@@ -194,7 +194,7 @@ export function raise(element: React.ReactElement): Raised {
     return children.flatMap(({ child, path: childPath }, i) => {
       const last = i === children.length - 1;
       const space: Sides = { top: (i === 0 ? pad.top : gap) + carried[i], right: pad.right, bottom: last ? pad.bottom + carry : 0, left: pad.left };
-      return given(([] as Block[]).concat(blockTool(child, childPath, own, space, place)), childPath, space);
+      return given(([] as Block[]).concat(blockTool(child, childPath, own, space, where)), childPath, space);
     });
   };
 

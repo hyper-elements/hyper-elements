@@ -3,7 +3,7 @@
  * fill their row, so any other Row's columns share that room (columns.ts `rowOf`), and the report says so.
  */
 import type { Json, Node } from "@hyper-elements/core";
-import { COLUMN_HELD, columnOf, halvesOf, withoutPadding, ZERO, type RowSizes, type Sides, type Writer } from "./columns";
+import { COLUMN_HELD, columnOf, fullWidthOnPhones, halvesOf, wholeOnPhones, widerOnPhones, withoutPadding, ZERO, type RowSizes, type Sides, type Writer } from "./columns";
 import { block, columnWith, NO_HEIGHT, type Block, type Column } from "./design";
 import { MAX_EMAIL_WIDTH } from "./tool-defaults";
 import { blockTool, type Place } from "./tools";
@@ -159,10 +159,14 @@ export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spa
   const cellsTotal = cells.reduce((sum, cell) => sum + cell, 0);
   // The row is as wide as the Row with its sides: what the room's whole px leave of it, its columns share.
   const rowWidth = (own.contentWidth ?? 0) + row.rowPad.left + row.rowPad.right;
+  // Each column is as wide as the row on phones, where the Row stacks (a Document's has no phones).
+  const wider = widerOnPhones(writer, node, parts.length);
   const columns = all.map(({ child, path: childPath }, i) => {
     if (child.type === "Column") {
       sayLeftOut("column", child, childPath, COLUMN_HELD);
-      return columnOf(writer, row, all[i], i, (child.style?.border as Record<string, unknown> | undefined) ?? {}, stack(withoutPadding(child), childPath, at(childPath), ZERO));
+      // Its blocks as in a Row its Columns fill (columns.ts `rowOf`).
+      const where = wider && wholeOnPhones(child) ? fullWidthOnPhones(writer) : undefined;
+      return columnOf(writer, row, all[i], i, (child.style?.border as Record<string, unknown> | undefined) ?? {}, stack(withoutPadding(child), childPath, at(childPath), ZERO, where));
     }
     // The builder's tools read it filling its cell, as an HTML block of its own markup draws it (raise.ts `locked`).
     const filled = inCell(child);
@@ -174,6 +178,8 @@ export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spa
       locked: (node, at, why, around) => place.locked(node === filled ? child : node, at, why, around),
       // The width inCell() gives it is its column's, not one the template wrote that the tool has no place for.
       sayLeftOut: (tool, node, at, fields) => place.sayLeftOut(tool, node, at, at === childPath && child.style?.width === undefined ? [...fields, "style.width"] : fields),
+      // Its column is the share of the Row it is, which on phones is the whole row: so is what fills it there.
+      fullWidthOnPhones: wider && aShare(child),
     };
     // How wide the builder draws inside the column: its share of the row, less its padding.
     const inside = (rowWidth * cells[parts.findIndex((part) => "child" in part && part.child === i)]) / cellsTotal - halvesOf(row, i).left - halvesOf(row, i).right;

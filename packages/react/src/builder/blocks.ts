@@ -10,7 +10,7 @@ import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDe
 import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
 import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, type Values } from "./read-values";
-import { contentSlotWidth } from "./image-sizing";
+import { contentSlotWidth, shareOnPhones } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, tooDeep, withParagraphMargin } from "./text";
@@ -98,9 +98,20 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
   }
   const hidden = readHidden("image", "Image", values, context.say);
   const asset = typeof src.width === "number" && src.width > 0 && typeof src.height === "number" && src.height > 0 ? { src: url, width: src.width, height: src.height } : url;
-  const style = defined({ ...imageWidth(src), ...phoneCap(src, values, slot), ...hidden.style });
   const phone = obj(obj(obj(values._override).mobile).src);
-  const mobile = defined({ ...(Object.keys(phone).length ? imageWidth({ ...src, ...phone }) : {}), ...hidden.mobile });
+  const given = Object.keys(phone).length > 0;
+  // With a phone value, the builder draws it on phones by that, not by its desktop width in px.
+  const cap = given ? {} : phoneCap(src, values, slot);
+  const style = defined({ ...imageWidth(src), ...cap, ...hidden.style });
+  const share = phoneShareOf(style, hidden.mobile, slot, context);
+  // Its own size there, up to its place, is what toDesign() writes for a phone width of 100% (tools.ts `phoneImage`):
+  // where it has a width on desktop, that's its phone width (with none, it's its size on desktop too).
+  const phoneWidth = !given ? {} : phone.autoWidth === true ? (src.autoWidth === false ? { width: "100%" } : {}) : imageWidth({ ...src, ...phone });
+  // A phone value toDesign() writes again as it is goes without saying. With none, where a limit of the template's own
+  // (a share) would have toDesign() write one, the builder's limit in px is its limit on phones, as it draws it there.
+  const again = phone.autoWidth === false && share !== undefined && phoneWidth.width === share;
+  const limit = !given && share !== undefined && cap.maxWidth !== undefined ? { maxWidth: cap.maxWidth } : {};
+  const mobile = defined({ ...(again ? {} : phoneWidth), ...hidden.mobile, ...limit });
   const phoneAlign = str(obj(obj(values._override).mobile).textAlign);
   if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements can place it in there: left out`);
   const alt = str(values.altText) ?? "";
@@ -122,6 +133,19 @@ function phoneCap(src: Values, values: Values, slot: Slot | undefined): Record<s
   const borders = (px(border.borderLeftWidth) ?? 0) + (px(border.borderRightWidth) ?? 0);
   const room = contentSlotWidth({ bodyValues: slot.body, rowValues: slot.row, rowCells: slot.cells, columnIndex: slot.index, columnValues: slot.column, containerPadding: values.containerPadding ?? "10px" }) - borders;
   return room > 0 ? { maxWidth: Math.round(((room * share) / 100) * 100) / 100 } : {};
+}
+
+/**
+ * The phone value toDesign() writes for an image read with these styles and no phone width, as a share: in a column
+ * that's as wide as its row only on phones (two or more that stack, with no phone width or limit of the column's own:
+ * columns.ts `wholeOnPhones`), its share there, by its limit there too (image-sizing.ts `shareOnPhones`). Elements
+ * draws it at that share with none.
+ */
+function phoneShareOf(style: Record<string, Json>, mobile: Record<string, Json>, slot: Slot | undefined, context: Context): string | undefined {
+  if (!slot || slot.cells.length < 2 || !slot.stacks || context.mode === "document") return undefined;
+  const column = obj(obj(slot.column._override).mobile);
+  if (![column.width, column.maxWidth].every((size) => size === undefined || size === null || size === "" || size === "100%")) return undefined;
+  return shareOnPhones(style.width, mobile.maxWidth ?? style.maxWidth);
 }
 
 /** An image's width: none where it takes its own size, else its share of its place. */

@@ -915,6 +915,105 @@ describe("a Row whose children leave room", () => {
       expect(limited.cells).toEqual([200, 400]);
       expect(limited.textJson).toMatch(/max-width:200px/);
     });
+
+    describe("an Image that's a share of its column, where the columns stack on phones", () => {
+      const src = { src: "https://x.test/a.png", width: 252, height: 128 };
+      /** The phone value of each image in the first builder row. */
+      const phone = (template: React.ReactElement) =>
+        toDesign(template).design.body.rows[0].columns.flatMap((column: any) => column.contents.filter((block: any) => block.type === "image").map((block: any) => block.values._override?.mobile?.src));
+      const share = (maxWidth: string) => ({ autoWidth: false, maxWidth });
+
+      it("is that share on phones too, as Elements draws it: the builder keeps it no wider there than on desktop, in px, otherwise", () => {
+        for (const Root of [Email, Page]) {
+          const root = (content: React.ReactElement) => <Root width={600}>{content}</Root>;
+          // In a Column of a plain Row, a plain Column in it, or a Link around it too.
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([share("100%")]);
+          expect(phone(root(<Row><Column style={{ width: "25%" }}><Column><Image src={src} alt="A" style={{ width: "50%" }} /></Column></Column></Row>))).toEqual([share("50%")]);
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Link href="https://x.test"><Image src={src} alt="A" style={{ width: "100%" }} /></Link></Column></Row>))).toEqual([share("100%")]);
+          expect(phone(root(<Row><Column style={{ width: "50%", mobile: { width: "100%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([share("100%")]);
+          // In a Column of a Row its Columns fill, where the builder drew it so before a plain Row kept its room.
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row>))).toEqual([share("100%")]);
+          // A plain Row's child that's a share of the Row fills its column, which is the whole row on phones.
+          expect(phone(root(<Row><Image src={src} alt="A" style={{ width: "50%" }} /></Row>))).toEqual([share("100%")]);
+          // Its own phone width is its own, and a smaller share its limit gives there is its share.
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", mobile: { width: "80%" } }} /></Column></Row>))).toEqual([share("80%")]);
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", mobile: { maxWidth: "50%" } }} /></Column></Row>))).toEqual([share("50%")]);
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", maxWidth: "40%" }} /></Column></Row>))).toEqual([share("40%")]);
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "40%", maxWidth: 200, mobile: { maxWidth: "90%" } }} /></Column></Row>))).toEqual([share("40%")]);
+        }
+      });
+
+      it("isn't, where a width or a limit in px keeps it narrower, or where its column is no wider on phones", () => {
+        for (const Root of [Email, Page]) {
+          const root = (content: React.ReactElement) => <Root width={600}>{content}</Root>;
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: 200 }} /></Column></Row>))).toEqual([undefined]);
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", maxWidth: 200 }} /></Column></Row>))).toEqual([undefined]);
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", maxWidth: "50%", mobile: { maxWidth: 120 } }} /></Column></Row>))).toEqual([undefined]);
+          expect(phone(root(<Image src={src} alt="A" style={{ width: "50%" }} />))).toEqual([undefined]);
+          expect(phone(root(<Row stackOnMobile={false}><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([undefined]);
+          // A Column's own phone width or limit, which the builder's column has no place for, a plain Column's in it too.
+          expect(phone(root(<Row><Column style={{ width: "50%", mobile: { width: "50%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([undefined]);
+          expect(phone(root(<Row><Column style={{ width: "50%", mobile: { maxWidth: 200 } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([undefined]);
+          const beside = <Column style={{ width: "50%" }}><Text>B</Text></Column>;
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Column style={{ mobile: { width: "50%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Column>{beside}</Row>))).toEqual([undefined]);
+          expect(phone(root(<Row><Column style={{ width: "50%" }}><Column style={{ mobile: { maxWidth: "50%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Column>{beside}</Row>))).toEqual([undefined]);
+          // A limit on desktop goes where the columns stack, in Elements too.
+          expect(phone(root(<Row><Column style={{ width: "50%", maxWidth: 250 }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column>{beside}</Row>))).toEqual([share("100%")]);
+        }
+        // A Document has no phones.
+        expect(phone(<Document><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row></Document>)).toEqual([undefined]);
+      });
+
+      it("reads that share back as no phone width, which Elements draws the same, and writes it again", () => {
+        for (const [displayMode, Root] of [["email", Email], ["web", Page]] as const) {
+          const first = toDesign(<Root width={600}><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row></Root>);
+          const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode });
+          // No phone width, and no limit in px, which is how the builder would draw it on phones with no phone value.
+          expect(back.code).not.toMatch(/mobile|maxWidth/);
+          const second = toDesign(back.element);
+          const image = (design: any) => design.body.rows[0].columns[0].contents[0].values;
+          expect(image(second.design).src).toEqual(image(first.design).src);
+          expect(image(second.design)._override).toEqual({ mobile: { src: share("100%") } });
+        }
+        // Another share on phones is its phone width.
+        const design = toDesign(<Email width={600}><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", mobile: { width: "80%" } }} /></Column></Row></Email>).design;
+        expect(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "email" }).code).toMatch(/mobile: \{ width: "80%" \}/);
+        // So is one toDesign() wouldn't write for the image read back, which a limit in px keeps narrower: the design is
+        // written again as it was.
+        for (const [displayMode, Root] of [["email", Email], ["web", Page]] as const) {
+          const cases = [
+            [{ width: "50%" }, { width: "50%", maxWidth: 200, mobile: { width: "50%" } }],
+            [{ width: "50%" }, { width: "100%", maxWidth: "40%" }],
+            // Its limit on phones, or its Column's phone limit, is what toDesign() reads.
+            [{ width: "50%" }, { width: "100%", maxWidth: "40%", mobile: { width: "40%", maxWidth: "80%" } }],
+            [{ width: "50%", mobile: { maxWidth: 200 } }, { width: "50%", mobile: { width: "50%" } }],
+            [{ width: "50%", mobile: { maxWidth: "80%" } }, { width: "50%", mobile: { width: "50%" } }],
+            // A phone width of 100% is the builder's own size there, a value toDesign() writes again only as that.
+            [{ width: "50%" }, { width: "50%", mobile: { width: "100%" } }],
+            [{ width: "50%" }, { width: 120, mobile: { width: "100%" } }],
+            [{ width: "50%" }, { width: "100%", mobile: { width: "100%" } }],
+          ] as const;
+          for (const [column, style] of cases) {
+            const first = toDesign(<Root width={600}><Row><Column style={column}><Image src={src} alt="A" style={style} /></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Root>);
+            expect(first.design.body.rows[0].columns[0].contents[0].values._override).toBeDefined();
+            const second = toDesign(fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode }).element);
+            expect(second.design).toEqual(first.design);
+          }
+          // With none, where a limit of its own that's a share would have toDesign() write one, it's read with the
+          // builder's limit in px on phones, as the builder draws it there: none is written again.
+          for (const style of [{ width: 120, maxWidth: "100%" }, { width: 120, mobile: { maxWidth: "70%" } }] as const) {
+            const first = toDesign(<Root width={600}><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={style} /></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Root>);
+            const image = (design: any) => design.body.rows[0].columns[0].contents[0].values;
+            expect(image(first.design)._override?.mobile?.src).toBeUndefined();
+            const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode });
+            expect(back.code).toMatch(/mobile: \{ maxWidth: 1\d\d(\.\d+)? \}/);
+            const second = toDesign(back.element);
+            expect(image(second.design).src).toEqual(image(first.design).src);
+            expect(image(second.design)._override?.mobile?.src).toBeUndefined();
+          }
+        }
+      });
+    });
   });
 
   describe("any other Row, whose columns fill the builder's row as before, and the report says why", () => {

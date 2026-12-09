@@ -120,3 +120,17 @@ export function contentSlotWidth(ctx: SlotContext): number {
   const ip = edges(ctx.containerPadding ?? DEFAULT_CONTAINER_PADDING);
   return colAvail - ip.left - ip.right;
 }
+
+/**
+ * An image's share of its column on phones, where the column is narrower than its row on desktop and as wide as the
+ * row there: its width's share, or the smaller one its limit there gives, as Elements draws it. None where either is
+ * in px, which Elements keeps on phones too. toDesign() writes it as the image's phone value (tools.ts `phoneShare`),
+ * and fromDesign() reads that value back as no phone width (blocks.ts `image`).
+ */
+export function shareOnPhones(width: unknown, limit: unknown): string | undefined {
+  const share = (value: unknown) => (typeof value === "string" && value.endsWith("%") ? parseFloat(value) : undefined);
+  const ofWidth = share(width);
+  const ofLimit = share(limit);
+  if (ofWidth === undefined || (limit !== undefined && ofLimit === undefined)) return undefined;
+  return ofLimit !== undefined && ofLimit < ofWidth ? (limit as string) : (width as string);
+}
