@@ -334,15 +334,7 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true,
-           "_override": {
-            "mobile": {
-             "src": {
-              "autoWidth": false,
-              "maxWidth": "100%"
-             }
-            }
-           }
+           "hideable": true
           }
          }
         ],

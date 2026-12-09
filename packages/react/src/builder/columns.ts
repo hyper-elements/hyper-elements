@@ -41,28 +41,7 @@ export interface Writer {
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
   place: Place;
   childrenOf(node: Node, path: string): Child[];
-  stack(node: Node, path: string, own: ResolvedNode, around: Sides, place?: Place): Block[];
-}
-
-/**
- * Whether a Row's columns are narrower than its row on desktop and as wide as the row on phones: two or more that
- * stack, in an Email or a Page (a Document has no phones).
- */
-export const widerOnPhones = ({ at }: Writer, node: Node, columns: number) => columns > 1 && node.props?.stackOnMobile !== false && at("root").type !== "Document";
-
-/**
- * Whether a Row's child is as wide as the row on phones where the Row stacks, a plain Column in it as wide as its
- * parent: no phone width or limit of its own but the whole row's. (A limit on desktop goes where they stack.)
- */
-export const wholeOnPhones = (child: Node) => [child.mobile?.width, child.mobile?.maxWidth].every((size) => size === undefined || size === "100%");
-
-/**
- * Where blocks go in such a column (`widerOnPhones`): tools.ts `Place.fullWidthOnPhones`. A plain stack's in it too,
- * as wide as the column on phones (`wholeOnPhones`); one narrower there has its blocks placed as any other.
- */
-export function fullWidthOnPhones(writer: Writer): Place {
-  const place: Place = { ...writer.place, fullWidthOnPhones: true, stack: (node, path, around) => writer.stack(node, path, writer.at(path), around, wholeOnPhones(node) ? place : undefined) };
-  return place;
+  stack(node: Node, path: string, own: ResolvedNode, around: Sides): Block[];
 }
 
 /** An id the template gives a row or a column, as the builder's. */
@@ -127,9 +106,6 @@ export function rowOf(writer: Writer, node: Node, path: string, band: Values, ou
   const free = Math.max(0, (own.contentWidth ?? 0) - widths.reduce((sum, width) => sum + width, 0) - gap * Math.max(0, n - 1));
   const lineWidth = (line: unknown) => (drawsLine(line as BorderSide | undefined) ? (line as BorderSide).width : 0);
   const rowWidth = shares.reduce((sum, share) => sum + share, 0) + free + lineWidth(rowBorder.left) + lineWidth(rowBorder.right);
-  // A Column's blocks where its column is as wide as the row on phones, unless the Column has a phone width or limit of
-  // its own other than that, which the builder's column has no place for. (A Grid's cells are its own.)
-  const wider = !arranged && widerOnPhones(writer, node, n);
   const columns = all.map(({ child, path: childPath }, i) => {
     const halves = halvesOf(sized, i);
     const isColumn = child.type === "Column";
@@ -140,8 +116,7 @@ export function rowOf(writer: Writer, node: Node, path: string, band: Values, ou
     // How wide the builder draws inside the column: its share of the row, less its padding and its sides' lines.
     const room = (rowWidth * cells[i]) / cellsTotal - halves.left - halves.right - lineWidth(lines.left) - lineWidth(lines.right);
     if (isColumn && !arranged) sayLeftOut("column", child, childPath, COLUMN_HELD);
-    const where = wider && wholeOnPhones(child) ? fullWidthOnPhones(writer) : undefined;
-    const contents = isColumn ? stack(withoutPadding(child), childPath, at(childPath), ZERO, where) : ([] as Block[]).concat(blockTool(child, childPath, own, ZERO, place, room));
+    const contents = isColumn ? stack(withoutPadding(child), childPath, at(childPath), ZERO) : ([] as Block[]).concat(blockTool(child, childPath, own, ZERO, place, room));
     return columnOf(writer, sized, all[i], i, lines, contents);
   });
   return rowOfColumns(cells, columns);

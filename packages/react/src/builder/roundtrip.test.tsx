@@ -349,7 +349,7 @@ describe("to the builder and back", () => {
 
     /**
      * A root of Rows whose children leave room: one to three children of a width each, together narrower than the
-     * Row, placed by any justifyContent, with a gap and side padding or none, each holding a block. `plain` Rows are all the builder keeps
+     * Row, placed by any justifyContent, with a gap and side padding or none, each holding a block (a Grid of Images too). `plain` Rows are all the builder keeps
      * the room of (builder/room.ts): Columns holding a block, a share each in a Page, painted only with no side padding or gap
      * beside them. Any other may also have a border, stay side by side on phones, hide a child on them, hold a px width
      * in a Page, a block directly or a painted Column beside side padding or a gap, or be in a root that runs right to left.
@@ -357,7 +357,7 @@ describe("to the builder and back", () => {
     const withRoom = (seed: number, root: Root, plain: boolean): Tree => {
       const r = random(seed);
       const block = (i: number, style: Record<string, unknown>, props: Record<string, unknown>): Tree => {
-        switch (r.pick(["Text", "Text", "Button", "Divider", "Table"] as const)) {
+        switch (r.pick(["Text", "Text", "Button", "Divider", "Table", "Grid"] as const)) {
           case "Text":
             return { type: "Text", props, style, children: [`t${i}`] };
           case "Button":
@@ -366,6 +366,11 @@ describe("to the builder and back", () => {
             return { type: "Divider", props, style };
           case "Table":
             return { type: "Table", props, style, children: [{ type: "TableRow", children: [{ type: "TableCell", children: [`a${i}`] }] }] };
+          case "Grid": {
+            // Elements' own markup in the builder, its Images too.
+            const image = (name: string): Tree => ({ type: "Image", props: { src: { src: `https://example.test/${name}.png`, width: 120, height: 60 }, alt: "" } });
+            return { type: "Grid", props: { ...props, columns: 2 }, style, children: [image(`g${i}`), image(`h${i}`)] };
+          }
         }
       };
       const child = (i: number, beside: boolean): Tree => {

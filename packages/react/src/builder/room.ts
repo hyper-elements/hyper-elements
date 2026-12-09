@@ -2,10 +2,11 @@
  * The room a plain Row's Columns leave, kept in its builder row as columns of space. The builder's columns always fill
  * their row, so any other Row's columns share that room (columns.ts `rowOf`), and the report says so.
  */
-import type { Json, Node } from "@hyper-elements/core";
-import { COLUMN_HELD, columnOf, fullWidthOnPhones, gapOf, halvesOf, wholeOnPhones, widerOnPhones, withoutPadding, ZERO, type RowSizes, type Sides, type Writer } from "./columns";
+import type { Json, Node, ResolvedNode } from "@hyper-elements/core";
+import { COLUMN_HELD, columnOf, gapOf, halvesOf, withoutPadding, ZERO, type RowSizes, type Sides, type Writer } from "./columns";
 import { block, columnWith, NO_HEIGHT, type Column } from "./design";
 import { MAX_EMAIL_WIDTH } from "./tool-defaults";
+import { imageWidth } from "./tools";
 
 const SIZES = ["width", "minWidth", "maxWidth"];
 const isShare = (value: Json | undefined) => typeof value === "string" && value.trim().endsWith("%");
@@ -53,6 +54,53 @@ const aShare = (child: Node) => isShare(child.style?.width) && ["minWidth", "max
 /** A Column the builder paints: a background or a border, on desktop or on phones. */
 const painted = (child: Node) => [child.style?.backgroundColor, child.style?.border, child.mobile?.backgroundColor, child.mobile?.border].some((value) => value !== undefined);
 
+/** An image's own width, from its src, where the template gives it. */
+function fileWidth(image: ResolvedNode): number | undefined {
+  const src = image.props.src as string | { width?: number } | undefined;
+  return typeof src === "object" && src !== null && typeof src.width === "number" && src.width > 0 ? src.width : undefined;
+}
+
+/**
+ * Whether the builder draws an Image in a stacking Row's Column on phones as Elements does, where the Column is as
+ * wide as the row (`stacked`, the width the image has there) and narrower on desktop (`own.available`). The builder
+ * keeps an image with no phone value no wider on phones than on desktop, in px, but where its editor stretches it to
+ * fill a stacked column: an image of no width, or of 100%, whose file is at least as wide as that column (editor
+ * 1.502.0 and later, on every plan, from the width the columns stack at). So:
+ * - an image of a px width is that wide on phones in both (Elements' no wider than the screen), but where it's the
+ *   whole Column and the editor stretches it. On a phone narrower than its desktop Column, the builder draws it as its
+ *   share of the screen, narrower than Elements; but no narrower than in a Row its Columns fill, where its share is
+ *   less, so the Row keeps its room;
+ * - one of no width is its file's width in both where that fits its desktop column, and fills a phone in both where
+ *   the file is as wide as the stacked column; with no size given, it fills its column in the builder on every screen;
+ * - one of 100% fills a phone in both only where its file is that wide;
+ * - a share with a limit in px that's just that share of its Column on desktop is that limit wide on phones in both,
+ *   but where it's the whole Column and the editor stretches it;
+ * - any other share, a limit or a phone size of its own is drawn at another width on phones.
+ * One hidden on phones isn't drawn there.
+ */
+function drawnOnPhones(image: Node, own: ResolvedNode, stacked: number): boolean {
+  if (image.hidden?.mobile) return true;
+  if (SIZES.some((key) => image.mobile?.[key] !== undefined) || image.style?.minWidth !== undefined) return false;
+  const width = image.style?.width;
+  const limit = image.style?.maxWidth;
+  const file = fileWidth(own);
+  const fills = file !== undefined && file >= Math.ceil(stacked);
+  const available = own.available ?? 0;
+  // The builder writes its width as its share of its Column, and the editor stretches one it writes as all of it
+  // (`100%`) across a phone where its file is that wide: Elements' stays its px there, where it's narrower than the
+  // stacked column.
+  const whole = fills && imageWidth(own).maxWidth === "100%";
+  const stretched = (px: number) => whole && px < stacked - 0.5;
+  // A limit in px that's just its share of its Column on desktop is its width on every screen in both, as the builder
+  // keeps its desktop px on phones. That's how fromDesign() reads an image the builder sizes in px. (The builder
+  // writes the share alone, so a limit that's less is its width in Elements only.)
+  // A px apart is what laying out in whole px leaves: fromDesign() reads its limit from the builder's whole-px columns.
+  if (limit !== undefined) return typeof limit === "number" && isShare(width) && Math.abs(limit - (parseFloat(String(width)) / 100) * available) <= 1 && !stretched(limit);
+  if (width === undefined) return file === undefined || file <= available || fills;
+  if (width === "100%") return fills;
+  return !isShare(width) && !(typeof width === "number" && stretched(width));
+}
+
 /** The window width up to which the builder's page stacks a row's columns, which a design has no field for. */
 const PHONE = 480;
 
@@ -61,8 +109,8 @@ const PHONE = 480;
  * the last, which the builder's row keeps as columns of space; else `why` it doesn't, for the report. Neither where the
  * children leave no room.
  *
- * A Row is plain where the builder draws each of its Columns at Elements' place and width with a column of space
- * beside it, on every screen. `why` is the first of these that isn't so:
+ * A Row is plain where the builder draws each of its Columns, and what's in it, at Elements' place and width with a
+ * column of space beside it, on every screen. `why` is the first of these that isn't so:
  * 1. each child is 1px wide or more (the least share a column has in the builder);
  * 2. it runs left to right: the builder's rows run the way its editor is set, not the way the design says;
  * 3. it has no border the builder draws on its columns (one of lines above and below only is rows of their own,
@@ -81,7 +129,8 @@ const PHONE = 480;
  * 10. it isn't in a Document's page header or footer, whose PDF draws a row's columns in equal shares;
  * 11. with side padding or a gap, no Column is painted: the builder paints a column over the Row's padding and its
  *    share of the gap beside it, which a column of space would make wider than Elements' Column;
- * 12. it leaves at least `LEAST_ROOM`.
+ * 12. where it stacks, each Image in its Columns is drawn on phones as Elements draws it (`drawnOnPhones`);
+ * 13. it leaves at least `LEAST_ROOM`.
  *
  * 2 to 8 are scope limits, wider than the builder needs: a Page's Row of % Columns that stays side by side could keep
  * its room. Narrow one only with its drawing checked against Elements'.
@@ -104,8 +153,20 @@ export function roomOf({ at, childrenOf }: Writer, node: Node, path: string, row
   const some = (is: (child: Node) => unknown) => all.some(({ child }) => is(child));
   // What a child is hidden on, its own or, for an element of yours, what its markup is.
   const hiddenOn = ({ child, path: childPath }: (typeof all)[number]) => ({ ...at(childPath)?.hidden, ...child.hidden });
+  const stacks = root !== "Document" && node.props?.stackOnMobile !== false;
   // A gap between its children, on desktop or where they stack.
   const gapped = all.length > 1 && (gapOf(own) > 0 || (typeof own.mobile?.gap === "number" && own.mobile.gap > 0));
+  // Each Image in a Column with the width it has where the Column is the whole row: its place on desktop, with the rest
+  // of the row beside its Column (the builder's stacked column keeps the Column's desktop padding).
+  const imagesIn = (node: Node, path: string, beside: number): Array<{ image: Node; own: ResolvedNode; stacked: number }> =>
+    childrenOf(node, path).flatMap(({ child, path: childPath }) =>
+      // What's hidden on phones isn't drawn there, nor anything in it (an Image in the Column fromDesign() places it in).
+      // A Grid goes in as Elements' own markup, an HTML block that draws its images as Elements does.
+      child.hidden?.mobile || child.type === "Grid" || !at(childPath) || at(childPath).hidden?.mobile
+        ? []
+        : [...(child.type === "Image" ? [{ image: child, own: at(childPath), stacked: (at(childPath).available ?? 0) + beside }] : []), ...imagesIn(child, childPath, beside)]
+    );
+  const drawnAsElements = () => all.every(({ child, path: childPath }, i) => imagesIn(child, childPath, whole! - shares[i]!).every(({ image, own, stacked }) => drawnOnPhones(image, own, stacked)));
   // The first that applies, in order: the checks after it don't run.
   const checks: Array<() => string | false> = [
     () => all.some(({ path: childPath }) => (at(childPath)?.width ?? 0) < 1) && "a child with no width",
@@ -120,6 +181,7 @@ export function roomOf({ at, childrenOf }: Writer, node: Node, path: string, row
     () => some((child) => child.type !== "Column") && "a block placed directly in the Row",
     () => inHeaderOrFooter(at, path) && "a Row in a page header or footer",
     () => (rowPad.left > 0 || rowPad.right > 0 || gapped) && some(painted) && "a Column with a background or a border in a Row with side padding or a gap",
+    () => stacks && !drawnAsElements() && "an Image the builder draws at another width on phones",
     () => room < LEAST_ROOM && `less than ${LEAST_ROOM}px of room`,
   ];
   for (const check of checks) {
@@ -179,8 +241,6 @@ export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spa
   const shareOf = (part: Part) => ("child" in part ? widths[part.child] + halvesOf(row, part.child).left + halvesOf(row, part.child).right : spaces[part.space]);
   // The builder's cells: whole shares, each at least 1.
   const cells = parts.map((part) => Math.max(1, Math.round(shareOf(part))));
-  // Each column is as wide as the row on phones, where the Row stacks (a Document's has no phones).
-  const wider = widerOnPhones(writer, node, parts.length);
   // Each Column's blocks as in a Row its Columns fill (columns.ts `rowOf`).
   const columns = all.map(({ child, path: childPath }, i) => {
     sayLeftOut("column", child, childPath, COLUMN_HELD);
@@ -194,8 +254,7 @@ export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spa
     const widen = (limit: Json | undefined): Json[] => (typeof limit === "number" ? [limit + beside] : isShare(limit) && whole > 0 ? [`${Math.round(share(limit) * 10000) / 100}%`] : []);
     const widened = Object.fromEntries((["maxWidth", "minWidth"] as const).flatMap((key) => widen(child.style?.[key]).map((value) => [key, value])));
     const kept = beside > 0 && Object.keys(widened).length ? { ...all[i], child: { ...child, style: { ...child.style, ...widened } } } : all[i];
-    const where = wider && wholeOnPhones(child) ? fullWidthOnPhones(writer) : undefined;
-    return columnOf(writer, row, kept, i, (child.style?.border as Record<string, unknown> | undefined) ?? {}, stack(withoutPadding(child), childPath, at(childPath), ZERO, where));
+    return columnOf(writer, row, kept, i, (child.style?.border as Record<string, unknown> | undefined) ?? {}, stack(withoutPadding(child), childPath, at(childPath), ZERO));
   });
   /**
    * A column of space: a block with nothing to draw and no height in it, as the builder asks for something to be put in

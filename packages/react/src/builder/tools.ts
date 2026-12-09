@@ -11,7 +11,6 @@ import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs
 import { intoMarkup } from "./paint";
 import { builderTableNode, TABLE_FIELDS, tableValues } from "./table";
 import { withParagraphMargin } from "./text";
-import { shareOnPhones } from "./image-sizing";
 import { builderBorder, builderFont, builderLink, cssLineHeight, cssPx, cssSides, encode, fieldLineHeight, type Values } from "./values";
 
 type Sides = { top: number; right: number; bottom: number; left: number };
@@ -30,11 +29,6 @@ export interface Place {
   stack(node: Node, path: string, around: Sides): Block[];
   /** The text styles a block takes from its parents that the root's don't give it. */
   textAround(path: string): Record<string, Json>;
-  /**
-   * Whether the block's column is narrower than its row on desktop and as wide as the row on phones, where the row's
-   * columns stack: an image's share of it is then its share on phones too (`phoneShare`).
-   */
-  fullWidthOnPhones?: boolean;
 }
 
 const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -197,7 +191,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         containerPadding: cssSides(around),
         ...meta(imageNode.id ?? node.id, "image"),
       };
-      const phone = phoneImage(imageNode) ?? (place.fullWidthOnPhones ? phoneShare(image) : undefined);
+      const phone = phoneImage(imageNode);
       const imageHiding = { hideOnMobile: (node.hidden?.mobile || imageNode.hidden?.mobile) || undefined, hideOnDesktop: (node.hidden?.desktop || imageNode.hidden?.desktop) || undefined };
       return place.put(block("image", imageHiding), merge(merge(values, phone ? { _override: { mobile: { src: phone } } } : {}), hiddenOf("image", imageNode)));
     }
@@ -330,7 +324,7 @@ const meta = (id: string | undefined, tool = "html"): Values => (id ? { _meta: {
 const TEXT_STYLES = ["color", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textAlign", "textTransform"];
 
 /** An image's width as the builder's: its share of its place, or as wide as its own size allows. */
-function imageWidth(image: ResolvedNode): Values {
+export function imageWidth(image: ResolvedNode): Values {
   const width = image.style.width;
   if (width === undefined) return { autoWidth: true, maxWidth: "100%" };
   if (typeof width === "string" && width.endsWith("%")) return { autoWidth: false, maxWidth: width };
@@ -345,14 +339,4 @@ function phoneImage(node: Node): Values | undefined {
   if (width === undefined) return undefined;
   if (typeof width === "string" && width.endsWith("%")) return width === "100%" ? { autoWidth: true, maxWidth: "100%" } : { autoWidth: false, maxWidth: width };
   return { autoWidth: false, maxWidth: length(width) };
-}
-
-/**
- * An image's width on phones where its column is as wide as the row there and narrower on desktop
- * (`Place.fullWidthOnPhones`): its share there (image-sizing.ts `shareOnPhones`). With no phone value the builder keeps
- * the image no wider on phones than its share of the desktop column, in px.
- */
-function phoneShare(image: ResolvedNode): Values | undefined {
-  const share = shareOnPhones(image.style.width, image.mobile?.maxWidth ?? image.style.maxWidth);
-  return share === undefined ? undefined : { autoWidth: false, maxWidth: share };
 }

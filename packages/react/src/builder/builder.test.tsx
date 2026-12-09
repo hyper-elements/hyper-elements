@@ -839,6 +839,88 @@ describe("a Row whose children leave room", () => {
       expect(written(toDesign(back.element).design)).toEqual(written(between.design));
     });
 
+    it("keeps the room of a Row with a bordered Image, or an Image hidden on phones in a placed Column, through a second conversion", () => {
+      const file = { src: "https://x.test/a.png", width: 600, height: 400 };
+      for (const [Root, displayMode] of [[Email, "email"], [Page, "web"]] as const) {
+        for (const column of [
+          <Column style={{ width: "50%" }}><Image src={file} alt="" style={{ width: 200, border: "2px solid #000000" }} /></Column>,
+          <Column style={{ width: "50%", alignItems: "center" }}><Image src={file} alt="" hidden={{ mobile: true }} style={{ width: "50%", maxWidth: 100 }} /></Column>,
+        ]) {
+          const first = toDesign(<Root width={600}><Row>{column}</Row></Root>).design;
+          expect(first.body.rows[0].columns.some(isSpace)).toBe(true);
+          const second = toDesign(fromDesign(JSON.parse(JSON.stringify(first)), { displayMode }).element).design;
+          expect(drawn(second)).toEqual(drawn(first));
+        }
+      }
+    });
+
+    it("converts a Row whose Column holds a Grid of Images, the Grid as an HTML block, in either reading direction", () => {
+      for (const Root of [Email, Page]) {
+        for (const dir of [undefined, "rtl"] as const) {
+          const { design } = toDesign(
+            <Root width={600} dir={dir}>
+              <Row>
+                <Column style={{ width: "50%" }}>
+                  <Grid columns={2}>
+                    <Image src="https://x.test/a.png" alt="A" />
+                    <Image src="https://x.test/b.png" alt="B" />
+                  </Grid>
+                </Column>
+              </Row>
+            </Root>
+          );
+          const columns = design.body.rows[0].columns;
+          // Its markup draws its images as Elements does; a Row that runs right to left keeps no room.
+          expect(columns.some(isSpace)).toBe(dir === undefined);
+          expect(columns.find((column: any) => !isSpace(column)).contents.map((block: any) => block.type)).toEqual(["html"]);
+        }
+      }
+    });
+
+    it("keeps the room of a Row with a px Image through a second conversion, where its whole-px columns round its width", () => {
+      const file = { src: "https://x.test/a.png", width: 1000, height: 200 };
+      // Its limit read back from the builder's columns is 0.5px off its share; and one 1px narrower than its Column
+      // is a share the editor doesn't stretch.
+      for (const [width, padding, gap, share] of [[601, 10, 11, "40%"], [608, 0, 7, "33%"]] as const) {
+        for (const [Root, displayMode] of [[Email, "email"], [Page, "web"]] as const) {
+          const first = toDesign(
+            <Root width={width}>
+              <Row style={{ padding: [0, padding], gap, justifyContent: "center" }}>
+                <Column style={{ width: share }}><Image src={file} alt="" style={{ width: 200 }} /></Column>
+                <Column style={{ width: share }}><Text>B</Text></Column>
+              </Row>
+            </Root>
+          ).design;
+          expect(first.body.rows[0].columns.filter(isSpace)).toHaveLength(2);
+          const second = toDesign(fromDesign(JSON.parse(JSON.stringify(first)), { displayMode }).element).design;
+          expect(second.body.rows[0].columns.filter(isSpace)).toHaveLength(2);
+        }
+      }
+    });
+
+    it("reads an Image in a Row that keeps its room back as one that keeps it again, as wide on phones as the builder draws it", () => {
+      const file = (width: number) => ({ src: "https://x.test/a.png", width, height: 100 });
+      for (const [displayMode, Root] of [["email", Email], ["web", Page]] as const) {
+        for (const image of [<Image src={file(600)} alt="" style={{ width: "100%" }} />, <Image src={file(600)} alt="" style={{ width: 200 }} />, <Image src={file(250)} alt="" />]) {
+          const first = toDesign(<Root width={600}><Row style={{ justifyContent: "center" }}><Column style={{ width: "50%" }}>{image}</Column></Row></Root>);
+          expect(first.design.body.rows[0].columns.some(isSpace)).toBe(true);
+          const second = toDesign(fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode }).element);
+          expect(second.report).toEqual(first.report);
+          expect(written(second.design)).toEqual(written(first.design));
+        }
+      }
+      // An image its editor stretches across the stacked column has no phone limit, in a row its Columns fill too; one
+      // whose file is narrower than that column keeps the builder's.
+      const two = (width: number) =>
+        fromDesign(JSON.parse(JSON.stringify(toDesign(<Email width={600}><Row><Column><Image src={file(width)} alt="" style={{ width: "100%" }} /></Column><Column><Text>B</Text></Column></Row></Email>).design)), { displayMode: "email" }).code;
+      expect(two(600)).not.toContain("maxWidth");
+      expect(two(400)).toContain("maxWidth: 300");
+      // A limit that's the whole Column, on an image the editor stretches across a phone: wider there in the builder.
+      const capped = toDesign(<Email width={600}><Row style={{ justifyContent: "center" }}><Column style={{ width: "50%" }}><Image src={file(600)} alt="" style={{ width: "100%", maxWidth: 300 }} /></Column></Row></Email>);
+      expect(capped.design.body.rows[0].columns.some(isSpace)).toBe(false);
+      expect(capped.report.join("\n")).toContain("an Image the builder draws");
+    });
+
     it("reads columns of space an editor user resized as Columns that hold nothing, which keep the builder's places", () => {
       const { design } = toDesign(<Email width={600}><Row style={{ justifyContent: "center" }}>{half}</Row></Email>);
       const [row] = design.body.rows;
@@ -966,103 +1048,6 @@ describe("a Row whose children leave room", () => {
         expect(report).toEqual([]);
         expect(design.body.rows[0].columns.some(isSpace)).toBe(false);
       }
-    });
-
-    describe("an Image that's a share of its column, where the columns stack on phones", () => {
-      const src = { src: "https://x.test/a.png", width: 252, height: 128 };
-      /** The phone value of each image in the first builder row. */
-      const phone = (template: React.ReactElement) =>
-        toDesign(template).design.body.rows[0].columns.flatMap((column: any) => column.contents.filter((block: any) => block.type === "image").map((block: any) => block.values._override?.mobile?.src));
-      const share = (maxWidth: string) => ({ autoWidth: false, maxWidth });
-
-      it("is that share on phones too, as Elements draws it: the builder keeps it no wider there than on desktop, in px, otherwise", () => {
-        for (const Root of [Email, Page]) {
-          const root = (content: React.ReactElement) => <Root width={600}>{content}</Root>;
-          // In a Column of a plain Row, a plain Column in it, or a Link around it too.
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([share("100%")]);
-          expect(phone(root(<Row><Column style={{ width: "25%" }}><Column><Image src={src} alt="A" style={{ width: "50%" }} /></Column></Column></Row>))).toEqual([share("50%")]);
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Link href="https://x.test"><Image src={src} alt="A" style={{ width: "100%" }} /></Link></Column></Row>))).toEqual([share("100%")]);
-          expect(phone(root(<Row><Column style={{ width: "50%", mobile: { width: "100%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([share("100%")]);
-          // In a Column of a Row its Columns fill, where the builder drew it so before a plain Row kept its room.
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row>))).toEqual([share("100%")]);
-          // Its own phone width is its own, and a smaller share its limit gives there is its share.
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", mobile: { width: "80%" } }} /></Column></Row>))).toEqual([share("80%")]);
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", mobile: { maxWidth: "50%" } }} /></Column></Row>))).toEqual([share("50%")]);
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", maxWidth: "40%" }} /></Column></Row>))).toEqual([share("40%")]);
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "40%", maxWidth: 200, mobile: { maxWidth: "90%" } }} /></Column></Row>))).toEqual([share("40%")]);
-        }
-      });
-
-      it("isn't, where a width or a limit in px keeps it narrower, or where its column is no wider on phones", () => {
-        for (const Root of [Email, Page]) {
-          const root = (content: React.ReactElement) => <Root width={600}>{content}</Root>;
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: 200 }} /></Column></Row>))).toEqual([undefined]);
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", maxWidth: 200 }} /></Column></Row>))).toEqual([undefined]);
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", maxWidth: "50%", mobile: { maxWidth: 120 } }} /></Column></Row>))).toEqual([undefined]);
-          expect(phone(root(<Image src={src} alt="A" style={{ width: "50%" }} />))).toEqual([undefined]);
-          expect(phone(root(<Row stackOnMobile={false}><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([undefined]);
-          // A Column's own phone width or limit, which the builder's column has no place for, a plain Column's in it too.
-          expect(phone(root(<Row><Column style={{ width: "50%", mobile: { width: "50%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([undefined]);
-          expect(phone(root(<Row><Column style={{ width: "50%", mobile: { maxWidth: 200 } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row>))).toEqual([undefined]);
-          const beside = <Column style={{ width: "50%" }}><Text>B</Text></Column>;
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Column style={{ mobile: { width: "50%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Column>{beside}</Row>))).toEqual([undefined]);
-          expect(phone(root(<Row><Column style={{ width: "50%" }}><Column style={{ mobile: { maxWidth: "50%" } }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Column>{beside}</Row>))).toEqual([undefined]);
-          // A limit on desktop goes where the columns stack, in Elements too.
-          expect(phone(root(<Row><Column style={{ width: "50%", maxWidth: 250 }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column>{beside}</Row>))).toEqual([share("100%")]);
-        }
-        // A Document has no phones.
-        expect(phone(<Document><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row></Document>)).toEqual([undefined]);
-      });
-
-      it("reads that share back as no phone width, which Elements draws the same, and writes it again", () => {
-        for (const [displayMode, Root] of [["email", Email], ["web", Page]] as const) {
-          const first = toDesign(<Root width={600}><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%" }} /></Column></Row></Root>);
-          const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode });
-          // No phone width, and no limit in px, which is how the builder would draw it on phones with no phone value.
-          expect(back.code).not.toMatch(/mobile|maxWidth/);
-          const second = toDesign(back.element);
-          const image = (design: any) => design.body.rows[0].columns[0].contents[0].values;
-          expect(image(second.design).src).toEqual(image(first.design).src);
-          expect(image(second.design)._override).toEqual({ mobile: { src: share("100%") } });
-        }
-        // Another share on phones is its phone width.
-        const design = toDesign(<Email width={600}><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={{ width: "100%", mobile: { width: "80%" } }} /></Column></Row></Email>).design;
-        expect(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "email" }).code).toMatch(/mobile: \{ width: "80%" \}/);
-        // So is one toDesign() wouldn't write for the image read back, which a limit in px keeps narrower: the design is
-        // written again as it was.
-        for (const [displayMode, Root] of [["email", Email], ["web", Page]] as const) {
-          const cases = [
-            [{ width: "50%" }, { width: "50%", maxWidth: 200, mobile: { width: "50%" } }],
-            [{ width: "50%" }, { width: "100%", maxWidth: "40%" }],
-            // Its limit on phones, or its Column's phone limit, is what toDesign() reads.
-            [{ width: "50%" }, { width: "100%", maxWidth: "40%", mobile: { width: "40%", maxWidth: "80%" } }],
-            [{ width: "50%", mobile: { maxWidth: 200 } }, { width: "50%", mobile: { width: "50%" } }],
-            [{ width: "50%", mobile: { maxWidth: "80%" } }, { width: "50%", mobile: { width: "50%" } }],
-            // A phone width of 100% is the builder's own size there, a value toDesign() writes again only as that.
-            [{ width: "50%" }, { width: "50%", mobile: { width: "100%" } }],
-            [{ width: "50%" }, { width: 120, mobile: { width: "100%" } }],
-            [{ width: "50%" }, { width: "100%", mobile: { width: "100%" } }],
-          ] as const;
-          for (const [column, style] of cases) {
-            const first = toDesign(<Root width={600}><Row><Column style={column}><Image src={src} alt="A" style={style} /></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Root>);
-            expect(first.design.body.rows[0].columns[0].contents[0].values._override).toBeDefined();
-            const second = toDesign(fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode }).element);
-            expect(second.design).toEqual(first.design);
-          }
-          // With none, where a limit of its own that's a share would have toDesign() write one, it's read with the
-          // builder's limit in px on phones, as the builder draws it there: none is written again.
-          for (const style of [{ width: 120, maxWidth: "100%" }, { width: 120, mobile: { maxWidth: "70%" } }] as const) {
-            const first = toDesign(<Root width={600}><Row><Column style={{ width: "50%" }}><Image src={src} alt="A" style={style} /></Column><Column style={{ width: "50%" }}><Text>B</Text></Column></Row></Root>);
-            const image = (design: any) => design.body.rows[0].columns[0].contents[0].values;
-            expect(image(first.design)._override?.mobile?.src).toBeUndefined();
-            const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode });
-            expect(back.code).toMatch(/mobile: \{ maxWidth: 1\d\d(\.\d+)? \}/);
-            const second = toDesign(back.element);
-            expect(image(second.design).src).toEqual(image(first.design).src);
-            expect(image(second.design)._override?.mobile?.src).toBeUndefined();
-          }
-        }
-      });
     });
   });
 
@@ -1233,6 +1218,53 @@ describe("a Row whose children leave room", () => {
       expect(filled(<Email width={600}><Section style={{ padding: 24 }}><Row><Column style={{ width: "50%", backgroundColor: "#eeeeee" }}><Text>A</Text></Column></Row></Section></Email>).report).toEqual([noRoom("a Column with a background or a border in a Row with side padding or a gap", "root.children[0].children[0]")]);
       // An unpainted Column keeps the room, in from the Row's ends by its padding, as Elements draws it.
       expect(drawn(toDesign(<Email width={600}><Row style={{ padding: [0, 40], justifyContent: "center" }}><Column style={{ width: "50%" }}><Text>A</Text></Column></Row></Email>).design)).toEqual(["space 130", "260 at 170", "space 130"]);
+    });
+
+    it("an Image the builder draws at another width on phones: a share, a limit or a phone size of its own, or a file narrower than the stacked column", () => {
+      const why = noRoom("an Image the builder draws at another width on phones");
+      const file = (width: number) => ({ src: "https://x.test/a.png", width, height: 100 });
+      const inHalf = (image: React.ReactElement, Root: typeof Email | typeof Page = Email, padding?: number) =>
+        toDesign(<Root width={600}><Row><Column style={{ width: "50%", padding }}>{image}<Text>A</Text></Column></Row></Root>);
+      const keeps = (made: ReturnType<typeof toDesign>) => made.design.body.rows[0].columns.some(isSpace);
+      for (const image of [
+        <Image src={file(600)} alt="" style={{ width: "50%" }} />,
+        <Image src={file(400)} alt="" style={{ width: "100%" }} />,
+        <Image src="https://x.test/a.png" alt="" style={{ width: "100%" }} />,
+        <Image src={file(400)} alt="" />,
+        <Image src={file(600)} alt="" style={{ maxWidth: 200 }} />,
+        // A limit the builder doesn't keep: it writes the share alone.
+        <Image src={file(600)} alt="" style={{ width: "50%", maxWidth: 100 }} />,
+        // The whole Column in px, which the builder writes as 100%: its editor stretches it across a phone.
+        <Image src={file(600)} alt="" style={{ width: 300 }} />,
+        <Image src={file(600)} alt="" style={{ mobile: { width: "50%" } }} />,
+        <Link href="https://x.test"><Image src={file(400)} alt="" /></Link>,
+      ]) {
+        const made = inHalf(image);
+        expect(keeps(made)).toBe(false);
+        expect(made.report).toContain(why);
+      }
+      // As Elements draws it on phones: its px width, its file's width where that fits its Column, or the stacked column
+      // its editor fills with it where the file is at least as wide.
+      for (const [image, Root] of [
+        [<Image src={file(600)} alt="" style={{ width: 200 }} />, Email],
+        [<Image src={file(250)} alt="" style={{ width: 300 }} />, Email],
+        [<Image src={file(600)} alt="" style={{ width: "50%", maxWidth: 150 }} />, Email],
+        [<Image src={file(250)} alt="" />, Email],
+        [<Image src="https://x.test/a.png" alt="" />, Email],
+        [<Image src={file(600)} alt="" />, Email],
+        [<Image src={file(600)} alt="" style={{ width: "100%" }} />, Email],
+        [<Image src={file(600)} alt="" style={{ width: "100%" }} />, Page],
+        [<Image src={file(600)} alt="" style={{ width: "50%" }} hidden={{ mobile: true }} />, Email],
+      ] as const) {
+        const made = inHalf(image, Root);
+        expect(keeps(made)).toBe(true);
+        expect(made.report.filter((line) => line.includes("no room beside"))).toEqual([]);
+      }
+      // The stacked column is the row less the Column's padding: a file 1px narrower than it isn't stretched.
+      expect(keeps(inHalf(<Image src={file(580)} alt="" />, Email, 10))).toBe(true);
+      expect(keeps(inHalf(<Image src={file(579)} alt="" />, Email, 10))).toBe(false);
+      // Where the Row doesn't stack, in a Document, an Image's share is the same on every screen.
+      expect(drawn(toDesign(<Document><Row><Column style={{ width: "50%" }}><Image src={file(600)} alt="" style={{ width: "50%" }} /></Column></Row></Document>).design)).toEqual(["349 at 0", "space 349"]);
     });
 
     it("less than 10px of room, which a column of space would be a sliver of in the editor", () => {

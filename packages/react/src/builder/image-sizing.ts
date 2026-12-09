@@ -37,7 +37,7 @@ function edges(value: unknown): { left: number; right: number } {
 
 /** Left/right border widths from a per-side border object, parsed the same way
  *  the renderer's explodeBorder does (parseFloat per width). */
-function borderEdges(border: unknown): { left: number; right: number } {
+export function borderEdges(border: unknown): { left: number; right: number } {
   if (!border || typeof border !== "object") return { left: 0, right: 0 };
   const b = border as Record<string, unknown>;
   const width = (v: unknown) => parseFloat(`${v ?? ""}`) || 0;
@@ -120,18 +120,4 @@ export function contentSlotWidth(ctx: SlotContext): number {
 
   const ip = edges(ctx.containerPadding ?? DEFAULT_CONTAINER_PADDING);
   return colAvail - ip.left - ip.right;
-}
-
-/**
- * An image's share of its column on phones, where the column is narrower than its row on desktop and as wide as the
- * row there: its width's share, or the smaller one its limit there gives, as Elements draws it. None where either is
- * in px, which Elements keeps on phones too. toDesign() writes it as the image's phone value (tools.ts `phoneShare`),
- * and fromDesign() reads that value back as no phone width (blocks.ts `image`).
- */
-export function shareOnPhones(width: unknown, limit: unknown): string | undefined {
-  const share = (value: unknown) => (typeof value === "string" && value.endsWith("%") ? parseFloat(value) : undefined);
-  const ofWidth = share(width);
-  const ofLimit = share(limit);
-  if (ofWidth === undefined || (limit !== undefined && ofLimit === undefined)) return undefined;
-  return ofLimit !== undefined && ofLimit < ofWidth ? (limit as string) : (width as string);
 }
