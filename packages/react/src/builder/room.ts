@@ -11,6 +11,12 @@ const SIZES = ["width", "minWidth", "maxWidth"];
 const isShare = (value: Json | undefined) => typeof value === "string" && value.trim().endsWith("%");
 
 /**
+ * The least room a column of space keeps. Less is what a Row's children leave by a width a few px short of it (a 598px
+ * Column in a 600px Email, three 33% Columns): a column of it would be a sliver in the editor that nothing fits in.
+ */
+const LEAST_ROOM = 10;
+
+/**
  * What a Row's children leave of its builder row on desktop, as Elements lays them out (core's email Row writer,
  * `sideBySide`), in whole px: the row (`whole`, the Row's content with its sides) less each child's share of it, its
  * width with its share of the gap and of the Row's sides, at least the least share the builder gives a column (one
@@ -74,7 +80,8 @@ const PHONE = 480;
  *    doesn't place or size it as on phones;
  * 10. it isn't in a Document's page header or footer, whose PDF draws a row's columns in equal shares;
  * 11. with side padding or a gap, no Column is painted: the builder paints a column over the Row's padding and its
- *    share of the gap beside it, which a column of space would make wider than Elements' Column.
+ *    share of the gap beside it, which a column of space would make wider than Elements' Column;
+ * 12. it leaves at least `LEAST_ROOM`.
  *
  * 2 to 8 are scope limits, wider than the builder needs: a Page's Row of % Columns that stays side by side could keep
  * its room. Narrow one only with its drawing checked against Elements'.
@@ -113,6 +120,7 @@ export function roomOf({ at, childrenOf }: Writer, node: Node, path: string, row
     () => some((child) => child.type !== "Column") && "a block placed directly in the Row",
     () => inHeaderOrFooter(at, path) && "a Row in a page header or footer",
     () => (rowPad.left > 0 || rowPad.right > 0 || gapped) && some(painted) && "a Column with a background or a border in a Row with side padding or a gap",
+    () => room < LEAST_ROOM && `less than ${LEAST_ROOM}px of room`,
   ];
   for (const check of checks) {
     const why = check();

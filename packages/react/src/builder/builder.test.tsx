@@ -1095,6 +1095,13 @@ describe("a Row whose children leave room", () => {
       expect(drawn(toDesign(<Email width={600}><Row style={{ padding: [0, 40], justifyContent: "center" }}><Column style={{ width: "50%" }}><Text>A</Text></Column></Row></Email>).design)).toEqual(["space 130", "260 at 170", "space 130"]);
     });
 
+    it("less than 10px of room, which a column of space would be a sliver of in the editor", () => {
+      expect(filled(<Email width={600}><Row><Column style={{ width: 598 }}><Text>A</Text></Column></Row></Email>)).toEqual({ cells: [598], columns: [text], report: [noRoom("less than 10px of room")] });
+      expect(filled(<Email width={600}><Row>{[1, 2, 3].map((i) => <Column key={i} style={{ width: "33%" }}><Text>{String(i)}</Text></Column>)}</Row></Email>).report).toEqual([noRoom("less than 10px of room")]);
+      // 10px is room.
+      expect(drawn(toDesign(<Email width={600}><Row><Column style={{ width: 590 }}><Text>A</Text></Column></Row></Email>).design)).toEqual(["590 at 0", "space 10"]);
+    });
+
     it("says one reason for a Row, the first of them that holds", () => {
       const { report } = toDesign(
         <Page width={600} dir="rtl">
