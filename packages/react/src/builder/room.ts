@@ -66,7 +66,10 @@ const PHONE = 480;
  *    each child that isn't a Column is: the builder draws a page's margins otherwise on some plans, where a child of
  *    a px width in a Row its children fill keeps it, and one filling a share of the narrower page wouldn't (a Column
  *    of a px width is that share either way, nearer Elements' than filling the row);
- * 9. no child is a Divider with a width in a Page or a Document, which place its line by the text's alignment.
+ * 9. no child is a Divider with a width in a Page or a Document, which place its line by the text's alignment;
+ * 10. no child is a block of text (`FILLS_UNSIZED`) with a phone width or limit other than 100%: the builder's text has
+ *    no width on phones, so it would fill its column there, which is then the whole row. In a Row its children fill, its
+ *    width is its markup's, on every screen (paint.ts `intoMarkup`).
  *
  * 3 to 9 are scope limits, wider than the builder needs: a Page's Row of % Columns that stays side by side, or a %
  * Divider alone at the left, could keep its room. Narrow one only with its drawing checked against Elements'.
@@ -100,6 +103,7 @@ export function roomOf({ at, childrenOf }: Writer, node: Node, path: string, row
     all.some((one) => hiddenOn(one).mobile || hiddenOn(one).desktop) && "a child hidden on a device",
     (root === "Page" ? some((child) => !aShare(child)) : root === "Document" && some((child) => child.type !== "Column" && !aShare(child))) && notAShare(root),
     root !== "Email" && some((child) => child.type === "Divider" && child.style?.width !== undefined) && BY_ITS_TEXT,
+    some((child) => FILLS_UNSIZED.has(child.type) && !wholeOnPhones(child)) && "a block of text with its own width on phones",
   ].filter((reason): reason is string => typeof reason === "string");
   if (!why.length) return { spaces: roomAround(own.style.justifyContent, root === "Email", all.length, room) };
   // A Divider with a width alone in its Row, which nothing but its own width and its text's alignment keep from being

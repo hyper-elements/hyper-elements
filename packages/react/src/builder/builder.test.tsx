@@ -1169,6 +1169,23 @@ describe("a Row whose children leave room", () => {
       expect(written(toDesign(<Email width={600}><Row><Divider style={{ width: "50%" }} /></Row></Email>).design)).toEqual({ cells: [300, 300], columns: [{ padding: "0px", blocks: ["divider 100%"] }, { padding: "0px", blocks: ["space"] }] });
     });
 
+    it("a block of text with its own width on phones, which the builder's text has none of: its width is its markup's, on every screen", () => {
+      const why = [noRoom("a block of text with its own width on phones")];
+      for (const Root of [Email, Page]) {
+        const { design, report } = toDesign(<Root width={600}><Row><Text style={{ width: "50%", mobile: { width: "50%" } }}>A</Text></Row></Root>);
+        expect(report).toEqual(why);
+        expect(design.body.rows[0].columns.some(isSpace)).toBe(false);
+        expect(design.body.rows[0].columns[0].contents[0].values.textJson).toContain("width:50%");
+      }
+      expect(filled(<Email width={600}><Row><Heading style={{ width: "50%", mobile: { width: 200 } }}>A</Heading></Row></Email>).report).toEqual(why);
+      expect(filled(<Email width={600}><Row><Text style={{ width: "50%", mobile: { maxWidth: "50%" } }}>A</Text></Row></Email>).report).toEqual(why);
+      expect(filled(<Page width={600}><Row><List style={{ width: "50%", mobile: { width: "25%" } }}><ListItem>A</ListItem></List><Column style={{ width: "25%" }}><Text>B</Text></Column></Row></Page>).report).toEqual(why);
+      // As wide as the screen on phones is what its column is there: the Row keeps its room. So does one in a Column,
+      // whose width goes in its markup there.
+      expect(drawn(toDesign(<Email width={600}><Row><Text style={{ width: "50%", mobile: { width: "100%" } }}>A</Text></Row></Email>).design)).toEqual(["300 at 0", "space 300"]);
+      expect(drawn(toDesign(<Email width={600}><Row><Column style={{ width: "50%" }}><Text style={{ width: "50%", mobile: { width: "50%" } }}>A</Text></Column></Row></Email>).design)).toEqual(["300 at 0", "space 300"]);
+    });
+
     it("says one reason for a Row, the first of them that holds", () => {
       const { report } = toDesign(
         <Page width={600} dir="rtl">
