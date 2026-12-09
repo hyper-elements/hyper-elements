@@ -19,13 +19,29 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   border at its sides and none on phones, has no `width`, `minWidth` or `maxWidth` and nothing around it that makes it
   narrower than the root, is in no `Email` wider than 900px, stacks on phones (in an `Email` and a `Page`), is in no
   `Page` with a `breakpoints.mobile` other than 480, has no child hidden on phones or desktops, in a `Page` has every
-  child's `width` in % with no `minWidth` or `maxWidth` in px (in a `Document`, every child that isn't a `Column`), and
-  in a `Page` or a `Document` has no `Divider` with a `width`. Each child is 1px wide or more.
+  child's `width` in % with no `minWidth` or `maxWidth` in px (in a `Document`, every child that isn't a `Column`), in
+  a `Page` or a `Document` has no `Divider` with a `width`, and has no child that's a `Text`, `Heading` or `List` with
+  a phone `width` or `maxWidth` other than 100%, which the builder's text has no field for. Each child is 1px wide or
+  more.
 - In a plain Row with room, a child that isn't a `Column` (a `Button`, an `Image`, a `Divider`, a `Text`, a `Table`)
   fills its column where the Row sizes it, as Elements draws it in its cell: a `Button` with `width: "50%"` alone in a
   600px Row is the whole of a 300px column. A block of text takes no width of its own there, so its padding and its
   border stay inside its column. A `Table` fills its column too, and `report` no longer says it keeps its width on
   phones. A `Button` or an `Image` fills its column whatever sized it, a `maxWidth` in px alone too.
+- Where the builder's columns stack on phones, an `Image` whose width is a share of its column (`width: "100%"` in a
+  50% `Column`) is that share of the stacked column there, or the smaller share its `maxWidth` gives, as Elements
+  draws it: `toDesign()` writes the share as the image's phone value. Before, the builder kept it no wider on phones
+  than on desktop, 300px of a 375px screen. This holds in a Row its `Column`s fill too, and for a plain Row's child
+  that's a share of the Row, which fills its column. It doesn't for a width or a limit in px, which Elements keeps on
+  phones too, or in a `Column` with a phone `width` or `maxWidth` of its own other than 100%, or in a plain `Column`
+  in it with one. In an `Email`, the builder's columns stack from its width + 20px but its phone values start at
+  480px, so between those widths the image is still as wide as on desktop. `fromDesign()` reads a phone value that
+  `toDesign()` writes for the image anyway back as no phone width, and gives an image with a phone value no `maxWidth`
+  in px for how the builder draws it on phones without one. With none, where a limit of the image's own that's a share
+  would have `toDesign()` write one, it gives the image the builder's limit in px as its phone `maxWidth`, as the
+  builder draws it there. It reads an image's own size on phones, where it has a width on desktop, as a phone `width`
+  of 100%, which is what `toDesign()` writes for that; before, it read no phone width, and the phone value was lost on
+  the next conversion.
 - The Row's side padding stays on its first and its last child's columns, as in a Row its children fill. A Row of one
   child writes no phone values to keep its room (a `Column`'s own are still written). A Row of two or more has its gap
   and its side padding on phones from its columns' phone values, exactly as a Row its children fill has.
@@ -33,7 +49,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   than Elements draws them, and a child that isn't a `Column` goes in with its own sizes. `report` now has a line for
   each such Row, with the first reason it isn't plain: `root.children[2]: the builder's row has no room beside its
   columns here (a Row with a border): its columns fill the row`. A template with such Rows gets the design it got
-  before, and these lines in its report. A `Divider` with a `width` alone in its Row, in a `Page` or a `Document`,
+  before (but an `Image`'s phone value, above), and these lines in its report. A `Divider` with a `width` alone in its Row, in a `Page` or a `Document`,
   gets no line where only that keeps the Row from being plain: the builder draws it where Elements does.
 
 ### The builder keeps what's hidden on phones or desktops
