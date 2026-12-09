@@ -164,7 +164,9 @@ type Part = { child: number } | { space: number };
  *   width its phone values start at and the width it stacks at, and an editor that applies none, draw both alike.
  * - In a Page drawn narrower than its design width, the Row's side padding, which is in px, is part of its columns'
  *   shares: a Column is narrower than Elements draws it by up to that padding times how much the window shrank.
- * - A column of space is a column and a block more: the ids the builder numbers after it (`u_column_3`,
+ * - A column of space is a column and a block more, neither of which its editor selects (`selectable: false`), so a
+ *   keyboard doesn't stop on the block in its layers (today's editor still stops on every column of a row it can
+ *   select): the ids the builder numbers after them (`u_column_3`,
  *   `u_content_html_2`) and the design's counters move on by them.
  */
 export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spaces: number[]): { cells: number[]; columns: Column[] } {
@@ -188,6 +190,6 @@ export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spa
    * A column of space: a block with nothing to draw and no height in it, as the builder asks for something to be put in
    * an empty column (its editor draws "No content here" in one). It has no padding and no border, and is hidden nowhere.
    */
-  const space = (): Column => columnWith({ padding: "0px" }, [put(block("html"), { html: NO_HEIGHT, containerPadding: "0px" })]);
+  const space = (): Column => put(columnWith({ padding: "0px" }, [put(block("html"), { html: NO_HEIGHT, containerPadding: "0px", selectable: false })]), { selectable: false });
   return { cells, columns: parts.map((part) => ("child" in part ? columns[part.child] : space())) };
 }

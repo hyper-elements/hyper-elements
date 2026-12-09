@@ -761,6 +761,19 @@ describe("a Row whose children leave room", () => {
       expect(own.values._override).toEqual({ mobile: { padding: "4px" } });
     });
 
+    it("keeps its editor from selecting a column of space or its block, so a keyboard has no stop in its layers that it can't see", () => {
+      const { design } = toDesign(<Email width={600}><Row style={{ justifyContent: "center" }}>{half}</Row></Email>);
+      const [before, kept, after] = design.body.rows[0].columns;
+      for (const space of [before, after]) {
+        expect(isSpace(space)).toBe(true);
+        expect(space.values.selectable).toBe(false);
+        expect(space.contents[0].values.selectable).toBe(false);
+      }
+      // The Column's own column and blocks are an editor user's as any other.
+      expect(kept.values.selectable).toBeUndefined();
+      expect(kept.contents[0].values.selectable).toBe(true);
+    });
+
     it("gives a Row of two or more Columns its gap and its sides on phones as one its Columns fill has them: its columns' phone padding", () => {
       const row = (width: `${number}%` | undefined) => (
         <Email width={600}>
