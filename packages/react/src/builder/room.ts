@@ -3,7 +3,7 @@
  * their row, so any other Row's columns share that room (columns.ts `rowOf`), and the report says so.
  */
 import type { Json, Node } from "@hyper-elements/core";
-import { COLUMN_HELD, columnOf, fullWidthOnPhones, halvesOf, wholeOnPhones, widerOnPhones, withoutPadding, ZERO, type RowSizes, type Sides, type Writer } from "./columns";
+import { COLUMN_HELD, columnOf, fullWidthOnPhones, gapOf, halvesOf, wholeOnPhones, widerOnPhones, withoutPadding, ZERO, type RowSizes, type Sides, type Writer } from "./columns";
 import { block, columnWith, NO_HEIGHT, type Column } from "./design";
 import { MAX_EMAIL_WIDTH } from "./tool-defaults";
 
@@ -44,6 +44,9 @@ function inHeaderOrFooter(at: Writer["at"], path: string): boolean {
 /** A child whose width is written as a share of its Row: a `%`, with no limit in px. */
 const aShare = (child: Node) => isShare(child.style?.width) && ["minWidth", "maxWidth"].every((key) => child.style?.[key] === undefined || isShare(child.style[key]));
 
+/** A Column the builder paints: a background or a border, on desktop or on phones. */
+const painted = (child: Node) => [child.style?.backgroundColor, child.style?.border, child.mobile?.backgroundColor, child.mobile?.border].some((value) => value !== undefined);
+
 /** The window width up to which the builder's page stacks a row's columns, which a design has no field for. */
 const PHONE = 480;
 
@@ -69,7 +72,9 @@ const PHONE = 480;
  *    is a share of the window, where a px width or a child with no width isn't;
  * 9. each child is a Column: Elements draws a block placed directly in a Row in its cell, which a builder column
  *    doesn't place or size it as on phones;
- * 10. it isn't in a Document's page header or footer, whose PDF draws a row's columns in equal shares.
+ * 10. it isn't in a Document's page header or footer, whose PDF draws a row's columns in equal shares;
+ * 11. with side padding or a gap, no Column is painted: the builder paints a column over the Row's padding and its
+ *    share of the gap beside it, which a column of space would make wider than Elements' Column.
  *
  * 2 to 8 are scope limits, wider than the builder needs: a Page's Row of % Columns that stays side by side could keep
  * its room. Narrow one only with its drawing checked against Elements'.
@@ -92,6 +97,8 @@ export function roomOf({ at, childrenOf }: Writer, node: Node, path: string, row
   const some = (is: (child: Node) => unknown) => all.some(({ child }) => is(child));
   // What a child is hidden on, its own or, for an element of yours, what its markup is.
   const hiddenOn = ({ child, path: childPath }: (typeof all)[number]) => ({ ...at(childPath)?.hidden, ...child.hidden });
+  // A gap between its children, on desktop or where they stack.
+  const gapped = all.length > 1 && (gapOf(own) > 0 || (typeof own.mobile?.gap === "number" && own.mobile.gap > 0));
   // The first that applies, in order: the checks after it don't run.
   const checks: Array<() => string | false> = [
     () => all.some(({ path: childPath }) => (at(childPath)?.width ?? 0) < 1) && "a child with no width",
@@ -105,6 +112,7 @@ export function roomOf({ at, childrenOf }: Writer, node: Node, path: string, row
     () => root === "Page" && some((child) => !aShare(child)) && "a width that isn't a share, in a Page",
     () => some((child) => child.type !== "Column") && "a block placed directly in the Row",
     () => inHeaderOrFooter(at, path) && "a Row in a page header or footer",
+    () => (rowPad.left > 0 || rowPad.right > 0 || gapped) && some(painted) && "a Column with a background or a border in a Row with side padding or a gap",
   ];
   for (const check of checks) {
     const why = check();
@@ -146,7 +154,6 @@ type Part = { child: number } | { space: number };
  * - A Row of one Column has the same column padding on every device: no phone value. A Row of two or more has its gap
  *   and side padding on phones from its columns' phone values, as one its Columns fill has: an email between the
  *   width its phone values start at and the width it stacks at, and an editor that applies none, draw both alike.
- * - A painted or bordered Column at the Row's end is painted over the Row's side padding there too.
  * - In a Page drawn narrower than its design width, the Row's side padding, which is in px, is part of its columns'
  *   shares: a Column is narrower than Elements draws it by up to that padding times how much the window shrank.
  * - A column of space is a column and a block more: the ids the builder numbers after it (`u_column_3`,

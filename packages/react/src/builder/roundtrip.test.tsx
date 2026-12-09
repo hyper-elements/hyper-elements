@@ -147,10 +147,11 @@ describe("to the builder and back", () => {
           const template = (
             <Root {...(Root === Document ? {} : { width: 600 })}>
               <Row style={{ gap: 20, padding, justifyContent }}>
-                <Column style={{ width: first, backgroundColor: "#eeeeee" }}><Text>A</Text></Column>
+                <Column style={{ width: first }}><Text>A</Text></Column>
                 <Column style={{ width: "25%" }}><Text>B</Text></Column>
               </Row>
-              <Row style={{ padding, justifyContent }}><Column style={{ width: "50%" }}><Text>C</Text></Column></Row>
+              {/* Painted where no side padding or gap is beside it, which the builder would paint over. */}
+              <Row style={{ padding, justifyContent }}><Column style={{ width: "50%", ...(padding ? {} : { backgroundColor: "#eeeeee" }) }}><Text>C</Text></Column></Row>
               <Section style={{ padding: 24 }}>
                 <Row style={{ padding, justifyContent }}><Column style={{ width: "50%" }}><Text>D</Text></Column></Row>
               </Section>
@@ -349,9 +350,9 @@ describe("to the builder and back", () => {
     /**
      * A root of Rows whose children leave room: one to three children of a width each, together narrower than the
      * Row, placed by any justifyContent, with a gap and side padding or none, each holding a block. `plain` Rows are all the builder keeps
-     * the room of (builder/room.ts): Columns holding a block, a share each in a Page. Any other may also have a border,
-     * stay side by side on phones, hide a child on them, hold a px width in a Page or a block directly, or be in a root
-     * that runs right to left.
+     * the room of (builder/room.ts): Columns holding a block, a share each in a Page, painted only with no side padding or gap
+     * beside them. Any other may also have a border, stay side by side on phones, hide a child on them, hold a px width
+     * in a Page, a block directly or a painted Column beside side padding or a gap, or be in a root that runs right to left.
      */
     const withRoom = (seed: number, root: Root, plain: boolean): Tree => {
       const r = random(seed);
@@ -367,23 +368,30 @@ describe("to the builder and back", () => {
             return { type: "Table", props, style, children: [{ type: "TableRow", children: [{ type: "TableCell", children: [`a${i}`] }] }] };
         }
       };
-      const child = (i: number): Tree => {
+      const child = (i: number, beside: boolean): Tree => {
         const width = r.pick<number | string>(plain && root === "Page" ? ["15%", "20%", "25%"] : [90, 120, 150, "15%", "25%"]);
         const props = !plain && root !== "Document" && r.chance(0.1) ? { hidden: { mobile: true } } : {};
         if (!plain && r.chance(0.3)) return block(i, { width }, props);
-        return { type: "Column", props, style: { width, ...(r.chance(0.3) ? { backgroundColor: "#eeeeee" } : {}) }, children: [block(i, {}, {})] };
+        const painted = (!plain || !beside) && r.chance(0.3);
+        return { type: "Column", props, style: { width, ...(painted ? { backgroundColor: "#eeeeee" } : {}) }, children: [block(i, {}, {})] };
       };
-      const row = (): Tree => ({
-        type: "Row",
-        props: r.chance(0.5) && (!plain || root === "Document") ? { stackOnMobile: false } : {},
-        style: {
-          ...(r.chance(0.7) ? { justifyContent: r.pick(["start", "center", "end", "space-between"] as const) } : {}),
-          ...(r.chance(0.4) ? { gap: 12 } : {}),
-          ...(r.chance(0.4) ? { padding: r.pick([[0, 16], [0, 16], [12, 16]] as const) } : {}),
-          ...(!plain && r.chance(0.3) ? { border: { width: 2, style: "solid", color: "#333333" } } : {}),
-        },
-        children: Array.from({ length: r.int(1, 3) }, (_, i) => child(i)),
-      });
+      const row = (): Tree => {
+        const padding = r.chance(0.4) ? r.pick([[0, 16], [0, 16], [12, 16]] as const) : undefined;
+        const gap = r.chance(0.4);
+        const n = r.int(1, 3);
+        return {
+          type: "Row",
+          props: r.chance(0.5) && (!plain || root === "Document") ? { stackOnMobile: false } : {},
+          style: {
+            ...(r.chance(0.7) ? { justifyContent: r.pick(["start", "center", "end", "space-between"] as const) } : {}),
+            ...(gap ? { gap: 12 } : {}),
+            ...(padding ? { padding } : {}),
+            ...(!plain && r.chance(0.3) ? { border: { width: 2, style: "solid", color: "#333333" } } : {}),
+          },
+          // Side padding or a gap beside a child, which a painted one would take.
+          children: Array.from({ length: n }, (_, i) => child(i, padding !== undefined || (gap && n > 1))),
+        };
+      };
       const text = (words: string): Tree => ({ type: "Text", children: [words] });
       return { type: root, props: { ...(root === "Document" ? {} : { width: 600 }), ...(!plain && r.chance(0.4) ? { dir: "rtl" } : {}) }, children: [text("before"), ...Array.from({ length: r.int(1, 3) }, row), text("after")] };
     };
@@ -403,6 +411,7 @@ describe("to the builder and back", () => {
           if (children.some((child) => (child.props?.hidden as { mobile?: boolean } | undefined)?.mobile)) return "a child hidden on a device";
           if (root === "Page" && children.some((child) => typeof child.style?.width !== "string")) return "a width that isn't a share, in a Page";
           if (children.some((child) => child.type !== "Column")) return "a block placed directly in the Row";
+          if ((row.style?.padding || (row.style?.gap && children.length > 1)) && children.some((child) => child.style?.backgroundColor)) return "a Column with a background or a border in a Row with side padding or a gap";
           return undefined;
         };
         const failed: string[] = [];

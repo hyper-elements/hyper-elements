@@ -693,6 +693,8 @@ describe("a Row whose children leave room", () => {
         [<Email width={600}><Column style={{ padding: [0, 10] }}><Row>{half}</Row><Row><Column><Text>B</Text></Column></Row></Column></Email>, ["290 at 10", "space 290"]],
         // Lines above and below the Row are rows of their own, holding a Divider: none is the column of space's.
         [<Email width={600}><Row style={{ border: { top: line, bottom: line } }}>{half}</Row></Email>, ["300 at 0", "space 300"], 1],
+        // A painted Column with no side padding beside it is painted as wide as Elements paints it.
+        [<Email width={600}><Row style={{ justifyContent: "center" }}><Column style={{ width: "50%", backgroundColor: "#eeeeee" }}><Text>A</Text></Column></Row></Email>, ["space 150", "300 at 150", "space 150"]],
       ];
       for (const [template, columns, row] of cases) {
         const { design, report } = toDesign(template);
@@ -1075,6 +1077,24 @@ describe("a Row whose children leave room", () => {
       expect(drawn(design)).toEqual(["space 174", "349 at 174", "space 175"]);
     });
 
+    it("a Column with a background or a border in a Row with side padding or a gap, which the builder paints over the padding and the gap beside it", () => {
+      const why = noRoom("a Column with a background or a border in a Row with side padding or a gap");
+      for (const Root of [Email, Page]) {
+        for (const painted of [{ backgroundColor: "#eeeeee" }, { border: { left: line } }, { mobile: { border: { top: line } } }]) {
+          const { report } = filled(<Root width={600}><Row style={{ padding: [0, 40], justifyContent: "center" }}><Column style={{ width: "50%", ...painted }}><Text>A</Text></Column></Row></Root>);
+          expect(report.filter((line) => line.includes("no room beside")), JSON.stringify(painted)).toEqual([why]);
+        }
+      }
+      // Its share of the gap between two Columns, on desktop or where they stack, is its padding too.
+      for (const style of [{ gap: 40 }, { mobile: { gap: 20 } }] as const) {
+        expect(filled(<Page width={600}><Row style={style}><Column style={{ width: "25%", backgroundColor: "#eeeeee" }}><Text>A</Text></Column><Column style={{ width: "25%", backgroundColor: "#dddddd" }}><Text>B</Text></Column></Row></Page>).report.filter((line) => line.includes("no room beside"))).toEqual([why]);
+      }
+      // A Section's padding around the Row is its side padding too.
+      expect(filled(<Email width={600}><Section style={{ padding: 24 }}><Row><Column style={{ width: "50%", backgroundColor: "#eeeeee" }}><Text>A</Text></Column></Row></Section></Email>).report).toEqual([noRoom("a Column with a background or a border in a Row with side padding or a gap", "root.children[0].children[0]")]);
+      // An unpainted Column keeps the room, in from the Row's ends by its padding, as Elements draws it.
+      expect(drawn(toDesign(<Email width={600}><Row style={{ padding: [0, 40], justifyContent: "center" }}><Column style={{ width: "50%" }}><Text>A</Text></Column></Row></Email>).design)).toEqual(["space 130", "260 at 170", "space 130"]);
+    });
+
     it("says one reason for a Row, the first of them that holds", () => {
       const { report } = toDesign(
         <Page width={600} dir="rtl">
@@ -1092,6 +1112,7 @@ describe("a Row whose children leave room", () => {
       expect(next(<Page width={600}><Row><Divider style={{ width: 200 }} hidden={{ mobile: true }} /></Row></Page>)).toEqual([noRoom("a child hidden on a device")]);
       expect(next(<Page width={600}><Row><Divider style={{ width: 200 }} /><Column style={{ width: "25%" }}><Text>A</Text></Column></Row></Page>)).toEqual([noRoom("a width that isn't a share, in a Page")]);
       expect(next(<Page width={600}><Row style={{ padding: [0, 20] }}><Divider style={{ width: "25%" }} /><Column style={{ width: "25%", backgroundColor: "#eeeeee" }}><Text>A</Text></Column></Row></Page>)).toEqual([noRoom("a block placed directly in the Row")]);
+      expect(next(<Page width={600}><Row style={{ padding: [0, 20] }}><Column style={{ width: "25%", backgroundColor: "#eeeeee" }}><Image src={{ src: "https://x.test/a.png", width: 100, height: 100 }} alt="" style={{ width: "50%" }} /></Column></Row></Page>)).toEqual([noRoom("a Column with a background or a border in a Row with side padding or a gap")]);
     });
   });
 });
