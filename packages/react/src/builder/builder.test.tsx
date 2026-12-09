@@ -7,6 +7,7 @@ import { collectTemplate } from "../primitives/collect";
 import { faceWeights } from "./fonts";
 import { withParagraphMargin } from "./text";
 import { NO_HEIGHT } from "./design";
+import { NOT_IN_DOCUMENTS } from "./tools";
 import { fromDesign, toDesign } from "./index";
 import { textJsonHtml } from "./text-json";
 import { invoice, lineItems } from "./testing/templates";
@@ -814,16 +815,142 @@ describe("a Row whose children leave room", () => {
       }
     });
 
-    it("reads a column of space back as a Column holding its Html block, which is written again as it was, in a Document too", () => {
+    it("reads the room back as the Row's own, where its justifyContent puts it, which is written again as it was, in a Document too", () => {
       for (const [displayMode, Root] of [["email", Email], ["web", Page], ["document", Document]] as const) {
-        const first = toDesign(<Root {...wide(Root)}><Row style={{ justifyContent: "end" }}>{half}</Row></Root>);
-        const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode });
+        for (const justifyContent of [undefined, "end", "center"] as const) {
+          const name = `${displayMode} ${justifyContent}`;
+          const first = toDesign(<Root {...wide(Root)}><Row style={{ justifyContent }}>{half}</Row></Root>);
+          const back = fromDesign(JSON.parse(JSON.stringify(first.design)), { displayMode });
+          // One Column, and no Html block or empty Column for the room.
+          expect(back.code.match(/<Column/g), name).toHaveLength(1);
+          expect(back.code, name).not.toContain("<Html");
+          if (justifyContent) expect(back.code, name).toContain(`justifyContent: "${justifyContent}"`);
+          else expect(back.code, name).not.toContain("justifyContent");
+          const second = toDesign(back.element);
+          expect(second.report, name).toEqual(first.report);
+          expect(written(second.design), name).toEqual(written(first.design));
+        }
+      }
+      // Between Columns, on a Page.
+      const between = toDesign(<Page width={600}><Row style={{ justifyContent: "space-between" }}><Column style={{ width: "25%" }}><Text>A</Text></Column><Column style={{ width: "25%" }}><Text>B</Text></Column></Row></Page>);
+      const back = fromDesign(JSON.parse(JSON.stringify(between.design)), { displayMode: "web" });
+      expect(back.code.match(/<Column/g)).toHaveLength(2);
+      expect(back.code).toContain(`justifyContent: "space-between"`);
+      expect(written(toDesign(back.element).design)).toEqual(written(between.design));
+    });
+
+    it("reads columns of space an editor user resized as Columns that hold nothing, which keep the builder's places", () => {
+      const { design } = toDesign(<Email width={600}><Row style={{ justifyContent: "center" }}>{half}</Row></Email>);
+      const [row] = design.body.rows;
+      row.cells = [60, 300, 240];
+      const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "email" });
+      expect(back.code).not.toContain("justifyContent");
+      expect(back.code.match(/<Column/g)).toHaveLength(3);
+      expect(written(toDesign(back.element).design).cells).toEqual([60, 300, 240]);
+      // Room shared out to the px toDesign() rounds to is the Row's own; cells are shares of the row, in any unit.
+      row.cells = [150, 300, 151];
+      expect(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "email" }).code).toContain(`justifyContent: "center"`);
+      row.cells = [3, 6, 3.1];
+      expect(fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "email" }).code).not.toContain("justifyContent");
+      // Between Columns too.
+      const between = toDesign(<Page width={600}><Row style={{ justifyContent: "space-between" }}>{["A", "B", "C"].map((words) => <Column key={words} style={{ width: "20%" }}><Text>{words}</Text></Column>)}</Row></Page>).design;
+      between.body.rows[0].cells = [120, 60, 120, 180, 120];
+      const moved = fromDesign(JSON.parse(JSON.stringify(between)), { displayMode: "web" }).code;
+      expect(moved).not.toContain(`justifyContent: "space-between"`);
+      expect(moved.match(/<Column/g)).toHaveLength(5);
+    });
+
+    it("reads columns of space an editor user moved as Columns that hold nothing, which keep their room", () => {
+      const { design } = toDesign(<Page width={600}><Row style={{ justifyContent: "space-between" }}>{["A", "B", "C"].map((words) => <Column key={words} style={{ width: "20%" }}><Text>{words}</Text></Column>)}</Row></Page>);
+      const [row] = design.body.rows;
+      expect(row.columns.map(isSpace)).toEqual([false, true, false, true, false]);
+      // B's column removed: two columns of space side by side, which no justifyContent puts there.
+      row.columns.splice(2, 1);
+      row.cells.splice(2, 1);
+      const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "web" });
+      expect(back.code).not.toContain("<Html");
+      expect(back.code.match(/<Column/g)).toHaveLength(4);
+      expect(back.code.match(/<Column style=\{\{ width: "\d+(\.\d+)?%" \}\} \/>/g)).toHaveLength(2);
+      // Room moved between two Columns of an Email, whose Row draws them from the left: no space-between there.
+      const email = toDesign(<Email width={600}><Row>{["A", "B"].map((words) => <Column key={words} style={{ width: 150 }}><Text>{words}</Text></Column>)}</Row></Email>).design;
+      const [a, b, space] = email.body.rows[0].columns;
+      expect(isSpace(space)).toBe(true);
+      email.body.rows[0].columns = [a, space, b];
+      email.body.rows[0].cells = [150, 300, 150];
+      const inEmail = fromDesign(JSON.parse(JSON.stringify(email)), { displayMode: "email" });
+      expect(inEmail.code).not.toContain("space-between");
+      expect(written(toDesign(inEmail.element).design).cells).toEqual([150, 300, 150]);
+    });
+
+    it("reads a block an editor user dropped in a column of space where the builder draws it, not where the Row's justifyContent was", () => {
+      const { design } = toDesign(<Email width={600}><Row style={{ justifyContent: "center" }}>{half}</Row></Email>);
+      const [row] = design.body.rows;
+      row.columns[0].contents.push(JSON.parse(JSON.stringify(row.columns[1].contents[0])));
+      const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "email" });
+      expect(back.code).not.toContain("justifyContent");
+      // Its column and the Column beside it from the Row's start, as the builder draws them, with the room after them.
+      expect(drawn(toDesign(back.element).design)).toEqual(["150 at 0", "300 at 150", "space 150"]);
+    });
+
+    it("reads a column of space an editor user painted or padded as a Column that holds its Html block", () => {
+      for (const [values, block] of [
+        [{ backgroundColor: "#ff0000" }, {}],
+        [{ padding: "24px" }, {}],
+        [{ border: { borderTopWidth: "2px", borderTopStyle: "solid", borderTopColor: "#000000" } }, {}],
+        [{ _override: { mobile: { padding: "12px" } } }, {}],
+        [{}, { containerPadding: "16px" }],
+        // No padding of its own: the builder's, 10px.
+        [{}, { containerPadding: undefined }],
+      ] as const) {
+        const { design } = toDesign(<Email width={600}><Row>{half}</Row></Email>);
+        const space = design.body.rows[0].columns[1];
+        expect(isSpace(space)).toBe(true);
+        Object.assign(space.values, values);
+        Object.assign(space.contents[0].values, block);
+        const back = fromDesign(JSON.parse(JSON.stringify(design)), { displayMode: "email" });
+        // Its Html block is read, in its column (a padded block in a Column of its padding).
         expect(back.code).toContain("<Html");
-        const second = toDesign(back.element);
-        // Not an Html block of the template's, which a Document's report has a line for and the text around it styles.
-        expect(second.report).toEqual(first.report);
-        expect(written(second.design)).toEqual(written(first.design));
-        expect(second.design.body.rows[0].columns[0].contents[0].values.html).toBe(NO_HEIGHT);
+        expect(back.code.match(/<Column/g)!.length).toBeGreaterThanOrEqual(2);
+      }
+    });
+
+    it("keeps a Column's limit in px or %, with the Row's padding and gap its column holds, through a second conversion", () => {
+      for (const [style, max, min] of [
+        [{ padding: [0, 20], justifyContent: "center" }, 200, 120],
+        [{ padding: [0, 20] }, 200, 120],
+        [{ gap: 20 }, 200, 120],
+        [{ padding: [0, 20], justifyContent: "center" }, "25%", "30%"],
+        [{ gap: 20 }, "25%", "30%"],
+      ] as const) {
+        const template = (
+          <Email width={600}>
+            <Row style={style}>
+              <Column style={{ width: "50%", maxWidth: max }}><Text>A</Text></Column>
+              {"gap" in style ? <Column style={{ width: "20%", minWidth: min }}><Text>B</Text></Column> : null}
+            </Row>
+          </Email>
+        );
+        const first = toDesign(template).design;
+        expect(first.body.rows[0].columns.some(isSpace)).toBe(true);
+        const second = toDesign(fromDesign(JSON.parse(JSON.stringify(first)), { displayMode: "email" }).element).design;
+        expect(drawn(second)).toEqual(drawn(first));
+      }
+    });
+
+    it("writes an author's own Html block of a column of space's markup as any other Html block, and reads it back as one", () => {
+      const inDocument = toDesign(<Document><Html html={NO_HEIGHT} /></Document>);
+      expect(withoutPage(inDocument.report)).toEqual([`root.children[0]: an Html block: ${NOT_IN_DOCUMENTS}`]);
+      for (const { design } of [inDocument, toDesign(<Email width={600}><Html html={NO_HEIGHT} /></Email>)]) {
+        const [block] = blocks(design);
+        expect(block.values.selectable).toBe(true);
+        // In the line height the text around it gives an Html block.
+        expect(block.values.html).not.toBe(NO_HEIGHT);
+        expect(block.values.html).toContain(NO_HEIGHT);
+        expect(fromDesign(JSON.parse(JSON.stringify(design))).code).toContain("<Html");
+        // One whose markup is a column of space's own, alone in its column, is read back as an Html block all the same:
+        // an editor user can select it.
+        block.values.html = NO_HEIGHT;
+        expect(fromDesign(JSON.parse(JSON.stringify(design))).code).toContain("<Html");
       }
     });
 

@@ -167,7 +167,8 @@ type Part = { child: number } | { space: number };
  * - A column of space is a column and a block more, neither of which its editor selects (`selectable: false`), so a
  *   keyboard doesn't stop on the block in its layers (today's editor still stops on every column of a row it can
  *   select): the ids the builder numbers after them (`u_column_3`,
- *   `u_content_html_2`) and the design's counters move on by them.
+ *   `u_content_html_2`) and the design's counters move on by them. fromDesign() reads them back as the Row's room
+ *   (rows.ts).
  */
 export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spaces: number[]): { cells: number[]; columns: Column[] } {
   const { at, put, sayLeftOut, childrenOf, stack } = writer;
@@ -183,8 +184,18 @@ export function columnsWithRoom(writer: Writer, row: RowSizes, path: string, spa
   // Each Column's blocks as in a Row its Columns fill (columns.ts `rowOf`).
   const columns = all.map(({ child, path: childPath }, i) => {
     sayLeftOut("column", child, childPath, COLUMN_HELD);
+    // Its column holds the Row's side padding and share of the gap beside it, which fromDesign() reads back as the
+    // Column's padding, in a Row of none: its limit is kept as its box's, a share of the whole row.
+    const halves = halvesOf(row, i);
+    const beside = halves.left + halves.right;
+    const inner = row.own.contentWidth ?? 0;
+    const whole = inner + row.rowPad.left + row.rowPad.right;
+    const share = (limit: Json | undefined) => ((parseFloat(String(limit)) / 100) * inner + beside) / whole;
+    const widen = (limit: Json | undefined): Json[] => (typeof limit === "number" ? [limit + beside] : isShare(limit) && whole > 0 ? [`${Math.round(share(limit) * 10000) / 100}%`] : []);
+    const widened = Object.fromEntries((["maxWidth", "minWidth"] as const).flatMap((key) => widen(child.style?.[key]).map((value) => [key, value])));
+    const kept = beside > 0 && Object.keys(widened).length ? { ...all[i], child: { ...child, style: { ...child.style, ...widened } } } : all[i];
     const where = wider && wholeOnPhones(child) ? fullWidthOnPhones(writer) : undefined;
-    return columnOf(writer, row, all[i], i, (child.style?.border as Record<string, unknown> | undefined) ?? {}, stack(withoutPadding(child), childPath, at(childPath), ZERO, where));
+    return columnOf(writer, row, kept, i, (child.style?.border as Record<string, unknown> | undefined) ?? {}, stack(withoutPadding(child), childPath, at(childPath), ZERO, where));
   });
   /**
    * A column of space: a block with nothing to draw and no height in it, as the builder asks for something to be put in

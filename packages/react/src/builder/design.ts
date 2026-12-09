@@ -23,6 +23,7 @@ import {
   VideoDefaults,
 } from "./tool-defaults";
 import { merge } from "./hide";
+import { DEFAULT_CONTAINER_PADDING } from "./image-sizing";
 import type { Values } from "./values";
 
 /** The builder's tools toDesign() writes blocks as, by their type in the design. */
@@ -51,6 +52,37 @@ export const block = (tool: Tool, hiding: Hiding = {}): Block => ({ tool, hiding
  * height. The builder needs something in a column, and this draws nothing, on any screen and in plain text.
  */
 export const NO_HEIGHT = '<div style="height:0;line-height:0;font-size:0"></div>';
+
+/** A length that's nothing: none, or zero on each side ("0px", "0px 0px"). */
+const nothing = (value: unknown) => value === undefined || value === "" || (typeof value === "string" && value.trim().split(/\s+/).every((part) => parseFloat(part) === 0)) || value === 0;
+/** Values with nothing set for any device. */
+const sameOnEachDevice = (values: Values) => Object.values((values._override ?? {}) as Values).every((device) => !device || typeof device !== "object" || Object.keys(device).length === 0);
+
+/**
+ * Whether a column of a builder design only keeps a plain Row's room, as `columnsWithRoom` writes one (room.ts): a
+ * column its editor doesn't select, holding nothing but a block of `NO_HEIGHT` that it doesn't select either, and
+ * neither drawing anything (no padding, background, border or corners, on any device). No template writes that, so
+ * fromDesign() reads it back as its Row's room (rows.ts); an author's own Html block of that markup, or one an editor
+ * user gave padding or a background in a mode that selects it, stays what it is.
+ */
+export function keepsRoom(column: { values?: unknown; contents?: unknown }): boolean {
+  // Its values over the column's defaults, as the builder and fromDesign() take them.
+  const values = { ...ColumnDefaults, ...((column.values ?? {}) as Values) };
+  const contents = Array.isArray(column.contents) ? column.contents : [];
+  const only = contents[0] as { type?: unknown; values?: Values } | undefined;
+  const block = only?.values ?? {};
+  const border = (values.border ?? {}) as Values;
+  const drawsNothing =
+    nothing(values.padding) &&
+    (!values.backgroundColor || values.backgroundColor === "transparent") &&
+    Object.entries(border).every(([key, value]) => !key.endsWith("Width") || nothing(value)) &&
+    nothing(values.borderRadius) &&
+    sameOnEachDevice(values) &&
+    // A block with no padding of its own has the builder's.
+    nothing(block.containerPadding ?? DEFAULT_CONTAINER_PADDING) &&
+    sameOnEachDevice(block);
+  return values.selectable === false && contents.length === 1 && only?.type === "html" && block.selectable === false && block.html === NO_HEIGHT && drawsNothing;
+}
 
 /** A column's own fields: its padding, background, border and corners. */
 export interface ColumnFields {

@@ -9,7 +9,6 @@ import type { Insets, Json, ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { prepare } from "../../primitives/render";
 import { linesOf } from "../columns";
-import { NO_HEIGHT } from "../design";
 
 export interface Seen {
   kind: string;
@@ -180,9 +179,8 @@ export function seen(element: React.ReactElement, { markup = new Set<string>() }
     const here = { ...hidden, ...node.hidden };
     const paint = (node.style.backgroundColor as string | undefined) ?? behind;
     const visible = here.mobile || here.desktop ? { hidden: here } : {};
-    // A column of the builder's that only keeps space has an invisible line in it, or a block with no height.
+    // A column of the builder's that only keeps space has an invisible line in it.
     if (node.type === "Divider" && (node.style.borderTop as { color?: string } | undefined)?.color === "transparent") return;
-    if (node.type === "Html" && node.props.html === NO_HEIGHT) return;
     // What the builder holds as an HTML block of its markup (`markup`, the paths toDesign() said) is read as one.
     const locked = markup.has(node.path);
     const linkOfWords = node.type === "Link" && !node.children.some((c) => typeof c !== "string" && c.type === "Image");

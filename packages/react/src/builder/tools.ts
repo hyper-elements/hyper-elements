@@ -5,7 +5,7 @@
  */
 import { phoneSidesDiffer } from "./spacing";
 import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
-import { block, NO_HEIGHT, type Block } from "./design";
+import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
 import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
 import { intoMarkup } from "./paint";
@@ -267,15 +267,10 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       };
       return place.put(block("video", hiding), merge(values, hiddenOf("video", node)));
     }
-    case "Html": {
+    case "Html":
       place.sayLeftOut("html", node, path, ["props.html"]);
-      const html = String(node.props?.html ?? "");
-      // A column of space's block read back (fromDesign) is written as it was: it draws nothing in any root, in the
-      // text styles around it or out of them.
-      const space = html === NO_HEIGHT;
-      if (!space && place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_IN_DOCUMENTS}`);
-      return place.put(block("html", hiding), merge({ html: space ? html : inText(withParagraphMargin(html, "margin-top:1em;margin-bottom:1em"), place.textAround(path)), containerPadding: cssSides(around), ...id }, hiddenOf("html", node)));
-    }
+      if (place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_IN_DOCUMENTS}`);
+      return place.put(block("html", hiding), merge({ html: inText(withParagraphMargin(String(node.props?.html ?? ""), "margin-top:1em;margin-bottom:1em"), place.textAround(path)), containerPadding: cssSides(around), ...id }, hiddenOf("html", node)));
     case "PageBreak":
       return place.put(block("page_break"));
     case "Table": {

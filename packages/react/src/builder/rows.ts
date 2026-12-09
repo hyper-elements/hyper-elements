@@ -13,6 +13,8 @@ import { readBlock, type Context, type Slot } from "./blocks";
 import { readHidden } from "./hide";
 import { sayUnread } from "./unread";
 import { readBorder } from "./values";
+import { keepsRoom } from "./design";
+import { bodyContentWidthPx } from "./image-sizing";
 
 const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
 const obj = (value: unknown): Values => (value && typeof value === "object" && !Array.isArray(value) ? (value as Values) : {});
@@ -129,6 +131,28 @@ function stretched(columns: Node[], stacks: boolean): { style: Record<string, Js
   return { style: { ...out, border: lines }, ...(stacks ? { mobile: { border: Object.fromEntries(Object.keys(lines).map((side) => [side, "none"])) } } : {}) };
 }
 
+/**
+ * Where a builder row's columns that only keep a Row's room (`keeping`, design.ts `keepsRoom`) are, as the justifyContent
+ * that puts it there (room.ts `roomAround`): after the others (start), before them (end), on both sides (center), or
+ * between each two (space-between, but in an Email), with the room shared out evenly (`cells`, shares of the row
+ * `width`, within the px toDesign() rounds to).
+ * Null where there are none, or nothing else, or they're anywhere else or of other widths (an editor user moved,
+ * removed or resized columns).
+ */
+function justifyOf(keeping: boolean[], cells: number[], email: boolean, width: number): string | null {
+  const others = keeping.filter((is) => !is).length;
+  if (others === 0 || others === keeping.length) return null;
+  const total = cells.reduce((sum, cell) => sum + cell, 0);
+  // Cells are shares of the row: in px of its width, the spaces are within 1px of each other.
+  const even = (spaces: number[]) => ((Math.max(...spaces) - Math.min(...spaces)) / total) * width <= 1;
+  const first = keeping[0];
+  const last = keeping[keeping.length - 1];
+  if (!keeping.slice(1, -1).some(Boolean)) return first && last ? (even([cells[0], cells[cells.length - 1]]) ? "center" : null) : first ? "end" : "start";
+  // Between each two and at neither end: one at every odd place. (An Email's Row draws its children from the left.)
+  const between = !email && !first && !last && keeping.every((is, i) => is === (i % 2 === 1));
+  return between && even(cells.filter((_, i) => keeping[i])) ? "space-between" : null;
+}
+
 export function readRow(row: Values, where: string, at: Where): Node[] {
   // A value an item doesn't have is its tool's default, as the builder gives it.
   const values = { ...RowDefaults, ...obj(row.values) } as Values;
@@ -154,7 +178,9 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
 
   const cells = arr(row.cells).map((cell) => (typeof cell === "number" && cell > 0 ? cell : 0));
   const stacks = values.noStackMobile !== true && obj(obj(values._override).mobile).noStackMobile !== true;
-  const contents = columns.map((column, c) => blocksOf(column, `${where}.columns[${c}]`, at, { body: at.body, row: values, cells: cells.length === columns.length ? cells : columns.map(() => 1), index: c, stacks }));
+  // A column that only keeps the room of the Row toDesign() wrote it for holds nothing to read.
+  const keeping = columns.map(keepsRoom);
+  const contents = columns.map((column, c) => (keeping[c] ? [] : blocksOf(column, `${where}.columns[${c}]`, at, { body: at.body, row: values, cells: cells.length === columns.length ? cells : columns.map(() => 1), index: c, stacks })));
   if (layout && contents.some((blocks) => blocks.some((node) => node.type === "PageBreak"))) {
     say("a page break in a column beside others: a page break is the Document's, between its pages: left out");
     contents.forEach((blocks, c) => (contents[c] = blocks.filter((node) => node.type !== "PageBreak")));
@@ -167,15 +193,21 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
       const shares = columns.length > 1 && total > 0 && cells.length === columns.length;
       if (columns.length > 1 && !shares) say("its columns' widths can't be read: they share the row equally");
       const id = givenId(values);
-      const children = columns.map((column, c) => columnOf(obj(column.values), blocks[c], shares ? `${Math.round((cells[c] / total) * 10000) / 100}%` : undefined, say));
-      const row = stretched(children, stacks);
+      // The room its columns of space keep is the Row's, where its justifyContent puts it; anywhere else, each is a
+      // Column that holds nothing, which keeps its room too.
+      const justify = shares ? justifyOf(keeping, cells, at.context(where).mode === "email", bodyContentWidthPx(at.body.contentWidth)) : null;
+      const children = columns.flatMap((column, c) => (justify !== null && keeping[c] ? [] : [columnOf(obj(column.values), blocks[c], shares ? `${Math.round((cells[c] / total) * 10000) / 100}%` : undefined, say)]));
+      // Columns beside room don't fill the Row: a background or a line they share is still theirs.
+      const row = justify === null && !keeping.some(Boolean) ? stretched(children, stacks) : { style: {} as Record<string, Json>, mobile: undefined };
       const mobile = { ...rowHidden.mobile, ...row.mobile, ...(phonePadding && !band ? { padding: phonePadding } : {}) };
       return [
         {
           type: "Row",
           ...(id && !band ? { id } : {}),
           ...(stacks ? {} : { props: { stackOnMobile: false } }),
-          style: defined({ ...rowStyle, ...row.style, padding: band ? undefined : some(padding) }),
+          // Where its columns keep room, they say where it is: the justifyContent the Row was written with is kept with
+          // the row, and an editor user's change to its columns may have moved the room since.
+          style: defined({ ...rowStyle, ...row.style, ...(keeping.some(Boolean) ? { justifyContent: justify === null || justify === "start" ? undefined : justify } : {}), padding: band ? undefined : some(padding) }),
           ...(Object.keys(mobile).length ? { mobile } : {}),
           children,
         },

@@ -63,7 +63,8 @@ function fixedContentWidth(contentWidth: unknown): number | undefined {
 /** Unlayer's body content width fallback when `contentWidth` isn't fixed px. */
 const FALLBACK_BODY_CONTENT_WIDTH = 500;
 /** Unlayer's default content-block padding when a block sets none. */
-const DEFAULT_CONTAINER_PADDING = "10px";
+/** A block's container padding where its values have none, as the builder's renderers and its reader take it. */
+export const DEFAULT_CONTAINER_PADDING = "10px";
 
 /**
  * A body `contentWidth` resolved to px: the fixed px value, or `fallback`
