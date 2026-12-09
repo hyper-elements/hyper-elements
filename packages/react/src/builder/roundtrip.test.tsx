@@ -137,7 +137,7 @@ describe("to the builder and back", () => {
     expect(changed((design) => (design.body.rows[0].values.backgroundColor = "#ff0000"))).toEqual(expect.arrayContaining([expect.stringContaining("behind")]));
   });
 
-  it("draws a plain Row whose children leave room as it went, wherever its justifyContent puts the room", () => {
+  it("draws a plain Row whose Columns leave room as it went, wherever its justifyContent puts the room", () => {
     const { Column, Document, Email, Page, Row, Section, Text } = primitives;
     for (const Root of [Email, Page, Document]) {
       // A share in a Page, whose builder columns are shares of the window; any width in an Email and a Document.
@@ -150,7 +150,7 @@ describe("to the builder and back", () => {
                 <Column style={{ width: first, backgroundColor: "#eeeeee" }}><Text>A</Text></Column>
                 <Column style={{ width: "25%" }}><Text>B</Text></Column>
               </Row>
-              <Row style={{ padding, justifyContent }}><Text style={{ width: "50%" }}>C</Text></Row>
+              <Row style={{ padding, justifyContent }}><Column style={{ width: "50%" }}><Text>C</Text></Column></Row>
               <Section style={{ padding: 24 }}>
                 <Row style={{ padding, justifyContent }}><Column style={{ width: "50%" }}><Text>D</Text></Column></Row>
               </Section>
@@ -348,31 +348,30 @@ describe("to the builder and back", () => {
 
     /**
      * A root of Rows whose children leave room: one to three children of a width each, together narrower than the
-     * Row, placed by any justifyContent, with a gap and side padding or none. `plain` Rows are all the builder keeps
-     * the room of (builder/room.ts); any other has a border too, stays side by side on phones, hides a child on them,
-     * holds a px width in a Page or a Divider in a Page or a Document, or is in a root that runs right to left.
+     * Row, placed by any justifyContent, with a gap and side padding or none, each holding a block. `plain` Rows are all the builder keeps
+     * the room of (builder/room.ts): Columns holding a block, a share each in a Page. Any other may also have a border,
+     * stay side by side on phones, hide a child on them, hold a px width in a Page or a block directly, or be in a root
+     * that runs right to left.
      */
     const withRoom = (seed: number, root: Root, plain: boolean): Tree => {
       const r = random(seed);
-      const text = (words: string): Tree => ({ type: "Text", children: [words] });
-      const child = (i: number): Tree => {
-        // A plain Row's children are shares in a Page; in a Document, all but its Columns are.
-        const kind = r.pick(plain && root !== "Email" ? (["Column", "Column", "Text", "Button", "Table"] as const) : (["Column", "Column", "Text", "Button", "Divider", "Table"] as const));
-        const shares = plain && (root === "Page" || (root === "Document" && kind !== "Column"));
-        const width = r.pick<number | string>(shares ? ["15%", "20%", "25%"] : [90, 120, 150, "15%", "25%"]);
-        const props = !plain && root !== "Document" && r.chance(0.1) ? { hidden: { mobile: true } } : {};
-        switch (kind) {
-          case "Column":
-            return { type: "Column", props, style: { width, ...(r.chance(0.3) ? { backgroundColor: "#eeeeee" } : {}) }, children: [text(`c${i}`)] };
+      const block = (i: number, style: Record<string, unknown>, props: Record<string, unknown>): Tree => {
+        switch (r.pick(["Text", "Text", "Button", "Divider", "Table"] as const)) {
           case "Text":
-            return { type: "Text", props, style: { width }, children: [`t${i}`] };
+            return { type: "Text", props, style, children: [`t${i}`] };
           case "Button":
-            return { type: "Button", props: { ...props, href: "https://example.test" }, style: { width }, children: [`b${i}`] };
+            return { type: "Button", props: { ...props, href: "https://example.test" }, style, children: [`b${i}`] };
           case "Divider":
-            return { type: "Divider", props, style: { width } };
+            return { type: "Divider", props, style };
           case "Table":
-            return { type: "Table", props, style: { width }, children: [{ type: "TableRow", children: [{ type: "TableCell", children: [`a${i}`] }] }] };
+            return { type: "Table", props, style, children: [{ type: "TableRow", children: [{ type: "TableCell", children: [`a${i}`] }] }] };
         }
+      };
+      const child = (i: number): Tree => {
+        const width = r.pick<number | string>(plain && root === "Page" ? ["15%", "20%", "25%"] : [90, 120, 150, "15%", "25%"]);
+        const props = !plain && root !== "Document" && r.chance(0.1) ? { hidden: { mobile: true } } : {};
+        if (!plain && r.chance(0.3)) return block(i, { width }, props);
+        return { type: "Column", props, style: { width, ...(r.chance(0.3) ? { backgroundColor: "#eeeeee" } : {}) }, children: [block(i, {}, {})] };
       };
       const row = (): Tree => ({
         type: "Row",
@@ -385,6 +384,7 @@ describe("to the builder and back", () => {
         },
         children: Array.from({ length: r.int(1, 3) }, (_, i) => child(i)),
       });
+      const text = (words: string): Tree => ({ type: "Text", children: [words] });
       return { type: root, props: { ...(root === "Document" ? {} : { width: 600 }), ...(!plain && r.chance(0.4) ? { dir: "rtl" } : {}) }, children: [text("before"), ...Array.from({ length: r.int(1, 3) }, row), text("after")] };
     };
     for (const root of ["Email", "Page", "Document"] as Root[]) {
@@ -397,16 +397,13 @@ describe("to the builder and back", () => {
         // out again here from what the template was made with.
         const whyNot = (made: Tree, row: Tree): string | undefined => {
           const children = (row.children ?? []) as Tree[];
-          const divider = root !== "Email" && children.some((child) => child.type === "Divider");
           if (made.props?.dir === "rtl") return "a Row that runs right to left";
           if (row.style?.border) return "a Row with a border";
           if (root !== "Document" && row.props?.stackOnMobile === false) return "a Row that stays side by side on phones";
           if (children.some((child) => (child.props?.hidden as { mobile?: boolean } | undefined)?.mobile)) return "a child hidden on a device";
-          // A Divider alone is where Elements draws it in the builder's whole row, whatever its width is in: nothing to say.
-          if (divider && children.length === 1) return "";
           if (root === "Page" && children.some((child) => typeof child.style?.width !== "string")) return "a width that isn't a share, in a Page";
-          if (root === "Document" && children.some((child) => child.type !== "Column" && typeof child.style?.width !== "string")) return "a width that isn't a share, in a Document";
-          return divider ? "a Divider placed by its text's alignment" : undefined;
+          if (children.some((child) => child.type !== "Column")) return "a block placed directly in the Row";
+          return undefined;
         };
         const failed: string[] = [];
         for (let seed = 1; seed <= SEEDS; seed++) {
