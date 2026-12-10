@@ -237,6 +237,40 @@ describe("an Email's Svg on its own", () => {
     expect(await pixel(png!.bytes, 120, 110)).toEqual([255, 255, 255, 255]);
   });
 
+  it("keeps a line 1px thick, across or down, drawn by an Svg, a Canvas's background or an Svg in a Canvas", async () => {
+    const red = "#ff0000";
+    for (const [width, height] of [
+      [600, 1],
+      [1, 600],
+      [1, 1],
+    ] as const) {
+      const rule = (
+        <Svg width={width} height={height}>
+          <Rect width={width} height={height} style={{ fill: red }} />
+        </Svg>
+      );
+      const pictures = [
+        rule,
+        <Canvas width={width} height={height} style={{ backgroundColor: red }} />,
+        <Canvas width={width} height={height}>
+          {rule}
+        </Canvas>,
+      ];
+      for (const picture of pictures) {
+        const [png] = (await render(<Email>{picture}</Email>, { assets: { baseUrl: BASE, draw: emailImages() } })).files!;
+        expect(pngSize(png!.bytes)).toEqual([width * 2, height * 2]);
+        // Its corners and its middle, at twice its size.
+        for (const [x, y] of [
+          [0, 0],
+          [width * 2 - 1, height * 2 - 1],
+          [width, height],
+        ]) {
+          expect(await pixel(png!.bytes, x!, y!), `${width} x ${height} at ${x}, ${y}`).toEqual([255, 0, 0, 255]);
+        }
+      }
+    }
+  });
+
   it("is a PNG of its drawing at twice its size, with no font given", async () => {
     const { html, files } = await render(moon, { assets: { baseUrl: BASE, draw: emailImages() } });
     const [png] = files!;

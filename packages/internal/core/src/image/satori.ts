@@ -123,8 +123,10 @@ function withinReach(svg: string, resvg: Resvg, width: number, height: number): 
   const box = resvg.getBBox();
   // A pixel short of the limit, as resvg widens each layer by 2px for its antialiasing.
   const reach = (side: number) => 2 * side - 4;
+  // A part on the canvas is never far: a side of 1 or 2px has a reach of 0 or less, short of the canvas itself.
+  const on = (b: { x: number; y: number; width: number; height: number }) => b.x < width && b.x + b.width > 0 && b.y < height && b.y + b.height > 0;
   const far = (b: { x: number; y: number; width: number; height: number }) =>
-    b.y > reach(height) || b.x > reach(width) || b.y + b.height < -reach(height) || b.x + b.width < -reach(width);
+    !on(b) && (b.y > reach(height) || b.x > reach(width) || b.y + b.height < -reach(height) || b.x + b.width < -reach(width));
   if (!box || !(box.y + box.height > reach(height) || box.x + box.width > reach(width) || box.y < -reach(height) || box.x < -reach(width))) return undefined;
   const { open, parts } = topLevel(svg);
   // Each definition by the ids in it, so a part is measured with only those it refers to (and those refer to), in
