@@ -1,6 +1,7 @@
 /**
  * What each command does with a template's element, in the child process.
  */
+import type { ValuesImages } from "../assets";
 import type { ElementsMain, EmailClientsModule } from "../elements";
 import type { ChildOptions, Diagnostic, ResultMessage, Root } from "../protocol";
 
@@ -30,6 +31,8 @@ export interface TemplateContext {
    * as written; its pictures draw them from there, as its files are checked.
    */
   imageFolders?: ReadonlyMap<string, string>;
+  /** A values file's images, by src as the design lists them: its data, loaded inside its project or from the public internet. */
+  fromValues?: ValuesImages;
   /** A template's design (a values file, a template module): drawn strict (Decision 19). */
   strict?: boolean;
   /** A template format's scale, where `--scale` gives none. */

@@ -60,7 +60,7 @@ async function makeAssets(context: TemplateContext, baseUrl: string): Promise<Ma
     throw error;
   }
   const { options } = context;
-  const loaded = await loadAssets(listed, { template: context.file, imageFolders: context.imageFolders, cwd: context.cwd, public: options.public, refreshSince: options.refreshSince, offline: options.offline });
+  const loaded = await loadAssets(listed, { template: context.file, imageFolders: context.imageFolders, fromValues: context.fromValues, cwd: context.cwd, public: options.public, refreshSince: options.refreshSince, offline: options.offline });
   if (offlineFailure(loaded)) return { failed: { status: "error", diagnostics: loaded.diagnostics } };
   return { assets: { baseUrl, draw: entry.emailImages({ fonts: loaded.fonts, images: loaded.images }) }, diagnostics: loaded.diagnostics };
 }

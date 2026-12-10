@@ -15,6 +15,10 @@
  *
  * Any other form (a scheme-relative `//host/…`, another scheme), and a source that can't be loaded, is left out with a
  * `cli/asset` warning naming it and why; the renderer's own diagnostic follows.
+ *
+ * A values file's images are its data, not the template's code: a file is read only inside its project, and a URL
+ * fetched only from the public internet, its redirects too (values-images.ts). One cached by another fetch, which
+ * didn't check that, is fetched again for it.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -24,6 +28,7 @@ import { workspaceRoot } from "@hyper-elements/template-loader";
 import { cliDiagnostic } from "./commands/shared";
 import { errorLine } from "./errors";
 import type { Diagnostic } from "./protocol";
+import { containedFile, fetchPublic } from "./values-images";
 
 /** A font face as `templateAssets()` gives it (packages/internal/core/src/kinds.ts's FontFace). */
 export interface FontFace {
@@ -61,6 +66,8 @@ export interface AssetOptions {
   template: string;
   /** Images read from another folder than the template's, by src: an Email template design's values' (beside its values file). */
   imageFolders?: ReadonlyMap<string, string>;
+  /** The images a values file gave, by src as listed, and its project's folder: loaded as its data (see above). */
+  fromValues?: ValuesImages;
   /** The run's folder, for the paths messages show. */
   cwd: string;
   /** `--public`, absolute. */
@@ -68,6 +75,12 @@ export interface AssetOptions {
   /** `--refresh`: entries cached before this time (ms) are fetched again. */
   refreshSince?: number;
   offline?: boolean;
+}
+
+/** A values file's images, by src as the design lists them, and the folder its project is. */
+export interface ValuesImages {
+  srcs: ReadonlySet<string>;
+  project: string;
 }
 
 /** How long one fetch may take. */
@@ -84,6 +97,8 @@ interface Fetched {
   offline?: boolean;
   /** The cache folder couldn't be written. */
   readOnly?: string;
+  /** Fetched from the public internet only, each redirect checked: what a values file's URL may be read from. */
+  checked?: boolean;
 }
 
 /** Fetches in this process, by cache folder and URL: one request per URL, however many templates name it. */
@@ -170,7 +185,7 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
   let readOnlySaid = false;
 
   /** A source's bytes (and its type, where fetched), or undefined with a diagnostic said. */
-  const bytesOf = async (src: string, what: string, font: boolean, from = folder): Promise<Uint8Array | undefined> => {
+  const bytesOf = async (src: string, what: string, font: boolean, from = folder, values?: string): Promise<Uint8Array | undefined> => {
     const leftOut = (why: string, fix?: string) => {
       diagnostics.push(cliDiagnostic("asset", "warning", `Couldn't load ${what} ${named(src)}: ${why}. It's left out`, fix));
       return undefined;
@@ -178,7 +193,7 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
     if (/^data:/i.test(src)) return decodeDataUri(src) ?? leftOut("it isn't a data: URI the CLI can decode");
     if (src.startsWith("//")) return leftOut("a scheme-relative URL (//host/…) has no scheme to fetch it with, and the CLI doesn't load it", "give its URL with https:");
     if (/^https?:\/\//i.test(src)) {
-      const fetched = await fetchCached(src, cache, options);
+      const fetched = await fetchCached(src, cache, options, values !== undefined);
       if (fetched.readOnly && !readOnlySaid) {
         readOnlySaid = true;
         diagnostics.push(cliDiagnostic("asset", "info", `The cache folder ${display(options.cwd, cache)} can't be written (${fetched.readOnly}): it's read from only, and what isn't in it is fetched each run`));
@@ -204,6 +219,11 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
       if (path !== publicDir && !path.startsWith(publicDir.endsWith(sep) ? publicDir : publicDir + sep)) return leftOut(`it leads out of the public folder ${display(options.cwd, publicDir)}`);
     } else {
       path = resolve(from, urlPath(src));
+      if (values !== undefined) {
+        const contained = containedFile(values, path);
+        if ("why" in contained) return leftOut(`${contained.why} (${display(options.cwd, values)})`, "give a file inside the project, or a public https URL");
+        path = contained.path;
+      }
     }
     try {
       return new Uint8Array(readFileSync(path));
@@ -225,7 +245,8 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
     // The renderers read a data: URI themselves.
     if (/^data:/i.test(src) || src in images) continue;
     const from = options.imageFolders?.get(src);
-    const bytes = await bytesOf(src, "the image", false, from);
+    const values = options.fromValues?.srcs.has(src) ? options.fromValues.project : undefined;
+    const bytes = await bytesOf(src, values !== undefined ? "the values file's image" : "the image", false, from, values);
     if (bytes) images[src] = bytes;
     // The same path names a values file's image and another file beside the template: one src, one file in a picture.
     if (bytes && from !== undefined && otherFileAt(folder, src, bytes)) {
@@ -250,11 +271,11 @@ export function offlineFailure(loaded: LoadedAssets): boolean {
   return loaded.diagnostics.some((d) => d.code === "cli/offline");
 }
 
-function fetchCached(url: string, cache: string, options: AssetOptions): Promise<Fetched> {
-  const key = `${cache}\0${url}`;
+function fetchCached(url: string, cache: string, options: AssetOptions, checked: boolean): Promise<Fetched> {
+  const key = `${cache}\0${checked ? "checked" : "any"}\0${url}`;
   let pending = fetches.get(key);
   if (!pending) {
-    pending = fetchEntry(url, cache, options);
+    pending = fetchEntry(url, cache, options, checked);
     fetches.set(key, pending);
   }
   return pending;
@@ -265,7 +286,7 @@ export function entryPath(cache: string, url: string): string {
   return join(cache, createHash("sha256").update(url).digest("hex"));
 }
 
-/** A cache entry: its first line, a JSON line with its URL and type, then the response's bytes. */
+/** A cache entry: its first line, a JSON line with its URL and type (and `checked`), then the response's bytes. */
 function readEntry(path: string, url: string): Fetched | undefined {
   let data: Buffer;
   try {
@@ -277,9 +298,9 @@ function readEntry(path: string, url: string): Fetched | undefined {
   const second = first < 0 ? -1 : data.indexOf(10, first + 1);
   if (second < 0 || data.subarray(0, first).toString("utf8") !== ENTRY_HEAD) return undefined;
   try {
-    const meta = JSON.parse(data.subarray(first + 1, second).toString("utf8")) as { url?: unknown; type?: unknown };
+    const meta = JSON.parse(data.subarray(first + 1, second).toString("utf8")) as { url?: unknown; type?: unknown; checked?: unknown };
     if (meta.url !== url) return undefined;
-    return { body: new Uint8Array(data.subarray(second + 1)), type: typeof meta.type === "string" ? meta.type : null };
+    return { body: new Uint8Array(data.subarray(second + 1)), type: typeof meta.type === "string" ? meta.type : null, ...(meta.checked === true ? { checked: true } : {}) };
   } catch {
     return undefined;
   }
@@ -287,7 +308,7 @@ function readEntry(path: string, url: string): Fetched | undefined {
 
 let temporary = 0;
 
-async function fetchEntry(url: string, cache: string, options: AssetOptions): Promise<Fetched> {
+async function fetchEntry(url: string, cache: string, options: AssetOptions, checked: boolean): Promise<Fetched> {
   const path = entryPath(cache, url);
   let fresh = true;
   if (options.refreshSince !== undefined) {
@@ -299,11 +320,19 @@ async function fetchEntry(url: string, cache: string, options: AssetOptions): Pr
   }
   if (fresh) {
     const hit = readEntry(path, url);
-    if (hit) return hit;
+    // A values file's URL is read only from what was fetched as it would be.
+    if (hit && (hit.checked || !checked)) return hit;
   }
   if (options.offline) return { type: null, offline: true };
   let response: Response;
   let body: Uint8Array;
+  let type: string | null;
+  if (checked) {
+    const got = await fetchPublic(url, AbortSignal.timeout(FETCH_TIMEOUT));
+    if ("failure" in got) return { type: null, failure: got.failure };
+    if ("thrown" in got) return { type: null, failure: fetchFailure(got.thrown) };
+    return { ...stored(path, cache, url, got.body, got.type, true), body: got.body, type: got.type, checked: true };
+  }
   try {
     response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     if (!response.ok) {
@@ -314,13 +343,17 @@ async function fetchEntry(url: string, cache: string, options: AssetOptions): Pr
   } catch (error) {
     return { type: null, failure: fetchFailure(error) };
   }
-  const type = response.headers.get("content-type");
-  // The whole response arrived with a 2xx: written to a temporary file, then renamed into place.
+  type = response.headers.get("content-type");
+  return { body, type, ...stored(path, cache, url, body, type, false) };
+}
+
+/** A whole 2xx response, cached: written to a temporary file, then renamed into place. */
+function stored(path: string, cache: string, url: string, body: Uint8Array, type: string | null, checked: boolean): { readOnly?: string } {
   let readOnly: string | undefined;
   const file = `${path}.${process.pid}-${temporary++}.tmp`;
   try {
     mkdirSync(cache, { recursive: true });
-    writeFileSync(file, Buffer.concat([Buffer.from(`${ENTRY_HEAD}\n${JSON.stringify({ url, type })}\n`, "utf8"), body]), { flag: "wx" });
+    writeFileSync(file, Buffer.concat([Buffer.from(`${ENTRY_HEAD}\n${JSON.stringify({ url, type, ...(checked ? { checked } : {}) })}\n`, "utf8"), body]), { flag: "wx" });
     renameSync(file, path);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -331,7 +364,7 @@ async function fetchEntry(url: string, cache: string, options: AssetOptions): Pr
       // nothing more to do
     }
   }
-  return { body, type, ...(readOnly ? { readOnly } : {}) };
+  return readOnly ? { readOnly } : {};
 }
 
 /** Why a fetch failed, in a few words. */

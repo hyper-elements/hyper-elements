@@ -4,13 +4,40 @@
  * there: exit 2), the gallery's and stress set's Canvases whose fonts are WOFF2 only, and an Email's pictures (each
  * Canvas in it): written in --assets-dir by `render`, beside the previews by `preview`, drawn by `check --rendered`.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, withFixtures, WITH_ENGINES, type Server } from "./helpers";
+import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, WINDOWS, withFixtures, WITH_ENGINES, type Server } from "./helpers";
 
 const FONTS = `[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }, { family: "Inter", src: "../fonts/Inter-Bold.ttf", weight: 700 }]`;
 const codes = (line: { diagnostics: Array<{ code: string }> }) => line.diagnostics.map((d) => d.code);
+const posix = (path: string) => path.split(sep).join("/");
+
+/** An Email template whose picture (a Canvas) draws its values' image, with the template's font. */
+const PICTURE_TEMPLATE = `import { Canvas, Email, Image, Text } from "@hyper-elements/react";
+import { field, template } from "@hyper-elements/react/template";
+
+export default template({
+  id: "acme.Picture",
+  version: "1.0.0",
+  label: "Picture",
+  root: "Email",
+  fields: { art: field.image({ label: "Art", required: true }) },
+  example: { art: { src: "../images/flag.png", width: 32, height: 32 } },
+  render(v) {
+    return (
+      <Email>
+        <Text>Beside the picture</Text>
+        <Canvas width={120} height={80} alt="Artwork" fonts={[{ family: "Inter", src: "../fonts/Inter-Regular.ttf" }]} style={{ fontFamily: "Inter" }}>
+          <Image field="art" src={v.art} alt="Artwork" />
+          <Text>Art</Text>
+        </Canvas>
+      </Email>
+    );
+  },
+});
+`;
 
 let servers: Server[] = [];
 afterEach(async () => {
@@ -143,31 +170,8 @@ describe("an Email's pictures", () => {
   });
 
   it("draws a template Email's picture with the values file's image, found beside it, and the template's font, beside the template", async () => {
-    const template = `import { Canvas, Email, Image, Text } from "@hyper-elements/react";
-import { field, template } from "@hyper-elements/react/template";
-
-export default template({
-  id: "acme.Picture",
-  version: "1.0.0",
-  label: "Picture",
-  root: "Email",
-  fields: { art: field.image({ label: "Art", required: true }) },
-  example: { art: { src: "../images/flag.png", width: 32, height: 32 } },
-  render(v) {
-    return (
-      <Email>
-        <Text>Beside the picture</Text>
-        <Canvas width={120} height={80} alt="Artwork" fonts={[{ family: "Inter", src: "../fonts/Inter-Regular.ttf" }]} style={{ fontFamily: "Inter" }}>
-          <Image field="art" src={v.art} alt="Artwork" />
-          <Text>Art</Text>
-        </Canvas>
-      </Email>
-    );
-  },
-});
-`;
     // Deeper than the template, so that each is found from its own folder only.
-    const dir = withFixtures(project({ "templates/picture.tsx": template, "work/deep/launch.values.json": valuesFile("../../templates/picture.tsx", { art: { src: "./art.png", width: 32, height: 32 } }, { id: "acme.Picture", formats: null }) }, { modules: WITH_ENGINES }));
+    const dir = withFixtures(project({ "templates/picture.tsx": PICTURE_TEMPLATE, "work/deep/launch.values.json": valuesFile("../../templates/picture.tsx", { art: { src: "./art.png", width: 32, height: 32 } }, { id: "acme.Picture", formats: null }) }, { modules: WITH_ENGINES }));
     cpSync(join(dir, "images/flag.png"), join(dir, "work/deep/art.png"));
     const ran = await cli(dir, ["render", "work", "--json", "--assets-url", URL]);
     expect(ran.code, ran.stdout + ran.stderr).toBe(0);
@@ -183,6 +187,52 @@ export default template({
     expect(again.code, again.stdout + again.stderr).toBe(0);
     expect(readdirSync(join(dir, "again/assets"))).toEqual([picture]);
     expect(lines(again)[0].diagnostics).toContainEqual(expect.objectContaining({ code: "cli/asset", severity: "warning", message: "./art.png is a file beside the values file and another beside the template: a picture draws the one beside the values file, where the design's checks read it" }));
+  });
+
+  it("draws a values file's image only from inside its project, or from the public internet", async () => {
+    const site = await serve({ "/private.png": answer(fixture("images/tide.png"), "image/png") });
+    servers.push(site);
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "hyper-elements-outside-")));
+    const canary = join(outside, "canary.png");
+    writeFileSync(canary, fixture("images/tide.png"));
+    const art = (src: string) => valuesFile("../templates/picture.tsx", { art: { src, width: 32, height: 32 } }, { id: "acme.Picture", formats: null });
+    const designs: Record<string, string> = {
+      outside: "", // (its path from the project, once it's made)
+      encoded: encodeURIComponent(canary),
+      loopback: `${site.url}/private.png`,
+      localhost: `${site.url.replace("127.0.0.1", "localhost")}/private.png`,
+      ...(WINDOWS ? {} : { link: "./link.png" }),
+    };
+    const dir = withFixtures(project({ "templates/picture.tsx": PICTURE_TEMPLATE, ...Object.fromEntries(Object.entries(designs).map(([name, src]) => [`work/${name}.values.json`, art(src)])) }, { modules: WITH_ENGINES }));
+    designs.outside = posix(relative(join(dir, "work"), canary));
+    writeFileSync(join(dir, "work/outside.values.json"), art(designs.outside));
+    if (!WINDOWS) symlinkSync(canary, join(dir, "work/link.png"));
+    for (const [name, src] of Object.entries(designs)) {
+      const ran = await cli(dir, ["render", `work/${name}.values.json`, "--json", "--out", `out-${name}`, "--assets-url", URL]);
+      const said = lines(ran)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset").map((d: { message: string }) => d.message);
+      // Left out, said why, and the renderer's own error follows: no picture holds it.
+      expect([name, said.length, ran.code]).toEqual([name, 1, 1]);
+      expect(said[0]).toContain(`Couldn't load the values file's image ${src}:`);
+      expect(existsSync(join(dir, `out-${name}/assets`))).toBe(false);
+    }
+    expect(site.hits.get("/private.png")).toBeUndefined();
+  });
+
+  it("draws a template's own image from its network, as before, and a values file's isn't read from what that cached", async () => {
+    const site = await serve({ "/flag.png": answer(fixture("images/flag.png"), "image/png") });
+    servers.push(site);
+    const own = PICTURE_TEMPLATE.replace('<Image field="art" src={v.art} alt="Artwork" />', `<Image field="art" src={v.art} alt="Artwork" /><Image src="${site.url}/flag.png" alt="" style={{ width: 16 }} />`);
+    const art = (src: string) => valuesFile("../templates/picture.tsx", { art: { src, width: 32, height: 32 } }, { id: "acme.Picture", formats: null });
+    const dir = withFixtures(project({ "templates/picture.tsx": own, "work/launch.values.json": art("./art.png"), "cached/launch.values.json": art(`${site.url}/flag.png`) }, { modules: WITH_ENGINES }));
+    cpSync(join(dir, "images/flag.png"), join(dir, "work/art.png"));
+    const ran = await cli(dir, ["render", "work", "--json", "--assets-url", URL]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(0);
+    expect(site.hits.get("/flag.png")).toBe(1);
+    // The template's fetch cached it; a values file naming it, offline, isn't given that.
+    const offline = await cli(dir, ["render", "cached", "--json", "--offline", "--out", "offline", "--assets-url", URL]);
+    expect(offline.code).toBe(1);
+    expect(codes(lines(offline)[0])).toContain("cli/offline");
+    expect(site.hits.get("/flag.png")).toBe(1);
   });
 
   it("render won't write a picture where another design's output goes, and writes the rest (exit 2)", async () => {
