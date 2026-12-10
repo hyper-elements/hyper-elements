@@ -227,6 +227,7 @@ describe("an Email's Svg on its own", () => {
         <Svg width={100} height={100} title="Turned" style={{ backgroundColor: "#ffffff" }}>
           <G transform="translate(50 50) rotate(90)">
             <Rect width={40} height={20} style={{ fill: "#ff0000" }} />
+            <Rect width={10} height={10} transform="translate(0 -30)" style={{ fill: "#0000ff" }} />
           </G>
         </Svg>
       </Email>
@@ -235,6 +236,10 @@ describe("an Email's Svg on its own", () => {
     // At twice its size: the turned rect covers x 60 to 100, y 100 to 180; where it'd be unturned is empty.
     expect(await pixel(png!.bytes, 80, 140)).toEqual([255, 0, 0, 255]);
     expect(await pixel(png!.bytes, 120, 110)).toEqual([255, 255, 255, 255]);
+    // The blue square moved by its own transform, then by its group's: x 140 to 160, y 100 to 120. Only both put it
+    // there: without its own it'd lie on the red rect (x 80 to 100), without the group's above the picture.
+    expect(await pixel(png!.bytes, 150, 110)).toEqual([0, 0, 255, 255]);
+    expect(await pixel(png!.bytes, 90, 110)).toEqual([255, 0, 0, 255]);
   });
 
   it("keeps a line 1px thick, across or down, drawn by an Svg, a Canvas's background or an Svg in a Canvas", async () => {
