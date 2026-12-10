@@ -391,8 +391,18 @@ describe("what a picture can't do, said where it is", () => {
   it("refuses text in a script written right to left, which a picture draws left to right, but not its digits", () => {
     expect(codes([card({}, [{ type: "Text", children: ["Hello ", { type: "Span", children: ["שלום"] }] }])])).toEqual([["image/direction", "error", "root.children[0].children[0].children[1]"]]);
     expect(codes([card({}, [{ type: "Text", children: ["مرحبا"] }])])).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
-    // Arabic-Indic and Persian digits run left to right, and so do the signs in their numbers.
+    // Arabic-Indic and Persian digits run left to right, and so do the signs in their numbers: as Intl.NumberFormat
+    // writes them (with the Arabic letter mark before a sign), and years with Arabic's comma between them.
     expect(codes([card({}, [{ type: "Text", children: ["Sale ٥٠ ۵۰ ٥٠٫٢٥ ١٬٠٠٠ ٪١٠"] }])])).toEqual([]);
+    const numbers = [new Intl.NumberFormat("ar-EG", { style: "percent" }).format(0.5), new Intl.NumberFormat("ar-EG").format(-500), "2026\u060c 2027"];
+    expect(numbers.slice(0, 2).every((n) => n.includes("\u061c"))).toBe(true);
+    for (const number of numbers) expect(codes([card({}, [{ type: "Text", children: [`Sale ${number}`] }])]), number).toEqual([]);
+    // Scripts written right to left past U+FFFF: Adlam, Phoenician.
+    for (const word of ["\u{1e900}\u{1e923}\u{1e924}\u{1e922}\u{1e925}", "\u{10900}\u{10901}"]) {
+      expect(codes([card({}, [{ type: "Text", children: [word] }])]), word).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
+      expect(codes([card({}, [{ type: "Html", props: { html: `<p>${word}</p>` } }])]).filter(([code]) => code === "image/direction"), word).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
+      expect(codes([card({}, [{ type: "Video", props: { src: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: word } }])]).filter(([code]) => code === "image/direction"), word).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
+    }
     // Text it draws from props too: an Html block's, a Video's title.
     expect(codes([card({}, [{ type: "Html", props: { html: "<b>&#x05e9;&#x05dc;&#x05d5;&#x05dd;</b>" } }])]).filter(([code]) => code === "image/direction")).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);
     expect(codes([card({}, [{ type: "Video", props: { src: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "שלום" } }])]).filter(([code]) => code === "image/direction")).toEqual([["image/direction", "error", "root.children[0].children[0]"]]);

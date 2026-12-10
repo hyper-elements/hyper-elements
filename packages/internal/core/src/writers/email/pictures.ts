@@ -169,11 +169,14 @@ interface Contents {
 }
 
 /**
- * A letter of a script written right to left (Hebrew, Arabic and others), which an image draws left to right, its
- * letters reversed. Not their digits, which run left to right, nor the signs written in their numbers (Arabic's
- * percent sign and its decimal and thousands separators, U+066A to U+066C).
+ * A letter of a script written right to left, which an image draws left to right, its letters reversed: Hebrew,
+ * Arabic, Syriac, Thaana, N'Ko and the others in their blocks, and those past U+FFFF that Unicode keeps for scripts
+ * written right to left (U+10800 to U+10FFF: Phoenician, Imperial Aramaic, Kharoshthi and others; U+1E800 to U+1EFFF:
+ * Adlam, Mende Kikakui and Arabic's mathematical letters). Letters only: not their digits, which run left to right,
+ * nor the punctuation and the invisible marks a number is written with (Arabic's comma, percent sign and separators,
+ * and the Arabic letter mark Intl.NumberFormat puts before a sign).
  */
-export const RIGHT_TO_LEFT = /[\u0590-\u065f\u066d-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+export const RIGHT_TO_LEFT = /(?=\p{L})[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 
 const TAG_LIKE = /\{\{[^}]*\}\}|\{%[^%]*%\}|\*\|[A-Za-z0-9_:]+\|\*|%%[^%\s]+%%/;
 
