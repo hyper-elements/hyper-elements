@@ -14,6 +14,7 @@ import { emailPhoneWidth, emailWidth } from "./email/context";
 import { renderText } from "./plain-text";
 import { prettyHtml } from "./shared/pretty";
 import type { BlockMap } from "./shared/block-map";
+import { designPrint, isPlan } from "../plan";
 import { drawnInCell, type PartOptions } from "./shared/part";
 
 export { renderEmail, EMAIL_PHONE_MARGIN, type EmailHtml, type EmailOptions } from "./email";
@@ -144,8 +145,31 @@ export function validateTemplate(input: unknown, options: ComponentsOption & Plu
 export function renderTemplate(input: unknown, options: RenderOptions & ComponentsOption & PartOptions = {}): RenderResult {
   // Indenting rewrites the HTML after it's written, which would move every offset.
   if (options.blockMap && options.pretty) throw new ElementsError([{ code: "render/block-map-pretty", severity: "error", message: "blockMap gives offsets in the compact HTML; leave pretty off", path: "root" }]);
-  const { resolved, target, diagnostics, plugins } = prepareTemplate(input, options);
-  if (!resolved) throw new ElementsError(diagnostics);
+  const prepared = prepareTemplate(input, options);
+  const { resolved, target, plugins } = prepared;
+  if (!resolved) throw new ElementsError(prepared.diagnostics);
+  const planned: Diagnostic[] = [];
+  if (options.plan !== undefined && resolved.root.type === "Document") {
+    if (!isPlan(options.plan)) throw new ElementsError([{ code: "render/plan", severity: "error", message: "plan is what paginate() or renderPdf() from @hyper-elements/react/pdf returns ({ pages, design }): give it as it is", path: "root" }]);
+    // A plan made from another version of the Document (a page view's, a keystroke old), or that doesn't say which it was
+    // made from: its pages as written instead.
+    const { design } = options.plan;
+    if (design !== designPrint(resolved.root)) {
+      options = { ...options, plan: undefined };
+      planned.push({
+        code: "render/plan",
+        severity: "warning",
+        message:
+          design === undefined
+            ? "This plan doesn't say which version of the Document it was made from (its design), so its pages are drawn as written: give render() the plan paginate() or renderPdf() returns, as it is"
+            : "This plan was made from another version of the Document (it's changed since), so its pages are drawn as written: paginate it again for the PDF's pages",
+        path: "root",
+      });
+    }
+  }
+  // A Document drawn from its plan has its pages planned: what doesn't fit one goes on to the next, and what can't is said
+  // by the plan's maker, measured (paginate(), renderPdf()), not estimated here.
+  const diagnostics = options.plan && resolved.root.type === "Document" ? prepared.diagnostics.filter((d) => d.code !== "document/overflow") : prepared.diagnostics;
   const text = renderText(resolved, options);
   const written = target === "email" ? renderEmail(resolved, options) : { ...renderPage(resolved, options), stylesheet: "", diagnostics: [] };
   // The plugins' checks on the written output, compact (what `pretty` would change isn't what an email client receives).
@@ -158,7 +182,7 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
     body: shown(written.body),
     bodyStyle: written.bodyStyle,
     text,
-    diagnostics: [...diagnostics, ...inTemplate(resolved, written.diagnostics), ...outputChecks],
+    diagnostics: [...diagnostics, ...planned, ...inTemplate(resolved, written.diagnostics), ...outputChecks],
     ...(blocks ? { blocks } : {}),
   };
 }
