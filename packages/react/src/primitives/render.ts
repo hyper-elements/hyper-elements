@@ -100,14 +100,45 @@ function movedNote(options: { emailClients?: unknown } | undefined): Diagnostic[
  */
 export async function render(element: React.ReactElement | Snapshot, options: RenderOptions = {}): Promise<RenderResult & { template?: TemplateUsed }> {
   checkPluginsOption(options.plugins);
-  const { document, diagnostics, components, fields, template: from, pending } = template(element, "render");
+  const { document, diagnostics, components, fields, template: from, pending, imageDomains } = template(element, "render");
   const refused = undecided(pending, "render()");
   if (refused.length) throw new ElementsError(refused);
   if (!document || diagnostics.some((d) => d.severity === "error")) throw new ElementsError(diagnostics);
+  const written = renderTemplate(document, { ...options, components });
+  const offHost = picturesOffHost(written.pictures, options.assets?.baseUrl, imageDomains, from);
+  if (offHost.length) throw new ElementsError(offHost);
   // An Email's pictures (each Canvas, and Svg) are files it links to: drawn now, by `assets.draw`.
-  const rendered = await finishRender(renderTemplate(document, { ...options, components }), options);
+  const rendered = await finishRender(written, options);
   const all = withFound(diagnostics, rendered.diagnostics, fields);
   return { ...rendered, diagnostics: [...all, ...callNotes(document.root.type, all, options)], ...used(from) };
+}
+
+/**
+ * An Email's pictures hosted where its template's images may not load from: the template's check saw only their files'
+ * names, so the host they go under (`assets.baseUrl`) is checked here, as an Image's src is there.
+ */
+function picturesOffHost(pictures: ReadonlyArray<{ path: string; nodeId?: string }> | undefined, baseUrl: unknown, domains: readonly string[] | undefined, from: TemplateUsed | undefined): Diagnostic[] {
+  if (!pictures?.length || !domains?.length || typeof baseUrl !== "string") return [];
+  let host: string;
+  try {
+    host = new URL(baseUrl).hostname;
+  } catch {
+    return []; // (render/assets says what's wrong with it)
+  }
+  const matches = (domain: string) => {
+    const rule = domain.toLowerCase();
+    return rule.startsWith("*.") ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule;
+  };
+  if (domains.some(matches)) return [];
+  const id = from?.id ?? "its template";
+  return pictures.map((picture) => ({
+    code: "template/image-domain",
+    severity: "error" as const,
+    message: `This picture's file is hosted at ${host} (assets.baseUrl), which isn't one of ${id}'s image domains (${domains.join(", ")}) (required by ${id})`,
+    path: picture.path,
+    fix: `host the Email's files under one of ${domains.join(", ")}`,
+    ...(picture.nodeId ? { nodeId: picture.nodeId } : {}),
+  }));
 }
 
 /** `validate()`'s options: `plugins`, the packages that add checks (`[await emailClients()]`). */

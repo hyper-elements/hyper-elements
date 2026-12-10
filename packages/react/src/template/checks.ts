@@ -116,7 +116,7 @@ export function build(definition: Definition, values: Record<string, unknown>, f
   if (root.type !== definition.root) own.push(error("template/root", `${definition.id} is a ${definition.root}: its render returned a ${root.type}`, "root"));
   if (format !== undefined) own.push(...formatProblems(definition, format, root));
   own.push(...bindingProblems(definition, values, [{ root, at: (path) => path }, ...pictures], new Set(context.slots.map((slot) => slot.path))));
-  const decided = decideRules(context.rules, { id: definition.id, root: definition.root, ...(format !== undefined ? { format } : {}), validated: checked.diagnostics, laidOut: root });
+  const decided = decideRules(context.rules, { id: definition.id, root: definition.root, ...(format !== undefined ? { format } : {}), validated: checked.diagnostics, laidOut: root, pictures });
   own.push(...decided.diagnostics);
   return { snapshot: snap, design: checked.diagnostics.filter((d) => !decided.raised.has(d)), own, root, ...(pictures.length ? { pictures } : {}), rules: decided.results };
 }
@@ -127,11 +127,13 @@ const SNAPSHOT = Symbol.for("hyper-elements.snapshot");
  * A snapshot with its template and the required rules it couldn't decide (measured ones): a writer given it refuses
  * it until one that can decide them does (Decision 31).
  */
-export function withTemplate(snap: Snapshot, template: { id: string; version: string }, rules: readonly RuleResult[]): Snapshot {
+export function withTemplate(snap: Snapshot, template: { id: string; version: string }, rules: readonly RuleResult[], imageDomains?: readonly string[]): Snapshot {
   const data = (snap as unknown as Record<symbol, Record<string, unknown>>)[SNAPSHOT];
   const pending = rules.filter((rule) => rule.status === "not-run" && rule.source === "core").map((rule) => ({ rule: rule.rule, ...(rule.format ? { format: rule.format } : {}), decidedBy: "@hyper-elements/react/image's renderImage()" }));
   const out = { kind: "hyper-elements.snapshot" as const };
-  Object.defineProperty(out, SNAPSHOT, { value: Object.freeze({ ...data, template, ...(pending.length ? { pending: Object.freeze(pending) } : {}) }) });
+  // Its image domains, for an Email's pictures: render() checks the host it puts their files under.
+  const domains = imageDomains?.length ? { imageDomains: Object.freeze([...imageDomains]) } : {};
+  Object.defineProperty(out, SNAPSHOT, { value: Object.freeze({ ...data, template, ...(pending.length ? { pending: Object.freeze(pending) } : {}), ...domains }) });
   return Object.freeze(out);
 }
 

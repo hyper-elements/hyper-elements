@@ -48,6 +48,8 @@ export interface SnapshotData {
   collected: CollectedTemplate;
   template?: { id: string; version: string };
   pending?: readonly PendingRule[];
+  /** Its template's image domains, where its Email has pictures: render() checks the host their files go under. */
+  imageDomains?: readonly string[];
 }
 
 /** A snapshot's data, where the value is one (from any copy of Elements). */
@@ -401,6 +403,8 @@ export interface CollectedTemplate extends CheckResult {
   template?: { id: string; version: string };
   /** Required rules its template couldn't decide (measured ones): a writer refuses it, or decides them (/image). */
   pending?: readonly PendingRule[];
+  /** Its template's image domains, where its Email has pictures: render() checks the host their files go under. */
+  imageDomains?: readonly string[];
   /**
    * A template design checked in every format (`all`, and no `format` among its props): no one document, but what the
    * template's check found in each.
@@ -430,7 +434,7 @@ function recordOf(template: unknown): TemplateRecord | undefined {
 export function collectTemplate(element: React.ReactElement | object, options: { all?: boolean; built?: boolean } = {}): CollectedTemplate {
   // A snapshot: collected once already, and never again.
   const snapshot = snapshotData(element);
-  if (snapshot) return { ...snapshot.collected, ...(snapshot.template ? { template: snapshot.template } : {}), ...(snapshot.pending?.length ? { pending: snapshot.pending } : {}) };
+  if (snapshot) return { ...snapshot.collected, ...(snapshot.template ? { template: snapshot.template } : {}), ...(snapshot.pending?.length ? { pending: snapshot.pending } : {}), ...(snapshot.imageDomains?.length ? { imageDomains: snapshot.imageDomains } : {}) };
   const { nodes: top, components, diagnostics, aborted, templates } = collectNodes(element as React.ReactElement);
   if (templates.length) {
     // What a template's render built is a design, never another template's.

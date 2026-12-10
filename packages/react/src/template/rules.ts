@@ -131,7 +131,7 @@ const lintFailed = (diagnostics: readonly Diagnostic[]) => diagnostics.some((d) 
  */
 export function decideRules(
   rules: TemplateRules,
-  context: { id: string; root: RootName; format?: string; validated: readonly Diagnostic[]; laidOut: ResolvedNode | null }
+  context: { id: string; root: RootName; format?: string; validated: readonly Diagnostic[]; laidOut: ResolvedNode | null; pictures?: readonly PictureTree[] }
 ): { results: RuleResult[]; diagnostics: Diagnostic[]; raised: Set<Diagnostic> } {
   const results: RuleResult[] = [];
   const raised = new Set<Diagnostic>();
@@ -173,7 +173,7 @@ export function decideRules(
     extra.push(...found);
   }
   if (rules.images?.domains && context.laidOut) {
-    const found = imageProblems(rules.images.domains, context.laidOut, context.id);
+    const found = imageProblems(rules.images.domains, context.laidOut, context.id, context.pictures);
     results.push({ rule: "images", source: "template", ...(context.format ? { format: context.format } : {}), status: found.length ? "failed" : "passed", diagnostics: found });
     extra.push(...found);
   }
@@ -350,12 +350,18 @@ export interface PictureTree {
   at(path: string): string;
 }
 
-/** Images that load from anywhere but the template's image domains: another host, a tag's, inline data, a relative address. */
-export function imageProblems(domains: readonly string[], root: ResolvedNode, id: string): Diagnostic[] {
+/**
+ * Images that load from anywhere but the template's image domains: another host, a tag's, inline data, a relative address.
+ * An Email's picture loads from where render() hosts its file (render() checks that host), and what's drawn in it
+ * loads as written: those are checked.
+ */
+export function imageProblems(domains: readonly string[], root: ResolvedNode, id: string, pictures: readonly PictureTree[] = []): Diagnostic[] {
   const out: Diagnostic[] = [];
   const list = domains.join(", ");
   const fail = (message: string, path: string) => out.push({ code: "template/image-domain", severity: "error", message: `${message} (required by ${id})`, path });
-  for (const { src, path, youtube } of imagesOf(root)) {
+  const files = new Set(pictures.map((picture) => `${picture.laidOut}.props.src`));
+  const images = [...imagesOf(root).filter((image) => !files.has(image.path)), ...pictures.flatMap((picture) => imagesOf(picture.root).map((image) => ({ ...image, path: picture.at(image.path) })))];
+  for (const { src, path, youtube } of images) {
     const address = readAddress(src);
     if (youtube) {
       if (!domains.some((domain) => hostMatches("img.youtube.com", domain))) fail(`This YouTube video has no thumbnail of its own, so it shows YouTube's, from img.youtube.com, which isn't one of ${id}'s image domains (${list}): give it a thumbnail`, path);
