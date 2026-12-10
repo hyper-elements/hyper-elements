@@ -1,6 +1,7 @@
 /**
- * emailImages() where an engine's installed version can't be read (an app bundled into one file): the pictures' names
- * can't follow it, which it says, once.
+ * emailImages() and the engines' installed versions: another version names the same picture's file differently (a file
+ * is cached for good), and where one can't be read (an app bundled into one file) the names can't follow it, which it
+ * says, once.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -9,14 +10,44 @@ import { Canvas, Email, Text, render } from "@hyper-elements/react";
 import { emailImages } from "../../src/image";
 import { installedVersion } from "../../src/image/engines";
 
+// The version each test says a package is installed at; the others, as installed.
+const given = vi.hoisted(() => new Map<string, string>());
 vi.mock("../../src/image/engines", async (original) => {
   const real = await original<typeof import("../../src/image/engines")>();
-  return { installedVersion: (name: string) => (name === "satori" ? "unknown" : real.installedVersion(name)) };
+  return { installedVersion: (name: string) => given.get(name) ?? real.installedVersion(name) };
 });
+beforeEach(() => given.clear());
 
 const FONT = readFileSync(join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "standard_fonts", "LiberationSans-Regular.ttf"));
 
+it("names the same picture's file differently for another version of each engine, its bytes the same", async () => {
+  const email = (
+    <Email>
+      <Canvas width={200} height={60} alt="Sale" style={{ backgroundColor: "#000000", color: "#ffffff", fontFamily: "Liberation Sans" }}>
+        <Text>Sale</Text>
+      </Canvas>
+    </Email>
+  );
+  const drawn = async () => {
+    const { files } = await render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts: [{ family: "Liberation Sans", src: FONT }] }) } });
+    return files![0]!;
+  };
+  const installed = await drawn();
+  for (const name of ["satori", "@resvg/resvg-js", "@hyper-elements/react"]) {
+    given.clear();
+    given.set(name, "99.0.0");
+    expect(installedVersion(name)).toBe("99.0.0");
+    const other = await drawn();
+    expect(other.name, name).not.toBe(installed.name);
+    expect(Buffer.from(other.bytes).equals(Buffer.from(installed.bytes))).toBe(true);
+  }
+  // And the same version, the same name.
+  given.clear();
+  expect((await drawn()).name).toBe(installed.name);
+});
+
 it("says once that the pictures' names don't follow an engine whose version can't be read", async () => {
+  given.set("satori", "unknown");
   expect(installedVersion("satori")).toBe("unknown");
   const card = (words: string) => (
     <Canvas width={200} height={60} alt={words} style={{ backgroundColor: "#000000", fontFamily: "Liberation Sans" }}>
