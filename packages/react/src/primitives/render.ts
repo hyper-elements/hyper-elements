@@ -21,6 +21,8 @@ import { collectTemplate, snapshotData, withFound, type CollectedTemplate } from
 const DECIDES = Symbol.for("hyper-elements.decides-measured");
 /** Given to prepare() by /image's templateAssets(): an Email's pictures, each laid out as the Canvas it's drawn as. */
 const PICTURES = Symbol.for("hyper-elements.email-pictures");
+/** Given to prepare() by a template's check: each picture laid out, with where it is in the Email (the check reads what's in it). */
+const PLACES = Symbol.for("hyper-elements.email-picture-places");
 import { outlineOf } from "./outline";
 import type { Snapshot } from "./snapshot";
 
@@ -176,7 +178,15 @@ export function prepare(
   if (!document || diagnostics.some((d) => d.severity === "error")) return { root: null, diagnostics: [...diagnostics, ...moved], layout: LAYOUT_VERSION, ...used(from) };
   const prepared = prepareTemplate(document, { components });
   const root = prepared.resolved?.root ?? null;
-  const pictures = (options as Record<symbol, unknown> | undefined)?.[PICTURES] && prepared.pictures?.length ? { [PICTURES]: prepared.pictures.flatMap((picture) => prepareTemplate(picture.document).resolved?.root ?? []) } : {};
+  const asked = options as Record<symbol, unknown> | undefined;
+  // Each picture as the Canvas it's drawn as: its paths (a diagnostic's) said as the Email template's.
+  const drawn = prepared.pictures?.length && (asked?.[PICTURES] || asked?.[PLACES])
+    ? prepared.pictures.flatMap((picture) => {
+        const laid = prepareTemplate(picture.document).resolved;
+        return laid ? [{ root: laid.root, laidOut: picture.laidOut, at: (path: string) => picture.at(laid.templatePath?.(path) ?? path) }] : [];
+      })
+    : [];
+  const pictures = { ...(asked?.[PICTURES] && drawn.length ? { [PICTURES]: drawn.map((picture) => picture.root) } : {}), ...(asked?.[PLACES] && drawn.length ? { [PLACES]: drawn } : {}) };
   // A Document is prepared for its PDF and a Canvas for its image: what they can't show that the HTML can.
   const paged = root?.type === "Document" ? pagedSupport(root, "pdf") : root?.type === "Canvas" ? pagedSupport(root, "image") : [];
   return { root, diagnostics: [...withFound(diagnostics, [...prepared.diagnostics, ...paged], fields), ...moved], layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}), ...pictures };

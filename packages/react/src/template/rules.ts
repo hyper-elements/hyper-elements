@@ -340,6 +340,16 @@ function imagesOf(node: ResolvedNode, out: Array<{ src: string; path: string; yo
 
 const YOUTUBE_THUMBNAILS = "https://img.youtube.com/";
 
+/**
+ * A Canvas (or an Svg) in an Email, laid out as the Canvas it's drawn as: an Image of its file is in its place
+ * (`laidOut`), and `at` says a path in it as the Email template's.
+ */
+export interface PictureTree {
+  root: ResolvedNode;
+  laidOut: string;
+  at(path: string): string;
+}
+
 /** Images that load from anywhere but the template's image domains: another host, a tag's, inline data, a relative address. */
 export function imageProblems(domains: readonly string[], root: ResolvedNode, id: string): Diagnostic[] {
   const out: Diagnostic[] = [];
