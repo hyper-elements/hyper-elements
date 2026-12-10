@@ -361,7 +361,7 @@ export function parseArgs(argv: string[]): Args {
   }
   if (values["assets-url"] !== undefined) {
     const url = values["assets-url"] as string;
-    if (!/^https?:\/\/[^\s?#]+$/i.test(url)) throw new UsageError(`--assets-url takes the http or https URL an Email's pictures will be hosted under, with no query or fragment, not ${JSON.stringify(url)}`);
+    if (!assetsBase(url)) throw new UsageError(`--assets-url takes the http or https URL an Email's pictures will be hosted under, with no query or fragment, not ${JSON.stringify(url)}`);
     args.assetsUrl = url;
   }
   if (values["assets-dir"] !== undefined) {
@@ -453,4 +453,21 @@ export function parseArgs(argv: string[]): Args {
   if (args.command === "outline" && positional.length > 1) throw new UsageError("outline takes one design.");
   if (args.stdout && args.json) throw new UsageError("--stdout and --json both write to stdout: give one.");
   return args;
+}
+
+/**
+ * Whether --assets-url is a URL render()'s assets.baseUrl takes (the same check): http or https, a host (a name, an IPv4
+ * address, or an IPv6 one in brackets) and a port, then a path with no query or fragment. A host no browser reaches
+ * (999.999.999.999, [:::1], port 65536) isn't one, nor an IPv4 address written short or in octal or hex (1.2.3).
+ */
+const ASSETS_BASE = /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::\d{1,5})?(?:\/[^\s"'<>?#\\]*)?$/i;
+function assetsBase(url: string): boolean {
+  const found = ASSETS_BASE.exec(url);
+  if (!found) return false;
+  try {
+    const host = new URL(url).hostname;
+    return found[1]!.startsWith("[") || host === found[1]!.toLowerCase();
+  } catch {
+    return false;
+  }
 }

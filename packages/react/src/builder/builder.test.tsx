@@ -161,6 +161,7 @@ describe("toDesign", () => {
     it("need the assets render() takes, and say so", () => {
       expect(() => toDesign(launch)).toThrow("toDesign(email, { assets }) with the assets render() takes");
       expect(() => toDesign(launch, { assets: { baseUrl: "cdn", draw } })).toThrow("assets.baseUrl");
+      expect(() => toDesign(launch, { assets: { baseUrl: "https://999.999.999.999/a", draw } })).toThrow("assets.baseUrl");
     });
 
     it("in a block the builder holds as HTML (a custom element's) link the files render() returns", async () => {

@@ -222,11 +222,19 @@ describe("render's PDF and image options", () => {
   it("--assets-url and --assets-dir: an http(s) URL with no query or fragment; a folder, with the URL", () => {
     expect(parseArgs(["render", "emails", "--assets-url", "https://cdn.example.com/e/", "--assets-dir", "upload"])).toMatchObject({ assetsUrl: "https://cdn.example.com/e/", assetsDir: "upload" });
     expect(parseArgs(["check", "emails", "--rendered", "--assets-url", "http://localhost:8080/e"])).toMatchObject({ assetsUrl: "http://localhost:8080/e" });
+    // Addresses as render()'s assets.baseUrl takes them: IPv4, and IPv6 in brackets.
+    for (const url of ["http://127.0.0.1:3000/e/", "http://[::1]:3000/e/", "https://cdn.example.com/R&D/a%20b/"]) expect(parseArgs(["render", "emails", "--assets-url", url])).toMatchObject({ assetsUrl: url });
     for (const argv of [
       ["render", "a", "--assets-dir", "upload"],
       ["render", "a", "--assets-url", "cdn.example.com/e/"],
       ["render", "a", "--assets-url", "https://cdn.example.com/e/?v=2"],
       ["render", "a", "--assets-url", "https://cdn.example.com/e/#top"],
+      // Hosts no browser reaches, and an IPv4 address written short: refused before anything renders.
+      ["render", "a", "--assets-url", "https://999.999.999.999/a"],
+      ["render", "a", "--assets-url", "http://256.0.0.1/assets/"],
+      ["render", "a", "--assets-url", "http://[:::1]:3000/e/"],
+      ["render", "a", "--assets-url", "https://cdn.example.com:65536/e/"],
+      ["render", "a", "--assets-url", "https://1.2.3/e/"],
       ["check", "a", "--assets-url", "https://cdn.example.com/e/", "--assets-dir", "upload"],
       ["preview", "a", "--assets-url", "https://cdn.example.com/e/"],
     ]) {

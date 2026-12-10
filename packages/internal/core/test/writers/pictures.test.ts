@@ -238,6 +238,10 @@ describe("a Canvas in an Email", () => {
     for (const bad of [{ baseUrl: "cdn/", draw: drawer() }, { baseUrl: "https://cdn.example.com/?v=2", draw: drawer() }, { baseUrl: "https://cdn.example.com/", draw: {} }]) {
       expect(() => renderTemplate(email([card()]), { assets: bad as never })).toThrow("assets");
     }
+    // A host no browser reaches, or an IPv4 address written short (another address, read): refused before any URL is written.
+    for (const baseUrl of ["https://999.999.999.999/a", "http://256.0.0.1/assets/", "http://[:::1]:3000/e/", "https://cdn.example.com:65536/e/", "https://1.2.3/e/", "https://0x7f.0.0.1/e/"]) {
+      expect(() => renderTemplate(email([card()]), { assets: { ...assets(), baseUrl } }), baseUrl).toThrow("assets.baseUrl");
+    }
     // null is no assets: nothing to say where nothing needs them, and what to pass where a picture does.
     expect(renderTemplate(email([{ type: "Text", children: ["x"] }]), { assets: null as never }).diagnostics).toEqual([]);
     expect(renderTemplate({ root: { type: "Page", children: [{ type: "Text", children: ["x"] }] } }, { assets: null as never }).diagnostics).toEqual([]);
@@ -248,6 +252,9 @@ describe("a Canvas in an Email", () => {
     const src = (baseUrl: string) => images(renderTemplate(email([card()]), { assets: { ...assets(), baseUrl } }).html)[0]!.getAttribute("src")!;
     expect(src("https://cdn.example.com/assets")).toBe(src("https://cdn.example.com/assets/"));
     expect(src("https://cdn.example.com")).toMatch(/^https:\/\/cdn\.example\.com\/[0-9a-f]{32}-2x\.png$/);
+    // An IPv4 address and an IPv6 one in brackets, with a port.
+    expect(src("http://127.0.0.1:3000/e/")).toMatch(/^http:\/\/127\.0\.0\.1:3000\/e\/[0-9a-f]{32}-2x\.png$/);
+    expect(src("http://[::1]:3000/e/")).toMatch(/^http:\/\/\[::1\]:3000\/e\/[0-9a-f]{32}-2x\.png$/);
   });
 
   it("is drawn in the direction and theme of where it is", () => {

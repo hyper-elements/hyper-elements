@@ -87,14 +87,22 @@ const EXAMPLE = 'render(email, { assets: { baseUrl: "https://cdn.example.com/ema
 const optionError = (message: string): Diagnostic => ({ code: "render/assets", severity: "error", message, path: "root", fix: EXAMPLE });
 
 /**
- * A URL the files can go under: http or https, a host (names or an IPv4 address) and a port that is one, then a path
- * with no query or fragment, which the files' names follow (`?v=2` would put the name in the query, and every image
- * would ask for the same file).
+ * A URL the files can go under: http or https, a host (a name, an IPv4 address, or an IPv6 one in brackets) and a
+ * port, then a path with no query or fragment, which the files' names follow (`?v=2` would put the name in the query,
+ * and every image would ask for the same file). A host no browser reaches (999.999.999.999, [:::1], port 65536) isn't
+ * one, nor an IPv4 address written short or in octal or hex (1.2.3, 0x7f.0.0.1): read as a browser reads it, it's
+ * another address than the one written.
  */
-const BASE_URL = /^https?:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::(\d{1,5}))?(?:\/[^\s"'<>?#\\]*)?$/i;
+const BASE_URL = /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::\d{1,5})?(?:\/[^\s"'<>?#\\]*)?$/i;
 const goodBase = (url: string) => {
   const found = BASE_URL.exec(url);
-  return !!found && (found[1] === undefined || Number(found[1]) <= 65535);
+  if (!found) return false;
+  try {
+    const host = new URL(url).hostname;
+    return found[1]!.startsWith("[") || host === found[1]!.toLowerCase();
+  } catch {
+    return false;
+  }
 };
 
 /** What's wrong with `assets` as given: nothing for a well-formed option. */
