@@ -188,25 +188,23 @@ jobs:
       # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured);
-      # 567,600 bytes for reading a design as the builder's editor shows it: links filled in from their values, text over
-      # rich text where they differ, lists from before its list migration, the report as data (issues), a tab, a code run
-      # and a last line break, a link's attrs and hover, an image in a legacy text tool, a paragraph's background, a text
-      # of several paragraphs as one Column read a paragraph at a time, and a plain Column's id and phone padding at its
-      # sides given to its blocks (11,957 bytes more, 567,197 measured); 581,800 bytes for the main entry's additions
-      # above, reading and writing them, and a raised merge tag with a label written as its text (13,471 bytes more,
-      # 581,728 measured); 586,700 bytes for a design's ids as its editor writes them: a numbered one a link, selector or
-      # script uses, an anchor, an id a template doesn't take renamed with its links, and a block's on its padding's box
-      # (4,916 bytes more, 586,644 measured); 589,700 bytes for keeping those ids apart: a changed id clear of every id
-      # in the design, its markup's read tag by tag, toDesign() numbering past them, and an id nothing holds said (3,009
-      # bytes more, 589,653 measured); 589,800 bytes for a tag left unfinished read in one pass, `&lowbar;` read in an
-      # id, and a paragraph's !important style kept as its markup (69 bytes more, 589,722 measured).
+      # and read back (12,476 bytes more, 555,240 measured).
+      # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
+      # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
+      # more: 554,877 measured before, 557,907 with them); 592,800 bytes for reading a design as the builder's
+      # editor shows it: links filled in from their values, text over rich text where they differ, lists from before its
+      # list migration, the report as data (issues), a tab, a code run and a last line break, a link's attrs and hover, an
+      # image in a legacy text tool, a paragraph's background (one with !important kept as its markup), a text of several
+      # paragraphs as one Column read a paragraph at a time, a plain Column's id and phone padding at its sides given to
+      # its blocks, the main entry's additions above read and written, a raised merge tag with a label written as its
+      # text, and a design's ids as its editor writes them, kept apart, renamed with their links, and read from markup
+      # tag by tag (34,845 bytes more: 557,907 measured before, 592,752 with them).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=589800
+          MAX_SIZE=592800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

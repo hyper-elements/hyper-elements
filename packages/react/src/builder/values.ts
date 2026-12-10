@@ -5,7 +5,7 @@
  * (from the component's definition), so it's what the builder's own editor for it would write; read back, it's parsed
  * by the same kind, and one that doesn't parse is left out and said.
  */
-import { definitionOf, linkParts, type Border, type Insets, type Json, type LinkValue } from "@hyper-elements/core";
+import { definitionOf, fontStack, linkParts, type Border, type Insets, type Json, type LinkValue } from "@hyper-elements/core";
 import { border as legacyBorder, LINK_TARGETS, px, sides, type Values } from "./read-values";
 
 export type { Values };
@@ -49,8 +49,11 @@ export const cssLineHeight = (value: Json) => (typeof value === "number" ? `${ro
  */
 export const fieldLineHeight = (ratio: number) => `${Math.ceil(ratio * 100 - 1e-9)}%`;
 
-/** A font stack as the builder's `{ label, value }`: its first family the label. */
-export const builderFont = (stack: string) => ({ label: stack.split(",")[0].replace(/["']/g, "").trim(), value: stack });
+/** A stack's first family, unquoted: a quoted one ends at its closing quote (`"Foo, Bar"` is `Foo, Bar`), where fontStack splits at every comma. */
+const firstFamily = (stack: string): string => /^\s*(["'])(.*?)\1/.exec(stack)?.[2] ?? fontStack(stack)[0] ?? "";
+
+/** A font stack as the builder's `{ label, value }`: its first family the label, unquoted, an apostrophe in it kept. */
+export const builderFont = (stack: string) => ({ label: firstFamily(stack), value: stack });
 
 /** A link as the builder's: in the same window where the template gives no target, where the builder's own default is a new one. */
 export const builderLink = (value: LinkValue) => {
