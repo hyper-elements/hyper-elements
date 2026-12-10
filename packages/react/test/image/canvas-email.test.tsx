@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Canvas, Circle, defineElement, defineTheme, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, render, validate } from "@hyper-elements/react";
+import { Canvas, Circle, defineElement, defineTheme, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, Video, render, validate } from "@hyper-elements/react";
 import { emailImages, renderImage, type ImageFont } from "../../src/image";
 import { pixel, pngSize } from "./png";
 
@@ -119,6 +119,16 @@ describe("an Email's Canvas through render() and emailImages()", () => {
     expect(drawn.diagnostics.filter((d) => d.code === "image/font-family").map((d) => [d.severity, d.path, d.message])).toEqual([
       ["warning", "root.children[0].children[0]", "Text in Georgia, serif is drawn in Liberation Sans: none of its fonts is given. Give its file in emailImages({ fonts })"],
     ]);
+    // The same of an Html block's text.
+    const georgiaHtml = (
+      <Email>
+        <Canvas width={300} height={120} alt="Launch night" style={{ backgroundColor: "#1e1b4b", fontFamily: "Georgia, serif" }}>
+          <Html html="<p>Launch night</p>" />
+        </Canvas>
+      </Email>
+    );
+    const html = await render(georgiaHtml, { assets: { baseUrl: BASE, draw: emailImages({ fonts }) } });
+    expect(html.diagnostics.filter((d) => d.code === "image/font-family").map((d) => [d.severity, d.path])).toEqual([["warning", "root.children[0].children[0]"]]);
   });
 
   it("says what runs past it, and rejects a character its font doesn't have", async () => {
@@ -143,6 +153,22 @@ describe("an Email's Canvas through render() and emailImages()", () => {
     );
     const error = await render(japanese, { assets: { baseUrl: BASE, draw: emailImages({ fonts }) } }).catch((e: unknown) => e);
     expect((error as ElementsError).diagnostics.filter((d) => d.severity === "error").map((d) => [d.code, d.path])).toEqual([["image/glyph", "root.children[0].children[0]"]]);
+    // And in the text it draws from props: an Html block's, a Video's title.
+    for (const [kind, child] of [
+      ["Html", <Html html="<p>東京</p>" />],
+      ["Video", <Video src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="大阪" />],
+    ] as const) {
+      const city = (
+        <Email lang="ja">
+          <Canvas width={250} height={80} alt="City" style={{ backgroundColor: "#ffffff", color: "#000000", fontFamily: "Liberation Sans" }}>
+            {child}
+          </Canvas>
+        </Email>
+      );
+      const refused = (await render(city, { assets: { baseUrl: BASE, draw: emailImages({ fonts }) } }).catch((e: unknown) => e)) as ElementsError;
+      expect(refused, kind).toBeInstanceOf(ElementsError);
+      expect(refused.diagnostics.filter((d) => d.severity === "error").map((d) => [d.code, d.path])).toEqual([["image/glyph", "root.children[0].children[0]"]]);
+    }
   });
 
   it("rejects an Email with a Canvas and no assets, saying what to pass", async () => {

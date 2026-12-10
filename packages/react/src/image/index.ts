@@ -351,7 +351,7 @@ function otherFamilies(root: ResolvedNode, fonts: Font[]): Diagnostic[] {
   const out = new Map<string, Diagnostic>();
   const visit = (node: ResolvedNode) => {
     if (node.hidden?.desktop) return;
-    if (fallback && node.children.some((child) => typeof child === "string" && child.trim())) {
+    if (fallback && drawnText(node).some((text) => text.trim())) {
       const stack = String(node.text.fontFamily);
       if (!fontStack(stack).some((name) => given.has(name.toLowerCase())) && !out.has(stack)) {
         out.set(stack, {
@@ -375,7 +375,7 @@ function missingFaces(root: ResolvedNode, fonts: Font[], strict = false): Diagno
   for (const font of fonts) given.set(font.family.toLowerCase(), [...(given.get(font.family.toLowerCase()) ?? []), font]);
   const visit = (node: ResolvedNode) => {
     if (node.hidden?.desktop) return;
-    if (node.children.some((child) => typeof child === "string" && child.trim())) {
+    if (drawnText(node).some((text) => text.trim())) {
       const stack = fontStack(String(node.text.fontFamily));
       const family = stack.find((name) => given.has(name.toLowerCase())) ?? fonts[0]?.family;
       const faces = family ? given.get(family.toLowerCase()) ?? [] : [];
@@ -440,10 +440,10 @@ function textFamilies(root: ResolvedNode): Set<string> {
   return out;
 }
 
-/** Whether it draws any text (shown on desktop). */
+/** Whether it draws any text (shown on desktop): its words, an Html's text, a Video's title. */
 function hasText(node: ResolvedNode): boolean {
   if (node.hidden?.desktop) return false;
-  return node.children.some((child) => (typeof child === "string" ? child.trim() !== "" : hasText(child)));
+  return drawnText(node).some((text) => text.trim() !== "") || node.children.some((child) => typeof child !== "string" && hasText(child));
 }
 
 // ─── Images ────────────────────────────────────────────────────────────────

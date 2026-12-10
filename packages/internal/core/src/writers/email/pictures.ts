@@ -183,8 +183,11 @@ const TAG_LIKE = /\{\{[^}]*\}\}|\{%[^%]*%\}|\*\|[A-Za-z0-9_:]+\|\*|%%[^%\s]+%%/;
 function contents(node: Node, path: string, out: Contents = { words: 0, links: [], mergeTags: [], tagLike: [], rightToLeft: [] }): Contents {
   if (node.type === "Link" || node.type === "Button") out.links.push(path);
   if (node.type === "MergeTag") out.mergeTags.push(path);
-  // What a picture draws from props, as the drawer reads it (drawnText): an Html block's text, a Video's title.
-  const drawn = node.type === "Html" ? htmlText({ props: node.props ?? {} }) : node.type === "Video" ? String(node.props?.title ?? "") : "";
+  // What a picture draws from props, as the drawer reads it (drawnText): an Html block's text, a Video's title ("Video"
+  // where it has none). Words as any text's: the same alt, background and merge tag checks.
+  const drawn = node.type === "Html" ? htmlText({ props: node.props ?? {} }) : node.type === "Video" ? String(node.props?.title ?? "Video") : "";
+  out.words += drawn.split(/\s+/).filter(Boolean).length;
+  if (TAG_LIKE.test(drawn)) out.tagLike.push(path);
   let backwards = RIGHT_TO_LEFT.test(drawn);
   if (backwards) out.rightToLeft.push({ path, text: drawn });
   node.children?.forEach((child, index) => {

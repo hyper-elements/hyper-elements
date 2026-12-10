@@ -386,6 +386,9 @@ describe("what a picture can't do, said where it is", () => {
     expect(codes([card({}, [{ type: "Text", children: ["Hi ", { type: "MergeTag", props: { name: "first_name" } }] }])])).toEqual([["email/canvas-merge-tag", "error", "root.children[0].children[0].children[1]"]]);
     expect(codes([card({}, [{ type: "Text", children: ["Hi {{first_name}}"] }])])).toEqual([["email/canvas-merge-tag", "warning", "root.children[0].children[0].children[0]"]]);
     expect(codes([card({}, [{ type: "Text", children: ["Hi *|FNAME|*"] }])]).map((c) => c[0])).toEqual(["email/canvas-merge-tag"]);
+    // In the text it draws from props: an Html block's, a Video's title.
+    expect(codes([card({}, [{ type: "Html", props: { html: "<p>Hi {{first_name}}</p>" } }])]).filter(([code]) => code === "email/canvas-merge-tag")).toEqual([["email/canvas-merge-tag", "warning", "root.children[0].children[0]"]]);
+    expect(codes([card({}, [{ type: "Video", props: { src: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "For *|FNAME|*" } }])]).filter(([code]) => code === "email/canvas-merge-tag")).toEqual([["email/canvas-merge-tag", "warning", "root.children[0].children[0]"]]);
   });
 
   it("refuses text in a script written right to left, which a picture draws left to right, but not its digits", () => {
@@ -423,6 +426,16 @@ describe("what a picture can't do, said where it is", () => {
     expect(codes([card({ props: { width: 600, height: 400, alt: "x" } }, [{ type: "Text", children: [long] }])])).toEqual([["email/canvas-text", "info", "root.children[0]"]]);
     // A drawing with no text needs neither.
     expect(codes([card({ props: { width: 300, height: 100 }, style: {} }, [{ type: "Svg", props: { width: 10, height: 10 }, children: [] }])])).toEqual([]);
+    // Text it draws from props is text too: an Html block's (its markup's text, or the text given for it), a Video's
+    // title, and "Video" where it has none. With neither an alt nor a background, both are said.
+    const video = { type: "Video", props: { src: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } };
+    for (const child of [{ type: "Html", props: { html: "<b>Offer</b>" } }, { type: "Html", props: { html: "<img src=x>", text: "Offer" } }, { ...video, props: { ...video.props, title: "Offer" } }, video]) {
+      const found = codes([card({ props: { width: 300, height: 100 }, style: {} }, [child])]).filter(([code]) => code === "email/canvas-alt" || code === "email/canvas-background");
+      expect(found, JSON.stringify(child)).toEqual([
+        ["email/canvas-alt", "warning", "root.children[0]"],
+        ["email/canvas-background", "warning", "root.children[0]"],
+      ]);
+    }
   });
 
   it("says one wider than its column shows past it in classic Outlook", () => {
