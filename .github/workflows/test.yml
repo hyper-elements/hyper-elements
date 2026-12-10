@@ -194,8 +194,11 @@ jobs:
       # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
       # measured); 543,000 bytes for the two together (542,764 measured);
       # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured);
-      # then, for a Document's pages, raised from 522,500 bytes before them: 527,200 bytes for a Document's print HTML
+      # and read back (12,476 bytes more, 555,240 measured).
+      # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
+      # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
+      # more: 554,877 measured before, 557,907 with them).
+      # Then, for a Document's pages, raised from 522,500 bytes before them: 527,200 bytes for a Document's print HTML
       # drawn from its plan, in the writers it shares (4,575 bytes more, 526,690 measured); 527,900 bytes for its parts
       # that go on filling their page, and a Row's column with nothing on a page kept as its room (692 bytes more,
       # 527,382 measured); 529,500 bytes for a plan's page numbers measured as the widest they get and a plan drawn only
@@ -205,12 +208,13 @@ jobs:
       # paragraph on a planned page drawn at its PDF's line breaks (a merge tag the PDF breaks between lines drawn once),
       # a table's footer rows at the foot of each page, and a plan checked before it's drawn, in the writers it shares
       # (1,909 bytes more, 566,422 measured).
+      # 569,900 bytes for the two together, the web fonts' weights and a Document's pages (569,452 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=566900
+          MAX_SIZE=569900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

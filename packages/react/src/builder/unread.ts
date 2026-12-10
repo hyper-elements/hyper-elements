@@ -41,6 +41,8 @@ const READ: Record<string, { values: string[]; phone: string[] }> = {
       "table", "columns", "rows", "border", "stripedRows", "stripedRowsBackgroundColor", "enableHeader", "enableFooter", "containerPadding",
       ...["header", "content", "footer"].flatMap((part) => ["FontFamily", "BackgroundColor", "FontWeight", "FontSize", "Color", "TextAlign", "VerticalAlign", "Padding"].map((field) => `${part}${field}`)),
       "contentLineHeight", "contentLetterSpacing",
+      // Its own font draws nothing: toDesign() writes it for builders before 1.547.0, which read its weight fields from it.
+      "fontFamily",
     ],
     phone: ["containerPadding", "hideMobile"],
   },
