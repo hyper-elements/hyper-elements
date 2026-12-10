@@ -137,7 +137,7 @@ Expected: `SendGrid accepted: 202 <x-message-id>`.
 
 Install in your own project: `npm install nodemailer`. For TypeScript, also install `npm install --save-dev @types/nodemailer`. The workspace example already declares this dependency.
 
-Set `SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD`. Use credentials issued by your SMTP service. Port 465 uses implicit TLS; submission ports such as 587 use required STARTTLS here. Keep certificate verification enabled. [Nodemailer SMTP options](https://nodemailer.com/smtp/).
+Set `SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD`. Use credentials issued by your SMTP service. Port 465 uses implicit TLS; submission ports such as 587 use required STARTTLS here. Keep certificate verification enabled. [Nodemailer SMTP options](https://nodemailer.com/smtp).
 
 ```ts
 import nodemailer from "nodemailer";
