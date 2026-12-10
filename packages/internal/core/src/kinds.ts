@@ -908,7 +908,7 @@ export function asset(): Kind<AssetInput, Asset> {
       for (const side of ["width", "height"] as const) {
         const value = (input as Record<string, unknown>)[side];
         if (value === undefined) continue;
-        if (typeof value !== "number" || !(value > 0)) return fail(`an image's ${side} is its size in px, not ${show(value)}`);
+        if (typeof value !== "number" || !Number.isFinite(value) || !(value > 0)) return fail(`an image's ${side} is its size in px, not ${show(value)}`);
         out[side] = value;
       }
       return ok(out);

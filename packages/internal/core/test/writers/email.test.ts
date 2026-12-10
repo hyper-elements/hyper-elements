@@ -1002,4 +1002,16 @@ describe("email HTML", () => {
     expect(body).toContain('dir="ltr"');
     expect(body).toMatch(/<a href="" target="_top"/);
   });
+
+  it("rejects non-finite image dimensions", () => {
+    expect(() =>
+      render(email([
+        {
+          type: "Image",
+          props: { src: { src: "https://example.com/image.png", width: 1200, height: Infinity }, alt: "Test" },
+          style: { width: 300 },
+        },
+      ]))
+    ).toThrow(/an image's height is its size in px/);
+  });
 });
