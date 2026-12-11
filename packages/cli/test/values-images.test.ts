@@ -2,12 +2,21 @@
  * What a values file's images may load (values-images.ts): files inside its project, URLs on the public internet.
  * What the CLI does with them, drawn, is in drawn.test.ts.
  */
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { containedFile, projectOf, publicAddress, publicHost } from "../src/values-images";
+import { Readable } from "node:stream";
+import { brotliCompressSync, deflateRawSync, deflateSync, gzipSync } from "node:zlib";
+import { describe, expect, it, vi } from "vitest";
+import { containedFile, fetchPublic, projectOf, publicAddress, publicHost } from "../src/values-images";
 import { WINDOWS } from "./helpers";
+
+// A public host's answers, without a network: its address looked up, and the response its server sends.
+const { lookup, request } = vi.hoisted(() => ({ lookup: vi.fn(), request: vi.fn() }));
+vi.mock("node:dns/promises", async (original) => ({ ...(await original<typeof import("node:dns/promises")>()), lookup }));
+vi.mock("node:http", async (original) => ({ ...(await original<typeof import("node:http")>()), request }));
+vi.mock("node:https", async (original) => ({ ...(await original<typeof import("node:https")>()), request }));
 
 describe("an address on the public internet", () => {
   it("is a global one, not this machine's, a private network's, or a reserved one, written in IPv4 or IPv6", () => {
@@ -69,6 +78,38 @@ describe("an address on the public internet", () => {
     expect(await why("https://user:secret@93.184.216.34/a.png")).toMatch(/credentials/);
     expect(await why("https://93.184.216.34/a.png")).toBe("public");
     expect(await why("https://[2606:4700:4700::1111]/a.png")).toBe("public");
+  });
+});
+
+describe("a values file's URL, fetched", () => {
+  const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+  /** What fetchPublic() gives for an image its server sends with these headers and bytes. */
+  const fetched = (headers: Record<string, string>, bytes: Buffer) => {
+    lookup.mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }]);
+    request.mockImplementationOnce((_url, _options, answered) => {
+      const response = Object.assign(Readable.from([bytes]), { statusCode: 200, headers, complete: true });
+      return Object.assign(new EventEmitter(), { end: () => answered(response) });
+    });
+    return fetchPublic("https://images.example.com/art.svg", AbortSignal.timeout(5000));
+  };
+
+  it("is given as its bytes before the server compressed it, as fetch() gives them", async () => {
+    const type = { "content-type": "image/svg+xml" };
+    for (const [encoding, bytes] of [
+      [undefined, SVG],
+      ["identity", SVG],
+      ["gzip", gzipSync(SVG)],
+      ["x-gzip", gzipSync(SVG)],
+      ["br", brotliCompressSync(SVG)],
+      ["deflate", deflateSync(SVG)],
+      ["deflate", deflateRawSync(SVG)],
+      ["deflate, gzip", gzipSync(deflateSync(SVG))],
+    ] as const) {
+      const answer = await fetched({ ...type, ...(encoding ? { "content-encoding": encoding } : {}) }, bytes);
+      expect([encoding, answer], String(encoding)).toEqual([encoding, { body: new Uint8Array(SVG), type: "image/svg+xml" }]);
+    }
+    expect(await fetched({ ...type, "content-encoding": "compress" }, SVG)).toEqual({ failure: "the server compressed it as compress, which the CLI doesn't read" });
+    expect(await fetched({ ...type, "content-encoding": "gzip" }, SVG)).toEqual({ failure: "the server said it's compressed as gzip, and it doesn't decompress" });
   });
 });
 

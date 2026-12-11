@@ -17,6 +17,7 @@ import { request as httpRequest, type IncomingMessage, type RequestOptions } fro
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { dirname, join, sep } from "node:path";
+import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { workspaceRoot } from "@hyper-elements/template-loader";
 
 /** How many redirects a values file's URL may follow. */
@@ -164,6 +165,32 @@ function bodyOf(response: IncomingMessage): Promise<Uint8Array> {
   });
 }
 
+/**
+ * A response's bytes before its content coding (gzip, deflate, br), as fetch() gives them: a server may compress a
+ * file it stores compressed whether or not it was asked to. Codings are undone last first.
+ */
+export function decoded(body: Uint8Array, encoding: string | undefined): Uint8Array | { failure: string } {
+  let bytes = Buffer.from(body);
+  const codings = (encoding ?? "").split(",").map((coding) => coding.trim().toLowerCase()).filter((coding) => coding && coding !== "identity");
+  for (const coding of codings.reverse()) {
+    try {
+      if (coding === "gzip" || coding === "x-gzip") bytes = gunzipSync(bytes);
+      else if (coding === "br") bytes = brotliDecompressSync(bytes);
+      else if (coding === "deflate") {
+        // Most servers send it with zlib's header, as the standard says; some send the raw stream.
+        try {
+          bytes = inflateSync(bytes);
+        } catch {
+          bytes = inflateRawSync(bytes);
+        }
+      } else return { failure: `the server compressed it as ${coding}, which the CLI doesn't read` };
+    } catch {
+      return { failure: `the server said it's compressed as ${coding}, and it doesn't decompress` };
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
 export type PublicFetch = { body: Uint8Array; type: string | null } | { failure: string } | { thrown: unknown };
 
 /**
@@ -203,10 +230,13 @@ export async function fetchPublic(src: string, signal: AbortSignal): Promise<Pub
       response.resume();
       return { failure: `the server answered ${status}${response.statusMessage ? ` ${response.statusMessage}` : ""}` };
     }
+    let body: Uint8Array;
     try {
-      return { body: await bodyOf(response), type: response.headers["content-type"] ?? null };
+      body = await bodyOf(response);
     } catch (error) {
       return { thrown: error };
     }
+    const plain = decoded(body, response.headers["content-encoding"]);
+    return "failure" in plain ? plain : { body: plain, type: response.headers["content-type"] ?? null };
   }
 }
