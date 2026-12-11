@@ -109,7 +109,9 @@ npx hyper-elements render emails/ --assets-url https://cdn.example.com/email/
 
 Without `--assets-url`, an Email with a picture fails with `email/canvas-assets` (exit 1). The pictures are drawn as a
 Canvas is, with `satori` and `@resvg/resvg-js`, from the fonts and images loaded as above. `check --rendered` draws
-them too, linked under `--assets-url` or a stand-in, and `preview` and `dev` write them where their files link them.
+them too, linked under `--assets-url` or a stand-in, and `preview` and `dev` write them where their files link them
+(`preview --assets-url` links them under that URL instead). A template's image domains hold `--assets-url`'s host, not
+a stand-in's.
 
 ## Templates
 

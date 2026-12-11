@@ -57,6 +57,19 @@ export function imageValues(values: unknown, prefix = ""): Array<{ path: string;
   return out;
 }
 
+/**
+ * Every string in some values, trimmed as an image field reads it. Each image a values file gives is among them however
+ * it's written (`"https://…"`, `{ src }`, `{ src, width, height }`), so it's loaded as the values file's data
+ * (values-images.ts), never as its template's own. (A text the same as an image's src only holds that image to those
+ * rules too.)
+ */
+export function valueStrings(values: unknown, out = new Set<string>()): Set<string> {
+  if (typeof values === "string") out.add(values).add(values.trim());
+  else if (Array.isArray(values)) for (const item of values) valueStrings(item, out);
+  else if (values && typeof values === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(values))) for (const item of Object.values(values)) valueStrings(item, out);
+  return out;
+}
+
 /** Values with each local image's path read from one folder and written relative to another (`./art/x.png`). */
 export function rebase<T>(values: T, from: string, to: string): T {
   const copy = JSON.parse(JSON.stringify(values)) as T;
@@ -212,13 +225,14 @@ const unique = (diagnostics: Diagnostic[]): Diagnostic[] => {
 };
 
 /** One format of a template's design: its command run on the snapshot the check returned. */
-async function runFormat(run: TemplateRun, checked: ReturnType<TemplateObject["check"]>, format: string | undefined, folder: string, project?: string): Promise<CommandResult & { layout?: TemplateLayout; filesRead?: string[]; decided?: string[] }> {
+async function runFormat(run: TemplateRun, checked: ReturnType<TemplateObject["check"]>, format: string | undefined, folder: string, project?: string, given?: unknown): Promise<CommandResult & { layout?: TemplateLayout; filesRead?: string[]; decided?: string[] }> {
   const snapshot = checked.snapshots[format ?? "default"];
   const inspection = run.inspect(snapshot);
   // A design whose images are kept as written (an Email's): its pictures read them from `folder`, as checkFiles() does.
   const imageFolders = readsImages(run.tpl.root) ? undefined : new Map(imageValues(checked.values).flatMap(({ value }) => (local(value.src) ? [[value.src, folder] as const] : [])));
   // A values file's images (not a template module's example): its data, loaded inside its project or from the public internet.
-  const fromValues: ValuesImages | undefined = project !== undefined ? { srcs: new Set(imageValues(checked.values).map(({ value }) => value.src)), project } : undefined;
+  // Only what the file gives (`given`, before its template's defaults): a default is the template's own.
+  const fromValues: ValuesImages | undefined = project !== undefined ? { srcs: valueStrings(given), project } : undefined;
   const context: TemplateContext = { ...run.context, element: snapshot, root: run.tpl.root as TemplateContext["root"], inspection, strict: true, ...(imageFolders?.size ? { imageFolders } : {}), ...(fromValues?.srcs.size ? { fromValues } : {}), ...(format !== undefined && run.tpl.formats?.[format]?.scale !== undefined ? { scale: run.tpl.formats[format].scale } : {}) };
   if (run.command === "render") {
     // A Canvas is measured first, as check measures it: one its template's checks fail isn't drawn (Decision 25).
@@ -291,6 +305,8 @@ export async function runValues(run: TemplateRun, input: { file: string; values:
   // Where the CLI draws the design it reads its images, as its template's own: relative to the module. An Email's or
   // a Page's src is a URL its HTML holds, kept as written.
   const values = readsImages(tpl.root) ? rebase(read.values, dirname(input.values.file), dirname(input.file)) : read.values;
+  // What the file itself gives, as the run reads it: read.values holds its template's defaults too, which are the template's.
+  const given = readsImages(tpl.root) ? rebase(envelope.values, dirname(input.values.file), dirname(input.file)) : envelope.values;
   const format = input.templateFormat;
   // A template with formats is checked in the ones the file lists: a file that lists none can't pass by checking nothing.
   const names = Object.keys(tpl.formats ?? {});
@@ -307,7 +323,7 @@ export async function runValues(run: TemplateRun, input: { file: string; values:
   const layout: TemplateLayout = { rules: checked.rules, review };
   if (!checked.valid) return { status: "error", template, layout, diagnostics: [...notes, ...read.diagnostics, ...withoutHint(checked.diagnostics)] };
   // Its images' files are beside the values file; where the CLI draws it, they were written relative to the module.
-  const { filesRead, decided, ...result } = await runFormat(run, checked, format, readsImages(tpl.root) ? dirname(input.file) : dirname(input.values.file), project);
+  const { filesRead, decided, ...result } = await runFormat(run, checked, format, readsImages(tpl.root) ? dirname(input.file) : dirname(input.values.file), project, given);
   const said = run.command === "check" || run.command === "render" ? withoutStaleNote(checked.diagnostics, result.diagnostics) : checked.diagnostics;
   const diagnostics = settled(measuredHere(run, unique([...notes, ...read.diagnostics, ...said, ...result.diagnostics])), filesRead, decided);
   return { ...result, status: hasErrors(diagnostics) ? "error" : result.status, template, layout: { ...layout, ...result.layout, review }, diagnostics };

@@ -19,7 +19,8 @@ export async function devTemplate(context: TemplateContext): Promise<CommandResu
   let result;
   let drawn: Diagnostic[];
   try {
-    const tried = await withPictures(context, context.options.assetsUrl, (assets) => elements.render(element, { ...plugins, ...(assets ? { assets } : {}) }), missingUrl);
+    // Its pictures are linked under dev's own server (commands/dev.ts), not where they'll be hosted.
+    const tried = await withPictures(context, context.options.assetsUrl, (assets) => elements.render(element, { ...plugins, ...(assets ? { assets } : {}) }), missingUrl, true);
     if ("failed" in tried) return { ...tried.failed, diagnostics: withPluginNotes(tried.failed.diagnostics, made) };
     result = tried.value;
     drawn = tried.diagnostics;
@@ -34,7 +35,7 @@ export async function devTemplate(context: TemplateContext): Promise<CommandResu
   const drawnFiles = pictures ? { pictures } : {};
   if (hasErrors(diagnostics) || !context.emailClients?.renderInEmailClients) return { status: hasErrors(diagnostics) ? "error" : "ok", diagnostics, outputs, ...drawnFiles };
   // The previews: what renderInEmailClients() says that the checks above didn't, once.
-  const previews = await previewTemplate(context);
+  const previews = await previewTemplate(context, true);
   const said = new Set(diagnostics.map((d) => JSON.stringify(d)));
   for (const d of previews.diagnostics) if (!said.has(JSON.stringify(d))) diagnostics.push(d);
   return { status: hasErrors(diagnostics) ? "error" : "ok", diagnostics, outputs, previews: previews.previews, ...drawnFiles, ...(previews.usage ? { usage: true } : {}) };

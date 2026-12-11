@@ -111,8 +111,9 @@ Options:
   --rendered            check: also render, for the checks only the written
                         HTML has (Gmail's size limit), drawing an Email's
                         pictures (linked under --assets-url, or a stand-in)
-  --assets-url <url>    render, check: where an Email's pictures will be
-                        hosted, an http(s) URL each file's name follows
+  --assets-url <url>    render, check, preview: where an Email's pictures
+                        will be hosted, an http(s) URL each file's name
+                        follows
   --assets-dir <dir>    render: where an Email's pictures are written
                         (default: <out>/assets)
   --dark                preview, dev: also the dark previews, where measured
@@ -250,7 +251,7 @@ const OPTIONS: Record<string, { value: boolean; commands: Command[] }> = {
   "max-warnings": { value: true, commands: ["check"] },
   "no-lint": { value: false, commands: ["render", "check", "dev"] },
   rendered: { value: false, commands: ["check"] },
-  "assets-url": { value: true, commands: ["render", "check"] },
+  "assets-url": { value: true, commands: ["render", "check", "preview"] },
   "assets-dir": { value: true, commands: ["render"] },
   dark: { value: false, commands: ["preview"] },
   fonts: { value: true, commands: ["preview"] },

@@ -682,6 +682,12 @@ describe("rules", () => {
         const Wide = offer(picture, ["*.example.com"]);
         expect(await refusal(render(<Wide title="Spring sale" />, hosted("https://eu.cdn.example.com/email/")))).toEqual([]);
         expect(await refusal(render(<Wide title="Spring sale" />, hosted("https://example.com/email/")))).toEqual([["template/image-domain", "root.children[1]"]]);
+        // A tool's own URL (the CLI's preview, check and dev), marked as not where the files will be hosted: no host to hold
+        // to the domains. Its own files are drawn and linked there.
+        const standIn = { ...hosted("http://a/").assets, [Symbol.for("hyper-elements.assets-stand-in")]: true };
+        const local = await render(<Offer title="Spring sale" />, { assets: standIn });
+        expect(local.html).toMatch(/src="http:\/\/a\/[0-9a-f]+-2x\.png"/);
+        expect(local.files).toHaveLength(1);
       }
       // A hosted Image beside them is checked as before.
       const Plain = offer(<Image src="https://blocked.example.org/a.png" alt="A" />);

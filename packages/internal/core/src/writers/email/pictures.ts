@@ -274,9 +274,11 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       height = Math.ceil(toPx(node.props?.height ?? 630, null) ?? 630);
       const { id: _, hidden: __, field: ___, mobile: ____, ...rest } = node;
       const { alt: _alt, ...props } = (node.props ?? {}) as Record<string, Json>;
+      // Its place in a Row (a custom element's flex, put on what it renders) is its Image's, not its picture's.
+      const { flex: _flex, ...own } = (node.style ?? {}) as Record<string, Json>;
       // Its own direction sets where its text starts, unless it's aligned (as the resolver does, in place).
-      const text = directed(inherited, node.props?.dir, (node.style as Record<string, Json> | undefined)?.textAlign);
-      canvas = { ...rest, props: { ...props, width, height }, style: { ...stylesOfText(text), ...((node.style ?? {}) as Record<string, Json>) } };
+      const text = directed(inherited, node.props?.dir, own.textAlign);
+      canvas = { ...rest, props: { ...props, width, height }, style: { ...stylesOfText(text), ...own } };
     }
     // A Canvas's direction, language and fonts as where it is (a Row's direction, the Email's), under its own.
     const props = canvas.props as Record<string, Json>;
@@ -351,6 +353,8 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       props: { src: { src: assets ? pictureUrl(assets.baseUrl, name) : name, width, height }, alt: alt ?? "" },
       style: {
         width,
+        // A Canvas's place in a Row (an Svg's flex isn't drawn: it's as wide as its drawing, and said so).
+        ...(!svg && node.style?.flex !== undefined ? { flex: node.style.flex } : {}),
         ...(underneath !== undefined ? { backgroundColor: underneath } : {}),
       },
       ...(node.hidden ? { hidden: node.hidden } : {}),

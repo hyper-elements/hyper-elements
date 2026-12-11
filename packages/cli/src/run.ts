@@ -173,7 +173,7 @@ export function runChild(
       pretty: args.pretty || undefined,
       clients: args.clients,
       rendered: args.rendered || undefined,
-      ...(command === "render" || command === "check" ? { assetsUrl: args.assetsUrl } : {}),
+      ...(command === "render" || command === "check" || command === "preview" ? { assetsUrl: args.assetsUrl } : {}),
       ...(command === "preview" ? { dark: args.dark || undefined, fonts: args.fonts } : {}),
       ...extra,
       ...(args.templateFormat ? { templateFormat: args.templateFormat } : {}),

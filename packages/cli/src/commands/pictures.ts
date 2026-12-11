@@ -24,6 +24,12 @@ export interface PictureAssets {
   draw: unknown;
 }
 
+/**
+ * On render()'s `assets` where the CLI links the pictures under a URL of its own (the stand-in, dev's server): not
+ * where the files will be hosted, so render() holds no host to the template's image domains.
+ */
+const STAND_IN = Symbol.for("hyper-elements.assets-stand-in");
+
 type Made = { assets: PictureAssets; diagnostics: Diagnostic[] } | { failed: CommandResult };
 
 /** Each template's drawers, by URL: `dev` renders an Email and its previews with one. */
@@ -68,12 +74,14 @@ async function makeAssets(context: TemplateContext, baseUrl: string): Promise<Ma
 /**
  * `attempt` as it is; for an Email with pictures, again with them, drawn and linked under `baseUrl` (where there's
  * none, `missing` says what to give). What loading their fonts and images said comes before what the render says.
+ * `standIn`: `baseUrl` is the CLI's own, not where the files will be hosted (render() checks no host for it).
  */
 export async function withPictures<T>(
   context: TemplateContext,
   baseUrl: string | undefined,
   attempt: (assets?: PictureAssets) => Promise<T>,
   missing: (diagnostics: Diagnostic[]) => CommandResult = (diagnostics) => ({ status: "error", diagnostics }),
+  standIn = false,
 ): Promise<{ value: T; diagnostics: Diagnostic[]; drawn: boolean } | { failed: CommandResult }> {
   try {
     return { value: await attempt(), diagnostics: [], drawn: false };
@@ -83,8 +91,9 @@ export async function withPictures<T>(
   }
   const made = await pictureAssets(context, baseUrl);
   if ("failed" in made) return made;
+  const assets = standIn ? { ...made.assets, [STAND_IN]: true } : made.assets;
   try {
-    return { value: await attempt(made.assets), diagnostics: made.diagnostics, drawn: true };
+    return { value: await attempt(assets), diagnostics: made.diagnostics, drawn: true };
   } catch (error) {
     const diagnostics = elementsErrorDiagnostics(error);
     if (diagnostics) return { failed: { status: "error", diagnostics: [...made.diagnostics, ...diagnostics] } };

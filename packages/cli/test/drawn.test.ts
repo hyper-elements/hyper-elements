@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, LAUNCH_VALUES, launchTemplate, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, WINDOWS, withFixtures, WITH_ENGINES, write, type Server } from "./helpers";
+import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, HOSTED_TEMPLATE, LAUNCH_VALUES, launchTemplate, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, WINDOWS, withFixtures, WITH_ENGINES, write, type Server } from "./helpers";
 
 const FONTS = `[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }, { family: "Inter", src: "../fonts/Inter-Bold.ttf", weight: 700 }]`;
 const codes = (line: { diagnostics: Array<{ code: string }> }) => line.diagnostics.map((d) => d.code);
@@ -227,6 +227,37 @@ describe("an Email's pictures", () => {
     }
   });
 
+  it("holds --assets-url's host to a template's image domains, and not a stand-in's (check --rendered, preview)", async () => {
+    const design = `import Hosted from "../templates/hosted";\nexport default function Launch() {\n  return <Hosted title="Launch night" />;\n}\n`;
+    const dir = withFixtures(project({ "templates/hosted.tsx": HOSTED_TEMPLATE, "work/launch.tsx": design }, { modules: { ...WITH_ENGINES, "@hyper-elements/email-clients": "@hyper-elements/email-clients" } }));
+    type Said = { code: string; message: string };
+    const domain = (ran: Parameters<typeof lines>[0]): Said[] => lines(ran).flatMap((line: { diagnostics?: Said[] }) => line.diagnostics ?? []).filter((d: Said) => d.code === "template/image-domain");
+    // No URL: the stand-in is no host the files go under, so the picture is drawn and checked (the template's example, a design).
+    for (const input of ["templates", "work"]) {
+      const local = await cli(dir, ["check", input, "--rendered", "--json"]);
+      expect(local.code, local.stdout + local.stderr).toBe(0);
+      expect(domain(local), input).toEqual([]);
+    }
+    // A URL off the template's domains is refused; one on them isn't.
+    const off = await cli(dir, ["check", "work", "--rendered", "--json", "--assets-url", "https://blocked.example.org/email/"]);
+    expect(off.code).toBe(1);
+    expect(domain(off).map((d) => d.message)).toEqual([expect.stringContaining("hosted at blocked.example.org")]);
+    const on = await cli(dir, ["check", "work", "--rendered", "--json", "--assets-url", URL]);
+    expect(on.code, on.stdout + on.stderr).toBe(0);
+    // preview: beside the previews under the stand-in; under --assets-url where it's given, held to the domains too.
+    const preview = await cli(dir, ["preview", "work/launch.tsx", "--json", "--clients", "gmail"]);
+    expect(preview.code, preview.stdout + preview.stderr).toBe(0);
+    const [picture] = readdirSync(join(dir, "out/clients/work/launch/assets"));
+    expect(picture).toMatch(PICTURE);
+    expect(readFileSync(join(dir, lines(preview)[0].previews[0].path), "utf8")).toContain(`./assets/${picture}`);
+    const linked = await cli(dir, ["preview", "work/launch.tsx", "--json", "--clients", "gmail", "--out", "linked", "--assets-url", URL]);
+    expect(linked.code, linked.stdout + linked.stderr).toBe(0);
+    expect(readFileSync(join(dir, lines(linked)[0].previews[0].path), "utf8")).toContain(`${URL}${picture}`);
+    const refused = await cli(dir, ["preview", "work/launch.tsx", "--json", "--clients", "gmail", "--out", "refused", "--assets-url", "https://blocked.example.org/email/"]);
+    expect(refused.code).toBe(1);
+    expect(domain(refused)).toHaveLength(1);
+  });
+
   it("draws a template Email's picture with the values file's image, found beside it, and the template's font, beside the template", async () => {
     // Deeper than the template, so that each is found from its own folder only.
     const dir = withFixtures(project({ "templates/picture.tsx": PICTURE_TEMPLATE, "work/deep/launch.values.json": valuesFile("../../templates/picture.tsx", { art: { src: "./art.png", width: 32, height: 32 } }, { id: "acme.Picture", formats: null }) }, { modules: WITH_ENGINES }));
@@ -254,6 +285,34 @@ describe("an Email's pictures", () => {
     expect(lines(own)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset")).toEqual([]);
   });
 
+  it("draws a template's default image as its own, where the values file leaves it unset", async () => {
+    const source = `import { Canvas, Email, Image, prop } from "@hyper-elements/react";
+import { template } from "@hyper-elements/react/template";
+export default template({
+  id: "acme.DefaultArt", version: "1.0.0", label: "Default art", root: "Email",
+  fields: { art: prop.image({ label: "Artwork", default: "../../images/tide.png" }) },
+  example: {},
+  render: (v) => <Email><Canvas width={80} height={80} alt="Artwork">
+    <Image src={v.art} alt="Artwork" />
+  </Canvas></Email>,
+});
+`;
+    // The values file's project is design/: the template's default is outside it, and the template's to give.
+    const dir = withFixtures(project({
+      "design/package.json": JSON.stringify({ type: "module" }),
+      "design/templates/art.tsx": source,
+      "design/work/launch.values.json": valuesFile("../templates/art.tsx", {}, { id: "acme.DefaultArt", formats: null }),
+      "design/work/given.values.json": valuesFile("../templates/art.tsx", { art: "../../images/tide.png" }, { id: "acme.DefaultArt", formats: null }),
+    }, { modules: WITH_ENGINES, packageJson: { type: "module", hyperElements: { templates: ["design/templates/**"] } } }));
+    const ran = await cli(dir, ["render", "design/work/launch.values.json", "--json", "--assets-url", URL]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(0);
+    expect(readdirSync(join(dir, "out/assets"))).toEqual([expect.stringMatching(PICTURE)]);
+    // The same path given by the values file is its own: outside its project, it isn't loaded.
+    const given = await cli(dir, ["render", "design/work/given.values.json", "--json", "--out", "given", "--assets-url", URL]);
+    expect(given.code).toBe(1);
+    expect(lines(given)[0].diagnostics).toContainEqual(expect.objectContaining({ code: "cli/asset", message: expect.stringContaining("leads out of the values file's project") }));
+  });
+
   it("draws a values file's image only from inside its project, or from the public internet", async () => {
     const site = await serve({ "/private.png": answer(fixture("images/tide.png"), "image/png") });
     servers.push(site);
@@ -279,6 +338,24 @@ describe("an Email's pictures", () => {
       expect([name, said.length, ran.code]).toEqual([name, 1, 1]);
       expect(said[0]).toContain(`Couldn't load the values file's image ${src}:`);
       expect(existsSync(join(dir, `out-${name}/assets`))).toBe(false);
+    }
+    // However the values file writes its image: a URL alone, or { src } with no size, as prop.image() takes them.
+    const plain = PICTURE_TEMPLATE.replace('import { Canvas, Email, Image, Text } from "@hyper-elements/react";', 'import { Canvas, Email, Image, Text, prop } from "@hyper-elements/react";')
+      .replace('id: "acme.Picture"', 'id: "acme.Plain"')
+      .replace('art: field.image({ label: "Art", required: true })', 'art: prop.image({ label: "Art", required: true })');
+    expect(plain).toContain("prop.image(");
+    writeFileSync(join(dir, "templates/plain.tsx"), plain);
+    const forms: Record<string, (src: string) => unknown> = { string: (src) => src, "src-only": (src) => ({ src }) };
+    for (const [form, value] of Object.entries(forms)) {
+      for (const name of ["outside", "loopback"]) {
+        const src = designs[name]!;
+        writeFileSync(join(dir, `work/${form}-${name}.values.json`), valuesFile("../templates/plain.tsx", { art: value(src) }, { id: "acme.Plain", formats: null }));
+        const ran = await cli(dir, ["render", `work/${form}-${name}.values.json`, "--json", "--out", `out-${form}-${name}`, "--assets-url", URL]);
+        const said = lines(ran)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset").map((d: { message: string }) => d.message);
+        expect([form, name, said.length, ran.code], ran.stdout).toEqual([form, name, 1, 1]);
+        expect(said[0]).toContain(`Couldn't load the values file's image ${src}:`);
+        expect(existsSync(join(dir, `out-${form}-${name}/assets`))).toBe(false);
+      }
     }
     expect(site.hits.get("/private.png")).toBeUndefined();
   });

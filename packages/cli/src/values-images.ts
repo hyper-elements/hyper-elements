@@ -22,6 +22,12 @@ import { workspaceRoot } from "@hyper-elements/template-loader";
 
 /** How many redirects a values file's URL may follow. */
 const MAX_REDIRECTS = 5;
+/** The most a values file's image may be, as sent and once decompressed: one that's more isn't read (nor held in memory). */
+export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${Math.round(bytes / 1024 / 1024)} MB` : `${bytes} bytes`);
+const tooLarge = (limit: number) => `it's larger than ${size(limit)}, the most a values file's image may be`;
+/** Whether zlib stopped past `maxOutputLength`. */
+const pastLimit = (error: unknown) => (error as { code?: unknown } | null)?.code === "ERR_BUFFER_TOO_LARGE";
 
 /** A values file's project: its workspace's root, else the nearest folder with a package.json, else its own folder. */
 export function projectOf(folder: string): string {
@@ -157,10 +163,18 @@ function pinned(url: URL, addresses: readonly LookupAddress[], signal: AbortSign
   });
 }
 
-function bodyOf(response: IncomingMessage): Promise<Uint8Array> {
+/** A response's bytes, up to `limit`: past it, the response is dropped as it arrives, and that's the failure. */
+function bodyOf(response: IncomingMessage, limit: number): Promise<Uint8Array | { failure: string }> {
   return new Promise((done, failed) => {
     const chunks: Buffer[] = [];
-    response.on("data", (chunk: Buffer) => chunks.push(chunk));
+    let received = 0;
+    response.on("data", (chunk: Buffer) => {
+      received += chunk.length;
+      if (received <= limit) return void chunks.push(chunk);
+      chunks.length = 0;
+      response.destroy();
+      done({ failure: tooLarge(limit) });
+    });
     response.on("end", () => (response.complete ? done(new Uint8Array(Buffer.concat(chunks))) : failed(Object.assign(new Error("cut short"), { code: "ECONNRESET" }))));
     response.on("error", failed);
     response.on("aborted", () => failed(Object.assign(new Error("cut short"), { code: "ECONNRESET" })));
@@ -169,24 +183,28 @@ function bodyOf(response: IncomingMessage): Promise<Uint8Array> {
 
 /**
  * A response's bytes before its content coding (gzip, deflate, br), as fetch() gives them: a server may compress a
- * file it stores compressed whether or not it was asked to. Codings are undone last first.
+ * file it stores compressed whether or not it was asked to. Codings are undone last first, each to `limit` at most (a
+ * few bytes can decompress to gigabytes).
  */
-export function decoded(body: Uint8Array, encoding: string | undefined): Uint8Array | { failure: string } {
+export function decoded(body: Uint8Array, encoding: string | undefined, limit = MAX_IMAGE_BYTES): Uint8Array | { failure: string } {
   let bytes = Buffer.from(body);
+  const capped = { maxOutputLength: limit };
   const codings = (encoding ?? "").split(",").map((coding) => coding.trim().toLowerCase()).filter((coding) => coding && coding !== "identity");
   for (const coding of codings.reverse()) {
     try {
-      if (coding === "gzip" || coding === "x-gzip") bytes = gunzipSync(bytes);
-      else if (coding === "br") bytes = brotliDecompressSync(bytes);
+      if (coding === "gzip" || coding === "x-gzip") bytes = gunzipSync(bytes, capped);
+      else if (coding === "br") bytes = brotliDecompressSync(bytes, capped);
       else if (coding === "deflate") {
         // Most servers send it with zlib's header, as the standard says; some send the raw stream.
         try {
-          bytes = inflateSync(bytes);
-        } catch {
-          bytes = inflateRawSync(bytes);
+          bytes = inflateSync(bytes, capped);
+        } catch (error) {
+          if (pastLimit(error)) throw error;
+          bytes = inflateRawSync(bytes, capped);
         }
       } else return { failure: `the server compressed it as ${coding}, which the CLI doesn't read` };
-    } catch {
+    } catch (error) {
+      if (pastLimit(error)) return { failure: `it decompresses to more than ${size(limit)}, the most a values file's image may be` };
       return { failure: `the server said it's compressed as ${coding}, and it doesn't decompress` };
     }
   }
@@ -199,7 +217,7 @@ export type PublicFetch = { body: Uint8Array; type: string | null } | { failure:
  * A values file's URL fetched from the public internet only: each redirect's URL checked as the first was, and each
  * connection made to the addresses checked. A failure says why; `thrown` is what the request threw (a timeout).
  */
-export async function fetchPublic(src: string, signal: AbortSignal): Promise<PublicFetch> {
+export async function fetchPublic(src: string, signal: AbortSignal, limit = MAX_IMAGE_BYTES): Promise<PublicFetch> {
   let url: URL;
   try {
     url = new URL(src);
@@ -232,13 +250,19 @@ export async function fetchPublic(src: string, signal: AbortSignal): Promise<Pub
       response.resume();
       return { failure: `the server answered ${status}${response.statusMessage ? ` ${response.statusMessage}` : ""}` };
     }
-    let body: Uint8Array;
+    // Said to be larger: not read.
+    if (Number(response.headers["content-length"]) > limit) {
+      response.destroy();
+      return { failure: tooLarge(limit) };
+    }
+    let body: Uint8Array | { failure: string };
     try {
-      body = await bodyOf(response);
+      body = await bodyOf(response, limit);
     } catch (error) {
       return { thrown: error };
     }
-    const plain = decoded(body, response.headers["content-encoding"]);
+    if ("failure" in body) return body;
+    const plain = decoded(body, response.headers["content-encoding"], limit);
     return "failure" in plain ? plain : { body: plain, type: response.headers["content-type"] ?? null };
   }
 }

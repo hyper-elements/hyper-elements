@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { brotliCompressSync, deflateRawSync, deflateSync, gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { containedFile, fetchPublic, projectOf, publicAddress, publicHost } from "../src/values-images";
+import { containedFile, fetchPublic, MAX_IMAGE_BYTES, projectOf, publicAddress, publicHost } from "../src/values-images";
 import { WINDOWS } from "./helpers";
 
 // A public host's answers, without a network: its address looked up, and the response its server sends.
@@ -89,13 +89,13 @@ describe("an address on the public internet", () => {
 describe("a values file's URL, fetched", () => {
   const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
   /** What fetchPublic() gives for an image its server sends with these headers and bytes. */
-  const fetched = (headers: Record<string, string>, bytes: Buffer) => {
+  const fetched = (headers: Record<string, string>, bytes: Buffer | Buffer[], limit?: number) => {
     lookup.mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }]);
     request.mockImplementationOnce((_url, _options, answered) => {
-      const response = Object.assign(Readable.from([bytes]), { statusCode: 200, headers, complete: true });
+      const response = Object.assign(Readable.from(Array.isArray(bytes) ? bytes : [bytes]), { statusCode: 200, headers, complete: true });
       return Object.assign(new EventEmitter(), { end: () => answered(response) });
     });
-    return fetchPublic("https://images.example.com/art.svg", AbortSignal.timeout(5000));
+    return fetchPublic("https://images.example.com/art.svg", AbortSignal.timeout(5000), limit);
   };
 
   it("is given as its bytes before the server compressed it, as fetch() gives them", async () => {
@@ -115,6 +115,33 @@ describe("a values file's URL, fetched", () => {
     }
     expect(await fetched({ ...type, "content-encoding": "compress" }, SVG)).toEqual({ failure: "the server compressed it as compress, which the CLI doesn't read" });
     expect(await fetched({ ...type, "content-encoding": "gzip" }, SVG)).toEqual({ failure: "the server said it's compressed as gzip, and it doesn't decompress" });
+  });
+
+  it("is read up to its limit, as sent and once decompressed: past it, it isn't held in memory", async () => {
+    const type = { "content-type": "image/png" };
+    const limit = 64 * 1024;
+    const larger = { failure: `it's larger than ${limit} bytes, the most a values file's image may be` };
+    const unpacked = { failure: `it decompresses to more than ${limit} bytes, the most a values file's image may be` };
+    // At the limit, read; past it, as it arrives (in chunks), or as its length says before it's read.
+    expect(await fetched(type, Buffer.alloc(limit), limit)).toEqual({ body: new Uint8Array(limit), type: "image/png" });
+    expect(await fetched(type, [Buffer.alloc(limit / 2), Buffer.alloc(limit / 2), Buffer.alloc(1)], limit)).toEqual(larger);
+    expect(await fetched({ ...type, "content-length": String(limit + 1) }, Buffer.alloc(1), limit)).toEqual(larger);
+    // A few kilobytes that decompress to megabytes, in each coding, and twice over.
+    const zeros = Buffer.alloc(8 * 1024 * 1024);
+    for (const [encoding, bytes] of [
+      ["gzip", gzipSync(zeros)],
+      ["br", brotliCompressSync(zeros)],
+      ["deflate", deflateSync(zeros)],
+      ["deflate", deflateRawSync(zeros)],
+      ["gzip, gzip", gzipSync(gzipSync(zeros))],
+    ] as const) {
+      expect(bytes.length, encoding).toBeLessThan(limit);
+      const answer = await fetched({ ...type, "content-encoding": encoding }, bytes, limit);
+      // (Its size, not its bytes, where it's read: a diff of megabytes isn't one to read.)
+      expect([encoding, "body" in answer ? `${answer.body.length} bytes read` : answer]).toEqual([encoding, unpacked]);
+    }
+    // The default: 50 MB.
+    expect(MAX_IMAGE_BYTES).toBe(50 * 1024 * 1024);
   });
 });
 

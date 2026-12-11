@@ -353,6 +353,21 @@ describe("a Canvas in an Email", () => {
     expect(images(hidden.html)).toEqual([]);
     expect(hidden.pictures!.length).toBe(1);
   });
+
+  it("keeps a custom element's place in a Row (its flex) on its Image, not in its picture", () => {
+    const banner = defineCustomComponent({ type: "acme.Banner", label: "Banner", props: {}, expand: () => card() as never });
+    const row = (flex: unknown) => email([{ type: "Row", children: [{ type: "acme.Banner", style: { flex } }, { type: "Text", children: ["Beside it"] }] }]);
+    const options = { assets: assets(), components: [banner] };
+    const image = (node: ResolvedNode): ResolvedNode | undefined => (node.type === "Image" ? node : node.children.flatMap((c) => (typeof c === "string" ? [] : [image(c)])).find(Boolean));
+    for (const flex of ["none", 2]) {
+      const prepared = prepareTemplate(row(flex), options);
+      expect(prepared.diagnostics.filter((d) => d.severity === "error"), String(flex)).toEqual([]);
+      // Its picture is the Canvas alone, the same file wherever it's placed.
+      expect(prepared.pictures![0]!.document.root.style, String(flex)).not.toHaveProperty("flex");
+      expect(prepared.pictures![0]!.name).toBe(prepareTemplate(email([{ type: "Row", children: [{ type: "acme.Banner" }] }]), options).pictures![0]!.name);
+      expect(image(prepared.resolved!.root)!.style.flex, String(flex)).toBe(flex);
+    }
+  });
 });
 
 describe("an Svg on its own in an Email", () => {

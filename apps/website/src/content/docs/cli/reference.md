@@ -33,7 +33,7 @@ description: "Every hyper-elements command and its options: render's files, font
 | `--no-lint` | `render`, `check`, `dev` | Leaves out lint's checks |
 | `--max-warnings <n>` | `check` | Fails the run (exit 1) with more than `n` warnings |
 | `--rendered` | `check` | Also renders, for the check only the written HTML has, drawing an Email's pictures |
-| `--assets-url <url>` | `render`, `check` | Where an Email's pictures will be hosted |
+| `--assets-url <url>` | `render`, `check`, `preview` | Where an Email's pictures will be hosted |
 | `--assets-dir <dir>` | `render` | Where `render` writes an Email's pictures, `<out>/assets` by default |
 | `--stdout` | `render` | Writes the one design's HTML, PDF or image to stdout |
 | `--pretty` | `render` | Indents the HTML |

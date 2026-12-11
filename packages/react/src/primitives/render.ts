@@ -23,6 +23,11 @@ const DECIDES = Symbol.for("hyper-elements.decides-measured");
 const PICTURES = Symbol.for("hyper-elements.email-pictures");
 /** Given to prepare() by a template's check: each picture laid out, with where it is in the Email (the check reads what's in it). */
 const PLACES = Symbol.for("hyper-elements.email-picture-places");
+/**
+ * On render()'s `assets`, from a tool that links an Email's pictures under a URL of its own (the CLI's preview, check
+ * and dev): not where the files will be hosted, so there's no host to hold to the template's image domains.
+ */
+const STAND_IN = Symbol.for("hyper-elements.assets-stand-in");
 import { outlineOf } from "./outline";
 import type { Snapshot } from "./snapshot";
 
@@ -105,7 +110,8 @@ export async function render(element: React.ReactElement | Snapshot, options: Re
   if (refused.length) throw new ElementsError(refused);
   if (!document || diagnostics.some((d) => d.severity === "error")) throw new ElementsError(diagnostics);
   const written = renderTemplate(document, { ...options, components });
-  const offHost = picturesOffHost(written.pictures, options.assets?.baseUrl, imageDomains, from);
+  const standIn = (options.assets as Record<symbol, unknown> | undefined)?.[STAND_IN] === true;
+  const offHost = standIn ? [] : picturesOffHost(written.pictures, options.assets?.baseUrl, imageDomains, from);
   if (offHost.length) throw new ElementsError(offHost);
   // An Email's pictures (each Canvas, and Svg) are files it links to: drawn now, by `assets.draw`.
   const rendered = await finishRender(written, options);

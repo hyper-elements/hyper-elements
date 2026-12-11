@@ -15,7 +15,11 @@ import { cliDiagnostic, elementsErrorDiagnostics, hasErrors, UsageFailure, type 
 /** `STAND_IN_URL` where a picture's name follows it. */
 const STOOD_IN = /http:\/\/a\/(?=[0-9a-f]{32}-[a-z0-9]+\.png)/gi;
 
-export async function previewTemplate(context: TemplateContext): Promise<CommandResult> {
+/**
+ * `standIn`: its pictures' URL isn't where they'll be hosted (the stand-in, or dev's own server), so the template's
+ * image domains don't hold it.
+ */
+export async function previewTemplate(context: TemplateContext, standIn = context.options.assetsUrl === undefined): Promise<CommandResult> {
   const { element, root, options, emailClients } = context;
   if (!emailClients?.renderInEmailClients) {
     return {
@@ -46,6 +50,8 @@ export async function previewTemplate(context: TemplateContext): Promise<Command
         ...(options.fonts ? { fonts: options.fonts } : {}),
         ...(assets ? { assets } : {}),
       }),
+      undefined,
+      standIn,
     );
     if ("failed" in tried) return olderClients(tried.failed);
     result = tried.value;

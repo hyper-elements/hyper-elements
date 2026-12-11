@@ -222,6 +222,7 @@ describe("render's PDF and image options", () => {
   it("--assets-url and --assets-dir: an http(s) URL with no query or fragment; a folder, with the URL", () => {
     expect(parseArgs(["render", "emails", "--assets-url", "https://cdn.example.com/e/", "--assets-dir", "upload"])).toMatchObject({ assetsUrl: "https://cdn.example.com/e/", assetsDir: "upload" });
     expect(parseArgs(["check", "emails", "--rendered", "--assets-url", "http://localhost:8080/e"])).toMatchObject({ assetsUrl: "http://localhost:8080/e" });
+    expect(parseArgs(["preview", "emails", "--assets-url", "https://cdn.example.com/e/"])).toMatchObject({ assetsUrl: "https://cdn.example.com/e/" });
     // Addresses as render()'s assets.baseUrl takes them: IPv4, and IPv6 in brackets.
     for (const url of ["http://127.0.0.1:3000/e/", "http://[::1]:3000/e/", "https://cdn.example.com/R&D/a%20b/"]) expect(parseArgs(["render", "emails", "--assets-url", url])).toMatchObject({ assetsUrl: url });
     for (const argv of [
@@ -236,7 +237,9 @@ describe("render's PDF and image options", () => {
       ["render", "a", "--assets-url", "https://cdn.example.com:65536/e/"],
       ["render", "a", "--assets-url", "https://1.2.3/e/"],
       ["check", "a", "--assets-url", "https://cdn.example.com/e/", "--assets-dir", "upload"],
-      ["preview", "a", "--assets-url", "https://cdn.example.com/e/"],
+      // preview links its pictures under a URL, and writes them beside its previews; dev serves them itself.
+      ["preview", "a", "--assets-url", "https://cdn.example.com/e/", "--assets-dir", "upload"],
+      ["dev", "a", "--assets-url", "https://cdn.example.com/e/"],
     ]) {
       expect(() => parseArgs(argv), argv.join(" ")).toThrow(UsageError);
     }

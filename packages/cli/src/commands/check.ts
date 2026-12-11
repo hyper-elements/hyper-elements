@@ -14,7 +14,8 @@ export async function checkTemplate(context: TemplateContext): Promise<CommandRe
   if (options.rendered) {
     try {
       // render() gives what validate() does, and its plugins' checks of the written HTML.
-      const tried = await withPictures(context, options.assetsUrl ?? STAND_IN_URL, (assets) => elements.render(element, { ...plugins, ...(assets ? { assets } : {}) }));
+      // Under the stand-in (no --assets-url), there's no host for the template's image domains to hold.
+      const tried = await withPictures(context, options.assetsUrl ?? STAND_IN_URL, (assets) => elements.render(element, { ...plugins, ...(assets ? { assets } : {}) }), undefined, options.assetsUrl === undefined);
       if ("failed" in tried && tried.failed.error !== undefined) return tried.failed;
       diagnostics = "failed" in tried ? tried.failed.diagnostics : [...tried.diagnostics, ...tried.value.diagnostics];
     } catch (error) {

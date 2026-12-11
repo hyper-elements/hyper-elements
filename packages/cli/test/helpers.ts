@@ -345,6 +345,29 @@ export default function Launch() {
 `;
 }
 
+/** A template whose Email has a picture and image domains (cdn.example.com): where its files are hosted is held to them. */
+export const HOSTED_TEMPLATE = `import { Canvas, Email, Text, prop } from "@hyper-elements/react";
+import { template } from "@hyper-elements/react/template";
+
+export default template({
+  id: "acme.Hosted",
+  version: "1.0.0",
+  label: "Hosted",
+  root: "Email",
+  fields: { title: prop.text({ label: "Title", required: true }) },
+  rules: { images: { domains: ["cdn.example.com"] } },
+  example: { title: "Launch night" },
+  render: (v) => (
+    <Email>
+      <Text>Beside the picture</Text>
+      <Canvas width={200} height={80} alt="Launch night" fonts={[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }]} style={{ backgroundColor: "#1e1b4b", color: "#ffffff", fontFamily: "Inter", padding: 16 }}>
+        <Text>{v.title}</Text>
+      </Canvas>
+    </Email>
+  ),
+});
+`;
+
 /** A picture's file name, as Elements names it. */
 export const PICTURE = /^[0-9a-f]{32}-2x\.png$/;
 

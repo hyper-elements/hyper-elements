@@ -455,6 +455,28 @@ describe("an Email's picture, as the Canvas it is", () => {
     expect((await render(picture("Welcome"), { assets: { baseUrl: BASE, draw: emailImages({ fonts }) } })).files!.length).toBe(1);
   });
 
+  it("refuses text in a script written right to left in a picture given to its drawer directly, without render()", async () => {
+    const drawer = emailImages({ fonts });
+    type Picture = Parameters<typeof drawer.draw>[0];
+    // A picture as render() gives it to the drawer, then its text in Hebrew: render()'s own check never sees it.
+    let given: Picture | undefined;
+    const keeping = { ...drawer, draw: (picture: Picture) => ((given = picture), drawer.draw(picture)) };
+    const email = (
+      <Email>
+        <Canvas width={200} height={60} alt="Hello" style={{ backgroundColor: "#ffffff", fontFamily: "Liberation Sans" }}>
+          <Text>Welcome</Text>
+        </Canvas>
+      </Email>
+    );
+    await render(email, { assets: { baseUrl: BASE, draw: keeping } });
+    expect(JSON.stringify(given)).toContain("Welcome");
+    // (Its text is in both the template it's cut out as and the tree it's drawn from.)
+    const hebrew = JSON.parse(JSON.stringify(given).split("Welcome").join("שלום")) as Picture;
+    const error = await drawer.draw(hebrew).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ElementsError);
+    expect((error as ElementsError).diagnostics.filter((d) => d.code === "image/direction").map((d) => d.severity)).toEqual(["error"]);
+  });
+
   it("is drawn with the files its drawer was given then, whatever is done with them after", async () => {
     const square = async (fill: string) =>
       (
