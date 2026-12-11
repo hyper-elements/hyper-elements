@@ -303,7 +303,7 @@ export default template({
       "design/templates/art.tsx": source,
       "design/work/launch.values.json": valuesFile("../templates/art.tsx", {}, { id: "acme.DefaultArt", formats: null }),
       "design/work/given.values.json": valuesFile("../templates/art.tsx", { art: "../../images/tide.png" }, { id: "acme.DefaultArt", formats: null }),
-    }, { modules: WITH_ENGINES, packageJson: { type: "module", hyperElements: { templates: ["design/templates/**"] } } }));
+    }, { modules: WITH_ENGINES }));
     const ran = await cli(dir, ["render", "design/work/launch.values.json", "--json", "--assets-url", URL]);
     expect(ran.code, ran.stdout + ran.stderr).toBe(0);
     expect(readdirSync(join(dir, "out/assets"))).toEqual([expect.stringMatching(PICTURE)]);
