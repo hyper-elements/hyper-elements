@@ -31,7 +31,10 @@ render   writes each design's output under --out, at its path relative to
          (name.pdf), a Canvas's image (name.png). A Document's and a Canvas's
          fonts and images are loaded from what the design names: data: URIs,
          files relative to the design, /paths from --public, and http(s)
-         URLs, fetched once and cached.
+         URLs, fetched once and cached. A Canvas in an Email (or an Svg on
+         its own) is a picture, a PNG file the email links to under
+         --assets-url: render writes the files in --assets-dir (default:
+         <out>/assets), to upload there.
 check    validates each design (with @hyper-elements/email-clients' email
          client checks where the project has it, and @hyper-elements/lint's
          checks of an Email or a Page) and writes nothing. Given an HTML email
@@ -41,9 +44,10 @@ outline  prints a design laid out: each block with its width.
 preview  writes each Email as the email clients draw it, one file per client
          and variant (with @hyper-elements/email-clients), under
          out/clients/<its path>/<name>/, its path relative to the current
-         folder (or --base). --findings opens each in Chromium and reports
-         what it found. An HTML email (a .html or .htm file, or - for stdin,
-         under out/clients/stdin/) is previewed as it is.
+         folder (or --base), an Email's pictures in assets/ beside them.
+         --findings opens each in Chromium and reports what it found. An
+         HTML email (a .html or .htm file, or - for stdin, under
+         out/clients/stdin/) is previewed as it is.
 inspect  lists what a design holds: each element, what it's given,
          whether its root takes it, and the problems found on it.
 describe lists the elements a design can use (or one), with their props
@@ -105,7 +109,13 @@ Options:
                         package.json)
   --max-warnings <n>    check: fail (exit 1) with more than n warnings
   --rendered            check: also render, for the checks only the written
-                        HTML has (Gmail's size limit)
+                        HTML has (Gmail's size limit), drawing an Email's
+                        pictures (linked under --assets-url, or a stand-in)
+  --assets-url <url>    render, check, preview: where an Email's pictures
+                        will be hosted, an http(s) URL each file's name
+                        follows
+  --assets-dir <dir>    render: where an Email's pictures are written
+                        (default: <out>/assets)
   --dark                preview, dev: also the dark previews, where measured
   --fonts <url|inline>  preview, dev: where a preview's stand-in fonts come
                         from (default: url, from jsDelivr; inline: in each
@@ -174,6 +184,10 @@ export interface Args {
   clients?: string[];
   maxWarnings?: number;
   rendered: boolean;
+  /** render, check: where an Email's pictures will be hosted. */
+  assetsUrl?: string;
+  /** render: where an Email's pictures are written (default: `<out>/assets`). */
+  assetsDir?: string;
   /** preview: the dark previews too. */
   dark: boolean;
   /** preview: where the stand-in fonts come from. */
@@ -237,6 +251,8 @@ const OPTIONS: Record<string, { value: boolean; commands: Command[] }> = {
   "max-warnings": { value: true, commands: ["check"] },
   "no-lint": { value: false, commands: ["render", "check", "dev"] },
   rendered: { value: false, commands: ["check"] },
+  "assets-url": { value: true, commands: ["render", "check", "preview"] },
+  "assets-dir": { value: true, commands: ["render"] },
   dark: { value: false, commands: ["preview"] },
   fonts: { value: true, commands: ["preview"] },
   findings: { value: false, commands: ["preview"] },
@@ -344,6 +360,15 @@ export function parseArgs(argv: string[]): Args {
     if (values.fonts !== "url" && values.fonts !== "inline") throw new UsageError(`--fonts takes url or inline, not ${JSON.stringify(values.fonts)}`);
     args.fonts = values.fonts;
   }
+  if (values["assets-url"] !== undefined) {
+    const url = values["assets-url"] as string;
+    if (!assetsBase(url)) throw new UsageError(`--assets-url takes the http or https URL an Email's pictures will be hosted under, with no query or fragment, not ${JSON.stringify(url)}`);
+    args.assetsUrl = url;
+  }
+  if (values["assets-dir"] !== undefined) {
+    if (args.assetsUrl === undefined) throw new UsageError("--assets-dir is where render writes an Email's pictures, linked under --assets-url: give --assets-url too.");
+    args.assetsDir = values["assets-dir"] as string;
+  }
   if (values.root !== undefined) args.root = values.root as string;
   if (values["require-template"] !== undefined) args.requireTemplate = values["require-template"] === true ? true : (values["require-template"] as string);
   if (values["template-format"] !== undefined) {
@@ -429,4 +454,21 @@ export function parseArgs(argv: string[]): Args {
   if (args.command === "outline" && positional.length > 1) throw new UsageError("outline takes one design.");
   if (args.stdout && args.json) throw new UsageError("--stdout and --json both write to stdout: give one.");
   return args;
+}
+
+/**
+ * Whether --assets-url is a URL render()'s assets.baseUrl takes (the same check): http or https, a host (a name, an IPv4
+ * address, or an IPv6 one in brackets) and a port, then a path with no query or fragment. A host no browser reaches
+ * (999.999.999.999, [:::1], port 65536) isn't one, nor an IPv4 address written short or in octal or hex (1.2.3).
+ */
+const ASSETS_BASE = /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::\d{1,5})?(?:\/[^\s"'<>?#\\]*)?$/i;
+function assetsBase(url: string): boolean {
+  const found = ASSETS_BASE.exec(url);
+  if (!found) return false;
+  try {
+    const host = new URL(url).hostname;
+    return found[1]!.startsWith("[") || host === found[1]!.toLowerCase();
+  } catch {
+    return false;
+  }
 }

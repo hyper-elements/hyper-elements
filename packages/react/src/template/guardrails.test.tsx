@@ -22,6 +22,7 @@ import {
   prepare,
   prop,
   render,
+  Rect,
   Row,
   Section,
   Table,
@@ -32,6 +33,7 @@ import {
   validate,
   Video,
   Social,
+  Svg,
   captureFragment,
   defineTheme,
   type Diagnostic,
@@ -121,6 +123,18 @@ describe("slots", () => {
     expect(codesOf(body(<Column><Table><TableRow><TableCell>x</TableCell></TableRow></Table><Button href="https://acme.com">Go</Button></Column>).diagnostics)).toEqual(["template/slot-element"]);
     const withHtml = newsletter({ label: "Body", allow: [Column, Html, Button] });
     expect(codesOf(withHtml.check({ subject: "Hi", body: <Column><Html html="<b>x</b>" /></Column> }).diagnostics)).toEqual(["template/slot-element"]);
+  });
+
+  it("takes a Canvas in an Email, where it's a picture, and never in a Page", () => {
+    const canvas = <Canvas width={200} height={80} alt="x" />;
+    for (const allow of ["all", [Canvas, Text]] as const) {
+      expect(errors(newsletter({ label: "Body", allow: allow === "all" ? "all" : [...allow] }).check({ subject: "Hi", body: canvas }).diagnostics)).toEqual([]);
+    }
+    // Not listed: refused as any element the slot doesn't take.
+    const textOnly = newsletter({ label: "Body", allow: [Text] }).check({ subject: "Hi", body: canvas });
+    expect(textOnly.diagnostics.find((d) => d.code === "template/slot-element")?.message).toContain("isn't one of the elements");
+    const page = newsletter({ label: "Body", allow: [Canvas, Text] }, {}, { root: "Page" }).check({ subject: "Hi", body: canvas });
+    expect(codesOf(page.diagnostics)).toEqual(["template/slot-element"]);
   });
 
   it("allows a component() by its definition: a look-alike with its name is refused, and its Html never renders", () => {
@@ -276,10 +290,11 @@ describe("slots", () => {
     const typesOf = (root: "Email" | "Page" | "Document" | "Canvas") =>
       describeElements({ root })
         .elements.map((c) => c.type)
-        .filter((t) => !["Email", "Page", "Document", "Canvas", "Html"].includes(t))
+        // An Email's Canvas is a picture in it, so content.
+        .filter((t) => !["Email", "Page", "Document", "Canvas", "Html"].includes(t) || (root === "Email" && t === "Canvas"))
         .sort();
 
-    it("resolves, for each root, to describeElements({ root })'s built-ins less the roots and Html", () => {
+    it("resolves, for each root, to describeElements({ root })'s built-ins less the roots (but an Email's Canvas) and Html", () => {
       const all = (root: "Email" | "Page" | "Document" | "Canvas") => {
         const Root = { Email, Page, Document, Canvas }[root] as React.FC<{ children?: React.ReactNode }>;
         const T = template({ id: "acme.All", version: "1.0.0", label: "All", root, fields: { body: field.slot({ label: "Body", allow: "all" }) }, example: {}, render: (v: { body?: React.ReactElement }) => <Root><Section field="body">{v.body}</Section></Root> } as never);
@@ -291,7 +306,7 @@ describe("slots", () => {
         for (const root of ["Email", "Page", "Canvas"] as const) expect(typesOf(root)).not.toContain(type);
       }
       expect(typesOf("Canvas")).toContain("Svg");
-      expect(typesOf("Email")).not.toContain("Svg");
+      expect(typesOf("Email")).toContain("Svg");
       // A new built-in changes this on purpose.
       expect(typesOf("Email")).toMatchSnapshot();
     });
@@ -637,6 +652,50 @@ describe("rules", () => {
         render: (v) => <Canvas width={600} height={315}><Image src={v.src} alt="A" style={{ width: 600 }} /></Canvas>,
       });
       expect(Card.check({ src: "https://evil.example/a.png" }, { format: "wide" }).rules).toEqual([expect.objectContaining({ rule: "images", format: "wide", status: "failed" })]);
+    });
+
+    it("checks an Email's pictures under the host render() puts their files, and what's drawn in them as written", async () => {
+      const draw = { key: "k", suffix: "2x", extension: "png" as const, contentType: "image/png" as const, draw: async () => ({ bytes: Uint8Array.of(1), diagnostics: [] }) };
+      const offer = (picture: React.ReactElement, domains = ["cdn.example.com"]) =>
+        template({
+          id: "example.Offer",
+          version: "1.0.0",
+          label: "Offer",
+          root: "Email",
+          fields: { title: prop.text({ label: "Title", required: true }) },
+          rules: { images: { domains } },
+          example: { title: "Spring sale" },
+          render: (v) => <Email><Text>{v.title}</Text>{picture}</Email>,
+        });
+      const hosted = (baseUrl: string) => ({ assets: { baseUrl, draw } });
+      const refusal = async (rendering: Promise<unknown>) => (await rendering.then(() => [], (thrown: { diagnostics?: Diagnostic[] }) => (thrown.diagnostics ?? []).map((d) => [d.code, d.path])));
+      const card = <Canvas width={600} height={200} alt="Spring sale" style={{ backgroundColor: "#ffffff" }}><Heading>Spring sale</Heading></Canvas>;
+      const mark = <Svg width={120} height={60} title="A mark"><Rect width={120} height={60} style={{ fill: "#1e1b4b" }} /></Svg>;
+      for (const picture of [card, mark]) {
+        const Offer = offer(picture);
+        // The check sees each picture's file by its name alone: where it's hosted is render()'s to check.
+        expect(errors(Offer.check(Offer.example).diagnostics)).toEqual([]);
+        const { html } = await render(<Offer title="Spring sale" />, hosted("https://cdn.example.com/email/"));
+        expect(html).toMatch(/src="https:\/\/cdn\.example\.com\/email\/[0-9a-f]+-2x\.png"/);
+        expect(await refusal(render(<Offer title="Spring sale" />, hosted("https://blocked.example.org/email/")))).toEqual([["template/image-domain", "root.children[1]"]]);
+        // A subdomain rule, as an Image's src is read.
+        const Wide = offer(picture, ["*.example.com"]);
+        expect(await refusal(render(<Wide title="Spring sale" />, hosted("https://eu.cdn.example.com/email/")))).toEqual([]);
+        expect(await refusal(render(<Wide title="Spring sale" />, hosted("https://example.com/email/")))).toEqual([["template/image-domain", "root.children[1]"]]);
+        // A tool's own URL (the CLI's preview, check and dev), marked as not where the files will be hosted: no host to hold
+        // to the domains. Its own files are drawn and linked there.
+        const standIn = { ...hosted("http://a/").assets, [Symbol.for("hyper-elements.assets-stand-in")]: true };
+        const local = await render(<Offer title="Spring sale" />, { assets: standIn });
+        expect(local.html).toMatch(/src="http:\/\/a\/[0-9a-f]+-2x\.png"/);
+        expect(local.files).toHaveLength(1);
+      }
+      // A hosted Image beside them is checked as before.
+      const Plain = offer(<Image src="https://blocked.example.org/a.png" alt="A" />);
+      expect(errors(Plain.check(Plain.example).diagnostics)).toEqual([["template/image-domain", "root.children[1].props.src"]]);
+      // An image drawn into a picture loads as written: from a host the template doesn't allow, it's refused.
+      const Inside = offer(<Canvas width={600} height={200} alt="Sale"><Image src="https://blocked.example.org/a.png" alt="" style={{ width: 100 }} /></Canvas>);
+      expect(errors(Inside.check(Inside.example).diagnostics)).toEqual([["template/image-domain", "root.children[1].children[0].props.src"]]);
+      expect(errors(offer(<Canvas width={600} height={200} alt="Sale"><Image src="https://cdn.example.com/a.png" alt="" style={{ width: 100 }} /></Canvas>).check({ title: "x" }).diagnostics)).toEqual([]);
     });
 
     it("checks its domains when the template is defined, and owns them", () => {

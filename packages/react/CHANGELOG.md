@@ -47,8 +47,9 @@ Every HTML block `toDesign()` writes (a Table the builder's table can't hold, a 
   its own width and centered: a 320px Svg in a Section that starts what it holds was in the middle, and a Text half as
   wide as its Email or its Row was a quarter as wide. One case still differs: in a Page, a Row's child with a share of
   the Row as its `maxWidth`, which Elements keeps on phones and the HTML block doesn't.
-- It runs in its root's direction: in an Email or a Page with `dir="rtl"`, its text is aligned and ordered right to
-  left. Before, it was drawn left to right.
+- It runs in the direction its place gives it, as in Elements: its root's (in an Email or a Page with `dir="rtl"`, its
+  text is aligned and ordered right to left), or the nearest ancestor's that sets one (a Row with `dir="ltr"` in it).
+  Before, it was drawn left to right.
 - Where what it's drawn from is hidden on phones or desktops, the builder's block is hidden there too, with its own
   space; the Section's padding and gaps stay around what shows, as above. Before, only its markup was hidden, and its
   space showed.
@@ -98,6 +99,67 @@ the root from the map's first entry.
   fixed parts, slots and blocks) comes from one of the hosts listed, or it's `template/image-domain`. So is an image
   whose host is a tag, an inline `data:` image and a relative one. It's off unless given, so templates without it
   check as before. `describe()` lists it in `rules.images`.
+
+### A Canvas in an Email
+
+A `Canvas` goes in an Email now, as a picture: a banner, a chart or a badge, laid out as any Canvas is and drawn as a
+PNG file the email links to. An `Svg` on its own in an Email is a picture too (it was an error before). Email clients
+drop inline SVG and `data:` images, and classic Outlook shows a hosted SVG as a broken image, so every client gets the
+same PNG, at twice its size. `render()`'s new `assets` option says where the files are hosted and what draws them, and
+`render()` returns them in `files` to upload there.
+
+```tsx
+import { emailImages } from "@hyper-elements/react/image";
+
+const { html, files } = await render(<Launch />, {
+  assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts: [{ family: "Inter", src: inter }] }) },
+});
+```
+
+- The email gets an ordinary `<img>` of each picture, at its size and fluid on phones, with its `alt`. Where images
+  don't load, it shows the alt on the picture's background color, in a color that reads on it: `Image` takes a
+  `backgroundColor` for this too.
+- A picture is drawn as a Canvas, its text in the text styles and fonts of where it is in the email. In a themed
+  Email too: the theme's background and body text are the Email's, not a picture's.
+  `emailImages()` draws with Satori and resvg (the image entry's optional peers). A web font the email loads that a
+  picture's text is in, without its file there, or a character no font given has, is an error; text in another family
+  whose file isn't given is drawn in the first font given, with a warning (`image/font-family`). Text in a script
+  written right to left (Hebrew, Arabic) is an error too (`image/direction`), which `validate()` gives as well: an
+  image draws it left to right. Its digits aren't: they run left to right.
+- `templateAssets()` of `@hyper-elements/react/image` takes an Email too: the fonts and images its pictures are drawn
+  with, each once, to load and pass to `emailImages()`. The CLI draws them with it.
+- Each file is named by the SHA-256 of what's drawn and what draws it (the scale, the fonts' and images' bytes, the
+  template's theme, and the versions of this package, Satori and resvg), so the same picture is the same HTML and the
+  same file everywhere, on Node and Bun, and a name never changes what it shows. Where a version can't be read (in an
+  app bundled into one file, for example), that's a warning (`image/engine-version`). The hash is written in: the
+  package still has no dependencies.
+- `render()` rejects an Email with a picture and no `assets` (`email/canvas-assets`), saying what to pass, and an
+  `assets` it can't use (`render/assets`). A picture that can't be drawn rejects it too: no HTML is returned that links
+  to a file that isn't there. `validate()` doesn't need `assets`.
+- It says what a picture can't do, where it is: a `MergeTag` in one (an error: it's drawn as written), text that reads
+  as a merge tag, a link in one (it can't be clicked: put the picture in a `Link`), text with no `alt` or no
+  background, one wider than its column (classic Outlook shows it at its width), and body copy that's best as `Text`.
+- A `Link` takes a `Canvas` in an Email, and a `Canvas` takes `alt`. A Canvas's width and height can be any px from
+  1, drawn on whole pixels (300.5 is drawn as 301), and it has no phone styles. A `Grid` in one is laid out as in any
+  Canvas.
+- A template's slot in an Email takes a `Canvas` as content, as it takes an `Svg`.
+- A `Canvas` inside a `Page`, a `Document` or another `Canvas` is now `element/not-supported`, which names the roots
+  that take one; it was `children/not-allowed`. Code that matched the old code needs the new one.
+- `toDesign(element, { assets })` takes the same `assets`: each picture goes to the Unlayer builder as an image of its
+  file, linking the file `render()` returns, sized as a share of the column the builder puts it in. `toDesign()` takes
+  options typed `ToDesignOptions | undefined` too.
+
+### Groups and transforms in an Svg
+
+A shape takes a `transform`, as SVG's (`"translate(40 0) rotate(45 20 20)"`), and `G` groups shapes (and groups) to
+move, turn or scale them together. A transform SVG doesn't take is an error, saying the forms it takes. They're drawn
+on a page, in an image, in a PDF and in an Email's pictures. On a page, a shape's or group's `id` is written as its
+element's id, so CSS can find it (to animate it) rather than matching its path data.
+
+### A Canvas's Svg is drawn as a page draws it
+
+An `Svg` whose `viewBox` is another shape than its box is drawn at one scale, centered, as a browser draws it, in an
+image (`renderImage()`) too. It was stretched to fill its box before.
 
 ### GUIDE.md: where an image comes from, and an id to compare
 
@@ -183,6 +245,9 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
+  a share of the whole Row, and the builder drew it at that share of its own column: a 260px image filling a column
+  half the Row's width came back from `fromDesign()` 130px wide. It's now sized against its own column.
 - **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
   but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
   the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,

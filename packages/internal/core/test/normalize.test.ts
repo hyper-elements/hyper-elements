@@ -113,6 +113,7 @@ describe("checkDocument", () => {
           { type: "Heading", props: { levle: 2 }, style: { colour: "red", fontsize: 20, zzz: 1 }, children: ["Hi"] },
           { type: "Column", style: { backgroundImage: "url(https://example.com/a.png)" } },
           { type: "Row", children: [{ type: "ListItem" }] },
+          { type: "Svg", props: { width: 40, height: 20, transform: "rotate(45 20 10)" }, children: [{ type: "Rect", props: { width: 40, height: 20 } }] },
         ],
       })
     ).diagnostics.map((d) => d.message);
@@ -126,6 +127,7 @@ describe("checkDocument", () => {
       '"zzz" isn\'t a style a Heading takes. See Heading in @hyper-elements/react/GUIDE.md',
       '"backgroundImage" isn\'t a style a Column takes: put a Layer around it, its first child an Image (the Layer\'s height crops it to cover), the rest over it. See Column in @hyper-elements/react/GUIDE.md',
       "A Row takes layout elements, block elements; a ListItem can't go in it. See Row in @hyper-elements/react/GUIDE.md",
+      'An Svg has no prop "transform": put it on a shape or on a G around the shapes, <G transform="…">. See Svg in @hyper-elements/react/GUIDE.md',
     ]);
   });
 

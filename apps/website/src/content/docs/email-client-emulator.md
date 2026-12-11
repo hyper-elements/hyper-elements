@@ -200,7 +200,8 @@ The emulator checks every change in the clients above; a screenshot service cove
 
 - `previews`: `{ id, client, model, computer, variant, dark, width, filename, html, approximate }` for each client and variant, light before dark;
 - `skipped`: what wasn't emulated, and why (a client with no dark mode);
-- `diagnostics`: `render()`'s, with the email client checks for the clients emulated.
+- `diagnostics`: `render()`'s, with the email client checks for the clients emulated;
+- `files`: with `assets`, `render()`'s `files`, the PNG of each Canvas and Svg the email links to. Upload them under `assets.baseUrl`; the previews show them from there.
 
 A preview isn't the email you send: that's `render()`'s `html`.
 

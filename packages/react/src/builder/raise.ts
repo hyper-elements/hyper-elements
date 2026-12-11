@@ -9,7 +9,7 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { pageBox, phoneWidth, prepareTemplate, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { checkAssetsOption, pageBox, phoneWidth, pictureUrl, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
 import { add, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
@@ -75,7 +75,47 @@ const STACKS = new Set(["Email", "Page", "Document", "DocumentPage", "PageHeader
 /** What a browser gives text where nothing says otherwise. */
 const BROWSER_TEXT: Record<string, unknown> = { fontSize: 16, fontStyle: "normal", letterSpacing: 0, textAlign: "left", textTransform: "none" };
 
-export function raise(element: React.ReactElement): Raised {
+export interface RaiseOptions {
+  /** An Email's pictures' files (each Canvas's, and Svg's): render()'s assets. */
+  assets?: EmailAssetsOption;
+}
+
+/**
+ * Each of an Email's pictures (a Canvas, an Svg on its own) put in the template as the Image of its file render()
+ * writes, where the template has it: the builder's image tool takes it, or a block it's in drawn as HTML links its
+ * file. Returns the places of those put in (what's in a custom element isn't in the template: its block links them).
+ */
+function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; width: number; height: number }>, baseUrl: string, report: string[], nothing: WeakSet<Node>): Set<string> {
+  const byPath = new Map(pictures.map((picture) => [picture.path, picture]));
+  const placed = new Set<string>();
+  const visit = (node: Node, path: string) => {
+    node.children?.forEach((child, index) => {
+      if (typeof child === "string") return;
+      const at = `${path}.children[${index}]`;
+      if (child.type !== "Canvas" && child.type !== "Svg") return visit(child, at);
+      const picture = byPath.get(at);
+      if (!picture) {
+        // One of no size draws nothing: left where it is (what's after it keeps its place), and out of the design.
+        nothing.add(child);
+        return;
+      }
+      const alt = child.type === "Svg" ? child.props?.title : child.props?.alt;
+      node.children![index] = {
+        ...(child.id ? { id: child.id } : {}),
+        type: "Image",
+        props: { src: { src: pictureUrl(baseUrl, picture.name), width: picture.width, height: picture.height }, alt: alt ?? "" },
+        style: { width: picture.width },
+        ...(child.hidden ? { hidden: child.hidden } : {}),
+      };
+      placed.add(at);
+      report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${picture.name}, which render() returns), edited in code`);
+    });
+  };
+  visit(root, "root");
+  return placed;
+}
+
+export function raise(element: React.ReactElement, options: RaiseOptions = {}): Raised {
   const report: string[] = [];
   // The builder takes a design's element; a snapshot is the guardrail path's, which the builder isn't part of.
   if (snapshotData(element)) return { body: null, report: ["builder/snapshot: toDesign() takes a design's element, not a snapshot"] };
@@ -98,8 +138,23 @@ export function raise(element: React.ReactElement): Raised {
     for (const child of node.children ?? []) if (typeof child !== "string") scopes(child, inner);
   };
   scopes(root, []);
-  const prepared = prepareTemplate(document, { components });
+  const badAssets = checkAssetsOption(options.assets);
+  if (badAssets.length) return { body: null, report: badAssets.map((d) => `${d.path}: ${d.message}`) };
+  const prepared = prepareTemplate(document, { components, assets: options.assets });
   if (!prepared.resolved) return { body: null, report: prepared.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.path}: ${d.message}`) };
+  if (prepared.pictures?.length) {
+    if (!options.assets) {
+      return {
+        body: null,
+        report: [
+          `${prepared.pictures[0]!.path}: a Canvas (or an Svg) in an Email is a picture, a PNG file it links to: toDesign(email, { assets }) with the assets render() takes, so its image links to the file render() returns`,
+        ],
+      };
+    }
+  }
+  // Each picture as the Image of its file; one of no size, nothing.
+  const nothing = new WeakSet<Node>();
+  const placed = root.type === "Email" ? picturesAsImages(root, prepared.pictures ?? [], options.assets?.baseUrl ?? "", report, nothing) : new Set<string>();
   const resolvedRoot = prepared.resolved.root;
   const resolved = new Map<string, ResolvedNode>();
   const index = (node: ResolvedNode) => {
@@ -121,16 +176,26 @@ export function raise(element: React.ReactElement): Raised {
   /** A Row with a child of its own size, whose width the layout doesn't know. */
   const unsized = (node: Node, path: string) => childrenOf(node, path).some(({ child, path: childPath }) => !child.hidden?.desktop && resolved.get(childPath)?.width === null);
   const childrenOf = (node: Node, path: string): Child[] =>
-    (node.children ?? []).map((child, i) => ({ child, path: `${path}.children[${i}]` })).filter((c): c is Child => typeof c.child !== "string");
+    (node.children ?? []).map((child, i) => ({ child, path: `${path}.children[${i}]` })).filter((c): c is Child => typeof c.child !== "string" && !nothing.has(c.child));
 
   /** A node's parent, as resolved. */
   const parentOf = (path: string) => resolved.get(path.replace(/\.children\[\d+\]$/, ""));
-  /** The text styles a node inherits from its ancestors (its parent's, as resolved) that the root's don't give it. */
-  const inheritedText = (path: string): Record<string, Json> => {
+  /** The direction its nearest ancestor below the root sets (a Row's `dir`), which its place gives it over the root's. */
+  const directionAt = (path: string): Json | undefined => {
+    const up = path.replace(/\.children\[\d+\]$/, "");
+    return up === path || up === "root" ? undefined : (resolved.get(up)?.props.dir ?? directionAt(up));
+  };
+  /**
+   * The text styles a node inherits from its ancestors (its parent's, as resolved) that its root doesn't give it, drawn
+   * in `dir` where that's its place's direction, not its own: there, unless it aligns itself, the root starts its text on
+   * that side.
+   */
+  const inheritedText = (path: string, dir?: Json): Record<string, Json> => {
     const parent = parentOf(path);
     if (!parent) return {};
     const { lineHeightPx: _px, ...text } = parent.text;
-    return Object.fromEntries(Object.entries(text).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(resolvedRoot.text[key as keyof typeof text]))) as Record<string, Json>;
+    const given = dir === undefined || root.style?.textAlign !== undefined ? resolvedRoot.text : { ...resolvedRoot.text, textAlign: dir === "rtl" ? "right" : "left" };
+    return Object.fromEntries(Object.entries(text).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(given[key as keyof typeof text]))) as Record<string, Json>;
   };
   /** The text styles markup takes from around it that it wouldn't get in the builder: the body holds the root's color, font and weight, and nothing else takes a browser's defaults' place. */
   const textAround = (path: string): Record<string, Json> => {
@@ -162,13 +227,27 @@ export function raise(element: React.ReactElement): Raised {
       // A Section (your own element's too, laid out as one) spans the window, with no place across its root: it's drawn
       // directly in the root, where it goes, not in a Column.
       const across = stacked && own.type !== "Section" ? parent.style.alignItems : undefined;
-      const where: Where = { theme: document.theme, scopes: enclosing.get(node), alignItems: across, phoneWidth: phoneWidth(resolvedRoot), ...(stacked ? {} : { cell: { stacksOnPhones: !sideBySide } }) };
+      // The pictures drawn in it (a custom element's Canvas): their files are the template's. (One the template has in
+      // it, as in a Layer, is an Image of its file already.) By their places as laid out, as `path` is (in a Grid, its
+      // cells' places, not the template's).
+      const inside = (prepared.pictures ?? []).filter((picture) => !placed.has(picture.path) && (picture.laidOut === path || picture.laidOut.startsWith(`${path}.`) || picture.laidOut.startsWith(`${path}(`)));
+      // Its direction as render() gives it there: an ltr Row's in an rtl Email (its pictures named as render() names them).
+      const direction = directionAt(path);
+      const where: Where = {
+        theme: document.theme,
+        scopes: enclosing.get(node),
+        alignItems: across,
+        phoneWidth: phoneWidth(resolvedRoot),
+        ...(stacked ? {} : { cell: { stacksOnPhones: !sideBySide } }),
+        ...(direction !== undefined ? { dir: direction } : {}),
+        ...(options.assets ? { assets: options.assets, at: path, pictures: inside } : {}),
+      };
       const shareOfRow = typeof own.mobile?.maxWidth === "string" && own.mobile.maxWidth.trim().endsWith("%") && resolvedRoot.type !== "Email";
       const leftOut = !stacked && sideBySide ? [...(own.mobile?.width !== undefined ? ["mobile.width"] : []), ...(shareOfRow ? ["mobile.maxWidth"] : [])] : [];
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);
       // Hidden where it is as the builder's block too, so the space around it goes with it (its markup hides it as well):
       // as laid out, where what a custom element renders is hidden too.
-      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
+      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path, direction), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,
