@@ -2342,7 +2342,7 @@ describe("what the builder can't hold", () => {
   it("says a Row's and a Section's border on phones, and a plain Column's phone values, are left out", () => {
     expect(said(<Email><Row style={{ mobile: { border: "1px solid #000" } }}><Column><Text>a</Text></Column></Row></Email>)).toContain("no border on phones");
     expect(said(<Email><Section style={{ mobile: { border: "1px solid #000" } }}><Text>a</Text></Section></Email>)).toContain("no border on phones");
-    expect(said(<Email><Column><Column style={{ mobile: { padding: 4 } }}><Text>a</Text></Column></Column></Email>)).toContain("no phone values");
+    expect(said(<Email><Column><Column style={{ mobile: { fontSize: 20 } }}><Text>a</Text></Column></Column></Email>)).toContain("no phone values for a plain Column (fontSize)");
   });
 
   it("takes what it can: a header's background, a Column's corners and the ids of rows and columns", () => {
@@ -2455,15 +2455,21 @@ describe("an Html block", () => {
   });
 
   it("gives its margins before a design's markup is sanitized, so what's sanitized is what's drawn", () => {
-    const markup = '<img src="x" title="<p onerror=alert(1)>"><p>a</p>';
-    // An HTML block, and text kept as its markup (a paragraph with a class of its own).
-    for (const block of [{ type: "html", values: { html: markup } }, { type: "text", values: { text: `<p class="c">b</p>${markup}` } }]) {
+    const trap = '<img src="x" title="<p onerror=alert(1)>">';
+    // An HTML block; text kept as its markup (paragraphs with a class of their own); and text with one such paragraph
+    // beside one it reads, that paragraph's markup an Html block of its own.
+    const blocks: [Record<string, unknown>, string][] = [
+      [{ type: "html", values: { html: `${trap}<p>a</p>` } }, "<p style=margin:0>a</p>"],
+      [{ type: "text", values: { text: `<p class="c">b${trap}</p><p class="c">a</p>` } }, '<p style=margin:0 class="c">a</p>'],
+      [{ type: "text", values: { text: `<p>read</p><p class="c">a${trap}</p>` } }, '<p style=margin:0 class="c">a<img'],
+    ];
+    for (const [block, margined] of blocks) {
       const given: string[] = [];
       const toSafeHtml = (html: string) => (given.push(html), html.replace(/onerror=[^\s>]*/g, ""));
       const design = { body: { rows: [{ cells: [1], columns: [{ contents: [block], values: {} }], values: {} }], values: {} } };
       const root = JSON.stringify(collectTemplate(fromDesign(design, { displayMode: "email", toSafeHtml }).element).document!.root);
-      expect(given.some((html) => html.includes("<p style=margin:0>a</p>"))).toBe(true);
-      expect(root).toContain("<p style=margin:0>a</p>");
+      expect(given.some((html) => html.includes(margined))).toBe(true);
+      expect(root).toContain(JSON.stringify(margined).slice(1, -1));
       expect(root).not.toContain("onerror");
     }
   });

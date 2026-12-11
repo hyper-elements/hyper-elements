@@ -1,0 +1,722 @@
+/**
+ * Designs as the builder's editor saves them, read back with fromDesign(): what each block holds comes back as the
+ * editor shows it, or `report` says what didn't.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { ReactElement } from "react";
+import { Button, Email, Heading, Html, LineBreak, Link, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import { collectTemplate } from "../primitives/collect";
+import { checkTemplate } from "./check";
+import { fromDesign, toDesign } from "./index";
+import { issuesOf } from "./report";
+import { decode } from "./values";
+
+type Tool = { type: string; values: Record<string, any> };
+const contents = (design: { body: { rows: Array<{ columns: Array<{ contents: Tool[] }> }> } }): Tool[] => design.body.rows.flatMap((row) => row.columns.flatMap((column) => column.contents));
+
+/** A design toDesign() wrote of one Heading, Button, Text and Table, to edit as the editor saves them. */
+const written = () =>
+  toDesign(
+    <Email>
+      <Heading id="hd">Heading words</Heading>
+      <Button id="bt" href="https://example.com">
+        Button words
+      </Button>
+      <Text id="tx">Text words</Text>
+      <Table id="tb">
+        <TableRow>
+          <TableCell>Cell words</TableCell>
+        </TableRow>
+      </Table>
+    </Email>
+  ).design;
+
+/** A design holding only the tool given (one of written()'s, edited, or one as the editor saves it). */
+function holding(tool: Tool) {
+  const design = written();
+  design.body.rows = [{ ...design.body.rows[0], cells: [1], columns: [{ ...design.body.rows[0].columns[0], contents: [tool] }] }];
+  return design;
+}
+const toolOf = (type: string): Tool => structuredClone(contents(written()).find((tool) => tool.type === type)!);
+/** The blocks fromDesign() reads, as plain data. */
+const read = (design: unknown) => {
+  const back = fromDesign(design);
+  return { root: collectTemplate(back.element).document!.root as any, report: back.report, code: back.code };
+};
+/** Lexical's JSON for the paragraphs given, each a list of its nodes. */
+const lexical = (...paragraphs: unknown[][]) =>
+  JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children: paragraphs.map((children) => ({ type: "paragraph", version: 1, format: "", indent: 0, direction: null, children })) } });
+const words = (text: string) => ({ type: "text", version: 1, detail: 0, format: 0, mode: "normal", style: "", text });
+
+describe("links the editor fills in from their values", () => {
+  const button = (href: unknown) => {
+    const tool = toolOf("button");
+    tool.values.href = href;
+    return read(holding(tool));
+  };
+  const hrefOf = (out: ReturnType<typeof read>) => {
+    const link = out.root.children[0].props.href;
+    return typeof link === "string" ? link : link.href;
+  };
+
+  it("an email's address, subject and body, its subject and body URI-encoded", () => {
+    const out = button({ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" }, values: { email: "ana@example.com", subject: "Hi there", body: "See you & soon" } });
+    expect(hrefOf(out)).toBe("mailto:ana@example.com?subject=Hi%20there&body=See%20you%20%26%20soon");
+    expect(out.report).toEqual([]);
+  });
+
+  it("an email without a subject or body leaves them out, as the editor does for Outlook", () => {
+    expect(hrefOf(button({ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" }, values: { email: "ana@example.com", subject: "", body: "" } }))).toBe("mailto:ana@example.com");
+    expect(hrefOf(button({ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" }, values: { email: "ana@example.com", subject: "", body: "Hello" } }))).toBe("mailto:ana@example.com?body=Hello");
+  });
+
+  it("a phone, a text message and an anchor, saved with their template or without it", () => {
+    expect(hrefOf(button({ name: "phone", attrs: { href: "tel:{{phone}}" }, values: { phone: "+15550100" } }))).toBe("tel:+15550100");
+    expect(hrefOf(button({ name: "sms", attrs: { href: "sms:{{phone}}" }, values: { phone: "+15550100" } }))).toBe("sms:+15550100");
+    expect(hrefOf(button({ name: "anchor", attrs: { href: "#{{href}}", target: "_self" }, values: { href: "top" } }))).toBe("#top");
+    expect(hrefOf(button({ name: "email", values: { email: "ana@example.com", subject: "Hi", body: "" } }))).toBe("mailto:ana@example.com?subject=Hi");
+    expect(hrefOf(button({ name: "phone", values: { phone: "+15550100" } }))).toBe("tel:+15550100");
+  });
+
+  it("a merge tag in a field stays a merge tag", () => {
+    expect(hrefOf(button({ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" }, values: { email: "{{rep_email}}", subject: "Order {{order_id}}", body: "" } }))).toBe("mailto:{{rep_email}}?subject=Order%20{{order_id}}");
+  });
+
+  it("a web link reads as before, and an anchor with no name is no link", () => {
+    expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "https://example.com/a?b=1&c=2", target: "_blank" } }).root.children[0].props.href).toEqual({ href: "https://example.com/a?b=1&c=2", target: "_blank" });
+    expect(hrefOf(button({ name: "web", values: { href: "https://example.com", target: "_self" } }))).toBe("https://example.com");
+    expect(button({ name: "anchor", attrs: { href: "#{{href}}", target: "_self" }, values: { href: "" } }).report.join("\n")).toContain("its link is empty");
+  });
+});
+
+describe("text the editor shows, where a tool's rich text holds other words", () => {
+  const shown = (out: ReturnType<typeof read>) => JSON.stringify(out.root);
+
+  it("a heading's and a button's text, which the editor shows in place of rich text it isn't the export of", () => {
+    for (const type of ["heading", "button"]) {
+      const tool = toolOf(type);
+      tool.values.text = "<span>New words</span>";
+      tool.values.textJson = lexical([words("Old words")]);
+      const out = read(holding(tool));
+      expect(shown(out), type).toContain("New words");
+      expect(shown(out), type).not.toContain("Old words");
+    }
+  });
+
+  it("a heading's rich text, where its text holds the same words", () => {
+    const tool = toolOf("heading");
+    tool.values.text = "<span>Same   words&nbsp;</span>";
+    tool.values.textJson = lexical([{ ...words("Same words"), format: 2 }]);
+    // Its rich text's italic is read: only the words are compared.
+    expect(shown(read(holding(tool)))).toContain('"fontStyle":"italic"');
+  });
+
+  it("a table cell's text, which the editor makes its rich text again from", () => {
+    const tool = toolOf("table");
+    const cell = tool.values.table.rows[0].cells[0];
+    cell.text = "<p>New cell</p>";
+    const out = read(holding(tool));
+    expect(shown(out)).toContain("New cell");
+    expect(shown(out)).not.toContain("Cell words");
+    // Where they hold the same words, its rich text.
+    cell.text = "<p>Cell words</p>";
+    expect(shown(read(holding(tool)))).toContain("Cell words");
+  });
+});
+
+describe("rich text from before the editor's list migration", () => {
+  it("a bulletlist and a numberedlist are Lists, as the migration makes them", () => {
+    const item = (text: string) => ({ type: "listitem", version: 1, value: 1, format: "", indent: 0, direction: null, children: [words(text)] });
+    const tool = toolOf("paragraph");
+    tool.values.textJson = JSON.stringify({
+      root: {
+        type: "root", version: 1, format: "", indent: 0, direction: null,
+        children: [
+          { type: "bulletlist", version: 1, format: "", indent: 0, direction: null, children: [item("One"), item("Two")] },
+          { type: "numberedlist", version: 1, format: "", indent: 0, direction: null, start: 3, children: [item("Three")] },
+        ],
+      },
+    });
+    const out = read(holding(tool));
+    expect(out.report).toEqual([]);
+    // Its one block, as the builder's text tool: a Column, the two lists in it.
+    expect(out.root.children).toHaveLength(1);
+    const [bullets, numbers] = out.root.children[0].children;
+    expect(bullets).toMatchObject({ type: "List", children: [{ type: "ListItem", children: ["One"] }, { type: "ListItem", children: ["Two"] }] });
+    expect(bullets.props?.type).toBeUndefined();
+    expect(numbers).toMatchObject({ type: "List", props: { type: "number", start: 3 }, children: [{ type: "ListItem", children: ["Three"] }] });
+  });
+});
+
+describe("rich text the editor's export writes otherwise than its nodes", () => {
+  const paragraph = (...children: unknown[]) => {
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical(children);
+    return read(holding(tool));
+  };
+  const lineBreak = { type: "linebreak", version: 1 };
+  const mergeTag = (properties: Record<string, string>) => ({ type: "merge_tag", version: 1, detail: 0, format: 0, mode: "normal", style: "", text: "{{first_name}}", properties });
+
+  it("a tab, as a tab character in its words", () => {
+    const out = paragraph(words("a"), { type: "tab", version: 1, detail: 2, format: 0, mode: "normal", style: "", text: "\t" }, words("b"));
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["a\tb"] });
+  });
+
+  it("a run in the code format, which the export writes as its words, in its other formats", () => {
+    const out = paragraph({ ...words("Code"), format: 16 }, words(" and "), { ...words("bold"), format: 17 });
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["Code and ", { type: "Span", style: { fontWeight: 700 }, children: ["bold"] }] });
+  });
+
+  it("a line break last in its block, as the empty line the editor shows (its export writes it twice)", () => {
+    expect(paragraph(words("line"), lineBreak).root.children[0]).toMatchObject({ type: "Text", children: ["line", { type: "LineBreak" }, { type: "LineBreak" }] });
+    // One between words is one; a block of a line break only is an empty line, as before.
+    expect(paragraph(words("a"), lineBreak, words("b")).root.children[0]).toMatchObject({ type: "Text", children: ["a", { type: "LineBreak" }, "b"] });
+    expect(paragraph(lineBreak).root.children[0].children).toEqual(["\u200b"]);
+  });
+
+  it("and toDesign() writes a line break last in a Text as none, as Elements draws it", () => {
+    const paragraphOf = (element: ReactElement) => JSON.parse(contents(toDesign(<Email>{element}</Email>).design)[0].values.textJson).root.children[0].children.map((child: { type: string }) => child.type);
+    expect(paragraphOf(<Text>line<LineBreak /></Text>)).toEqual(["extended-text"]);
+    expect(paragraphOf(<Text>line<LineBreak /><LineBreak /></Text>)).toEqual(["extended-text", "linebreak"]);
+  });
+
+  it("a merge tag's label and sample, on its MergeTag, never written, and written back as the editor's merge tag", async () => {
+    const out = paragraph(words("Hi "), mergeTag({ name: "First Name", value: "{{first_name}}", sample: "Ana" }));
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["Hi ", { type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } }] });
+    expect(out.root.children[0].children[1].props).toEqual({ name: "first_name", label: "First Name", sample: "Ana" });
+    // One with neither, or a label that's its name: its name only.
+    expect(paragraph(words("Hi "), mergeTag({ value: "{{first_name}}" })).root.children[0].children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+    expect(paragraph(words("Hi "), mergeTag({ name: "first_name", value: "{{first_name}}" })).root.children[0].children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+    const element = (
+      <Email>
+        <Text id="tx">
+          Hi <MergeTag name="first_name" label="First Name" sample="Ana" />, <MergeTag name="plan" sample="Pro" /> and <MergeTag name="city" />
+        </Text>
+        <Button href="https://x.test">
+          Go, <MergeTag name="first_name" label="First Name" />
+        </Button>
+      </Email>
+    );
+    const html = (await render(element)).html;
+    expect(html).toContain("{{first_name}}");
+    expect(html).not.toMatch(/First Name|Ana|Pro/);
+    const written = toDesign(element);
+    // A button's text is markup, which holds a merge tag's name only.
+    expect(written.report).toEqual([expect.stringContaining("the builder's text holds no merge tag's label or sample in a heading or a button: left out")]);
+    const design = written.design;
+    const items = JSON.parse(contents(design).find((tool) => tool.type === "paragraph")!.values.textJson).root.children[0].children;
+    expect(items.filter((item: { type: string }) => item.type === "merge_tag").map((item: { properties: unknown }) => item.properties)).toEqual([
+      { name: "First Name", value: "{{first_name}}", sample: "Ana" },
+      { name: "plan", value: "{{plan}}", sample: "Pro" },
+    ]);
+    const back = fromDesign(design);
+    expect(back.report).toEqual([]);
+    const [text, button] = (collectTemplate(back.element).document!.root as any).children;
+    expect(text.children.filter((child: unknown) => typeof child !== "string")).toEqual([
+      { type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } },
+      { type: "MergeTag", props: { name: "plan", sample: "Pro" } },
+      { type: "MergeTag", props: { name: "city" } },
+    ]);
+    expect(button.children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+  });
+
+  it("writes a raised or lowered merge tag as its text, its label and sample left out, so it stays raised", () => {
+    const written = toDesign(
+      <Email>
+        <Text>
+          x<Span style={{ verticalAlign: "super" }}>
+            <MergeTag name="power" label="Power" sample="2" />
+          </Span>
+        </Text>
+      </Email>
+    );
+    expect(written.report).toEqual([expect.stringContaining("the builder's text holds no merge tag's label or sample in a superscript or a subscript: left out")]);
+    const back = fromDesign(written.design);
+    expect(back.report).toEqual([]);
+    const text = (collectTemplate(back.element).document!.root as any).children[0];
+    expect(text.children).toEqual(["x", { type: "Span", style: { verticalAlign: "super" }, children: [{ type: "MergeTag", props: { name: "power" } }] }]);
+  });
+
+  it("says a merge tag's label and sample are left out where it isn't read as a MergeTag, or another of its name has others", () => {
+    const other = { ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" };
+    expect(paragraph(words("Hi "), other).report).toEqual([expect.stringContaining("the labels and samples of its merge tags not written {{name}}, which are read as their text: left out")]);
+    const out = paragraph(mergeTag({ name: "First Name", value: "{{first_name}}" }), words(" "), mergeTag({ name: "Given name", value: "{{first_name}}" }));
+    expect(out.report).toEqual([expect.stringContaining("a merge tag's label or sample other than the first's of its name: left out")]);
+    expect(out.root.children[0].children.map((child: { props?: unknown }) => child.props ?? child)).toEqual([{ name: "first_name", label: "First Name" }, " ", { name: "first_name", label: "First Name" }]);
+  });
+
+  it("says a checklist's checked items are left out: it's read as a List", () => {
+    const tool = toolOf("paragraph");
+    const item = (text: string, checked: boolean) => ({ type: "extended-listitem", version: 1, value: 1, checked, format: "", indent: 0, direction: null, children: [words(text)] });
+    tool.values.textJson = JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children: [{ type: "extended-list", version: 1, listType: "check", tag: "ul", start: 1, format: "", indent: 0, direction: null, children: [item("Done", true), item("To do", false)] }] } });
+    const out = read(holding(tool));
+    expect(out.root.children[0]).toMatchObject({ type: "List", children: [{ type: "ListItem", children: ["Done"] }, { type: "ListItem", children: ["To do"] }] });
+    expect(out.report).toEqual([expect.stringContaining("its checklist's checked items, which a List doesn't hold: left out")]);
+  });
+
+  it("reads a table cell's merge tag with its label, and says what its rich text holds that's left out", () => {
+    const tool = toolOf("table");
+    const cell = tool.values.table.rows[0].cells[0];
+    cell.textJson = lexical([words("Hi "), mergeTag({ name: "First Name", value: "{{first_name}}" })]);
+    cell.text = "<p>Hi {{first_name}}</p>";
+    const out = read(holding(tool));
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0].children[0].children[0].children).toEqual(["Hi ", { type: "MergeTag", props: { name: "first_name", label: "First Name" } }]);
+    cell.textJson = lexical([words("Hi "), { ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" }]);
+    cell.text = "<p>Hi *|FNAME|*</p>";
+    expect(read(holding(tool)).report).toEqual([expect.stringContaining("a table cell's rich text: the labels and samples of its merge tags not written {{name}}, which are read as their text: left out")]);
+  });
+});
+
+describe("what the editor draws that Elements holds, read so (where its text was an Html block of its markup)", () => {
+  const paragraphs = (values: Record<string, unknown>) => {
+    const tool = toolOf("paragraph");
+    Object.assign(tool.values, values);
+    return read(holding(tool));
+  };
+  const block = (children: unknown[], style?: string) => ({ type: "extended-paragraph", version: 1, format: "", indent: 0, direction: null, textFormat: 0, textStyle: "", ...(style ? { style } : {}), children });
+  const rich = (...children: unknown[]) => JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children } });
+  const legacy = (text: string, type = "text") => {
+    const tool = toolOf(type === "heading" ? "heading" : "paragraph");
+    tool.type = type;
+    delete tool.values.textJson;
+    tool.values.text = text;
+    return read(holding(tool));
+  };
+
+  it("a paragraph's own background, behind its words: its block's padding is around it", () => {
+    const out = paragraphs({ textJson: rich(block([words("Shaded")], "background-color: #ffff00"), block([words("Plain")])), containerPadding: "10px" });
+    expect(out.report).toEqual([]);
+    // Its block's padding a Column's, around its paragraphs: the shaded one's background only behind its words.
+    const [tool] = out.root.children;
+    expect(tool).toMatchObject({ type: "Column", style: { padding: { top: 10, right: 10, bottom: 10, left: 10 } } });
+    const [shaded, plain] = tool.children;
+    expect(shaded).toMatchObject({ type: "Text", style: { backgroundColor: "#ffff00" }, children: ["Shaded"] });
+    expect(shaded.style.padding).toBeUndefined();
+    expect(plain).toEqual({ type: "Text", children: ["Plain"] });
+    // A transparent background is none: the paragraph stays a Text, with nothing said.
+    const clear = paragraphs({ textJson: rich(block([words("Clear")], "background-color: transparent"), block([words("Plain")])) });
+    expect(clear.report).toEqual([]);
+    expect(clear.root.children[0].children[0]).toEqual({ type: "Text", children: ["Clear"] });
+    // An earlier `!important` one wins over a later transparent one: that paragraph stays its markup, red behind it.
+    const important = paragraphs({ textJson: rich(block([words("Red")], "background-color: #ff0000 !important; background-color: transparent"), block([words("Plain")])) });
+    expect(important.report).toEqual(["rows[0].columns[0].contents[0]: its text's 1st block, a paragraph, has what a Text doesn't hold (a paragraph's style with !important): that block is an Html block of its markup"]);
+    expect(important.root.children[0].children[0]).toMatchObject({ type: "Html", props: { html: expect.stringContaining("background-color: #ff0000 !important") } });
+  });
+
+  it("a link's class, data- attributes, download and rel, in its attrs", async () => {
+    const link = { type: "extended-link", version: 1, url: "https://x.test/f.pdf", target: "_blank", rel: "nofollow", className: "cta", customAttrs: { "data-id": "7" }, download: "f.pdf", format: "", indent: 0, direction: null, children: [words("Get it")] };
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([link]));
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    expect((collectTemplate(back.element).document!.root.children![0] as any).children[0]).toMatchObject({ type: "Link", props: { attrs: { class: "cta", "data-id": "7", download: "f.pdf", rel: "nofollow" } }, children: ["Get it"] });
+    const a = new JSDOM((await render(back.element)).html).window.document.querySelector("a")!;
+    expect(["class", "data-id", "download", "rel", "target"].map((name) => a.getAttribute(name))).toEqual(["cta", "7", "f.pdf", "nofollow", "_blank"]);
+  });
+
+  it("a link opening in its frame's parent or the whole window, its target in its href, and written back so", async () => {
+    const link = (target: string) => ({ type: "extended-link", version: 1, url: `https://x.test/${target}`, target, format: "", indent: 0, direction: null, children: [words(target)] });
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([link("_parent"), words(" "), link("_top")]));
+    const button = toolOf("button");
+    button.values.href = { name: "web", values: { href: "https://x.test/go", target: "_parent" } };
+    for (const [design, links] of [
+      [holding(tool), [{ type: "Link", props: { href: { href: "https://x.test/_parent", target: "_parent" } } }, " ", { type: "Link", props: { href: { href: "https://x.test/_top", target: "_top" } } }]],
+      [holding(button), undefined],
+    ] as const) {
+      const back = fromDesign(design);
+      expect(back.report).toEqual([]);
+      const root = collectTemplate(back.element).document!.root as any;
+      if (links) expect(root.children[0].children).toMatchObject(links);
+      else expect(root.children[0]).toMatchObject({ type: "Button", props: { href: { href: "https://x.test/go", target: "_parent" } } });
+      // Drawn with its target, and no rel: it doesn't open a new window.
+      const anchors = [...new JSDOM((await render(back.element)).html).window.document.querySelectorAll("a")];
+      expect(anchors.map((a) => [a.getAttribute("target"), a.getAttribute("rel")])).toEqual(links ? [["_parent", null], ["_top", null]] : [["_parent", null]]);
+      // Written back with it, and read again the same.
+      expect(fromDesign(toDesign(back.element).design).code).toBe(back.code);
+    }
+    // A link held as a hidden property reads its target as a Link's href does: none for _self, as a link has none.
+    const held = (target: string) => decode("link", { name: "web", values: { href: "https://x.test/", target } });
+    expect([held("_parent"), held("_top"), held("_self"), held("_other")]).toEqual([{ href: "https://x.test/", target: "_parent" }, { href: "https://x.test/", target: "_top" }, "https://x.test/", "https://x.test/"]);
+  });
+
+  it("a run's own line height, on its Span, a superscript's too, and written back so", async () => {
+    const run = (text: string, style: string, format = 0) => ({ ...words(text), format, style });
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([words("Tall "), run("run", "line-height: 200%;"), words(" and x"), run("2", "line-height: 140%;", 64), words(" and y"), run("3", "", 64)]));
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    const text = (collectTemplate(back.element).document!.root as any).children[0];
+    expect(text.children.filter((child: unknown) => typeof child !== "string")).toEqual([
+      { type: "Span", style: { lineHeight: 2 }, children: ["run"] },
+      { type: "Span", style: { verticalAlign: "super", lineHeight: 1.4 }, children: ["2"] },
+      { type: "Span", style: { verticalAlign: "super" }, children: ["3"] },
+    ]);
+    // A superscript keeps the line height it has; one with none has none.
+    const sups = [...new JSDOM((await render(back.element)).html).window.document.querySelectorAll("sup")].map((sup) => sup.style.lineHeight);
+    expect(sups).toEqual([expect.stringMatching(/px$/), "0"]);
+    expect(fromDesign(toDesign(back.element).design).code).toBe(back.code);
+  });
+
+  it("an underline and a strike in one run's style, as a Span of each (as its format bits are read)", () => {
+    const out = paragraphs({ textJson: rich(block([{ ...words("Both"), style: "text-decoration: underline line-through;" }])) });
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0].children).toEqual([{ type: "Span", style: { textDecoration: "underline" }, children: [{ type: "Span", style: { textDecoration: "line-through" }, children: ["Both"] }] }]);
+  });
+
+  it("an image in a legacy text tool's text, as an Image in its Text (a heading's still its markup)", () => {
+    const out = legacy('<p><img src="https://x.test/a.png" width="20"></p>');
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: [{ type: "Image", props: { src: "https://x.test/a.png" }, style: { width: 20 } }] });
+    expect(legacy('<p><img src="https://x.test/a.png" width="20" onerror="x()"></p>').report.join("\n")).toContain("an image with attributes an Image doesn't take");
+    expect(legacy('<img src="https://x.test/a.png">', "heading").report.join("\n")).toContain("it's an Html block of its markup");
+  });
+
+  it("an image in a styled run, which a Span doesn't hold, keeps its paragraph as markup (one in a link is the Link's)", async () => {
+    const tool = toolOf("paragraph");
+    tool.type = "text";
+    delete tool.values.textJson;
+    tool.values.text = '<p><span style="font-weight: 700"><img src="https://x.test/a.png" width="20" alt="A"></span></p>';
+    const back = fromDesign(holding(tool));
+    expect(back.report.join("\n")).toContain("an image in a styled run");
+    expect(new JSDOM((await render(back.element)).html).window.document.querySelector("img")?.getAttribute("alt")).toBe("A");
+    const linked = legacy('<p><a href="https://x.test"><img src="https://x.test/a.png" width="20"></a></p>');
+    expect(linked.report).toEqual([]);
+    expect(linked.root.children[0]).toMatchObject({ type: "Text", children: [{ type: "Link", children: [{ type: "Image", props: { src: "https://x.test/a.png" } }] }] });
+  });
+
+  it("white space between a legacy text tool's paragraphs, which it doesn't draw, as nothing", () => {
+    const out = legacy("<div>\n<div>inlineFontControls</div>\n</div>");
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["inlineFontControls"] });
+  });
+});
+
+describe("a text tool of several paragraphs: one block, read a paragraph at a time", () => {
+  const text = (html: string, values: Record<string, unknown> = {}) => {
+    const tool = toolOf("paragraph");
+    delete tool.values.textJson;
+    Object.assign(tool.values, { text: html, containerPadding: "12px 20px", ...values });
+    return tool;
+  };
+  /** A design of a heading, then the tool given, in one column. */
+  const besideHeading = (tool: Tool) => {
+    const design = holding(tool);
+    design.body.rows[0].columns[0].contents.unshift(toolOf("heading"));
+    return design;
+  };
+  const tools = (design: unknown) => contents(JSON.parse(JSON.stringify(design))).map((tool) => [tool.type, tool.values._meta?.htmlID, tool.values.containerPadding, tool.values._override?.mobile?.hideMobile]);
+
+  it("is one Column, the tool's id, padding and hiding on it, each paragraph in it spaced by its own margins", () => {
+    const design = besideHeading(text('<p>One</p><p style="margin-top: 8px">Two</p><p>Three</p>', { _override: { mobile: { containerPadding: "4px", hideMobile: true } } }));
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    const [, tool] = out.root.children;
+    expect(tool).toMatchObject({ type: "Column", id: "tx", style: { padding: { top: 12, right: 20, bottom: 12, left: 20 } }, mobile: { padding: { top: 4, right: 4, bottom: 4, left: 4 } }, hidden: { mobile: true } });
+    expect(tool.children).toMatchObject([
+      { type: "Text", children: ["One"] },
+      { type: "Text", style: { padding: { top: 8, right: 0, bottom: 0, left: 0 } }, children: ["Two"] },
+      { type: "Text", children: ["Three"] },
+    ]);
+    expect([tool.children[0].id, tool.children[0].style?.padding, tool.children[0].hidden]).toEqual([undefined, undefined, undefined]);
+    // Back in the builder: its paragraphs in the column it was in (not a row of their own), its id the first one's,
+    // each hidden on phones; a second trip changes nothing.
+    const back = toDesign(fromDesign(design).element);
+    expect(back.report).toEqual([]);
+    expect(back.design.body.rows).toHaveLength(1);
+    expect(tools(back.design)).toEqual([
+      ["heading", "hd", "0px", undefined],
+      ["paragraph", "tx", "12px 20px 0px", true],
+      ["paragraph", "u_content_paragraph_2", "8px 20px 0px", true],
+      ["paragraph", "u_content_paragraph_3", "0px 20px 12px", true],
+    ]);
+    expect(tools(toDesign(fromDesign(back.design).element).design)).toEqual(tools(back.design));
+  });
+
+  it("keeps a paragraph it can't read as an Html block of its own markup, and reads the others", async () => {
+    const design = holding(text('<p>One</p><p style="text-shadow: 1px 1px 2px #000000">Two</p><p>Three</p>'));
+    const back = fromDesign(design);
+    expect(back.report).toEqual(["rows[0].columns[0].contents[0]: its text's 2nd block, a paragraph, has what a Text doesn't hold (a paragraph with attributes of its own): that block is an Html block of its markup"]);
+    expect(back.issues).toEqual([{ code: "builder/markup", path: "rows[0].columns[0].contents[0]", id: "tx", message: expect.stringContaining("that block is an Html block of its markup") }]);
+    const [tool] = (collectTemplate(back.element).document!.root as any).children;
+    expect(tool).toMatchObject({ type: "Column", id: "tx" });
+    expect(tool.children.map((child: any) => [child.type, child.children ?? []])).toEqual([
+      ["Text", ["One"]],
+      ["Html", []],
+      ["Text", ["Three"]],
+    ]);
+    expect(tool.children[1].props.html).toContain('<p style="text-shadow: 1px 1px 2px #000000;margin:0">Two</p>');
+    expect((await render(back.element)).html).toContain("text-shadow: 1px 1px 2px #000000");
+    // Back in the builder: a paragraph, an HTML block and a paragraph, the tool's id the first one's.
+    expect(tools(toDesign(back.element).design).map(([type, id]) => [type, id])).toEqual([
+      ["paragraph", "tx"],
+      ["html", "u_content_html_1"],
+      ["paragraph", "u_content_paragraph_2"],
+    ]);
+  });
+
+  it("draws the margins of a paragraph kept as its markup once: as the space around it, none in its markup", async () => {
+    const back = fromDesign(holding(text('<p>One</p><p style="margin-top: 24px; text-shadow: 1px 1px #000">Two</p><p>Three</p>', { containerPadding: "0px" })), { displayMode: "web" });
+    const [tool] = (collectTemplate(back.element).document!.root as any).children;
+    expect(tool.children[1]).toMatchObject({ type: "Column", style: { padding: { top: 24, bottom: 0 } }, children: [{ type: "Html" }] });
+    expect(tool.children[1].children[0].props.html).toContain('<p style="margin-top: 24px; text-shadow: 1px 1px #000;margin:0">Two</p>');
+    // Above "Two" on the page: 24px, from its own margin to the box its text tool is.
+    const two = Array.from(new JSDOM((await render(back.element)).html).window.document.querySelectorAll("p")).find((p) => p.textContent === "Two")!;
+    let above = 0;
+    for (let at: HTMLElement | null = two; at && at.tagName !== "BODY"; at = at.parentElement) above += (parseFloat(at.style.marginTop) || 0) + (parseFloat(at.style.paddingTop) || 0);
+    expect(above).toBe(24);
+  });
+
+  it("is one Html block of its markup still, where no paragraph of it is read", () => {
+    const out = read(holding(text('<p style="text-shadow: 1px 1px 2px #000000">One</p><p class="note">Two</p>')));
+    expect(out.report).toEqual([expect.stringContaining("its text has what a Text doesn't hold (a paragraph with attributes of its own): it's an Html block of its markup")]);
+    const [tool] = out.root.children;
+    const html = tool.type === "Html" ? tool : tool.children[0];
+    expect(html.type).toBe("Html");
+    expect(html.props.html).toContain("One</p>");
+    expect(html.props.html).toContain("Two</p>");
+  });
+});
+
+describe("a design's ids, where the editor writes them", () => {
+  /** Each id in a template read, with its node's type, in order. */
+  const idsIn = (node: any): string[][] => [...(node.id ? [[node.type, node.id]] : []), ...(node.children ?? []).flatMap((child: any) => (typeof child === "string" ? [] : idsIn(child)))];
+  /** Each link's target in a template read, in order. */
+  const linksIn = (node: any): string[] => [...(node.props?.href ? [node.props.href.href ?? node.props.href] : []), ...(node.children ?? []).flatMap((child: any) => (typeof child === "string" ? [] : linksIn(child)))];
+
+  it("keeps an id the builder numbered where the design refers to it (a link, a selector, a script), and no other", () => {
+    const design = written();
+    const [heading, button, paragraph, table] = contents(design);
+    heading.values._meta.htmlID = "u_content_heading_1";
+    button.values._meta.htmlID = "u_content_button_1";
+    paragraph.values._meta.htmlID = "u_content_paragraph_1";
+    table.values._meta.htmlID = "u_content_table_1";
+    design.body.rows[0].values._meta.htmlID = "u_row_1";
+    design.body.rows[0].columns[0].contents.push(
+      { type: "text", values: { text: '<p><a href="#u_content_heading_1">Back to top</a> or <a href="#u_row_1">the row</a></p>', _meta: { htmlID: "u_content_text_2" } } },
+      { type: "html", values: { html: "<style>#u_content_button_1 a { color: red }</style><script>document.getElementById('u_content_paragraph_1')</script>" } }
+    );
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    // (The table's id nothing refers to: none, as the editor writes none in an email.)
+    expect(idsIn(out.root)).toEqual([
+      ["Section", "u_row_1"],
+      ["Heading", "u_content_heading_1"],
+      ["Button", "u_content_button_1"],
+      ["Text", "u_content_paragraph_1"],
+    ]);
+  });
+
+  it("a block's id on the box its padding is in, as the editor writes it, and back on its tool", async () => {
+    const image = { type: "image", values: { src: { url: "https://example.com/a.png", width: 100, height: 50 }, containerPadding: "20px", _meta: { htmlID: "hero", htmlClassNames: "u_content_image" } } };
+    const design = holding(image);
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    expect(idsIn(out.root)).toEqual([["Column", "hero"]]);
+    const page = new JSDOM((await render(fromDesign(design).element)).html).window.document;
+    expect(page.querySelector("#hero img")).not.toBeNull();
+    expect(contents(toDesign(fromDesign(design).element).design).map((tool) => [tool.type, tool.values._meta.htmlID, tool.values.containerPadding])).toEqual([["image", "hero", "20px"]]);
+  });
+
+  it("a row's or a tool's anchor is its id where it has none of its own; beside one, the design's links to it go to that id", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    design.body.rows[0].values.anchor = "pricing";
+    heading.values.anchor = "top";
+    paragraph.values._meta.htmlID = "u_content_paragraph_9";
+    paragraph.values.anchor = "intro";
+    button.values.href = { name: "web", values: { href: "#top" } };
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#pricing">Pricing</a> and <a href="#intro">the intro</a></p>' } });
+    const out = read(design);
+    expect(out.report).toEqual(['rows[0].columns[0].contents[0]: its anchor "top" is its id, "hd": the design\'s links to it go there']);
+    expect(idsIn(out.root)).toEqual([
+      ["Section", "pricing"],
+      ["Heading", "hd"],
+      ["Button", "bt"],
+      ["Text", "intro"],
+      ["Table", "tb"],
+    ]);
+    // The button's link to the heading's anchor goes to its id; the text's to the row's and its own anchor, as they are.
+    expect(linksIn(out.root)).toEqual(["#hd", "#pricing", "#intro"]);
+  });
+
+  it("an id a template doesn't take is one it does, and the design's links to it are too: said", () => {
+    const design = written();
+    const [heading, button, paragraph, table] = contents(design);
+    heading.values._meta.htmlID = "9intro";
+    paragraph.values._meta.htmlID = "my intro";
+    table.values._meta.htmlID = "???";
+    button.values.href = { name: "web", values: { href: "#9intro" } };
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#my%20intro">Jump</a></p>' } }, { type: "html", values: { html: '<a href="#9intro">Up</a> <a href=#9intro data-href="#9intro">Top</a> <a href="&#35;9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } });
+    const out = read(design);
+    expect(out.report).toEqual([
+      'rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro", and the design\'s links to it are too',
+      'rows[0].columns[0].contents[2]: its id "my intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "my-intro", and the design\'s links to it are too',
+      'rows[0].columns[0].contents[3]: its id "???" has nothing a template\'s id takes: left out',
+    ]);
+    expect(idsIn(out.root)).toEqual([
+      ["Heading", "id-9intro"],
+      ["Button", "bt"],
+      ["Text", "my-intro"],
+    ]);
+    expect(linksIn(out.root)).toEqual(["#id-9intro", "#my-intro"]);
+    expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a> <a href=#id-9intro data-href="#9intro">Top</a> <a href="#id-9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } }] });
+  });
+
+  it("a changed id is none the design has already: a table cell's, or one in an Html block's markup", () => {
+    const design = toDesign(
+      <Email>
+        <Heading id="hd">Introduction</Heading>
+        <Button href="#9intro">Read it</Button>
+        <Table>
+          <TableRow>
+            <TableCell id="id-9intro">Cell words</TableCell>
+          </TableRow>
+        </Table>
+      </Email>
+    ).design;
+    contents(design)[0].values._meta.htmlID = "9intro";
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<p id="id-9intro-2">Markup</p><h2 id="id-9intro&#45;3">More</h2>' } });
+    const out = read(design);
+    expect(out.report).toEqual(['rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro-4", and the design\'s links to it are too']);
+    expect(idsIn(out.root)).toEqual([
+      ["Heading", "id-9intro-4"],
+      ["TableCell", "id-9intro"],
+    ]);
+    expect(linksIn(out.root)).toEqual(["#id-9intro-4"]);
+    // `&lowbar;` is a `_` to a browser too: `9_intro` doesn't become the id the markup has already.
+    const under = toDesign(
+      <Email>
+        <Heading>Introduction</Heading>
+      </Email>
+    ).design;
+    contents(under)[0].values._meta.htmlID = "9_intro";
+    under.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<h2 id="id-9&lowbar;intro">Other heading</h2>' } });
+    expect(idsIn(read(under).root)).toEqual([["Heading", "id-9_intro-2"]]);
+  });
+
+  it("toDesign() numbers its blocks past the ids a template has, and its counters from there", () => {
+    const design = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_content_paragraph_1">The introduction</Link> and <Link href="#u_content_paragraph_7">the end</Link>
+        </Text>
+        <Text id="u_content_paragraph_1">Introduction</Text>
+        <Text id="u_content_paragraph_7">The end</Text>
+        <Html html="<p>Earlier</p>" />
+        <Html html='<h2 id="u_content_html_1">Its markup has an id</h2>' />
+        <Html html='<h2 id="u&lowbar;content&UnderBar;html_4">So does this one, as a browser reads it</h2>' />
+      </Email>
+    ).design;
+    expect(contents(design).map((tool) => tool.values._meta.htmlID)).toEqual(["u_content_paragraph_2", "u_content_paragraph_1", "u_content_paragraph_7", "u_content_html_2", "u_content_html_3", "u_content_html_5"]);
+    expect(design.counters.u_content_paragraph).toBe(7);
+  });
+
+  it("a numbered id the design refers to stays on what it's on, through toDesign() and back: a column's, a padded block's", () => {
+    const paragraph = toolOf("paragraph");
+    paragraph.values._meta.htmlID = "u_content_paragraph_1";
+    const columned = holding(paragraph);
+    columned.body.rows[0].columns[0].values._meta = { htmlID: "u_column_42", htmlClassNames: "u_column" };
+    const image = { type: "image", values: { src: { url: "https://example.com/a.png", width: 100, height: 50 }, containerPadding: "20px", _meta: { htmlID: "u_header_42", htmlClassNames: "u_content_image" } } };
+    const padded = holding(image);
+    for (const design of [columned, padded]) design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#u_column_42">The column</a> and <a href="#u_header_42">the image</a></p>' } });
+    const back = (design: unknown) => idsIn(read(toDesign(fromDesign(design).element).design).root);
+    expect(idsIn(read(columned).root)).toEqual([["Column", "u_column_42"]]);
+    expect(back(columned)).toEqual([["Text", "u_column_42"]]);
+    expect(idsIn(read(padded).root)).toEqual([["Column", "u_header_42"]]);
+    expect(back(padded)).toEqual([["Column", "u_header_42"]]);
+  });
+
+  it("says an id or an anchor nothing written holds (an empty paragraph's): links to it go nowhere", () => {
+    const design = written();
+    design.body.rows[0].columns[0].contents.push({ type: "paragraph", values: { text: "<p></p>", anchor: "details" } }, { type: "paragraph", values: { text: '<p><a href="#details">The details</a></p>' } });
+    expect(read(design).report).toEqual(['rows[0].columns[0].contents[4]: its anchor "details" is on nothing that\'s written: left out, and links to it go nowhere']);
+  });
+
+  it("says a body's own id is left out: a root has none", () => {
+    const design = written();
+    design.body.values._meta = { htmlID: "page", htmlClassNames: "u_body" };
+    expect(read(design).report).toEqual(['body: its id "page" isn\'t written: a root has no id in Elements: left out']);
+    design.body.values._meta.htmlID = "u_body";
+    expect(read(design).report).toEqual([]);
+  });
+});
+
+describe("the report as data", () => {
+  /** A line of the report as text, from its data. */
+  const line = (issue: { path: string; message: string }) => (issue.path ? `${issue.path}: ${issue.message}` : issue.message);
+
+  it("each line in report's order, with its code, its place and its tool's id", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    heading.values._meta.htmlID = "title";
+    button.values.href = { name: "web", values: { href: "" } };
+    paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "text-shadow: 1px 1px 2px #000;" }]);
+    design.body.rows[0].columns[0].contents.push({ type: "survey", values: { _meta: { htmlID: "u_content_survey_1" } } } as never);
+    const out = fromDesign(design);
+    expect(out.issues.map(line)).toEqual(out.report);
+    const at = (place: number) => out.issues.filter((issue) => issue.path === `rows[0].columns[0].contents[${place}]`);
+    expect(at(0)).toEqual([]);
+    expect(at(1)).toEqual([expect.objectContaining({ code: "builder/link-unset", id: button.values._meta.htmlID })]);
+    expect(at(2)).toEqual([expect.objectContaining({ code: "builder/markup", id: paragraph.values._meta.htmlID })]);
+    expect(at(4)).toEqual([expect.objectContaining({ code: "builder/block-left-out", id: "u_content_survey_1" })]);
+    expect(out.issues.find((issue) => issue.message.includes("text-shadow"))).toBeDefined();
+  });
+
+  it("each line with the code it's given: an image with no URL, a page break beside a column, a link a Button can't write, a name", () => {
+    const image = holding({ type: "image", values: { src: { url: "" }, _meta: { htmlID: "u_content_image_1" } } });
+    expect(fromDesign(image).issues).toEqual([{ code: "builder/block-left-out", path: "rows[0].columns[0].contents[0]", id: "u_content_image_1", message: "an image with no URL in the builder: left out" }]);
+    const broken = written();
+    const row = broken.body.rows[0];
+    broken.body.rows = [{ ...row, cells: [1, 1], columns: [{ ...row.columns[0], contents: [{ type: "page_break", values: {} }, ...row.columns[0].contents.slice(2, 3)] }, { ...row.columns[0], contents: row.columns[0].contents.slice(2, 3) }] }];
+    expect(fromDesign(broken, { displayMode: "document" }).issues).toEqual([{ code: "builder/block-left-out", path: "rows[0]", id: "u_row_1", message: "a page break in a column beside others: a page break is the Document's, between its pages: left out" }]);
+    const button = toolOf("button");
+    button.values.href = { name: "web", values: { href: "javascript:alert(1)" } };
+    expect(fromDesign(holding(button)).issues).toEqual([expect.objectContaining({ code: "builder/link-unset", message: 'its link "javascript:alert(1)" isn\'t one Elements writes: it\'s "#"' })]);
+    expect(fromDesign(written(), { name: "my-email" }).issues).toEqual([{ code: "builder/written-otherwise", path: "", message: 'the component\'s name "my-email" isn\'t one JavaScript can write: it\'s named Template' }]);
+    // (A node read as no element, which the reading makes none of, is left out before it's written.)
+    const report: string[] = [];
+    checkTemplate({ type: "Email", children: [{ type: "Nope" }] }, report);
+    expect(issuesOf(report, {}, () => undefined)).toEqual([{ code: "builder/block-left-out", path: "root.children[0]", message: '"Nope" isn\'t an element: left out' }]);
+  });
+
+  it("a line about a value the template doesn't hold is left out, about the whole design has no place", () => {
+    const tool = toolOf("button");
+    tool.values._languages = { fr: { text: "Bonjour" } };
+    const design = holding(tool);
+    delete (design as { body?: unknown }).body;
+    expect(fromDesign(design).issues).toEqual([{ code: "builder/left-out", path: "", message: "the design has no body: an empty template" }]);
+    const out = fromDesign(holding(tool));
+    expect(out.issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0].contents[0]", id: tool.values._meta.htmlID, message: "its translations (fr) aren't read: only its own text is" }]);
+  });
+
+  it("a line about what a template doesn't take of what's read: its place in the element, and the id of the node it's in", () => {
+    const tool = toolOf("paragraph");
+    tool.type = "text";
+    delete tool.values.textJson;
+    tool.values.text = '<p>Read <a href="javascript:alert(1)">this</a></p>';
+    expect(fromDesign(holding(tool)).issues).toEqual([{ code: "builder/left-out", path: "root.children[0].children[1]", id: "tx", message: expect.stringContaining("javascript:alert(1)") }]);
+  });
+
+  it("every line of the designs saved in the builder, the same as report's", () => {
+    const folder = join(__dirname, "__fixtures__", "designs");
+    for (const file of readdirSync(folder)) {
+      const design = JSON.parse(readFileSync(join(folder, file), "utf8"));
+      for (const displayMode of ["email", "web", "document"] as const) {
+        const out = fromDesign(design, { displayMode });
+        expect(out.issues.map(line), file).toEqual(out.report);
+        for (const issue of out.issues) {
+          expect(["builder/left-out", "builder/block-left-out", "builder/link-unset", "builder/written-otherwise", "builder/markup"], file).toContain(issue.code);
+          expect(issue.path === "" || /^(root|body|rows|headers|footers)\b/.test(issue.path), `${file}: ${issue.path}`).toBe(true);
+        }
+      }
+    }
+  });
+});

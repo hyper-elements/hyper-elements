@@ -10,10 +10,10 @@
  */
 import type { Json, Node } from "@hyper-elements/core";
 import { readHidden } from "./hide";
-import { border as readBorderSides, color, font, fontWeight, givenId, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
+import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque, writtenId } from "./table";
-import { readText } from "./text";
+import { readText, wordsOf } from "./text";
 import { textJsonHtml } from "./text-json";
 
 type Text = { fontFamily: string; fontSize: number; fontWeight: number; color: string; textAlign: string; lineHeight: Json; letterSpacing: number };
@@ -68,8 +68,8 @@ export function readTable(values: Values, context: Context): Node[] {
   const footers = values.enableFooter === true ? rows(data.footers) : [];
   // Elements prints a Document's header and footer on every page a table runs to. (Only a document has pages: the
   // builder's email and web modes have no such field, and keep it on, so one left off in a document is no matter there.)
-  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to");
-  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to");
+  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
+  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
 
   // The content's fields are the Table's text styles: what its cells take, unless their row or they say otherwise.
   const own = {
@@ -156,9 +156,14 @@ export function readTable(values: Values, context: Context): Node[] {
   /** A cell as a TableCell (its words, and its own fields and line height where they aren't its row's), and its line's height. */
   const cellOf = (cell: Values, part: Part, rowLine: number, last: boolean): { node: Node; line: number; unset: boolean } => {
     const json = str(cell.textJson);
-    const read = json === undefined ? { html: str(cell.text) ?? "", unread: [] as string[] } : textJsonHtml(json);
+    const text = str(cell.text);
+    const rich = json === undefined ? undefined : textJsonHtml(json);
+    // A cell's text its rich text doesn't hold is what the editor shows: on loading a design it makes the cell's rich
+    // text again from a `text` it isn't the export of.
+    const read = rich === undefined || (text !== undefined && wordsOf(text) !== wordsOf(rich.html)) ? { html: text ?? "", unread: [] as string[], lost: [] as string[], tags: {} } : rich;
     if (read.unread.length) context.say(`a table cell's rich text has nodes Elements doesn't read (${read.unread.join(", ")}): left out`);
-    const { parts, left } = readText(context.safe(read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true });
+    if (rich === read && rich.lost.length) context.say(`a table cell's rich text: ${rich.lost.join("; ")}: left out`);
+    const { parts, left } = readText(context.safe(read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true, tags: read.tags });
     if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`);
     const children: NonNullable<Node["children"]> = [];
     const first = parts[0]?.node.style ?? {};
@@ -168,7 +173,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (spaced) context.say("a table cell's paragraphs are lines of the cell: their own spacing, indent, alignment and line height are left out");
     // Its paragraphs' direction is the cell's, where they share one.
     const dirs = [...new Set(parts.map((piece) => piece.node.props?.dir as string | undefined))];
-    if (dirs.length > 1) context.say("a table cell's paragraphs in directions of their own are lines of the cell, in the first's direction");
+    if (dirs.length > 1) context.say("a table cell's paragraphs in directions of their own are lines of the cell, in the first's direction", "builder/written-otherwise");
     const dir = dirs[0];
     // An empty cell's paragraph (`<p><br></p>`, as the builder writes one) holds nothing: its line height and direction
     // are still the cell's. Its rich text, where it has one, says which: an empty paragraph, or a line break alone, which
@@ -178,7 +183,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (placeholder && json !== undefined && !emptyParagraph(json)) children.push({ type: "LineBreak" });
     shown.forEach((piece, i) => {
       if (i) children.push({ type: "LineBreak" });
-      if (piece.node.type !== "Text") context.say(`a ${piece.node.type === "List" ? "list" : "heading"} in a table cell, which a TableCell doesn't hold: its words are lines of the cell`);
+      if (piece.node.type !== "Text") context.say(`a ${piece.node.type === "List" ? "list" : "heading"} in a table cell, which a TableCell doesn't hold: its words are lines of the cell`, "builder/written-otherwise");
       children.push(...words(piece.node));
     });
     const line = first.lineHeight;
@@ -296,7 +301,7 @@ export function readTable(values: Values, context: Context): Node[] {
   const total = columns.reduce((sum, w) => sum + w, 0) || 1;
   // (Shares are written to a hundredth: any larger difference is a column's own width.)
   if (columns.some((w) => Math.abs(w - columns[0]) > 0.01) || (columns.length > 0 && columns.every((w) => w === 0))) {
-    if (firsts.some((first) => !first)) context.say("a column with no cell of its own (every cell in it is across columns) has no width of its own in a Table: it shares what's left");
+    if (firsts.some((first) => !first)) context.say("a column with no cell of its own (every cell in it is across columns) has no width of its own in a Table: it shares what's left", "builder/written-otherwise");
     firsts.forEach((first, column) => {
       if (!first) return;
       const [r, c] = first;
@@ -317,7 +322,7 @@ export function readTable(values: Values, context: Context): Node[] {
   const edge = (cells: Node["children"], side: string) => (cells ?? []).some((cell) => typeof cell !== "string" && obj(cell.style?.border)[side] !== undefined);
   const edges: Record<string, Node["children"]> = { top: children[0]?.children, bottom: children[children.length - 1]?.children, left: children.flatMap((row) => (row.children ?? []).slice(0, 1)), right: children.flatMap((row) => (row.children ?? []).slice(-1)) };
   if (context.mode !== "email" && lined && hiddenStyle.borderCollapse !== "separate" && Object.keys(edges).some((side) => frame[side] !== undefined && edge(edges[side], side))) {
-    context.say("the border around it and the lines of its cells at its edges are two lines in the builder's table, one in a Table whose borders collapse");
+    context.say("the border around it and the lines of its cells at its edges are two lines in the builder's table, one in a Table whose borders collapse", "builder/written-otherwise");
   }
   const style = defined({
     ...own,
@@ -327,7 +332,7 @@ export function readTable(values: Values, context: Context): Node[] {
     borderCollapse: lined ? "collapse" : undefined,
     ...hiddenStyle,
   });
-  const node = make("Table", { id: givenId(values), props: hidden.props, style, mobile: hidden.mobile, children });
+  const node = make("Table", { id: context.id(values), props: hidden.props, style, mobile: hidden.mobile, children });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 

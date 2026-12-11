@@ -107,6 +107,24 @@ describe("web HTML", () => {
     expect(() => web(page([]), { classPrefix: "1x" })).toThrow(/class prefix/);
   });
 
+  it("keeps a Link's class of its own beside its hover and hiding classes, as a Button's", () => {
+    const { head, body } = web(page([{ type: "Text", children: [{ type: "Link", props: { href: "https://example.com", attrs: { class: "cta" } }, hover: { color: "#00ff00" }, hidden: { mobile: true }, children: ["Go"] }] }]));
+    const classes = /<a [^>]*class="([^"]+)"/.exec(body)![1].split(" ");
+    expect(classes).toContain("cta");
+    expect(classes.filter((name) => head.includes(`.${name}:hover,.${name}:focus-visible{color:#0f0!important}`))).toHaveLength(1);
+    expect(classes.filter((name) => head.includes(`.${name}{display:none!important}`))).toHaveLength(1);
+  });
+
+  it("hides an Svg's shape where it's hidden: on phones, on desktop, or on both", () => {
+    const shape = (hidden?: Record<string, boolean>) => ({ type: "Rect", props: { width: 10, height: 10 }, style: { fill: "#ff0000" }, ...(hidden ? { hidden } : {}) });
+    const { head, body } = web(page([{ type: "Svg", props: { width: 40, height: 10 }, children: [shape(), shape({ mobile: true }), shape({ desktop: true }), shape({ mobile: true, desktop: true })] }]));
+    const rects = [...body.matchAll(/<rect [^>]*>/g)].map((m) => /class="([^"]+)"/.exec(m[0])?.[1].split(" ") ?? []);
+    const onPhones = (name: string) => new RegExp(`@media \\(max-width: 480px\\)\\{[^@]*\\.${name}\\{display:none!important\\}`).test(head);
+    const onDesktop = (name: string) => head.includes(`@media (min-width: 481px){.${name}{display:none!important}}`);
+    const hidden = (names: string[]) => [names.some(onPhones) && "phones", names.some(onDesktop) && "desktop"].filter(Boolean).join(" ");
+    expect(rects.map(hidden)).toEqual(["", "phones", "desktop", "phones desktop"]);
+  });
+
   it("is on a phone where a wider page is when it's drawn as part of one (phoneBelow), and fills the window there past its width", () => {
     const words = [{ type: "Text", hidden: { mobile: true }, mobile: { fontSize: 20 }, children: ["Words"] }];
     const part = (children: unknown[], width: number) => ({ root: { type: "Page", props: { width, breakpoints: { mobile: 360 } }, children } });
@@ -353,6 +371,9 @@ describe("web HTML", () => {
       ])
     );
     expect(body).toContain('<p dir="rtl" style="margin:0;text-align:right">E=mc<sup style="line-height:0">2</sup></p>');
+    // A line height it sets, it keeps.
+    const own = web(page([{ type: "Text", children: ["E=mc", { type: "Span", style: { verticalAlign: "super", lineHeight: 1.2 }, children: ["2"] }] }])).body;
+    expect(own).toContain('E=mc<sup style="line-height:1.2">2</sup>');
     expect(body).toContain('<a href="https://example.com" title="Go" aria-label="Go to the shop" style=');
   });
 
@@ -519,6 +540,46 @@ describe("web HTML", () => {
     const { body, text } = web(page([{ type: "Html", props: { html: "<p>Sale <b>now</b></p>" } }, { type: "Html", id: "own", props: { html: "<hr>", text: "Our own words" } }]));
     expect(body).toContain('<div><p>Sale <b>now</b></p></div><div id="own"><hr></div>');
     expect(text).toBe("Sale now\n\nOur own words");
+  });
+
+  it("closes what an Html block's markup leaves open at its end, so what follows isn't in it", () => {
+    // In a Column, so that closing what the browser already closed would close the Column, and what follows it.
+    const at = (markup: string) => web(page([{ type: "Column", id: "column", children: [{ type: "Html", id: "raw", props: { html: markup } }, { type: "Text", id: "after", children: ["After"] }] }])).body;
+    const cases: Array<[string, string]> = [
+      ['<b id="in">open', '<b id="in">open</b>'],
+      ["<div><table><tr><td>cell", "<div><table><tr><td>cell</table></div>"],
+      ["<!-- a note", "<!-- a note-->"],
+      ["<style>p { color: red }", "<style>p { color: red }</style>"],
+      ['Text <b class="x', "Text "],
+      ["<a href=/x title=it's>link", "<a href=/x title=it's>link</a>"],
+      // What the browser closes itself, and what's open in it, isn't closed again: a list item's end tag, the next
+      // item or cell, a comment's `--!>`, an HTML tag in an SVG.
+      ["<ul><li><div>hello</li>", "<ul><li><div>hello</li></ul>"],
+      ["<ul><li><div>a<li>b", "<ul><li><div>a<li>b</ul>"],
+      ["<table><tr><td><div>a<td>b", "<table><tr><td><div>a<td>b</table>"],
+      ["<table><tr><td>a<tr><td><div>b", "<table><tr><td>a<tr><td><div>b</div></table>"],
+      ["<!-- a --!><b>x", "<!-- a --!><b>x</b>"],
+      ["<svg><g><div>x", "<svg><g><div>x</div>"],
+      // A button closes the button it's in, a select ignores a div, and a desc in MathML holds no HTML.
+      ["<button><svg><div/><button>Label", "<button><svg><div/><button>Label</button>"],
+      ["<select><option>a<div>b", "<select><option>a<div>b</select>"],
+      ["<math><desc><div>x", "<math><desc><div>x</div>"],
+    ];
+    for (const [markup, written] of cases) {
+      const body = at(markup);
+      expect(body).toContain(`<div id="raw">${written}</div>`);
+      const document = new JSDOM(body).window.document;
+      const after = document.getElementById("after");
+      expect([markup, document.getElementById("raw")?.parentElement?.id, after?.parentElement?.id]).toEqual([markup, "column", "column"]);
+      expect(after!.innerHTML).toBe("After");
+    }
+    // Markup with nothing left open is written as it is: what HTML closes itself (a paragraph, a list item, a cell),
+    // void and self-closed elements, empty comments, a quote in a quoted value, a quote in an unquoted one, a
+    // heading's end tag past MathML, a select in a select, and a textarea's text that only looks like its end tag.
+    // So is markup with a stray end tag that closes what holds the block: closing more wouldn't put it back.
+    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>', "<h1><div><math><desc></h2>", "<select><a><div/><select>", '<textarea>Hello</textarea x=">World</textarea>', "</div><div><pre>x"]) {
+      expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
+    }
   });
 
   it("writes a Row's direction and a line height of the font's own", () => {

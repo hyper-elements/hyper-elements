@@ -104,6 +104,14 @@ describe("email HTML", () => {
     expect(outlookOnly(body)).toBe('<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" align="center"><tr><td></td></tr></table>');
   });
 
+  it("keeps a link's class of its own beside its hiding and hover classes", () => {
+    const { head, body } = render(email([{ type: "Text", children: [{ type: "Link", props: { href: "https://example.com", attrs: { class: "cta" } }, hover: { color: "#00ff00" }, hidden: { mobile: true }, children: ["Go"] }] }]));
+    const classes = /<a [^>]*class="([^"]+)"/.exec(body)![1].split(" ");
+    expect(classes).toContain("cta");
+    expect(classes.filter((name) => head.includes(`.${name}:hover,.${name}:focus-visible{color:#0f0!important}`))).toHaveLength(1);
+    expect(classes.filter((name) => head.includes(`.${name}{display:none!important}`))).toHaveLength(1);
+  });
+
   it("writes a button as a table: its colors on the cell, its padding on the link and as Outlook's cell padding", () => {
     const { body, head } = render(
       email([
@@ -390,6 +398,16 @@ describe("email HTML", () => {
   it("raises and lowers text as <sup> and <sub>, without pushing its line apart", () => {
     const { body } = render(email([{ type: "Text", children: ["Brand", { type: "Span", style: { verticalAlign: "super" }, children: ["®"] }, " H", { type: "Span", style: { verticalAlign: "sub" }, children: ["2"] }, "O"] }]));
     expect(body).toContain('>Brand<sup style="line-height:0">®</sup> H<sub style="line-height:0">2</sub>O</p>');
+  });
+
+  it("keeps a line height a raised or lowered Span sets, there or on phones, in px exactly as a Span's own is", () => {
+    const run = (style: Record<string, unknown>, text: string, mobile?: Record<string, unknown>) => ({ type: "Span", style, ...(mobile ? { mobile } : {}), children: [text] });
+    const { body, head } = render(email([{ type: "Text", style: { lineHeight: 1.5 }, children: ["A", run({ verticalAlign: "super", lineHeight: 1.2 }, "1"), "B", run({ verticalAlign: "sub" }, "2", { lineHeight: "20px" }), "C", run({ lineHeight: "30px" }, "3")] }]));
+    expect(body).toContain('A<sup style="line-height:19.2px;mso-line-height-rule:exactly">1</sup>B');
+    // None of its own on desktops: none there, its own on phones.
+    const lowered = /<sub class="(e[0-9a-z]{5})" style="line-height:0">2<\/sub>/.exec(body)![1];
+    expect(head).toContain(`.${lowered}{line-height:20px!important}`);
+    expect(body).toContain('C<span style="line-height:30px;mso-line-height-rule:exactly">3</span>');
   });
 
   it("writes a link's, a button's and an image's title and aria-label", () => {
@@ -919,6 +937,11 @@ describe("email HTML", () => {
     it("is in the template's text size in a stacking Row's cell, whose own is 0", () => {
       const { body } = render(email([{ type: "Row", children: [{ type: "Column", children: [block("<a>One</a> <a>Two</a>")] }] }], { style: { fontSize: 14 } }));
       expect(body).toMatch(/<div style="[^"]*;font-size:14px"><a>One<\/a> <a>Two<\/a><\/div>/);
+    });
+
+    it("closes what its markup leaves open at its end, as on a page", () => {
+      const { body } = render(email([block('<a href="https://example.com"><b>Buy'), { type: "Text", children: ["After"] }]));
+      expect(body).toMatch(/<div style="[^"]*"><a href="https:\/\/example\.com"><b>Buy<\/b><\/a><\/div>/);
     });
 
     it("keeps its id, and is hidden where it's hidden", () => {

@@ -423,7 +423,7 @@ describe("an edit this adapter's review found lost", () => {
   const richText = (runs: Array<{ text: string; format?: number }>, inline = false) =>
     JSON.stringify({ root: { type: "root", version: 1, children: [{ type: "paragraph", version: 1, format: "", indent: 0, direction: "ltr", ...(inline ? { isInlineTool: true } : {}), children: runs.map(({ text, format = 0 }) => ({ type: "text", version: 1, text, format, style: "", mode: "normal", detail: 0 })) }] } });
 
-  it("reads a paragraph's, a heading's and a button's rich text (textJson), as the builder's exporter does, not the older text beside it", () => {
+  it("reads a paragraph's rich text (textJson), as the builder's exporter does, not the older text beside it, and a heading's and a button's text where their rich text holds other words, as the editor shows them", () => {
     const design = designOf(
       <Email>
         <Text>Old text</Text>
@@ -438,6 +438,8 @@ describe("an edit this adapter's review found lost", () => {
     paragraph.values.textJson = richText([{ text: "Total: " }, { text: "123", format: 1 }]);
     heading.values.textJson = richText([{ text: "New title" }], true);
     button.values.textJson = richText([{ text: "New label" }], true);
+    // A heading's or a button's `text` its rich text isn't the export of is what the editor shows: it drops that rich
+    // text when it loads the design.
     // A text (the older tool) is written from its `text`, which the builder's editor writes from its rich text when it
     // saves the design: its rich text is read only where it has no `text`.
     text.values.textJson = richText([{ text: "Rich words" }]);
@@ -445,14 +447,17 @@ describe("an edit this adapter's review found lost", () => {
     expect(back.report).toEqual([]);
     const [p, h, b, t] = tree(back.element).children as Node[];
     expect(p.children).toEqual(["Total: ", { type: "Span", style: { fontWeight: 700 }, children: ["123"] }]);
-    expect(h.children).toEqual(["New title"]);
-    expect((b.type === "Button" ? b : (b.children![0] as Node)).children).toEqual(["New label"]);
+    expect(h.children).toEqual(["Old title"]);
+    expect((b.type === "Button" ? b : (b.children![0] as Node)).children).toEqual(["Old label"]);
     expect(t.children).toEqual(["Old words"]);
     delete text.values.text;
-    expect((tree(fromDesign(design).element).children as Node[])[3].children).toEqual(["Rich words"]);
+    delete heading.values.text;
+    const [, h2, , t2] = tree(fromDesign(design).element).children as Node[];
+    expect(t2.children).toEqual(["Rich words"]);
+    expect(h2.children).toEqual(["New title"]);
   });
 
-  it("reads a link in every shape today's writers read: its URL in attrs, an email's", () => {
+  it("reads a link in every shape today's writers read: its URL in attrs, an email's and a phone's filled in from their values", () => {
     const design = designOf(
       <Email>
         <Button href="https://x.test">Go</Button>
@@ -471,8 +476,8 @@ describe("an edit this adapter's review found lost", () => {
     expect(back.report).toEqual([]);
     const [b, i, m] = tree(back.element).children as Node[];
     expect((b.type === "Button" ? b : (b.children![0] as Node)).props).toEqual({ href: { href: "https://x.test/attrs", target: "_blank" } });
-    expect((i.type === "Link" ? i : (i.children![0] as Node)).props).toEqual({ href: "mailto:{{email}}?subject={{subject}}&body={{body}}" });
-    expect((m.type === "Menu" ? m : (m.children![0] as Node)).props).toEqual({ items: [{ text: "Docs", href: "tel:{{phone}}" }] });
+    expect((i.type === "Link" ? i : (i.children![0] as Node)).props).toEqual({ href: "mailto:a@b.test?subject=Hi" });
+    expect((m.type === "Menu" ? m : (m.children![0] as Node)).props).toEqual({ items: [{ text: "Docs", href: "tel:+15551234" }] });
   });
 
   it("says a link that holds what a link in Elements can't (a click handler), and isn't empty", () => {
@@ -520,7 +525,7 @@ describe("an edit this adapter's review found lost", () => {
     expect(JSON.stringify(tree(back.element))).not.toContain('"textAlign":"right"');
   });
 
-  it("reads a text's own link style (its links' color and underline), and says a hover style a page draws", () => {
+  it("reads a text's own link style (its links' color and underline), and their hover where it's another", () => {
     const { design, values } = one(
       <Email>
         <Text>Hello</Text>
@@ -532,7 +537,12 @@ describe("an edit this adapter's review found lost", () => {
     expect(back.report).toEqual([]);
     expect((tree(back.element).children as Node[])[0].children).toEqual(["See ", { type: "Link", props: { href: "https://x.test" }, style: { color: "#aabbcc", textDecoration: "none" }, children: ["help"] }]);
     values.linkStyle.linkHoverColor = "#000000";
-    expect(fromDesign(design, { displayMode: "web" }).report).toEqual([expect.stringContaining("its links' hover style, which a page draws, has no place")]);
+    values.linkStyle.linkHoverUnderline = true;
+    for (const displayMode of ["email", "web"] as const) {
+      const hovered = fromDesign(design, { displayMode });
+      expect(hovered.report).toEqual([]);
+      expect((tree(hovered.element).children as Node[])[0].children![1]).toMatchObject({ type: "Link", hover: { color: "#000000", textDecoration: "underline" } });
+    }
   });
 
   it("says each value the builder draws that the template doesn't hold, and nothing for one that draws nothing", () => {
@@ -548,9 +558,9 @@ describe("an edit this adapter's review found lost", () => {
     const row = (design: any) => design.body.rows[0].values;
     const block = (design: any) => design.body.rows[0].columns[0].contents[0].values;
     expect(said((d) => (row(d).backgroundImage = { url: "https://x.test/bg.png", fullWidth: true, repeat: "no-repeat", size: "cover", position: "center" }))).toEqual(["rows[0]: its background image isn't one Elements draws: left out"]);
-    expect(said((d) => (row(d).anchor = "section-1"))).toEqual(["rows[0]: its anchor isn't read: links to it go nowhere"]);
     expect(said((d) => (row(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]: its display condition.*shown to everyone$/)]);
     expect(said((d) => (block(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]\.columns\[0\]\.contents\[0\]: its display condition/)]);
+    expect(said((d) => (block(d)._languages = { fr: { text: "<p>Bonjour</p>", textJson: "{}" }, "pt-BR": { text: "<p>Olá</p>" } }))).toEqual(["rows[0].columns[0].contents[0]: its translations (fr, pt-BR) aren't read: only its own text is"]);
     expect(said((d) => (d.body.values.contentAlign = "left"))).toEqual(["body: its content alignment isn't one Elements' root takes: its content is centered"]);
     expect(said((d) => (d.body.values.backgroundImage = { url: "https://x.test/bg.png" }), "web")).toEqual(["body: its background image isn't one Elements draws: left out"]);
     expect(said((d) => (d.body.values.linkStyle = { body: true, linkColor: "#ff0000", linkHoverColor: "#ff0000", linkUnderline: false, linkHoverUnderline: false }))).toEqual(["body: its link style, the body's own, isn't one Elements draws for every link: left out"]);
@@ -598,10 +608,16 @@ describe("an edit this adapter's review found lost", () => {
     values.text = '<p style="margin:100px 0">First</p><p style="margin:100px 0">Second</p><p>Third</p>';
     const back = fromDesign(design);
     expect(back.report).toEqual([]);
+    // One block, its paragraphs in it: a Column, as the builder's one text tool.
     expect(tree(back.element).children).toEqual([
-      { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["First"] },
-      { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Second"] },
-      { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Third"] },
+      {
+        type: "Column",
+        children: [
+          { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["First"] },
+          { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Second"] },
+          { type: "Text", style: { padding: { top: 100, right: 0, bottom: 0, left: 0 } }, children: ["Third"] },
+        ],
+      },
     ]);
   });
 });

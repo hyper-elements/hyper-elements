@@ -22,6 +22,15 @@ export const gapOf = (node: ResolvedNode) => (typeof node.style.gap === "number"
 /** A box with a look of its own: a Column that can't fold into the blocks around it. */
 const BOX = ["backgroundColor", "border", "borderRadius", "width", "minWidth", "maxWidth", "height", "overflow", "justifyContent"];
 export const hasBox = (node: Node) => BOX.some((key) => node.style?.[key] !== undefined) || Boolean(node.hidden);
+/** Only a padding and a gap, on phones too (an id, its first block's), and blocks in it (no Column or Section): nothing a stack of its blocks can lose. */
+export function wrapsBlocks(node: Node): boolean {
+  const inside = (node.children ?? []).filter((child): child is Node => typeof child !== "string");
+  const spacing = (style: Record<string, unknown> | undefined) => Object.keys(style ?? {}).every((key) => key === "padding" || key === "gap");
+  const values = spacing(node.mobile) && spacing(node.style);
+  return values && inside.length > 0 && !inside.some((child) => child.type === "Column" || child.type === "Section");
+}
+/** A box of a row of its own: one with a box's style, or hidden, unless it's a hidden Column only around blocks (tools.ts: its blocks, each hidden). */
+export const boxesRow = (node: Node) => BOX.some((key) => node.style?.[key] !== undefined) || (Boolean(node.hidden) && !(node.type === "Column" && wrapsBlocks(node)));
 /** A border of lines above and below only: what a Divider draws, in a row of its own (raise.ts), not a column's border. */
 export const linesOf = (border: unknown): { top?: Json; bottom?: Json } | undefined => {
   const lines = border as Record<string, Json> | undefined;

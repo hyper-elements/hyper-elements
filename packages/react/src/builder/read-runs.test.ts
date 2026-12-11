@@ -68,7 +68,8 @@ describe("parseRuns()", () => {
     expect(left("<p>One</p><p>Two</p>")).toEqual(["a <p> with the browser's margins", "a <p> with the browser's margins"]);
     expect(left('<p style="margin-top: 0">One</p>')).toEqual(["a <p> with the browser's margins"]);
     expect(left('<p style="margin: 0">One</p>\n<p style="margin: 0">Two</p>')).toEqual(["white space between paragraphs"]);
-    expect(left('<a href="https://example.com" target="_parent">Open</a>')).toEqual(['a link opening in "_parent"']);
+    expect(left('<a href="https://example.com" target="frame">Open</a>')).toEqual(['a link opening in "frame"']);
+    expect(left('<a href="https://example.com" target="_parent">Open</a><a href="https://example.com" target="_top">Open</a>')).toEqual([]);
     expect(left('<a href="https://example.com" rel="nofollow">Open</a>')).toHaveLength(1);
     expect(left('<a href="https://example.com/?a=1&b=2">Open</a>')).toEqual([]);
     expect(left('<a href="https://example.com/?a=1&copy=2">Open</a>')).toEqual(["an entity without its semicolon"]);
@@ -109,13 +110,25 @@ describe("parseRuns()", () => {
     expect(parseRuns("a<br><br>").children).toEqual(["a", { type: "LineBreak" }]);
   });
 
-  it("drops, for the builder, a link's rel of noopener and noreferrer only (in any order or case), and fails closed on any other", () => {
+  it("drops, for the builder, a link's rel of noopener and noreferrer only (in any order or case), and keeps any other in its attrs", () => {
     const link = (rel: string, options = { builder: true }) => parseRuns(`<a href="https://x.test" target="_blank" rel="${rel}">x</a>`, options);
     for (const rel of ["noopener", "noreferrer", "noopener noreferrer", " NoReferrer\t noopener "]) {
       expect(link(rel)).toEqual({ children: [{ type: "Link", props: { href: { href: "https://x.test", target: "_blank" } }, children: ["x"] }], left: [] });
     }
-    for (const rel of ["nofollow", "noopener nofollow", "sponsored", "ugc", "", "noopener,noreferrer"]) expect(link(rel).left).toEqual(["a link with no href, or with attributes a Link doesn't take"]);
+    for (const rel of ["nofollow", "noopener nofollow", "sponsored", "ugc", "", "noopener,noreferrer"]) {
+      expect(link(rel)).toEqual({ children: [{ type: "Link", props: { href: { href: "https://x.test", target: "_blank" }, attrs: { rel } }, children: ["x"] }], left: [] });
+    }
     // Without the option, as legacy is read, any rel fails closed.
     expect(link("noopener", { builder: false }).left).toEqual(["a link with no href, or with attributes a Link doesn't take"]);
+    // On a link opening in its frame's parent or the whole window, it's kept: Elements writes no rel there.
+    for (const target of ["_parent", "_top"]) {
+      const kept = parseRuns(`<a href="https://x.test" target="${target}" rel="noreferrer">x</a>`, { builder: true });
+      expect(kept).toEqual({ children: [{ type: "Link", props: { href: { href: "https://x.test", target }, attrs: { rel: "noreferrer" } }, children: ["x"] }], left: [] });
+    }
+  });
+
+  it("reads, for the builder, a run's line height, but none of 0: a line height is more than 0", () => {
+    expect(parseRuns('<span style="line-height: 24px">x</span>', { builder: true })).toEqual({ children: [{ type: "Span", style: { lineHeight: "24px" }, children: ["x"] }], left: [] });
+    for (const zero of ["0px", "0%", "0.0px", "0"]) expect(parseRuns(`<span style="line-height: ${zero}">x</span>`, { builder: true }).left).toEqual([`line-height: ${zero}`]);
   });
 });

@@ -1,16 +1,19 @@
 /** An Svg as inline SVG, and its shapes as SVG's: "transparent" paint as SVG's none. */
 import type { ResolvedNode } from "../../resolve";
 import { h } from "../jsx";
+import { hidingClasses } from "./styles";
 import { isNode, type Component } from "./context";
 import { box } from "./layout";
 
 const paint = (value: unknown) => (value === "transparent" ? "none" : (value as string | undefined));
 
-/** A shape's attributes: its props, and how it's painted. */
+/** A shape's attributes: its props, how it's painted, and where it's hidden (on phones, on desktop or on both). */
 export function shapeAttributes(node: ResolvedNode): Record<string, string | number | undefined> {
   const { style, props } = node;
+  const hiding = hidingClasses(node.hidden);
   return {
     ...(props as Record<string, string | number | undefined>),
+    class: hiding.length ? hiding.join(" ") : undefined,
     fill: paint(style.fill),
     stroke: paint(style.stroke),
     "stroke-width": style.strokeWidth as number | undefined,

@@ -6,9 +6,10 @@
  * What isn't read exactly is said in `left`, and the block is kept as its markup.
  */
 import type { Child, Json, Node } from "@hyper-elements/core";
-import { parseRuns, type Run } from "./read-runs";
+import type { Context } from "./reading";
+import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
-import { textJsonHtml } from "./text-json";
+import { textJsonHtml, type TagLabels } from "./text-json";
 
 export interface TextPart {
   /** A Text's runs, or a List. */
@@ -17,6 +18,8 @@ export interface TextPart {
   margin: { top: number; bottom: number };
   /** A paragraph's indent (its `padding-inline-start`), in px. */
   indent?: number;
+  /** Where the text has blocks: the block's markup, and what of it no element holds (its share of `left`). */
+  block?: { html: string; left: string[] };
 }
 
 const TAG = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(\/?)\s*>/g;
@@ -48,6 +51,20 @@ export function withParagraphMargin(html: string, css: string): string {
     if (!own[1] || declarations(styleOf(attrs)).margin !== undefined) return piece;
     const at = own.index + own[0].length;
     return `<p${attrs.slice(0, at)}${css};${attrs.slice(at)}>`;
+  });
+}
+
+/**
+ * A block's markup (a paragraph, heading or list, its tag first) with no margins of its own: `margin:0` last in its
+ * style, after what it gives itself. For a block read as an Html block of its own, whose margins are already the space
+ * around it. A style without quotes is left as it is (its editor writes none).
+ */
+export function withoutOwnMargin(html: string): string {
+  return html.replace(new RegExp(`^<(p|ul|ol|h[1-6])(?=[\\s/>])(${ATTRIBUTES})>`, "i"), (tag, name: string, attrs: string) => {
+    const own = /(?:^|[\s/])style\s*=\s*(["'])/i.exec(attrs);
+    if (!own) return /(?:^|[\s/])style\s*=/i.test(attrs) ? tag : `<${name} style="margin:0"${attrs}>`;
+    const end = attrs.indexOf(own[1], own.index + own[0].length);
+    return `<${name}${attrs.slice(0, end)};margin:0${attrs.slice(end)}>`;
   });
 }
 
@@ -85,17 +102,20 @@ function margins(d: Record<string, string>, given: number, fontSize: number): { 
   return out;
 }
 
-/** Text with merge tags (`{{name}}`) as MergeTags; a Document's page tokens as PageNumbers, where `pages`. */
-export function mergeTags(runs: Run[], pages: boolean): Child[] {
+/**
+ * Text with merge tags (`{{name}}`) as MergeTags, each with its label and sample from `tags` (the editor's, by name); a
+ * Document's page tokens as PageNumbers, where `pages`.
+ */
+export function mergeTags(runs: Run[], pages: boolean, tags: Record<string, TagLabels> = {}): Child[] {
   return runs.flatMap((run): Child[] => {
-    if (typeof run !== "string") return [{ ...(run as Node), ...(run.children ? { children: mergeTags(run.children, pages) } : {}) }];
+    if (typeof run !== "string") return [{ ...(run as Node), ...(run.children ? { children: mergeTags(run.children, pages, tags) } : {}) }];
     const out: Child[] = [];
     let last = 0;
     for (const match of run.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)) {
       if (match.index! > last) out.push(run.slice(last, match.index));
       const name = match[1];
       if (pages && (name === "page_number" || name === "page_count")) out.push({ type: "PageNumber", ...(name === "page_count" ? { props: { total: true } } : {}) });
-      else out.push({ type: "MergeTag", props: { name } });
+      else out.push({ type: "MergeTag", props: { name, ...(Object.hasOwn(tags, name) ? tags[name] : {}) } });
       last = match.index! + match[0].length;
     }
     if (last < run.length) out.push(run.slice(last));
@@ -116,19 +136,40 @@ export type TextToolName = "text" | "paragraph" | "heading" | "button";
 export function richText(values: Record<string, unknown>, tool: TextToolName, dir: string): RichText {
   const text = typeof values.text === "string" ? values.text : undefined;
   if (typeof values.textJson !== "string" || (tool === "text" && text)) return { html: text ?? "" };
-  const { html, unread } = textJsonHtml(values.textJson);
+  const { html, unread, lost, tags } = textJsonHtml(values.textJson);
+  const kept = lost.length ? { lost } : {};
+  const labeled = Object.keys(tags).length ? { tags } : {};
   // A node the editor saves that isn't read is never dropped: its `text` (the editor's own export of it), else its
   // markup as written, without that node.
   const nodes = unread.join(", ");
-  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read` };
-  return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}) };
+  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...(Object.keys(tags).length ? { lost: [...lost, "its merge tags' labels and samples, which its text doesn't hold"] } : kept) };
+  // A heading's or a button's text its rich text doesn't hold is what the editor shows: on loading a design it drops
+  // rich text its `text` isn't the export of (one an older editor changed, or rich text it never wrote).
+  if ((tool === "heading" || tool === "button") && text !== undefined && wordsOf(text) !== wordsOf(html)) return { html: text };
+  return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept, ...labeled };
 }
+
+/**
+ * Markup's words, without its tags, entities or white space: what the editor's export of rich text and Elements' own
+ * share, though their markup differs. (The editor compares its own export with `text` whole.)
+ */
+export const wordsOf = (html: string) => decode(html.replace(/<[^>]*>/g, ""), []).replace(/\s+/g, "");
 
 /** A tool's text as HTML, what's said about it, and why it's kept as markup, where it is. */
 export interface RichText {
   html: string;
   said?: string;
   markup?: string;
+  /** What its rich text holds that Elements doesn't, left out. */
+  lost?: string[];
+  /** Its merge tags' labels and samples, by name, for their MergeTags. */
+  tags?: Record<string, TagLabels>;
+}
+
+/** Says what's said of a tool's text, and what of its rich text is left out. */
+export function sayRichText(rich: RichText, say: Context["say"]): void {
+  if (rich.said) say(rich.said, "builder/written-otherwise");
+  if (rich.lost?.length) say(`${rich.lost.join("; ")}: left out`);
 }
 
 /** Spans each holding a line in the block's direction, their words in a row (as inline spans are drawn); the HTML as it is otherwise. */
@@ -164,26 +205,33 @@ export function tooDeep(html: string): boolean {
 
 /** Whether the HTML has blocks of its own (a `<p>`, a list) rather than lines. */
 const blocky = (html: string) => /<\s*(p|ul|ol|h[1-6])\b/i.test(html);
-const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start"]);
+const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "background-color"]);
 
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
- * one: its line height without a unit the multiple CSS makes it, and its font size (px) its own.
+ * one: its line height without a unit the multiple CSS makes it, and its font size (px) its own. `images` reads an image
+ * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels> } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
-  const runs = (inner: string, bold = weight): Child[] => {
-    const read = parseRuns(inner, { weight: bold, links, builder: true });
+  const runs = (inner: string, bold = weight, image = false): Child[] => {
+    const read = parseRuns(inner, { weight: bold, links, builder: true, images: images && image });
     left.push(...read.left);
-    return mergeTags(read.children, pages);
+    return mergeTags(read.children, pages, tags);
   };
   const NONE = { top: 0, bottom: 0 };
-  if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html) }, margin: NONE }], left };
+  if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
   const parts: TextPart[] = [];
   let inline = "";
+  /** A block read from its markup, with what of it isn't read. */
+  const read = (markup: string, part: () => TextPart | undefined) => {
+    const from = left.length;
+    const got = part();
+    if (got) parts.push({ ...got, block: { html: markup, left: left.slice(from) } });
+  };
   const flush = () => {
-    if (inline.trim()) parts.push({ node: { type: "Text", children: runs(inline) }, margin: NONE });
+    if (inline.trim()) read(inline, () => ({ node: { type: "Text", children: runs(inline, weight, true) }, margin: NONE }));
     inline = "";
   };
   // The top level: `<p>`s, headings and lists as blocks, what's between them as lines.
@@ -200,11 +248,10 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     }
     const inner = html.slice(match.index! + match[0].length, end.start);
     flush();
-    if (tag === "p") {
-      const part = readParagraph(match[3], inner, runs, fontSize, left, cell);
-      if (part) parts.push(part);
-    } else if (tag[0] === "h") parts.push(readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
-    else parts.push(readList(tag, match[3], inner, runs, fontSize, left));
+    const markup = html.slice(match.index!, end.end);
+    if (tag === "p") read(markup, () => readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell));
+    else if (tag[0] === "h") read(markup, () => readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
+    else read(markup, () => readList(tag, match[3], inner, runs, fontSize, left));
     at = end.end;
   }
   inline += html.slice(at);
@@ -251,10 +298,12 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
   return { node: { type: "Heading", props: { level, ...(dir ? { dir } : {}) }, style: css, children: runs(inner, weight ?? 700) }, margin: margin ?? { top: 0, bottom: 0 } };
 }
 
-/** A `<p>` as a Text: its line height, alignment, direction and indent its own, its margins none but its style's. */
+/** A `<p>` as a Text: its line height, alignment, direction, indent and background its own, its margins none but its style's. */
 function readParagraph(attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], cell = false): TextPart | undefined {
   const d = declarations(styleOf(attrs));
   const own: Record<string, Json> = {};
+  // `!important` makes an earlier declaration win over a later one of its name, which `d` doesn't know: it stays markup.
+  if (/!\s*important/i.test(styleOf(attrs))) left.push("a paragraph's style with !important");
   if (d["line-height"] !== undefined) {
     const height = /^(\d*\.?\d+)%$/.exec(d["line-height"]);
     if (height) own.lineHeight = Number(height[1]) / 100;
@@ -268,6 +317,10 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
     else left.push(`a paragraph's font size ${d["font-size"]}`);
   }
   if (d["text-align"] !== undefined) own.textAlign = d["text-align"];
+  // Its background, which its editor draws behind its words and indent (its margins and its block's padding outside).
+  // (None, or a transparent one, is no background.)
+  const background = color(d["background-color"]);
+  if (background) own.backgroundColor = background;
   const indent = d["padding-inline-start"] === undefined ? 0 : length(d["padding-inline-start"], fontSize);
   if (indent === undefined) left.push(`a paragraph's indent ${d["padding-inline-start"]}`);
   const margin = margins(d, 0, fontSize);

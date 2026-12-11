@@ -91,18 +91,16 @@ describe("text as the builder's editors write it", () => {
   // with its line height and no margins: the builder's export resets them, `p { margin: 0 }`).
   const padding = (top: number, bottom: number, left = 10) => ({ top, right: 10, bottom, left });
   const line = (children: Node["children"], top: number, bottom: number, style: Record<string, unknown> = {}, left = 10): Node => ({ type: "Text", style: { fontSize: 14, lineHeight: 1.4, ...style, padding: padding(top, bottom, left) } as never, children });
+  // A text of several paragraphs: one Column, its padding the block's, each paragraph in it with its own spacing.
+  const tool = (children: Node[]): Node => ({ type: "Column", style: { padding: padding(10, 10) }, children });
+  const part = (children: Node["children"], style: Record<string, unknown> = {}, indent = 0): Node => ({ type: "Text", style: { fontSize: 14, lineHeight: 1.4, ...style, ...(indent ? { padding: { top: 0, right: 0, bottom: 0, left: indent } } : {}) } as never, children });
 
-  it("reads each paragraph as a Text, spaced as the builder spaces them: by their margins, none unless their own", () => {
+  it("reads each paragraph as a Text, spaced as the builder spaces them: by their margins, none unless their own, in one Column", () => {
     const back = fromDesign(fixture("paragraphs.builder-editor"));
     expect(back.report).toEqual([]);
-    expect((tree(back.element).children as Node[]).slice(0, 7)).toEqual([
-      line(["First line"], 10, 0),
-      line([{ type: "Span", style: { fontWeight: 700 }, children: ["Second"] }, " line"], 0, 0, { textAlign: "center" }),
-      line(["\u200b"], 0, 0),
-      line(["Indented"], 0, 10, {}, 50),
-      line(["One"], 10, 0),
-      line(["\u00a0"], 0, 0),
-      line(["Two"], 0, 10),
+    expect((tree(back.element).children as Node[]).slice(0, 2)).toEqual([
+      tool([part(["First line"]), part([{ type: "Span", style: { fontWeight: 700 }, children: ["Second"] }, " line"], { textAlign: "center" }), part(["\u200b"]), part(["Indented"], {}, 40)]),
+      tool([part(["One"]), part(["\u00a0"]), part(["Two"])]),
     ]);
   });
 
@@ -114,7 +112,7 @@ describe("text as the builder's editors write it", () => {
     expect(generateHtmlFromTextJson(textJson)).toContain('<a href="https://x.test/guide" target="_blank" rel="noopener noreferrer">guide</a>');
     const back = fromDesign(design);
     expect(back.report).toEqual([]);
-    const text = (tree(back.element).children as Node[])[7];
+    const text = (tree(back.element).children as Node[])[2];
     expect(text).toEqual(
       line(["Read the ", { type: "Link", props: { href: { href: "https://x.test/guide", target: "_blank" } }, children: ["guide"] }, " or ", { type: "Link", props: { href: { href: "https://x.test/faq", target: "_self" } }, children: ["FAQ"] }], 10, 10)
     );
@@ -126,9 +124,12 @@ describe("text as the builder's editors write it", () => {
       ["https://x.test/guide", "_blank", "noopener noreferrer"],
       ["https://x.test/faq", "_self", null],
     ]);
-    // Another rel (nofollow) is one a Link doesn't write: the text is its markup.
+    // Another rel (nofollow) is the link's own, in its attrs: drawn as the editor writes it.
     design.body.rows[0].columns[0].contents[2].values.textJson = textJson.replace('"noopener noreferrer"', '"noopener nofollow"');
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("a link with no href, or with attributes a Link doesn't take): it's an Html block of its markup")]);
+    const other = fromDesign(design);
+    expect(other.report).toEqual([]);
+    const rels = [...new JSDOM((await render(other.element)).html).window.document.querySelectorAll("a")].map((a) => a.getAttribute("rel"));
+    expect(rels[0]).toBe("noopener nofollow");
   });
 
   // The fourth block's (a paragraph's) rich text has links as the editor saves them (ExtendedLinkNode's JSON: an `extended-link`, one
@@ -138,7 +139,7 @@ describe("text as the builder's editors write it", () => {
     const design = fixture("paragraphs.builder-editor");
     const back = fromDesign(design);
     expect(back.report).toEqual([]);
-    expect((tree(back.element).children as Node[])[8]).toEqual(
+    expect((tree(back.element).children as Node[])[3]).toEqual(
       line(
         [
           "Read ",
@@ -167,20 +168,22 @@ describe("text as the builder's editors write it", () => {
     const design = fixture("paragraphs.builder-editor");
     const back = fromDesign(design);
     expect(back.report).toEqual([]);
-    const pad = (top: number, bottom: number) => ({ top, right: 10, bottom, left: 10 });
-    expect((tree(back.element).children as Node[]).slice(9)).toEqual([
-      line(["Hi ", { type: "Span", style: { fontWeight: 700 }, children: [{ type: "MergeTag", props: { name: "first_name" } }] }, ","], 10, 0),
-      // An h2 as the browser draws one in 14px text at 140%: 1.5 times its size, bold, its margins 0.83em of its own,
-      // its line the text's (19.6px).
-      { type: "Heading", props: { level: 2 }, style: { fontSize: 21, fontWeight: 700, lineHeight: "19.6px", padding: pad(17.43, 0) }, children: ["Your order"] },
-      {
-        type: "List",
-        style: { fontSize: 14, lineHeight: 1.4, indent: 40, padding: pad(17.43, 24) },
-        children: [
-          { type: "ListItem", children: ["Shoes"] },
-          { type: "ListItem", children: ["Socks", { type: "List", style: { indent: 40 }, children: [{ type: "ListItem", children: ["Wool"] }] }] },
-        ],
-      },
+    const pad = (top: number, bottom: number) => ({ top, right: 0, bottom, left: 0 });
+    expect((tree(back.element).children as Node[]).slice(4)).toEqual([
+      tool([
+        part(["Hi ", { type: "Span", style: { fontWeight: 700 }, children: [{ type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } }] }, ","]),
+        // An h2 as the browser draws one in 14px text at 140%: 1.5 times its size, bold, its margins 0.83em of its own,
+        // its line the text's (19.6px).
+        { type: "Heading", props: { level: 2 }, style: { fontSize: 21, fontWeight: 700, lineHeight: "19.6px", padding: pad(17.43, 0) }, children: ["Your order"] },
+        {
+          type: "List",
+          style: { fontSize: 14, lineHeight: 1.4, indent: 40, padding: pad(17.43, 14) },
+          children: [
+            { type: "ListItem", children: ["Shoes"] },
+            { type: "ListItem", children: ["Socks", { type: "List", style: { indent: 40 }, children: [{ type: "ListItem", children: ["Wool"] }] }] },
+          ],
+        },
+      ]),
     ]);
     // The merge tag is written as the editor writes it, for the sending service to fill in.
     expect((await render(back.element)).html).toContain("{{first_name}}");
@@ -195,14 +198,19 @@ describe("text as the builder's editors write it", () => {
     words.push({ detail: 0, format: 0, mode: "normal", style: "", text: "VIP", type: "custom_node", version: 1, attributes: { "data-segment": "vip" }, tagName: "span" });
     values.textJson = JSON.stringify(json);
     const custom = fromDesign(design);
-    expect(custom.report).toEqual([expect.stringContaining("it's an Html block of its markup")]);
+    // Its paragraph only (the heading and the list beside it are read).
+    expect(custom.report).toEqual([expect.stringContaining("its text's 1st block, a paragraph, has what a Text doesn't hold (<span>): that block is an Html block of its markup")]);
     expect(JSON.stringify(tree(custom.element))).toContain('<span data-segment=\\"vip\\">VIP</span>');
     // A node it doesn't know: the block's text (the builder's export of its rich text) where it has one, else its
     // markup without that node; said either way.
     words.splice(-1, 1, { type: "equation", version: 1, equation: "x^2", inline: true });
     values.textJson = JSON.stringify(json);
     values.text = "<p>Hi {{first_name}}, x²</p>";
-    expect(fromDesign(design).report).toEqual([expect.stringContaining("its rich text has nodes Elements doesn't read (equation): its text, the builder's export of it, is read")]);
+    // Read from its text, its merge tag has no label or sample: said.
+    expect(fromDesign(design).report).toEqual([
+      expect.stringContaining("its rich text has nodes Elements doesn't read (equation): its text, the builder's export of it, is read"),
+      "rows[0].columns[0].contents[4]: its merge tags' labels and samples, which its text doesn't hold: left out",
+    ]);
     delete values.text;
     expect(fromDesign(design).report).toEqual([expect.stringContaining("rich text nodes Elements doesn't read (equation), left out of it): it's an Html block of its markup")]);
   });
@@ -463,6 +471,17 @@ describe("malformed design JSON", () => {
       expect(back.report.length).toBeGreaterThan(0);
     }
     expect(fromDesign({ body: { rows: [{ columns: [{ contents: [{ type: "timer", values: {} }] }] }] } }).report).toEqual(["rows[0].columns[0].contents[0]: a timer of the builder's has no element in Elements: left out"]);
+  });
+
+  it("reads a tag left unfinished in one pass: a long one is read in no time", () => {
+    // Tried at every split of its name and its attributes, `<a` and 50,000 letters took seconds.
+    const unfinished = "<a" + "x".repeat(50_000);
+    const design = toDesign(TEMPLATES.sample).design as any;
+    design.body.values.accessibilityTitle = unfinished;
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: `<p>Words</p>${unfinished}` } });
+    const start = performance.now();
+    fromDesign(design);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it("writes no code from a design's data: the code it prints, run, is the template it gives", () => {

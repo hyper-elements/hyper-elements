@@ -4,6 +4,76 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### The builder reads designs as its editor shows them
+
+- `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the
+  editor does. Before, a button's, an image's or a menu item's link came back as its template
+  (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a
+  link saved with its values and no `attrs` as `#`.
+- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), it reads
+  `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
+- Rich text saved before the editor's list migration (`bulletlist`, `numberedlist`) is read as Lists. Before, the tool
+  was an `Html` block holding bare `<li>`s.
+- `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
+  (`builder/left-out`, `builder/block-left-out`, `builder/link-unset`, `builder/written-otherwise` or
+  `builder/markup`), its `path` in the design or in the element read, the `id` of the row, column or tool it's about,
+  and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`.
+- A tab is a tab character, a run in the code format is its words, and a line break last in a paragraph, heading or
+  list item is an empty line, as the editor's export draws them. Before, the tab or the code run made the tool an
+  `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
+  as none, for the same reason.
+- `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a checklist's checked items,
+  and the label and sample of a merge tag it doesn't read as a `MergeTag` (`*|FNAME|*`). A tool's translations (`_languages`) are said by their languages ("its
+  translations (fr, pt-BR) aren't read"), where the line quoted each language's text whole.
+- What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
+  left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link
+  hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and a `rel` other than noopener and
+  noreferrer (the `Link`'s `attrs`); an underline and a strike in one run's style (a `Span` of each); an image in a
+  legacy text tool's paragraph (an `Image` in its `Text`). White space between a legacy text tool's paragraphs is
+  nothing, as the editor draws it.
+- `fromDesign()` reads a text or heading tool of several paragraphs (or a paragraph beside a list or a heading) as one
+  `Column` with the tool's `id`, its padding, its phone padding and where it's hidden, each paragraph in it with only
+  its own spacing, as it reads an HTML or a table tool. Before, each paragraph was a block of its own, the id on the
+  first and the tool's padding split between them. What's drawn is the same.
+- A paragraph of it that a `Text` doesn't hold (a `text-shadow`, a class of its own) is an `Html` block of that
+  paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
+  `Html` block. Where no paragraph of it is read, it still is.
+- Ids come back where something can use them. `fromDesign()` keeps an id the builder numbered (`u_content_text_1`,
+  `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves out
+  the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to one
+  went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or
+  a tool's anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id.
+  Before, an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does
+  (`id-9intro`, `my-intro`) that the design doesn't have already, and the design's links to it change with it, in an
+  `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro` became `myintro`, its links
+  unchanged. Where nothing written holds an id or an anchor (an empty paragraph's), `report` says links to it go
+  nowhere. A block's id is on the box its padding is in (a `Column`
+  around an `Image` or a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on
+  the block, inside that padding. `report` says the body's own id is left out: a root has no id.
+- `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
+  refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
+  Before, a block it numbered could have the id of one further on, and a link to it went to the first.
+- `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
+  Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
+  of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
+  in a `Column`, and at the top a row of its own.
+
+### More of what the builder's editor holds
+
+- A link's `href.target` takes `"_parent"` and `"_top"`, beside `"_blank"` and `"_self"`: from a page shown in a
+  frame, the link opens in the frame's parent or the whole window. Outside a frame they open where `"_self"` does.
+  `fromDesign()` reads a link with either target into its `href`, where it made the tool an `Html` block (in rich text)
+  or left the link out (a button's, an image's or a menu item's), and `toDesign()` writes it back.
+- A `MergeTag` takes a `label` (what an editor shows in its place, "First name") and a `sample` (an example of its
+  value, "Ana"). Neither is ever written: every output writes the tag. `fromDesign()` reads an editor's merge tag's
+  label and sample into them, where `report` said they were left out, and `toDesign()` writes them back in a text tool,
+  a list or a table cell. A heading's or a button's text is markup, which holds the tag's name only, and the editor's
+  merge tag can't be raised or lowered, so a raised or lowered one is written as its text: `report` says so.
+- A `Span` takes a `lineHeight` (and `style.mobile.lineHeight`), in an Email in px with `mso-line-height-rule: exactly`.
+  A raised or lowered one (`verticalAlign`) keeps one it sets; with none it still has no line height of its own, as
+  before. `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
+  `toDesign()` writes it back.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
@@ -20,8 +90,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   on that device the next one sat against the Section's edge, and a gap could show next to nothing.
 - A `Section`'s or a plain `Column`'s own padding and gap on phones (`mobile.padding`, `mobile.gap`), and a `Row`'s
   phone padding, are held there, as their padding and gap are: the padding at its top and bottom. Before, they were
-  left out, and `report` said so; it still says so for a phone padding that differs at the sides, which the builder
-  has no place for on phones.
+  left out, and `report` said so; it still says so for a `Row`'s or a `Section`'s phone padding that differs at the
+  sides, which the builder's row has no place for on phones. A plain `Column`'s is held at its sides too, in its
+  blocks' phone padding.
 - `fromDesign()` reads a one-column row whose blocks include one hidden on a device, or one with a phone padding of its
   own, as a `Column` around them that holds the row's and the column's space. Before, it folded that space into the
   first and the last block, where a device that hid them, or their phone padding, dropped it.
@@ -183,6 +254,22 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **A shape in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
+  and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
+- **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone
+  values and where it's hidden, so those weren't drawn. Both are now written, as for a `Button`.
+- **A fragment `readFragment()` read, given to `snapshot()`.** `snapshot()` checked it again, as it checks one from
+  anywhere else (about 0.7 ms of a 12 ms frame in an editor). It now takes it as read, as it takes one
+  `captureFragment()` made.
+- **A fragment changed after `snapshot()` took it.** The snapshot kept the fragment's diagnostics as they were given,
+  so changing one afterwards (a warning made an error) changed a snapshot already taken, and `render()` threw on it.
+  A snapshot now keeps its own copy.
+- **An `Html` block's markup left open at its end.** It was written as it is, so a `<b>`, a `<div>` or a `<table>` left
+  open took in what followed the block (on a Page, the rest of the page), and a comment, a `<style>` or a tag left
+  unfinished swallowed it. What's left open at the block's end is now closed there, and a tag left unfinished is left
+  out, as a browser reads it on its own. What a browser closes itself (a paragraph, a list item, a cell, a button in a
+  button, an HTML tag in an SVG) isn't closed again. Markup with nothing left open is written as it is, and so is
+  markup with a stray end tag that closes what holds the block.
 - **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
   but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
   the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,

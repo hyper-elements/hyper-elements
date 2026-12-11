@@ -8,6 +8,9 @@ import type { Json } from "@hyper-elements/core";
 import type { Run } from "./read-runs";
 
 export type Values = Record<string, any>;
+
+/** Where a link in Elements opens (a Link's `href.target`). */
+export const LINK_TARGETS: readonly string[] = ["_blank", "_self", "_parent", "_top"];
 export type Sides = { top: number; right: number; bottom: number; left: number };
 
 /** px from 12, "12" or "12px"; undefined for anything else. */
@@ -91,7 +94,7 @@ export const ALIGN: Record<string, "start" | "center" | "end"> = { left: "start"
  * A legacy link as the new engine's, read as legacy's exporters read it (normalizeLinkValue: a URL, the builder's
  * `{ name, values: { href, target }, attrs }`, or `{ url, target }`), its quotes and angle brackets encoded as legacy
  * encodes them: null where it has no URL (legacy writes no link, or `href=""`), undefined where it holds what a link
- * here can't (a target other than _blank or _self, a class or attributes of its own, a click handler).
+ * here can't (a target Elements doesn't write, a class or attributes of its own, a click handler).
  */
 export function webLink(value: unknown): Json | null | undefined {
   const link = normalizeLinkValue(value);
@@ -101,7 +104,7 @@ export function webLink(value: unknown): Json | null | undefined {
   const own = customAttrs && typeof customAttrs === "object" ? Object.values(customAttrs).some((v) => typeof v === "string" && v.trim()) : false;
   if (names || onClick || own) return undefined;
   if (url === undefined || url === null || url === "") return null;
-  if (typeof url !== "string" || (target !== undefined && target !== "_blank" && target !== "_self")) return undefined;
+  if (typeof url !== "string" || (target !== undefined && !LINK_TARGETS.includes(target))) return undefined;
   const href = encodedUrl(url);
   return target ? { href, target } : href;
 }
@@ -124,10 +127,43 @@ function normalizeLinkValue(value: unknown): Record<string, any> | undefined {
     const inner = v.values && typeof v.values === "object" ? (v.values as Record<string, any>) : {};
     const attrs = v.attrs && typeof v.attrs === "object" ? (v.attrs as Record<string, any>) : {};
     const { href: attrsHref, target: attrsTarget, ...customAttrs } = attrs;
+    // The builder's link types (an email, a phone, an anchor) keep their URL as a template filled in from their values,
+    // which the builder fills in as it draws the link: `mailto:{{email}}?subject={{subject}}&body={{body}}`. A design
+    // saved without the template has its type's own.
+    const template = typeof attrsHref === "string" && attrsHref.includes("{{") ? attrsHref : typeof v.name === "string" && !attrsHref && !inner.href ? LINK_TEMPLATES[v.name] : undefined;
+    if (template) return { url: filledLink(template, inner), target: inner.target || attrsTarget || "_blank", ...customAttrs };
     // `||`, not `??`: the builder's default is `values: { href: "" }`, which `attrs`' href is read past.
     return { url: inner.href || attrsHref || "", target: inner.target || attrsTarget || "_blank", ...customAttrs };
   }
   return undefined;
+}
+
+/** The URL template of each of the builder's own link types that keeps its URL as its values (its web link keeps `href`). */
+const LINK_TEMPLATES: Record<string, string> = {
+  email: "mailto:{{email}}?subject={{subject}}&body={{body}}",
+  phone: "tel:{{phone}}",
+  sms: "sms:{{phone}}",
+  anchor: "#{{href}}",
+};
+
+/**
+ * A link's URL template filled in from its values, as the builder fills it in: a value after the template's `?` or
+ * `&` URI-encoded (its braces kept, so a merge tag stays one), an email's empty fields left out, and no `?` or `&` at
+ * the end. A placeholder with no value is left as it is; an anchor or a web link with none is no link.
+ */
+function filledLink(template: string, values: Record<string, any>): string {
+  const text = (value: unknown) => (typeof value === "number" ? String(value) : value && typeof value === "object" && "value" in value ? String((value as { value: unknown }).value ?? "") : typeof value === "string" ? value : "");
+  const encoded = (value: string) => Array.from(value, (c) => (c === "{" || c === "}" ? c : encodeURIComponent(c))).join("");
+  const query = template.indexOf("?");
+  const amp = template.search(/&(?!amp;)/);
+  let url = template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string, at: number) => {
+    if (!Object.hasOwn(values, key)) return placeholder;
+    const value = text(values[key]);
+    return (query >= 0 && at > query) || (amp >= 0 && at > amp) ? encoded(value) : value;
+  });
+  if (url.startsWith("mailto:")) url = url.replace(/([?&]?)(\w+)=(&|$)/g, "$1");
+  url = url.replace(/[?&]$/, "");
+  return url === "#" || /^#?\{\{(href|url)\}\}$/.test(url) ? "" : url;
 }
 
 /**
@@ -146,15 +182,6 @@ export function serviceTag(text: string): boolean {
 export const holdsKept = (text: string): boolean => text.includes("\uFDD0");
 
 /**
- * An id its author gave a row, column or block (legacy writes it; the ids it numbers itself aren't written), without
- * what would end its attribute.
- */
-export function givenId(values: Values): string | undefined {
-  const id = values._meta?.htmlID;
-  return typeof id === "string" && id && !/^u_(row|column|body|content_[a-z0-9_]+)_?\d*$/.test(id) ? id.replace(/["'<>&`\s\u0000-\u001f\u007f]/g, "") || undefined : undefined;
-}
-
-/**
  * Where a block, column or row is hidden: on desktop, or on phones, by its overrides (legacy reads only these: a flat
  * `hideDesktop` or `hideMobile` in its values hides nothing).
  */
@@ -166,15 +193,21 @@ export function hidden(values: Values): { mobile?: boolean; desktop?: boolean } 
 
 /**
  * The style legacy gives a block's links where it doesn't take the body's: their color, and no underline where it
- * says none. Null on a page where its hover style is another: for what has no place for that (a text tool read back).
+ * says none; and under the pointer, where that's another (its hover color, its hover underline).
  */
-export function linkStyleOf(values: Values, mode: "email" | "web" | "document"): Record<string, Json> | undefined | null {
+export function linkStyleOf(values: Values): { style?: Record<string, Json>; hover?: Record<string, Json> } {
   const style = values.linkStyle;
-  if (!style || style.inherit !== false) return undefined;
-  const color = typeof style.linkColor === "string" && style.linkColor ? style.linkColor : undefined;
+  if (!style || style.inherit !== false) return {};
+  const filled = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  const color = filled(style.linkColor);
   const underline = style.linkUnderline !== false;
-  if (mode === "web" && (style.linkHoverColor !== style.linkColor || (style.linkHoverUnderline !== false) !== underline)) return null;
-  return { ...(color ? { color } : {}), ...(underline ? {} : { textDecoration: "none" }) };
+  const hoverColor = filled(style.linkHoverColor);
+  const hoverUnderline = typeof style.linkHoverUnderline === "boolean" ? style.linkHoverUnderline : underline;
+  const hover = {
+    ...(hoverColor && hoverColor !== color ? { color: hoverColor } : {}),
+    ...(hoverUnderline !== underline ? { textDecoration: hoverUnderline ? "underline" : "none" } : {}),
+  };
+  return { style: { ...(color ? { color } : {}), ...(underline ? {} : { textDecoration: "none" }) }, ...(Object.keys(hover).length ? { hover } : {}) };
 }
 
 /** The links among runs in the block's link style (in what a link doesn't set itself), and under the pointer. */
@@ -183,7 +216,7 @@ export function styled(runs: Run[], style: Record<string, Json> | undefined, hov
   return runs.map((run) => {
     if (typeof run === "string") return run;
     const children = run.children && styled(run.children, style, hover);
-    if (run.type === "Link") return { ...run, style: { ...style, ...run.style }, ...(Object.keys(hover).length ? { hover } : {}), ...(children ? { children } : {}) };
+    if (run.type === "Link") return { ...run, style: { ...style, ...run.style }, ...(Object.keys(hover).length ? { hover: { ...hover, ...run.hover } } : {}), ...(children ? { children } : {}) };
     return children ? { ...run, children } : run;
   });
 }

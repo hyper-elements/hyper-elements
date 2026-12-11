@@ -12,7 +12,7 @@
 import { pageBox, phoneWidth, prepareTemplate, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
-import { add, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
+import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
 import { block, columnWith, rowWith, type Block, type Body, type BodyFields, type Row } from "./design";
 import { hiddenOf, leftOut, merge } from "./hide";
 import { lockedHtml, type Where } from "./locked";
@@ -290,7 +290,7 @@ export function raise(element: React.ReactElement): Raised {
           const space = { ...pad, top: r === 0 ? (out.length === 0 ? pad.top : gap) : gridGap, bottom: last && r === arranged.children.length - 1 ? pad.bottom : 0 };
           out.push(...given([row({ ...shape, children: cells }, gridRow.path, { ...band, ...sectionHiding, ...gridHiding }, space, bandHidden(out.length), gridRow)], gridRow.path, space));
         });
-      } else if (child.type === "Column" && (hasBox(child) || !childrenOf(child, path).length) && !hasLayout(child)) {
+      } else if (child.type === "Column" && (boxesRow(child) || !childrenOf(child, path).length) && !hasLayout(child)) {
         flush(false);
         const o = outer();
         // A builder row has no room at its sides: the space around a box goes into its column, where nothing shows it
@@ -422,7 +422,7 @@ function countRows(children: Child[]): number {
     } else if (child.type === "Column" && !hasBox(child) && hasLayout(child)) {
       count += countRows((child.children ?? []).filter((c): c is Node => typeof c !== "string").map((c) => ({ child: c, path: "" })));
       run = false;
-    } else if (child.type === "Row" || (child.type === "Column" && (hasBox(child) || !(child.children ?? []).some((c) => typeof c !== "string")) && !hasLayout(child))) {
+    } else if (child.type === "Row" || (child.type === "Column" && (boxesRow(child) || !(child.children ?? []).some((c) => typeof c !== "string")) && !hasLayout(child))) {
       count++;
       run = false;
     } else if (child.type === "Grid") {

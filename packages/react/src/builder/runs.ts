@@ -5,7 +5,7 @@
  * in its style. What neither can hold (a link's hover) is said in `lost`.
  */
 import { linkParts, type Json, type LinkValue, type Node } from "@hyper-elements/core";
-import { cssPx } from "./values";
+import { cssLineHeight, cssPx } from "./values";
 
 /** Whether a node holds an Image anywhere in it (a linked one too). */
 export const holdsImage = (node: Node): boolean => (node.children ?? []).some((child) => typeof child !== "string" && (child.type === "Image" || holdsImage(child)));
@@ -21,7 +21,7 @@ export const hidesPart = (node: Node): boolean => (node.children ?? []).some((ch
 
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** CSS of a run's style, in the properties a Span or a Link takes. */
+/** CSS of a run's style, in the properties a Span or a Link takes (a Span's line height too). */
 const CSS: Record<string, string> = {
   color: "color",
   backgroundColor: "background-color",
@@ -32,13 +32,14 @@ const CSS: Record<string, string> = {
   fontSize: "font-size",
   letterSpacing: "letter-spacing",
   fontFamily: "font-family",
+  lineHeight: "line-height",
 };
 
 function runCss(style: Record<string, Json> | undefined, escaped: (value: string) => string = escapeHtml): string {
   const out: string[] = [];
   for (const [key, value] of Object.entries(style ?? {})) {
     if (value === undefined || value === null || !CSS[key]) continue;
-    const written = key === "fontSize" || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : String(value);
+    const written = key === "fontSize" || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : key === "lineHeight" ? cssLineHeight(value) : String(value);
     out.push(`${CSS[key]}:${escaped(written)}`);
   }
   return out.join(";");
@@ -58,6 +59,8 @@ export function runsHtml(node: Node, lost: string[] = []): string {
         case "LineBreak":
           return "<br>";
         case "MergeTag":
+          // A heading's or a button's text, written as markup: its name only.
+          if (child.props?.label !== undefined || child.props?.sample !== undefined) lost.push("merge tag's label or sample in a heading or a button");
           return `{{${escapeHtml(String(child.props?.name ?? ""))}}}`;
         case "PageNumber":
           // The builder has no page numbers: its tokens in their place, read back as them in a Document.
@@ -88,6 +91,7 @@ type Item = Record<string, Json | undefined>;
 
 /** Lexical's bitmask for a raised run. */
 const RAISED: Record<string, number> = { sub: 32, super: 64 };
+const RAISED_FORMATS = 32 | 64;
 const unescaped = (value: string) => value;
 /** Two styles as one: where both set something, the second's, as an inner style's is over an outer's. */
 const within = (outer: string, inner: string) => {
@@ -108,8 +112,18 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
     switch (child.type) {
       case "LineBreak":
         return [{ type: "linebreak", version: 1 }];
-      case "MergeTag":
-        return [textItem(`{{${String(child.props?.name ?? "")}}}`, own, format)];
+      case "MergeTag": {
+        const tag = `{{${String(child.props?.name ?? "")}}}`;
+        const { label, sample } = (child.props ?? {}) as { label?: string; sample?: string };
+        // With a label or a sample, the editor's merge tag, which shows its label (its name where it has only a sample).
+        // Raised or lowered, its text: the editor's merge tag is neither.
+        if (label === undefined && sample === undefined) return [textItem(tag, own, format)];
+        if (format & RAISED_FORMATS) {
+          lost.push("merge tag's label or sample in a superscript or a subscript");
+          return [textItem(tag, own, format)];
+        }
+        return [{ ...textItem(tag, own, format), type: "merge_tag", properties: { name: label ?? String(child.props?.name ?? ""), value: tag, ...(sample !== undefined ? { sample } : {}) } }];
+      }
       case "PageNumber":
         // The builder has no page numbers: its tokens in their place, read back as them in a Document.
         return [textItem(child.props?.total ? "{{page_count}}" : "{{page_number}}", own, format)];
@@ -143,9 +157,16 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
 
 const richText = (children: Item[]) => JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children } });
 
+/**
+ * A block's rich text without the line break that ends it after its words, where one does: Elements draws a line break
+ * last in a block as nothing, and the builder's editor draws one as an empty line (its export writes it twice). One
+ * holding line breaks only is written as it is, as fromDesign() reads it.
+ */
+const ended = (items: Item[]): Item[] => (items[items.length - 1]?.type === "linebreak" && items.some((item) => item.type !== "linebreak") ? items.slice(0, -1) : items);
+
 /** A node's runs as a Text's rich text (`textJson`), one paragraph in `style`. */
 export function paragraphJson(node: Node, lost: string[], style: string): string {
-  const children = runItems(node, lost);
+  const children = ended(runItems(node, lost));
   return richText(children.length ? [{ type: "extended-paragraph", version: 1, format: "", indent: 0, direction: null, textFormat: 0, textStyle: "", isInlineTool: false, style: style || undefined, children: children as Json[] }] : []);
 }
 
@@ -160,7 +181,7 @@ export function cellJson(node: Node, lost: string[], around: Record<string, Json
   const style = declared.length ? declared.join(";") : undefined;
   const direction = dir === "ltr" || dir === "rtl" ? dir : null;
   if (dir !== undefined && !direction) lost.push(`direction "${dir}" in a cell`);
-  const children = runItems(node, lost, runCss(around, unescaped));
+  const children = ended(runItems(node, lost, runCss(around, unescaped)));
   return richText([{ type: "extended-paragraph", version: 1, format: "", indent: 0, direction, textFormat: 0, textStyle: "", isInlineTool: false, style, children: children as Json[] }]);
 }
 
@@ -184,7 +205,7 @@ function listItem(node: Node, lost: string[]): Item {
       const parts: Item[] = [];
       let words: Node["children"] = [];
       const flush = () => {
-        if (words!.length) parts.push(entry(runItems({ ...item, children: words }, lost), ++value));
+        if (words!.length) parts.push(entry(ended(runItems({ ...item, children: words }, lost)), ++value));
         words = [];
       };
       let nested = false;

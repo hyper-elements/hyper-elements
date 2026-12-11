@@ -7,6 +7,7 @@
  * out.
  */
 import { definitionOf, type Child, type Json, type Node } from "@hyper-elements/core";
+import { note } from "./report";
 
 type Kind = { parse(value: unknown): { ok: true; value: Json } | { ok: false; message: string } };
 
@@ -20,7 +21,7 @@ function itemLinks(value: Json, key: string, path: string, report: string[]): Js
   if (!Array.isArray(value)) return value;
   return value.map((item, i) => {
     if (!item || typeof item !== "object" || Array.isArray(item) || !("href" in item) || LINK.parse(item.href).ok) return item;
-    report.push(`${path}: its ${key}[${i}]'s link ${JSON.stringify(item.href)} isn't one Elements writes: it's "#"`);
+    note(report, path, `its ${key}[${i}]'s link ${JSON.stringify(item.href)} isn't one Elements writes: it's "#"`, "builder/link-unset");
     return { ...item, href: "#" };
   });
 }
@@ -29,7 +30,7 @@ function itemLinks(value: Json, key: string, path: string, report: string[]): Js
 function checkNode(node: Node, path: string, report: string[], inText = false): Node | Child[] | null {
   const definition = definitionOf(node.type);
   if (!definition) {
-    report.push(`${path}: ${JSON.stringify(node.type)} isn't an element: left out`);
+    note(report, path, `${JSON.stringify(node.type)} isn't an element: left out`, "builder/block-left-out");
     return null;
   }
   const out: Node = { ...node };
@@ -54,7 +55,7 @@ function checkNode(node: Node, path: string, report: string[], inText = false): 
       // A link Elements won't write: a Link's words without it, a Button's "#"; an image or video it can't show, none.
       if (part === "props" && (key === "href" || key === "src")) {
         if (node.type === "Button") {
-          report.push(`${path}: its link ${JSON.stringify(value)} isn't one Elements writes: it's "#"`);
+          note(report, path, `its link ${JSON.stringify(value)} isn't one Elements writes: it's "#"`, "builder/link-unset");
           kept.href = "#";
           continue;
         }

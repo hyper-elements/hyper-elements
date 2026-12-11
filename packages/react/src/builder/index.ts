@@ -9,9 +9,10 @@ import { printTemplate, toElement } from "./print";
 import { readDesign, type DisplayMode } from "./read";
 import { checkTemplate } from "./check";
 import { uniqueIds } from "./ids";
+import { issuesOf, type ReportCode, type ReportIssue } from "./report";
 import { writeDesign, type Design, type DesignResult } from "./write";
 
-export type { Design, DesignResult, DisplayMode };
+export type { Design, DesignResult, DisplayMode, ReportCode, ReportIssue };
 
 /** A template in the new components (an `<Email>`, a `<Page>` or a `<Document>`) as the builder's design JSON. */
 export function toDesign(element: React.ReactElement): DesignResult {
@@ -25,6 +26,8 @@ export interface TemplateResult {
   code: string;
   /** What of the design the template can't hold, and what was left out: one line each. */
   report: string[];
+  /** `report`'s lines as data, in the same order: each line's code, where it is, and the id of what it's about. */
+  issues: ReportIssue[];
 }
 
 export interface FromDesignOptions {
@@ -46,7 +49,12 @@ export interface FromDesignOptions {
 /** The builder's design JSON (made by toDesign() or in the builder) as a template in the new components. */
 export function fromDesign(design: unknown, options: FromDesignOptions = {}): TemplateResult {
   const report: string[] = [];
-  const root = checkTemplate(uniqueIds(readDesign(design, options.displayMode, report, options.toSafeHtml)), report);
+  const read = uniqueIds(readDesign(design, options.displayMode, report, options.toSafeHtml));
+  const checked = report.length;
+  const root = checkTemplate(read, report);
+  const printed = report.length;
   const code = printTemplate(root, options.name, report);
-  return { element: toElement(root), code, report };
+  // A line's path in the element is in the one checked, or the one printed.
+  const issues = issuesOf(report, design, (line) => (line < checked ? undefined : line < printed ? read : root));
+  return { element: toElement(root), code, report, issues };
 }
