@@ -5,6 +5,7 @@ import { Button, Canvas, Column, component, defineElement, Document, Email, Grid
 import { airbnb, stripe } from "../primitives/testing/codemod-examples";
 import { collectTemplate } from "../primitives/collect";
 import { ZERO } from "./columns";
+import { faceWeights } from "./fonts";
 import { lockedHtml } from "./locked";
 import { withParagraphMargin } from "./text";
 import { fromDesign, toDesign } from "./index";
@@ -636,6 +637,177 @@ describe("toDesign", () => {
     const other = JSON.parse(JSON.stringify(design));
     other.body.values.fontFamily = { label: "Lora", value: "Lora, serif", url: "https://fonts.example/lora.css" };
     expect(fromDesign(other).report.join("\n")).toContain("Lora: web fonts the builder loads from a stylesheet");
+  });
+
+  it("matches a root's font in a stack in any case, and keeps an apostrophe in its name, as CSS does", () => {
+    // A block in `GEIST`, or in "Brother's Hand" quoted, got no stylesheet: the builder showed and exported it in Arial.
+    const faces = [
+      { family: "Geist", src: "https://fonts.example/geist-400.woff2", weight: 400 },
+      { family: "Brother's Hand", src: "https://fonts.example/brothers-hand.woff2", weight: 400 },
+    ];
+    const { design } = toDesign(
+      <Email fonts={faces}>
+        <Text style={{ fontFamily: "GEIST, Arial, sans-serif", fontWeight: 600 }}>Words</Text>
+        <Text style={{ fontFamily: '"Brother\'s Hand", Arial, sans-serif' }}>More</Text>
+      </Email>
+    );
+    const [geist, hand] = blocks(design).map((block) => block.values.fontFamily as { label: string; url?: string; weights?: number[] });
+    // Labelled as the stack names it, with the root's Geist stylesheet, and the block's 600 in its list.
+    expect(geist).toMatchObject({ label: "GEIST", weights: [400, 600, 700] });
+    expect(decodeURIComponent(geist.url ?? "")).toContain("font-family:'Geist'");
+    expect(hand).toMatchObject({ label: "Brother's Hand", weights: [400, 700] });
+    expect(decodeURIComponent(hand.url ?? "")).toContain("font-family:'Brother\\'s Hand'");
+    // Read back as the root's fonts, not as web fonts it leaves out.
+    expect(fromDesign(design).report).toEqual([]);
+  });
+
+  it("labels a font by its stack's first family as CSS reads it, a comma in quotes kept", () => {
+    const { design } = toDesign(
+      <Email>
+        <Text style={{ fontFamily: '"Foo, Bar", Arial, sans-serif' }}>Words</Text>
+        <Text style={{ fontFamily: "'Brand Sans', Arial, sans-serif" }}>More</Text>
+      </Email>
+    );
+    // Not `"Foo`, a family split at its comma with a quote left on it.
+    expect(blocks(design).map((block) => (block.values.fontFamily as { label: string }).label)).toEqual(["Foo, Bar", "Brand Sans"]);
+  });
+
+  it("reads back a root's font with an apostrophe, which the body holds as the builder's exporters quote it", () => {
+    const faces = [{ family: "Brother's Hand", src: "https://fonts.example/brothers-hand.woff2", weight: 400 }];
+    const { design } = toDesign(
+      <Email fonts={faces} style={{ fontFamily: '"Brother\'s Hand", Arial, sans-serif' }}>
+        <Text>Words</Text>
+      </Email>
+    );
+    // As the exporters quote it, which isn't a stack Elements takes: fromDesign() used to leave the root's font out.
+    expect(design.body.values.fontFamily).toMatchObject({ value: "'Brother\\'s Hand', Arial, sans-serif" });
+    const back = fromDesign(JSON.parse(JSON.stringify(design)));
+    expect(back.report).toEqual([]);
+    expect(back.code).toMatch(/<Email [^\n]*style=\{\{ fontFamily: "\\"Brother's Hand\\", Arial, sans-serif" \}\}/);
+  });
+
+  /** A design read back with its body's font set to a stack by hand. */
+  const readWithBodyFont = (value: string) => {
+    const { design } = toDesign(
+      <Email>
+        <Text>Words</Text>
+      </Email>
+    );
+    const held = JSON.parse(JSON.stringify(design));
+    held.body.values.fontFamily = { label: "Hand", value };
+    return fromDesign(held);
+  };
+
+  it("leaves a root's font with a quote left open as it is, so it's reported and not read as a family", () => {
+    // Only a family in a closed ' quote goes back in " quotes: one left open stays, and the stack isn't one Elements takes.
+    for (const [value, kept] of [
+      ["'Brother\\'s Hand", "'Brother\\'s Hand"],
+      ["'Brother\\'s Hand\\", "'Brother\\'s Hand\\"],
+      ["'Brother\\'s Hand', 'Other\\'s", "\"Brother's Hand\", 'Other\\'s"],
+      // A backslash before a line break is a pair like any other, not where the quote stops and an apostrophe closes it.
+      ["'Brother\\'s Own\\'s\\\n", "'Brother\\'s Own\\'s\\\n"],
+    ]) {
+      const back = readWithBodyFont(value);
+      expect([value, back.code.match(/<Email[^\n]*/)?.[0]]).toEqual([value, "<Email>"]);
+      expect(back.report).toEqual([expect.stringContaining(`not ${JSON.stringify(kept)})`)]);
+    }
+  });
+
+  it("reads a root's font with a quote left open in time that grows with its length, not its square", () => {
+    // Each escaped apostrophe after a quote left open used to start the search again from there: these 64,000 took 12
+    // seconds, and now take a few milliseconds.
+    // With a backslash at the stack's end too, which no quote or end follows unless it's matched apart.
+    for (const end of ["", "\\"]) {
+      const started = performance.now();
+      const back = readWithBodyFont(`'${"\\'".repeat(64000)}${end}`);
+      expect([end, performance.now() - started < 1000]).toEqual([end, true]);
+      expect(back.report).toHaveLength(1);
+    }
+  }, 60_000);
+
+  it("lists on each web font the weights its faces have and its blocks are at, as the builder offers them", () => {
+    // The builder offers a web font's own weights only from its `weights`, and before its 1.547.0 put a selected block
+    // at a weight the list hasn't got back to 400: the faces' 300 and 600, and a Button's 500 that no face has.
+    const faces = [
+      { family: "Geist", src: "https://fonts.example/geist-300.woff2", weight: 300 },
+      { family: "Geist", src: "https://fonts.example/geist-600.woff2", weight: 600 },
+    ];
+    const { design } = toDesign(
+      <Email fonts={faces} style={{ fontFamily: "Geist, Arial, sans-serif" }}>
+        <Heading>Title</Heading>
+        <Text style={{ fontWeight: 600 }}>Words</Text>
+        <Button href="https://example.com" style={{ fontWeight: 500 }}>Go</Button>
+        <Text style={{ fontFamily: "Georgia, serif", fontWeight: 600 }}>More</Text>
+      </Email>
+    );
+    const [heading, text, button, georgia] = blocks(design) as Array<{ values: { fontFamily: { weights?: number[] }; fontWeight: number } }>;
+    expect([heading, text, button].map((block) => block.values.fontWeight)).toEqual([700, 600, 500]);
+    for (const font of [design.body.values.fontFamily, heading.values.fontFamily, text.values.fontFamily, button.values.fontFamily]) expect(font).toMatchObject({ label: "Geist", weights: [300, 400, 500, 600, 700] });
+    // A system font has no `url`, so the builder wouldn't read a list on it.
+    expect(georgia.values.fontFamily).not.toHaveProperty("weights");
+    // The list changes nothing read back.
+    const without = JSON.parse(JSON.stringify(design), (key, value) => (key === "weights" ? undefined : value));
+    const back = fromDesign(design);
+    expect(back.report).toEqual([]);
+    expect(back.code).toBe(fromDesign(without).code);
+    // Each font its own list: editing one in place leaves the others.
+    text.values.fontFamily.weights?.push(800);
+    expect(heading.values.fontFamily.weights).toEqual([300, 400, 500, 600, 700]);
+  });
+
+  it("keeps the 400 and 700 the builder offers without a list, so a font whose faces have neither offers no fewer", () => {
+    const { design } = toDesign(
+      <Email fonts={[{ family: "Geist", src: "https://fonts.example/geist-600.woff2", weight: 600 }]} style={{ fontFamily: "Geist, Arial, sans-serif" }}>
+        <Text style={{ fontWeight: 600 }}>Words</Text>
+      </Email>
+    );
+    // The body is at 400, which it holds as no weight at all.
+    expect(design.body.values).not.toHaveProperty("fontWeight");
+    for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily]) expect(font).toMatchObject({ weights: [400, 600, 700] });
+  });
+
+  it("lists the body's own weight on its font, which no face or block has, so Body settings don't put it back to 400", () => {
+    const { design } = toDesign(
+      <Email fonts={[{ family: "Geist", src: "https://fonts.example/geist-600.woff2", weight: 600 }]} style={{ fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 }}>
+        <Text style={{ fontWeight: 600 }}>Words</Text>
+      </Email>
+    );
+    // Only the body is at 300: the face is 600, and so is the block.
+    expect(design.body.values.fontWeight).toBe(300);
+    expect(blocks(design)[0].values.fontWeight).toBe(600);
+    for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily]) expect(font).toMatchObject({ weights: [300, 400, 600, 700] });
+  });
+
+  it("lists the weights of a Document's header and footer blocks on their font, as the page's blocks' are", () => {
+    const { design } = toDesign(
+      <Document fonts={[{ family: "Geist", src: "https://fonts.example/geist-600.woff2", weight: 600 }]} style={{ fontFamily: "Geist, Arial, sans-serif" }}>
+        <PageHeader><Text style={{ fontWeight: 300 }}>Acme</Text></PageHeader>
+        <Text>Words</Text>
+        <PageFooter><Text style={{ fontWeight: 800 }}>Thanks</Text></PageFooter>
+      </Document>
+    );
+    // Only the header is at 300 and the footer at 800.
+    const [header, footer] = [design.body.headers, design.body.footers].map((rows) => blocks({ body: { rows } })[0]);
+    expect([header.values.fontWeight, footer.values.fontWeight]).toEqual([300, 800]);
+    for (const font of [design.body.values.fontFamily, blocks(design)[0].values.fontFamily, header.values.fontFamily, footer.values.fontFamily]) {
+      expect(font).toMatchObject({ weights: [300, 400, 600, 700, 800] });
+      expect((font as { url?: string }).url).toMatch(/^data:text\/css/);
+    }
+  });
+
+  it("takes each hundred in a variable font's range, and a face's weight only where a block can be at it", () => {
+    expect(faceWeights([150, 850])).toEqual([200, 300, 400, 500, 600, 700, 800]);
+    expect(faceWeights("100 900")).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900]);
+    expect(faceWeights([1, 1000])).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900]);
+    expect(faceWeights(undefined)).toEqual([400]);
+    expect(faceWeights("bold")).toEqual([700]);
+    expect(faceWeights(450)).toEqual([]);
+    const { design } = toDesign(
+      <Email fonts={[{ family: "Geist", src: "https://fonts.example/geist.woff2", weight: [150, 850] }]} style={{ fontFamily: "Geist, Arial, sans-serif" }}>
+        <Text style={{ fontWeight: 900 }}>Words</Text>
+      </Email>
+    );
+    expect(blocks(design)[0].values.fontFamily).toMatchObject({ weights: [200, 300, 400, 500, 600, 700, 800, 900] });
   });
 
   it("says what a Document's HTML blocks lose, which the builder's document mode doesn't draw", () => {
@@ -1941,10 +2113,86 @@ describe("a Table", () => {
     const { design } = toDesign(<Document fonts={[face]}>{<Table style={{ fontFamily: "Geist, Arial, sans-serif" }}><TableRow><TableCell>Words</TableCell></TableRow></Table>}</Document>);
     const [held] = tables(design);
     expect(decodeURIComponent(held.values.contentFontFamily.url)).toContain("src:url(https://fonts.example/geist.woff2)");
+    for (const part of ["header", "content", "footer"]) expect(held.values[`${part}FontFamily`].weights).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900]);
+    // Each part's weight counts in its own font's list: the header's 600 though the only face is 400. The builder reads
+    // a part's list from its 1.547.0 on; the table's own font, which builders before read, is checked below.
+    const [plain] = tables(
+      toDesign(
+        <Document fonts={[{ ...face, weight: 400 }]}>
+          <Table style={{ fontFamily: "Geist, Arial, sans-serif" }}>
+            <TableRow header style={{ fontWeight: 600 }}><TableCell>Item</TableCell></TableRow>
+            <TableRow><TableCell>Words</TableCell></TableRow>
+          </Table>
+        </Document>
+      ).design
+    );
+    expect([plain.values.headerFontWeight, plain.values.contentFontWeight]).toEqual([600, 400]);
+    for (const part of ["header", "content", "footer"]) expect(plain.values[`${part}FontFamily`].weights).toEqual([400, 600, 700]);
     expect(fromDesign(design, { displayMode: "document" }).report.join("\n")).not.toContain("web fonts");
     const other = JSON.parse(JSON.stringify(design));
     tables(other)[0].values.headerFontFamily = { label: "Lora", value: "Lora, serif", url: "https://fonts.example/lora.css" };
     expect(fromDesign(other, { displayMode: "document" }).report.join("\n")).toContain("Lora: web fonts the builder loads from a stylesheet");
+  });
+
+  it("gives a table every part's weights and an empty stylesheet, naming no font, as the fontFamily builders before 1.547.0 read", () => {
+    // Before 1.547.0 the builder reads a table's header, content and footer weight fields from its `fontFamily`, which
+    // the table tool has no field for and draws nothing with, and puts a part at a weight its list hasn't got back to
+    // 400 or 700 when the table is selected.
+    const faces = [
+      { family: "Geist", src: "https://fonts.example/geist-300.woff2", weight: 300 },
+      { family: "Lora", src: "https://fonts.example/lora-500.woff2", weight: 500 },
+      { family: "Lora", src: "https://fonts.example/lora-800.woff2", weight: 800 },
+    ];
+    const rows = (
+      <>
+        <TableRow header style={{ fontFamily: "Lora, serif", fontWeight: 500 }}><TableCell>Item</TableCell></TableRow>
+        <TableRow><TableCell>Words</TableCell></TableRow>
+        <TableRow footer style={{ fontFamily: "Arial, sans-serif", fontWeight: 600 }}><TableCell>Total</TableCell></TableRow>
+      </>
+    );
+    const { design } = toDesign(<Email fonts={faces}><Table style={{ fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 }}>{rows}</Table></Email>);
+    const [held] = tables(design);
+    // The content's Geist list with the header's Lora list (its 800, which no part is at, too) and the footer's 600 in
+    // Arial, which has no list. No font named: the builder's text toolbar wrote a named one onto a cell's words when one
+    // word's font was changed (a Lora header turned Geist), and its export linked it. An empty stylesheet: the builder
+    // only checks the font has one, and a copy of the content's would hold its faces again.
+    expect(held.values.fontFamily).toEqual({ url: "data:text/css,", weights: [300, 400, 500, 600, 700, 800] });
+    expect(held.values.fontFamily.weights).not.toBe(held.values.contentFontFamily.weights);
+    // A table in no web font gets none, as a text block in one gets no list.
+    const [plain] = tables(toDesign(<Email fonts={faces}><Table style={{ fontFamily: "Arial, sans-serif" }}><TableRow><TableCell>Words</TableCell></TableRow></Table></Email>).design);
+    expect(plain.values.fontFamily).toBeUndefined();
+    // fromDesign() reads the table the same with it or without it, and doesn't say it's left out.
+    const back = fromDesign(JSON.parse(JSON.stringify(design)));
+    expect(back.report.join("\n")).not.toContain("fontFamily");
+    expect(back.report.join("\n")).not.toContain("web fonts");
+    const without = JSON.parse(JSON.stringify(design));
+    delete tables(without)[0].values.fontFamily;
+    expect(back.code).toBe(fromDesign(without).code);
+  });
+
+  it("lists in a table's own font the weight of a part in a font with no list, whichever part it is", () => {
+    // A part in a system font has no list of its own, so builders before 1.547.0 offer its weight only from the table's
+    // own font: without it there, selecting the table saves that part at 400 or 700.
+    const faces = [{ family: "Geist", src: "https://fonts.example/geist-300.woff2", weight: 300 }];
+    const geist = { fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 };
+    const arial = { fontFamily: "Arial, sans-serif", fontWeight: 500 };
+    for (const part of ["header", "content", "footer"]) {
+      const style = (of: string) => (of === part ? arial : geist);
+      // The content's font is the table's own.
+      const { design } = toDesign(
+        <Email fonts={faces}>
+          <Table style={style("content")}>
+            <TableRow header style={style("header")}><TableCell>Item</TableCell></TableRow>
+            <TableRow><TableCell>Words</TableCell></TableRow>
+            <TableRow footer style={style("footer")}><TableCell>Total</TableCell></TableRow>
+          </Table>
+        </Email>
+      );
+      const [held] = tables(design);
+      // The part is at 500 in Arial, which gets no list, and no other part or face is at 500.
+      expect([part, held.values[`${part}FontWeight`], held.values[`${part}FontFamily`].weights]).toEqual([part, 500, undefined]);
+      expect([part, held.values.fontFamily.weights]).toEqual([part, [300, 400, 500, 700]]);
+    }
   });
 
   it("comes back from the builder as the Table it was", () => {

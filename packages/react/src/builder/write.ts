@@ -4,7 +4,7 @@
  */
 import type React from "react";
 import { writeParts, type Design } from "./design";
-import { withFontStylesheets } from "./fonts";
+import { withWebFonts } from "./fonts";
 import { raise, type RaiseOptions } from "./raise";
 
 export type { Design };
@@ -22,5 +22,5 @@ export interface DesignResult {
 export function writeDesign(element: React.ReactElement, options: RaiseOptions = {}): DesignResult {
   const { body, report } = raise(element, options);
   if (!body) throw new Error(`[Elements] This template can't go to the builder:\n${report.join("\n")}`);
-  return { design: withFontStylesheets(writeParts(body)), report };
+  return { design: withWebFonts(writeParts(body)), report };
 }

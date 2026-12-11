@@ -145,13 +145,17 @@ jobs:
       # review's fixes to the pictures: right-to-left text refused by
       # validate() too, an Svg's file named by what it draws only, whole pixels, a background drawn once, the warnings
       # for a blank alt or a background that doesn't show, a Grid in one with no phone values, and the Svg transform hint.
+      # 384,800 bytes (2,163 more: 384,300 measured) for knowing a picture drawer's error from another copy of Elements
+      # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
+      # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
+      # its image domains at render(), and assets.baseUrl read as a browser reads it.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=382600
+          MAX_SIZE=384800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -211,12 +215,18 @@ jobs:
       # the builder's copy of core writes too. Before that, 587,800 bytes (1,526 more: 587,304 measured) for the review's
       # fixes to the pictures, which the builder's copy of
       # core writes too, and an image in a Row sized as a share of its own column.
+      # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
+      # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
+      # more: 554,877 measured before, 557,907 with them).
+      # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
+      # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
+      # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=588300
+          MAX_SIZE=591700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
