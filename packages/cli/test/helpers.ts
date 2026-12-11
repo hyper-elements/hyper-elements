@@ -262,7 +262,8 @@ export function copyElements(dir: string, options: { templateAssets?: boolean; t
     if (!name.endsWith(".js")) continue;
     if (options.templates === false && name === "template.js") continue;
     let text = readFileSync(join(from, "dist", name), "utf8");
-    if (options.templateAssets === false && (name === "pdf.js" || name === "image.js")) {
+    // An entry's module build, and for /image Node's entry and the chunk the two share (where it's defined).
+    if (options.templateAssets === false && /^(pdf|image)(\.node|\.chunk-[\w-]+)?\.js$/.test(name)) {
       text = text
         .replace(/export \{([^}]*)\};\s*$/, (_, names: string) => `export {${names.split(",").filter((n) => n.trim() !== "templateAssets").join(",")} };\n`)
         .replaceAll("templateAssets", "listedAssets");
