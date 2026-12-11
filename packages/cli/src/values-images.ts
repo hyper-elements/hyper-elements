@@ -104,9 +104,11 @@ function publicV6(g: number[]): boolean {
   if (zeros(0, 5) && g[5] === 0xffff) return publicV4(inner(6));
   if (g[0] === 0x64 && g[1] === 0xff9b && zeros(2, 6)) return publicV4(inner(6));
   if (g[0] === 0x2002) return publicV4(inner(1));
-  // Global unicast (2000::/3), but documentation (2001:db8::/32) and Teredo (2001::/32).
+  // Global unicast (2000::/3), but the IETF's protocol assignments (2001::/23: Teredo, benchmarking and others) and
+  // documentation (2001:db8::/32, 3fff::/20).
   if (g[0] < 0x2000 || g[0] > 0x3fff) return false;
-  return !(g[0] === 0x2001 && (g[1] === 0x0db8 || g[1] === 0));
+  if (g[0] === 0x2001 && (g[1] < 0x0200 || g[1] === 0x0db8)) return false;
+  return !(g[0] === 0x3fff && g[1] < 0x1000);
 }
 
 /** Whether an IP address is on the public internet. */

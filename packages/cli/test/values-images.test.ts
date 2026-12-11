@@ -20,7 +20,7 @@ vi.mock("node:https", async (original) => ({ ...(await original<typeof import("n
 
 describe("an address on the public internet", () => {
   it("is a global one, not this machine's, a private network's, or a reserved one, written in IPv4 or IPv6", () => {
-    for (const address of ["93.184.216.34", "8.8.8.8", "1.1.1.1", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "2a00:1450:4001:82a::200e", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"]) {
+    for (const address of ["93.184.216.34", "8.8.8.8", "1.1.1.1", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "2a00:1450:4001:82a::200e", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1", "2001:200::1"]) {
       expect([address, publicAddress(address)]).toEqual([address, true]);
     }
     for (const address of [
@@ -54,6 +54,11 @@ describe("an address on the public internet", () => {
       "2002:a00:1::1",
       "2001:db8::1",
       "2001::1",
+      "2001:2::1",
+      "2001:20::1",
+      "2001:1ff::1",
+      "3fff::1",
+      "3fff:fff::1",
       "fe80::1%lo0",
       "not an address",
     ]) {
