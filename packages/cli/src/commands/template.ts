@@ -93,8 +93,8 @@ async function fragmentsFor(run: TemplateRun, values: Record<string, unknown>, f
 }
 
 /** Each local file a design names (an image, a slot's module), by field path, as its values give it. */
-function filesOf(tpl: TemplateObject, values: Record<string, unknown>): Array<{ path: string; src: string }> {
-  return [...imageValues(values).filter(({ value }) => local(value.src)).map(({ path, value }) => ({ path, src: value.src })), ...storedModules(tpl, values).map(({ path, module }) => ({ path, src: module }))];
+function filesOf(tpl: TemplateObject, values: Record<string, unknown>): Array<{ path: string; src: string; module?: true }> {
+  return [...imageValues(values).filter(({ value }) => local(value.src)).map(({ path, value }) => ({ path, src: value.src })), ...storedModules(tpl, values).map(({ path, module }) => ({ path, src: module, module: true as const }))];
 }
 
 export interface TemplateRun {
@@ -268,11 +268,15 @@ export async function runValues(run: TemplateRun, input: { file: string; values:
   // A file whose hash isn't the one recorded changed under the same name (Decision 7): said, never refused.
   const recordedAssets = (read.assets ?? {}) as Record<string, { sha256?: string }>;
   const project = projectOf(dirname(input.values.file));
-  for (const { path, src } of filesOf(tpl, read.values)) {
+  for (const { path, src, module } of filesOf(tpl, read.values)) {
     const expected = recordedAssets[path]?.sha256;
     if (!expected) continue;
-    // Only a file inside its project is read (one outside is said where it's drawn, or stays unread).
-    const file = containedFile(project, resolve(dirname(input.values.file), src));
+    // An image's file is read only inside its project (one outside is said where it's drawn, or stays unread). A slot's
+    // module is hashed where the run loads it from: a path relative to the values file, wherever it leads. The run
+    // refuses any other (cli/slot-module), so it isn't read.
+    if (module && !(src.startsWith("./") || src.startsWith("../"))) continue;
+    const at = resolve(dirname(input.values.file), src);
+    const file = module ? { path: at } : containedFile(project, at);
     if ("why" in file) continue;
     let actual: string | undefined;
     try {
