@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, WINDOWS, withFixtures, WITH_ENGINES, type Server } from "./helpers";
+import { answer, canvas, cli, copyElements, documentTemplate, ENGINES, fixture, LAUNCH_VALUES, launchTemplate, lines, ON_BUN, PICTURE, pictureEmail, pngSize, project, REPO, serve, valuesFile, WINDOWS, withFixtures, WITH_ENGINES, write, type Server } from "./helpers";
 
 const FONTS = `[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }, { family: "Inter", src: "../fonts/Inter-Bold.ttf", weight: 700 }]`;
 const codes = (line: { diagnostics: Array<{ code: string }> }) => line.diagnostics.map((d) => d.code);
@@ -34,6 +34,28 @@ export default template({
           <Text>Art</Text>
         </Canvas>
       </Email>
+    );
+  },
+});
+`;
+
+/** A Document template whose image is its values'. */
+const DOCUMENT_TEMPLATE = `import { Document, Image, Text } from "@hyper-elements/react";
+import { field, template } from "@hyper-elements/react/template";
+
+export default template({
+  id: "acme.Sheet",
+  version: "1.0.0",
+  label: "Sheet",
+  root: "Document",
+  fields: { art: field.image({ label: "Art", required: true }) },
+  example: { art: { src: "../images/flag.png", width: 32, height: 32 } },
+  render(v) {
+    return (
+      <Document fonts={[{ family: "Inter", src: "../fonts/Inter-Regular.ttf" }]} style={{ fontFamily: "Inter" }}>
+        <Text>Sheet</Text>
+        <Image field="art" src={v.art} alt="Art" style={{ width: 32 }} />
+      </Document>
     );
   },
 });
@@ -102,6 +124,26 @@ describe("a Canvas", () => {
     const ran = await cli(dir, ["render", "cards", "--json"]);
     expect(ran.code).toBe(1);
     expect(lines(ran)[0]).toMatchObject({ status: "error", outputs: [], diagnostics: [{ code: "image/font", severity: "error" }] });
+  });
+});
+
+describe("a values file's image, drawn", () => {
+  it.skipIf(ON_BUN)("is read only from inside its project, and one left out is said, in a Canvas and in a Document", async () => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "hyper-elements-outside-")));
+    writeFileSync(join(outside, "canary.png"), fixture("images/tide.png"));
+    const dir = withFixtures(project({ "templates/launch.tsx": launchTemplate(), "templates/sheet.tsx": DOCUMENT_TEMPLATE }, { modules: WITH_ENGINES }));
+    const src = posix(relative(join(dir, "work"), join(outside, "canary.png")));
+    write(dir, {
+      "work/card.values.json": valuesFile("../templates/launch.tsx", { ...LAUNCH_VALUES, art: { src, width: 64, height: 64 } }, { formats: ["square"] }),
+      "work/sheet.values.json": valuesFile("../templates/sheet.tsx", { art: { src, width: 32, height: 32 } }, { id: "acme.Sheet", formats: null }),
+    });
+    for (const name of ["card", "sheet"]) {
+      const ran = await cli(dir, ["render", `work/${name}.values.json`, "--json", "--out", "out"]);
+      const said = lines(ran)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset");
+      expect(said.map((d: { message: string }) => d.message), name).toEqual([expect.stringMatching(/^Couldn't load the values file's image .*canary\.png: it leads out of the values file's project/)]);
+      expect(ran.code, name).toBe(1);
+      expect(existsSync(join(dir, "out")), name).toBe(false);
+    }
   });
 });
 

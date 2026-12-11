@@ -121,6 +121,8 @@ async function renderDrawn(context: TemplateContext, root: "Document" | "Canvas"
 
   const loaded = await loadAssets(entry.templateAssets(element), {
     template: context.file,
+    // A values file's images: loaded as its check loaded them, inside its project or from the public internet.
+    fromValues: context.fromValues,
     cwd: context.cwd,
     public: options.public,
     refreshSince: options.refreshSince,

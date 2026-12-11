@@ -15,7 +15,7 @@ import { inspectTemplate } from "./inspect";
 import { outlineTemplate } from "./outline";
 import { loadEntry, renderTemplate } from "./render";
 import { containedFile, projectOf } from "../values-images";
-import { cliDiagnostic, hasErrors, type CommandResult, type TemplateContext } from "./shared";
+import { cliDiagnostic, elementsErrorDiagnostics, hasErrors, type CommandResult, type TemplateContext } from "./shared";
 
 const RECORD = Symbol.for("hyper-elements.template");
 
@@ -124,7 +124,15 @@ async function measure(run: TemplateRun, context: TemplateContext, checked: Retu
   const loaded = await loadAssets(entry.templateAssets(context.element), { template: context.file, fromValues: context.fromValues, cwd: context.cwd, public: run.options.public, refreshSince: run.options.refreshSince, offline: run.options.offline });
   if (offlineFailure(loaded)) return { diagnostics: loaded.diagnostics, layout: {} };
   const scale = run.options.scale ?? (format !== undefined ? run.tpl.formats?.[format]?.scale : undefined) ?? 1;
-  const layout = await entry.layoutImage(context.element, { fonts: loaded.fonts, images: loaded.images, scale, strict: true });
+  let layout: Awaited<ReturnType<NonNullable<typeof entry.layoutImage>>>;
+  try {
+    layout = await entry.layoutImage(context.element, { fonts: loaded.fonts, images: loaded.images, scale, strict: true });
+  } catch (error) {
+    // Strict, it stops at an image or font left out: why it was left out is said first, as a render says it.
+    const thrown = elementsErrorDiagnostics(error);
+    if (thrown) return { diagnostics: [...loaded.diagnostics, ...thrown], layout: {} };
+    throw error;
+  }
   // Each image's file, sniffed: by the src its value gives (as rebased for this run).
   const files: Record<string, unknown> = {};
   for (const { path, value } of imageValues(checked.values)) {
