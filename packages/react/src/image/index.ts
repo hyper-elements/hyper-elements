@@ -154,7 +154,7 @@ export function emailImages(options: EmailImagesOptions = {}): PictureDrawer {
         {
           code: "image/engine-version",
           severity: "warning",
-          message: `${unread.join(" and ")}'s installed version can't be read here (an app bundled into one file): the pictures' file names don't change with it, so a file cached for good may be another version's drawing`,
+          message: `${unread.join(" and ")}'s installed version can't be read here (in an app bundled into one file, for example): the pictures' file names don't change with it, so a file cached for good may be another version's drawing`,
           fix: `keep ${unread.join(" and ")} in node_modules beside the app, unbundled`,
           path: "root",
         },

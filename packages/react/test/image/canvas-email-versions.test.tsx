@@ -3,6 +3,7 @@
  * is cached for good), and where one can't be read (an app bundled into one file) the names can't follow it, which it
  * says, once.
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -68,4 +69,18 @@ it("says once that the pictures' names don't follow an engine whose version can'
     expect(said.map((d) => [d.severity, d.path])).toEqual([["warning", "root.children[0]"]]);
     expect(said[0]!.message).toContain("satori's installed version can't be read here");
   }
+});
+
+it("reads them as an ES module on Node too, where Node has no process.getBuiltinModule (before 20.16), as CommonJS does", () => {
+  // The built package, by its name (its own exports): the same key, and nothing said, either way.
+  const keyed = (args: string[], code: string) => {
+    const run = spawnSync(process.execPath, [...args, "--eval", code], { encoding: "utf8", timeout: 20_000 });
+    expect(run.status, run.stderr).toBe(0);
+    return JSON.parse(run.stdout) as { key: string; notes: Array<{ code: string }> };
+  };
+  const said = (drawer: string) => `process.stdout.write(JSON.stringify({ key: ${drawer}.key, notes: ${drawer}.notes ?? [] }))`;
+  const imported = keyed(["--input-type=module"], `delete process.getBuiltinModule; const { emailImages } = await import("@hyper-elements/react/image"); ${said("emailImages()")}`);
+  const required = keyed(["--input-type=commonjs"], `const { emailImages } = require("@hyper-elements/react/image"); ${said("emailImages()")}`);
+  expect(imported.notes.map((note) => note.code)).toEqual([]);
+  expect(imported.key).toBe(required.key);
 });

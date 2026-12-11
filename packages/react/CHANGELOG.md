@@ -130,9 +130,9 @@ const { html, files } = await render(<Launch />, {
   with, each once, to load and pass to `emailImages()`. The CLI draws them with it.
 - Each file is named by the SHA-256 of what's drawn and what draws it (the scale, the fonts' and images' bytes, the
   template's theme, and the versions of this package, Satori and resvg), so the same picture is the same HTML and the
-  same file everywhere, on Node and Bun, and a name never changes what it shows. Where a version can't be read (an app
-  bundled into one file), that's a warning (`image/engine-version`). The hash is written in: the package still has no
-  dependencies.
+  same file everywhere, on Node and Bun, and a name never changes what it shows. Where a version can't be read (in an
+  app bundled into one file, for example), that's a warning (`image/engine-version`). The hash is written in: the
+  package still has no dependencies.
 - `render()` rejects an Email with a picture and no `assets` (`email/canvas-assets`), saying what to pass, and an
   `assets` it can't use (`render/assets`). A picture that can't be drawn rejects it too: no HTML is returned that links
   to a file that isn't there. `validate()` doesn't need `assets`.

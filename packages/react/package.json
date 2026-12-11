@@ -94,6 +94,16 @@
       }
     },
     "./image": {
+      "node": {
+        "import": {
+          "types": "./dist/image.d.ts",
+          "default": "./dist/image.node.js"
+        },
+        "require": {
+          "types": "./dist/image.d.cts",
+          "default": "./dist/image.cjs"
+        }
+      },
       "import": {
         "types": "./dist/image.d.ts",
         "default": "./dist/image.js"
