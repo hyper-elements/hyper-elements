@@ -219,11 +219,12 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
       if (path !== publicDir && !path.startsWith(publicDir.endsWith(sep) ? publicDir : publicDir + sep)) return leftOut(`it leads out of the public folder ${display(options.cwd, publicDir)}`);
     } else {
       path = resolve(from, urlPath(src));
-      if (values !== undefined) {
-        const contained = containedFile(values, path);
-        if ("why" in contained) return leftOut(`${contained.why} (${display(options.cwd, values)})`, "give a file inside the project, or a public https URL");
-        path = contained.path;
-      }
+    }
+    // A values file's file, wherever its path leads (beside it, or the public folder): inside its project only.
+    if (values !== undefined) {
+      const contained = containedFile(values, path);
+      if ("why" in contained) return leftOut(`${contained.why} (${display(options.cwd, values)})`, "give a file inside the project, or a public https URL");
+      path = contained.path;
     }
     try {
       return new Uint8Array(readFileSync(path));
@@ -249,7 +250,7 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
     const bytes = await bytesOf(src, values !== undefined ? "the values file's image" : "the image", false, from, values);
     if (bytes) images[src] = bytes;
     // The same path names a values file's image and another file beside the template: one src, one file in a picture.
-    if (bytes && from !== undefined && otherFileAt(folder, src, bytes)) {
+    if (bytes && from !== undefined && otherFileAt(folder, src, bytes, values)) {
       diagnostics.push(cliDiagnostic("asset", "warning", `${named(src)} is a file beside the values file and another beside the template: a picture draws the one beside the values file, where the design's checks read it`, "rename one of them, so that each path names one file"));
     }
   }
@@ -257,10 +258,13 @@ export async function loadAssets(sources: TemplateAssets, options: AssetOptions)
 }
 
 /** Whether `folder` holds another file than these bytes at a src's path. */
-function otherFileAt(folder: string, src: string, bytes: Uint8Array): boolean {
+function otherFileAt(folder: string, src: string, bytes: Uint8Array, project?: string): boolean {
   if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(src)) return false;
+  // A values file's path is followed beside the template only inside its project, as it is beside the values file.
+  const file = project !== undefined ? containedFile(project, resolve(folder, urlPath(src))) : { path: resolve(folder, urlPath(src)) };
+  if ("why" in file) return false;
   try {
-    return !Buffer.from(bytes).equals(readFileSync(resolve(folder, urlPath(src))));
+    return !Buffer.from(bytes).equals(readFileSync(file.path));
   } catch {
     return false;
   }

@@ -145,6 +145,22 @@ describe("a values file's image, drawn", () => {
       expect(existsSync(join(dir, "out")), name).toBe(false);
     }
   });
+
+  it.skipIf(ON_BUN)("from the public folder, is read only inside its project too", async () => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "hyper-elements-outside-")));
+    writeFileSync(join(outside, "art.png"), fixture("images/tide.png"));
+    const dir = withFixtures(project({ "templates/launch.tsx": launchTemplate(), "work/card.values.json": valuesFile("../templates/launch.tsx", { ...LAUNCH_VALUES, art: { src: "/art.png", width: 64, height: 64 } }, { formats: ["square"] }) }, { modules: WITH_ENGINES }));
+    const refused = await cli(dir, ["render", "work/card.values.json", "--json", "--public", outside]);
+    expect(lines(refused)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset").map((d: { message: string }) => d.message)).toEqual([expect.stringMatching(/^Couldn't load the values file's image \/art\.png: it leads out of the values file's project/)]);
+    expect(refused.code).toBe(1);
+    expect(existsSync(join(dir, "out"))).toBe(false);
+
+    // The project's own public folder: drawn.
+    cpSync(join(dir, "images/tide.png"), join(dir, "public/art.png"));
+    const drawn = await cli(dir, ["render", "work/card.values.json", "--json", "--public", "public"]);
+    expect(drawn.code, drawn.stdout + drawn.stderr).toBe(0);
+    expect(lines(drawn)[0].outputs).toEqual(["out/work/card.square.png"]);
+  });
 });
 
 describe("an Email's pictures", () => {
@@ -229,6 +245,13 @@ describe("an Email's pictures", () => {
     expect(again.code, again.stdout + again.stderr).toBe(0);
     expect(readdirSync(join(dir, "again/assets"))).toEqual([picture]);
     expect(lines(again)[0].diagnostics).toContainEqual(expect.objectContaining({ code: "cli/asset", severity: "warning", message: "./art.png is a file beside the values file and another beside the template: a picture draws the one beside the values file, where the design's checks read it" }));
+
+    // The values file in a project of its own: beside the template is outside it, so the path isn't followed there.
+    write(dir, { "work/package.json": JSON.stringify({ name: "work", private: true }) });
+    const own = await cli(dir, ["render", "work", "--json", "--out", "own", "--assets-url", URL]);
+    expect(own.code, own.stdout + own.stderr).toBe(0);
+    expect(readdirSync(join(dir, "own/assets"))).toEqual([picture]);
+    expect(lines(own)[0].diagnostics.filter((d: { code: string }) => d.code === "cli/asset")).toEqual([]);
   });
 
   it("draws a values file's image only from inside its project, or from the public internet", async () => {
