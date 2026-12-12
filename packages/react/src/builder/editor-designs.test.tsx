@@ -114,6 +114,26 @@ describe("text the editor shows, where a tool's rich text holds other words", ()
     }
   });
 
+  it("a heading's, a button's and a table cell's text, where only a link's destination or a space between words is another", () => {
+    const linked = (url: string, words_: string) => ({ type: "link", version: 1, format: "", indent: 0, direction: null, url, target: "_blank", rel: null, title: null, children: [words(words_)] });
+    for (const type of ["heading", "button"]) {
+      const tool = toolOf(type);
+      tool.values.text = '<span><a href="https://example.com/new" target="_blank">Read more</a></span>';
+      tool.values.textJson = lexical([linked("https://example.com/old", "Read more")]);
+      expect(shown(read(holding(tool))), type).not.toContain("example.com/old");
+      tool.values.text = "<span>Nowhere</span>";
+      tool.values.textJson = lexical([words("Now here")]);
+      expect(shown(read(holding(tool))), type).toContain('"Nowhere"');
+    }
+    const tool = toolOf("table");
+    const cell = tool.values.table.rows[0].cells[0];
+    cell.text = '<p><a href="https://example.com/new">Cell words</a></p>';
+    cell.textJson = lexical([linked("https://example.com/old", "Cell words")]);
+    const out = shown(read(holding(tool)));
+    expect(out).toContain("example.com/new");
+    expect(out).not.toContain("example.com/old");
+  });
+
   it("a heading's rich text, where its text holds the same words", () => {
     const tool = toolOf("heading");
     tool.values.text = "<span>Same   words&nbsp;</span>";

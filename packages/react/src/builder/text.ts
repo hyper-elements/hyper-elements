@@ -145,15 +145,23 @@ export function richText(values: Record<string, unknown>, tool: TextToolName, di
   if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...(Object.keys(tags).length ? { lost: [...lost, "its merge tags' labels and samples, which its text doesn't hold"] } : kept) };
   // A heading's or a button's text its rich text doesn't hold is what the editor shows: on loading a design it drops
   // rich text its `text` isn't the export of (one an older editor changed, or rich text it never wrote).
-  if ((tool === "heading" || tool === "button") && text !== undefined && wordsOf(text) !== wordsOf(html)) return { html: text };
+  if ((tool === "heading" || tool === "button") && text !== undefined && shownOf(text) !== shownOf(html)) return { html: text };
   return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept, ...labeled };
 }
 
 /**
- * Markup's words, without its tags, entities or white space: what the editor's export of rich text and Elements' own
- * share, though their markup differs. (The editor compares its own export with `text` whole.)
+ * What the editor's export of rich text and Elements' own share, though their markup differs: markup's words, without
+ * its tags or entities, one space where white space, a line break or a block is between them; and where its links go.
+ * (The editor compares its own export with `text` whole.)
  */
-export const wordsOf = (html: string) => decode(html.replace(/<[^>]*>/g, ""), []).replace(/\s+/g, "");
+export const shownOf = (html: string) => {
+  const words = decode(html.replace(/<\s*(?:br|\/?(?:p|div|h[1-6]|ul|ol|li))\b[^>]*>/gi, " ").replace(/<[^>]*>/g, ""), []);
+  const links = [...html.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)].map((tag) => {
+    const href = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag[1]);
+    return href ? decode(href.slice(1).find((value) => value !== undefined)!, []) : "";
+  });
+  return JSON.stringify([words.replace(/\s+/g, " ").trim(), links]);
+};
 
 /** A tool's text as HTML, what's said about it, and why it's kept as markup, where it is. */
 export interface RichText {
