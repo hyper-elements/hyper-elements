@@ -29,10 +29,10 @@ export function uniqueIds(root: Node): Node {
 }
 
 /**
- * An id the builder numbers itself (its rows', a Document's header and footer rows', columns', blocks' and body's): a
- * template has no use for one nothing refers to.
+ * An id the builder numbers itself (its rows', a Document's header and footer rows', columns' and blocks', each ending
+ * in its number, and its body's `u_body`): a template has no use for one nothing refers to.
  */
-const NUMBERED = /^u_(row|header|footer|column|body|content_[a-z0-9_]+)_?\d*$/;
+const NUMBERED = /^u_(?:body|(?:row|header|footer|column|content_[a-z0-9_]+)_\d+)$/;
 /** An id a template takes: a letter, then letters, digits, `-` and `_`. */
 const VALID = /^[A-Za-z][\w-]*$/;
 
@@ -55,6 +55,8 @@ const decoded = (value: string) =>
     const code = decimal !== undefined ? Number(decimal) : parseInt(hex!, 16);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
   });
+/** Text as a link to an id is read: its character references, and its `%`-encoded characters (`%5F`), as the characters. */
+const unescaped = (text: string) => decoded(text).replace(/%([0-7][\da-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 
 /**
  * Markup with the value of each attribute in its tags (not in its text) as `change` gives it: it's given the
@@ -123,7 +125,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     if (typeof value === "string") {
       if (key === "id" || key === "htmlID" || key === "anchor") reserved.add(value.trim());
       if (meta) continue;
-      for (const match of value.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
+      for (const text of new Set([value, unescaped(value)])) for (const match of text.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
       for (const id of markupIds(value)) reserved.add(id);
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
   }

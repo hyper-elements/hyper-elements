@@ -557,6 +557,23 @@ describe("a design's ids, where the editor writes them", () => {
     ]);
   });
 
+  it("keeps a numbered id a link refers to as a browser reads it (`&lowbar;`, `%5F`), and an id the builder didn't number", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    heading.values._meta.htmlID = "u_content_heading_1";
+    button.values._meta.htmlID = "u_content_button_1";
+    paragraph.values._meta.htmlID = "u_content_intro";
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<a href="#u&lowbar;content_heading_1">Top</a> <a href="#u%5Fcontent_button_1">Buy</a>' } });
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    expect(idsIn(out.root)).toEqual([
+      ["Heading", "u_content_heading_1"],
+      ["Button", "u_content_button_1"],
+      ["Text", "u_content_intro"],
+      ["Table", "tb"],
+    ]);
+  });
+
   it("a block's id on the box its padding is in, as the editor writes it, and back on its tool", async () => {
     const image = { type: "image", values: { src: { url: "https://example.com/a.png", width: 100, height: 50 }, containerPadding: "20px", _meta: { htmlID: "hero", htmlClassNames: "u_content_image" } } };
     const design = holding(image);
