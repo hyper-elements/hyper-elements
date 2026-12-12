@@ -198,13 +198,15 @@ jobs:
       # paragraphs as one Column read a paragraph at a time, a plain Column's id and phone padding at its sides given to
       # its blocks, the main entry's additions above read and written, a raised merge tag with a label written as its
       # text, and a design's ids as its editor writes them, kept apart, renamed with their links, and read from markup
-      # tag by tag (34,845 bytes more: 557,907 measured before, 592,752 with them).
+      # tag by tag (34,845 bytes more: 557,907 measured before, 592,752 with them); 593,600 bytes for a link whose URL
+      # is a merge tag kept, text over rich text whose links go elsewhere, an empty paragraph with a class as its markup,
+      # and ids a link refers to with `&lowbar;` or `%5F` (824 bytes more, 593,576 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=592800
+          MAX_SIZE=593600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
