@@ -83,6 +83,14 @@ describe("links the editor fills in from their values", () => {
 
   it("a merge tag in a field stays a merge tag", () => {
     expect(hrefOf(button({ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" }, values: { email: "{{rep_email}}", subject: "Order {{order_id}}", body: "" } }))).toBe("mailto:{{rep_email}}?subject=Order%20{{order_id}}");
+    // A web link's URL that's a merge tag, the placeholder's own name or another, as the editor keeps it.
+    for (const tag of ["{{url}}", "{{href}}"]) {
+      const out = button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: tag, target: "_blank" } });
+      expect(hrefOf(out), tag).toBe(tag);
+      expect(out.report, tag).toEqual([]);
+    }
+    // A placeholder with no value is still no link.
+    expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { target: "_blank" } }).report.join("\n")).toContain("its link is empty");
   });
 
   it("a web link reads as before, and an anchor with no name is no link", () => {

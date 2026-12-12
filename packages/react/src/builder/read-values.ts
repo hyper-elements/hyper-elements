@@ -156,14 +156,19 @@ function filledLink(template: string, values: Record<string, any>): string {
   const encoded = (value: string) => Array.from(value, (c) => (c === "{" || c === "}" ? c : encodeURIComponent(c))).join("");
   const query = template.indexOf("?");
   const amp = template.search(/&(?!amp;)/);
+  let unset = false;
   let url = template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string, at: number) => {
-    if (!Object.hasOwn(values, key)) return placeholder;
+    if (!Object.hasOwn(values, key)) {
+      unset = true;
+      return placeholder;
+    }
     const value = text(values[key]);
     return (query >= 0 && at > query) || (amp >= 0 && at > amp) ? encoded(value) : value;
   });
   if (url.startsWith("mailto:")) url = url.replace(/([?&]?)(\w+)=(&|$)/g, "$1");
   url = url.replace(/[?&]$/, "");
-  return url === "#" || /^#?\{\{(href|url)\}\}$/.test(url) ? "" : url;
+  // A link that's only a placeholder with no value is none; one whose value is a merge tag (`{{url}}`) is that tag.
+  return url === "#" || (unset && /^#?\{\{\w+\}\}$/.test(url)) ? "" : url;
 }
 
 /**
