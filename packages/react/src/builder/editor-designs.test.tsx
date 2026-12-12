@@ -490,6 +490,21 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
     ]);
   });
 
+  it("keeps an empty paragraph with a class of its own as an Html block of its markup, and reads the others", () => {
+    const back = fromDesign(holding(text('<p>One</p><p>Two</p><p class="MsoNormal"></p>')));
+    expect(back.report).toEqual(["rows[0].columns[0].contents[0]: its text's 3rd block, a paragraph, has what a Text doesn't hold (a paragraph with attributes of its own): that block is an Html block of its markup"]);
+    const [tool] = (collectTemplate(back.element).document!.root as any).children;
+    expect(tool).toMatchObject({ type: "Column", id: "tx" });
+    expect(tool.children.map((child: any) => [child.type, child.children ?? []])).toEqual([
+      ["Text", ["One"]],
+      ["Text", ["Two"]],
+      ["Html", []],
+    ]);
+    expect(tool.children[2].props.html).toContain('class="MsoNormal"></p>');
+    // An empty paragraph with nothing of its own is nothing, as before.
+    expect((collectTemplate(fromDesign(holding(text("<p>One</p><p>Two</p><p></p>"))).element).document!.root as any).children[0].children.map((child: any) => child.type)).toEqual(["Text", "Text"]);
+  });
+
   it("draws the margins of a paragraph kept as its markup once: as the space around it, none in its markup", async () => {
     const back = fromDesign(holding(text('<p>One</p><p style="margin-top: 24px; text-shadow: 1px 1px #000">Two</p><p>Three</p>', { containerPadding: "0px" })), { displayMode: "web" });
     const [tool] = (collectTemplate(back.element).document!.root as any).children;

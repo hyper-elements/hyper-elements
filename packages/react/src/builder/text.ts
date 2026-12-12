@@ -232,11 +232,16 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
   if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
   const parts: TextPart[] = [];
   let inline = "";
-  /** A block read from its markup, with what of it isn't read. */
+  /**
+   * A block read from its markup, with what of it isn't read. An empty paragraph is nothing, but one with what a Text
+   * doesn't hold (a class of its own) is still a block, its markup (not in a table cell, whose paragraphs are lines).
+   */
   const read = (markup: string, part: () => TextPart | undefined) => {
     const from = left.length;
     const got = part();
-    if (got) parts.push({ ...got, block: { html: markup, left: left.slice(from) } });
+    const block = { html: markup, left: left.slice(from) };
+    if (got) parts.push({ ...got, block });
+    else if (block.left.length && !cell) parts.push({ node: { type: "Text", children: [] }, margin: NONE, block });
   };
   const flush = () => {
     if (inline.trim()) read(inline, () => ({ node: { type: "Text", children: runs(inline, weight, true) }, margin: NONE }));
