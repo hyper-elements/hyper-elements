@@ -10,8 +10,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   editor does. Before, a button's, an image's or a menu item's link came back as its template
   (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a
   link saved with its values and no `attrs` as `#`.
-- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), it reads
-  `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
+- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), or links
+  that go elsewhere, it reads `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
 - Rich text saved before the editor's list migration (`bulletlist`, `numberedlist`) is read as Lists. Before, the tool
   was an `Html` block holding bare `<li>`s.
 - `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
