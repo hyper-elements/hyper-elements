@@ -710,7 +710,23 @@ function measurePage(page: Page, styled: (style: Style) => Style, kit: Textkit, 
   // Its content a column at least as tall as the room (react-pdf.tsx), so a part that goes on to the next page fills it.
   measurer.children({ kind: "box", style: { flexDirection: "column", gap: page.gap }, children: page.content }, left, top, width, bottom - top);
   if (page.footer) measurer.block(page.footer, left, bottom, width);
-  return { room: { top, bottom }, blocks: placedOf(measurer.frames), frames: measurer.frames };
+  return { room: { top, bottom }, blocks: placedOf(inOrder(measurer.frames, [page.header, ...page.content, page.footer])), frames: measurer.frames };
+}
+
+/**
+ * The frames in the order of the page's blocks: each block before the blocks in it, as react-pdf lays them out (a box
+ * is placed after what it holds, once its height is known). One whose block isn't on the page stays where it was, after.
+ */
+function inOrder(frames: readonly PlacedFrame[], blocks: ReadonlyArray<Block | undefined>): PlacedFrame[] {
+  const rank = new Map<Block, number>();
+  const visit = (block: Block | undefined) => {
+    if (!block || rank.has(block)) return;
+    rank.set(block, rank.size);
+    if (block.kind === "box" || block.kind === "link") block.children.forEach(visit);
+  };
+  blocks.forEach(visit);
+  const after = rank.size;
+  return [...frames].sort((a, b) => (rank.get(a.block) ?? after) - (rank.get(b.block) ?? after));
 }
 
 /**

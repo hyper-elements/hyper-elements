@@ -339,6 +339,47 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(html.match(/\bid="total"/g)).toHaveLength(1);
   });
 
+  it("lays out each page's blocks in the same order with or without drawing it: each block before the blocks in it", async () => {
+    const design = (
+      <Document>
+        <PageHeader>
+          <Text>Header</Text>
+        </PageHeader>
+        <Section>
+          <Row>
+            <Column>
+              <Text>In a column</Text>
+            </Column>
+            <Column>
+              <Text>In the next</Text>
+            </Column>
+          </Row>
+        </Section>
+        <List>
+          <ListItem>An item</ListItem>
+        </List>
+        <Table>
+          <TableRow>
+            <TableCell>A cell</TableCell>
+            <TableCell>Another</TableCell>
+          </TableRow>
+        </Table>
+        <PageFooter>
+          <Text>Footer</Text>
+        </PageFooter>
+      </Document>
+    );
+    const drawn = (await layoutDocument(design)).nodes.map(({ path, type }) => `${type} ${path}`);
+    const measured = (await createPaginator()).paginate(design, { layout: true }).layout!.nodes.map(({ path, type }) => `${type} ${path}`);
+    expect(measured).toEqual(drawn);
+    // Each node after the node it's in.
+    drawn.forEach((node, i) => {
+      const path = node.split(" ")[1];
+      const parent = drawn.findIndex((other) => path.startsWith(`${other.split(" ")[1]}.`));
+      expect(parent, node).toBeLessThan(i);
+    });
+  });
+
   it("lists a table cell's lines in its plan, so the print HTML draws its words where the PDF breaks them", async () => {
     const words = "A cell with words enough to wrap over three lines in its narrow column, so a browser could break them elsewhere.";
     const design = (
