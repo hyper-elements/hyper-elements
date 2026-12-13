@@ -639,6 +639,33 @@ describe("fromDesign with elements", () => {
     expect(email.code).not.toContain("<InvoiceLine");
   });
 
+  it("reads a Document's block the builder gave phone values or hiding, which a Document has none of: kept, its values checked together still", async () => {
+    const Invoice = defineElement({
+      type: "acme.Invoice",
+      label: "Invoice",
+      roots: ["Document"],
+      props: { title: prop.text({ label: "Title", default: "Invoice" }), lines: prop.number({ label: "Lines", integer: true, min: 0, default: 1 }), shown: prop.number({ label: "Shown", integer: true, min: 0, default: 1 }) },
+      render: (p) => {
+        if (p.shown > p.lines) throw new Error(`shows ${p.shown} of ${p.lines} lines`);
+        return <Text>{p.title}</Text>;
+      },
+    });
+    const { design } = toDesign(<Document margin={96}><Invoice title="Invoice" /></Document>, { customTools: true });
+    const [content] = blocks(design);
+    // As the builder saves a block edited on its phone tab, in a document too.
+    content.values.title = "Invoice Updated";
+    content.values._override = { mobile: { containerPadding: "6px", hideMobile: true } };
+    const back = fromDesign(design, { displayMode: "document", elements: [Invoice] });
+    expect(back.report).toEqual([]);
+    expect(back.code).toContain(`<Invoice title="Invoice Updated" />`);
+    expect((await render(back.element)).html).toContain("Invoice Updated");
+    // Two values that don't go together are said and left out there all the same.
+    content.values.shown = 3;
+    const both = fromDesign(design, { displayMode: "document", elements: [Invoice] });
+    expect(both.report.join("\n")).toMatch(/the custom tool "acme_invoice" can't be drawn with its values \(.*shows 3 of 1 lines\): left out/);
+    expect(both.code).not.toContain("<Invoice");
+  });
+
   it("leaves out a block whose element draws what can't be where the block is placed: a page break in its padding's Column", async () => {
     const Chapter = defineElement({ type: "acme.Chapter", label: "Chapter", props: { title: prop.text({ label: "Title", default: "One" }), newPage: prop.boolean({ label: "New page", default: false }) }, render: (p) => (p.newPage ? <PageBreak /> : <Heading>{p.title}</Heading>) });
     const { design } = toDesign(<Document><Chapter title="One" /><Text>After</Text></Document>, { customTools: true });

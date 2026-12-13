@@ -94,7 +94,8 @@ export function checkTemplate(root: Node, report: string[], custom?: ReadonlyMap
   return checked && !Array.isArray(checked) ? checked : { type: root.type };
 }
 
-function withoutPhones(node: Node): Node {
+/** A node in a Document, which has no phones: without its phone values and hiding, its children's too. */
+export function withoutPhones(node: Node): Node {
   const { mobile: _mobile, hidden: _hidden, ...rest } = node;
   return rest.children ? { ...rest, children: rest.children.map((child) => (typeof child === "string" ? child : withoutPhones(child))) } : rest;
 }

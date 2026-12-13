@@ -10,6 +10,7 @@ import { checkDocument, ElementsError, expandDocument, propertyOf, registryOf, r
 import type { PropertyDefinition } from "../primitives/properties";
 import { DECIMAL, listsEmpty } from "../primitives/properties/check";
 import { link } from "./blocks";
+import { withoutPhones } from "./check";
 import { block, type Block, type Hiding } from "./design";
 import { checkedControl, textField, unkeptValues } from "./field";
 import { composed, listField } from "./list";
@@ -247,8 +248,10 @@ export function readCustom(slug: unknown, values: Values, context: Context, tool
   // Values its props each take that its element's render doesn't (two that don't go together), or what it draws that
   // can't be where it's placed (a page break in a Column), which the builder's canvas, audit and export say: with it,
   // the template wouldn't render. Checked without its id, which is read as fromDesign() reads ids (one a template
-  // doesn't take is left out).
-  const problem = renderProblem([...tools.values()], root, placeAs(make(definition.type, { props })));
+  // doesn't take is left out). In a Document, without its phone values and hiding, as fromDesign() leaves them out of
+  // a Document (the builder keeps them on a block in any display mode): they aren't the block's, and don't stop it.
+  const where = placeAs(make(definition.type, { props }));
+  const problem = renderProblem([...tools.values()], root, root === "Document" ? withoutPhones(where) : where);
   if (problem) {
     context.say(`${tool} can't be drawn with its values (${problem}): left out`);
     return [];
