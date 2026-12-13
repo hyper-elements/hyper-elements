@@ -64,7 +64,8 @@ See "Pages that flow" in `docs/render-pdf.md`.
 
 - **Read back.** `fromDesign()` reads the builder's Page Number block, which only documents have, as a `Text` in the
   block's styles, its `{{page_number}}` and `{{page_count}}` tokens as `<PageNumber />` and `<PageNumber total />`.
-  Before, it left the block out.
+  Before, it left the block out. With no display mode given, a design whose body has one is read as a Document, as
+  one with a header, a footer or a page break is.
 - **Written as before.** `toDesign()` still writes a `PageNumber` as the token in its text, which a document's PDF
   prints as the page's number and the page count. Its report no longer says the builder prints the token as it is.
 
