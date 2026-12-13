@@ -172,6 +172,19 @@ describe("toDesign with customTools", () => {
     expect(themed.report.join("\n")).toContain("its custom tool draws a acme.Themed on its own");
   });
 
+  it("draws a Document's own element (its roots) as a Document's in an HTML block: with a theme's token in its render, and without customTools", () => {
+    const theme = defineTheme({ colors: { primary: "#0a7" } });
+    const Line = defineElement({ type: "acme.ThemedLine", label: "Line", roots: ["Document"], props: {}, render: () => <Text style={{ color: token("colors.primary") }}>Themed line</Text> });
+    const Plain = defineElement({ type: "acme.PlainLine", label: "Line", roots: ["Document"], props: {}, render: () => <Text>Plain line</Text> });
+    const themed = toDesign(<Document margin={96} theme={theme}><Line /></Document>, { customTools: true });
+    expect(blocks(themed.design).map((content) => content.type)).toEqual(["html"]);
+    expect(blocks(themed.design)[0].values.html).toContain("Themed line");
+    expect(themed.report.join("\n")).toContain("its custom tool draws a acme.ThemedLine on its own");
+    const plain = toDesign(<Document margin={96}><Plain /></Document>);
+    expect(blocks(plain.design).map((content) => content.type)).toEqual(["html"]);
+    expect(blocks(plain.design)[0].values.html).toContain("Plain line");
+  });
+
   it("writes a prop given a theme's token as the value it has there: the builder keeps no theme", () => {
     const theme = defineTheme({ colors: { primary: "#0f766e" } });
     const Tag = defineElement({ type: "acme.Tag", label: "Tag", props: { color: prop.color({ label: "Color", default: "#000000" }) }, render: (p) => <Text style={{ color: p.color }}>tag</Text> });

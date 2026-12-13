@@ -67,7 +67,10 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   const dir: Record<string, Json> = root.props?.dir === "rtl" || root.props?.dir === "ltr" ? { dir: root.props.dir } : {};
   const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
   const part = { ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}), ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}) };
-  const { head, body } = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part });
+  // A Document's block is drawn as a page's, its elements' `roots` checked as a Document's: one that goes only in a
+  // Document goes there.
+  const roots = root.type === "Document" ? { customRootsAs: "Document" as const } : {};
+  const { head, body } = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...roots, ...part });
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
   const filled = body.replace(/^<main( class="[^"]*")? style="/, '<main$1 style="width:100%;');
