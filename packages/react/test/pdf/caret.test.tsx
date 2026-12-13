@@ -256,6 +256,30 @@ describe("a paginator's layout with its lines", () => {
     expect(caretBox(layout, { path: node("broken").path, offset: 7 })).toEqual({ page: 1, x: content.x, y: after.y, height: after.height });
   });
 
+  it("puts a caret after the line break a text that goes on to another page ends in, and hashes its page with it", async () => {
+    const design = (broken: boolean) => (
+      <Document>
+        <Text>
+          {Array.from({ length: 45 }, (_, i) => `Line ${i + 1}`).join("\n")}
+          {broken ? <LineBreak /> : null}
+        </Text>
+      </Document>
+    );
+    const paginator = await createPaginator({ fonts });
+    const { layout, plan } = paginator.paginate(design(true), { layout: true });
+    const parts = lined(layout!);
+    expect(parts.map((node) => node.page)).toEqual([1, 2]);
+    const last = parts[1];
+    expect(last.text).toHaveLength(351);
+    const [line, after] = last.lineBoxes.slice(-2);
+    expect(after).toMatchObject({ start: 351, end: 351, width: 0, y: line.y + line.height, height: line.height });
+    expect(caretBox(layout!, { path: last.path, offset: 351 })).toEqual({ page: 2, x: line.x, y: after.y, height: after.height });
+    // Its page changed by the line break; the page before not.
+    const without = paginator.paginate(design(false), { layout: true }).plan;
+    expect(plan.pages[0].hash).toBe(without.pages[0].hash);
+    expect(plan.pages[1].hash).not.toBe(without.pages[1].hash);
+  });
+
   it("puts a caret in a list item's own text where a list follows it in the item, each paragraph its own", async () => {
     const layout = await laidOut(
       <Document style={{ fontFamily: "Liberation" }}>

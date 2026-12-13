@@ -176,6 +176,9 @@ export class Painter {
       const rtl = block.style.direction === "rtl";
       // Where a line written right to left is a paragraph's last (its block's, or one a line break ends).
       const text = justified && rtl ? plainText(block.runs) : undefined;
+      // A text that ends in a line break: its last line drawn with it, so the empty line after it (no taller) is laid
+      // out, with its caret, as it is in the text drawn whole.
+      const broken = part.last && /^[ \t]*\n$/.test(plainText(block.runs).slice(lines[lines.length - 1]?.end ?? 0));
       // Its lines one under another, each as measured. Its text style is the box's, which they take, and its direction,
       // which react-pdf hands down to nothing. A justified block's lines are as wide as its spacing makes them, each set
       // from its start (its right, written right to left) but a paragraph's last, set from its left as react-pdf sets it.
@@ -199,7 +202,8 @@ export class Painter {
             const { marginLeft, marginRight, ...style } = styleOf(line, i);
             return { kind: "text", of: part.path, style: { ...style, height: line.height }, runs: cut.length ? cut : breakAsSpace(next()) };
           }
-          return { kind: "text", of: part.path, style: styleOf(line, i), runs: spaced(line.hyphenated ? withHyphen(runs) : runs, line.wordSpacing) };
+          const drawn = spaced(line.hyphenated ? withHyphen(runs) : runs, line.wordSpacing);
+          return { kind: "text", of: part.path, style: styleOf(line, i), runs: broken && i === lines.length - 1 ? [...drawn, "\n"] : drawn };
         }),
       };
     }

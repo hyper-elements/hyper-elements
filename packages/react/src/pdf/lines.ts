@@ -94,10 +94,11 @@ function inside(text: string, i: number): boolean {
  */
 export function documentLines(text: string, block: PlacedBlock, part: PlannedPart | undefined): DocumentLine[] | undefined {
   const all = block.boxes ?? [];
-  // A line with no characters (an empty block of text's, or the one after the line break it ends in): at its end.
+  // A line with no characters (an empty block of text's, or the one after the line break it ends in): at its end (a
+  // part's that goes on, at its last line's end).
   const boxes = all.filter((box) => !box.blank);
   const blank = all.find((box) => box.blank);
-  const end = part?.lines?.length ? part.lines[part.lines.length - 1].end : text.length;
+  const end = part?.lines?.length && !part.last ? part.lines[part.lines.length - 1].end : text.length;
   const empty = blank && [{ start: end, end, x: px(blank.x), width: 0, y: px(blank.top), height: px(blank.height), baseline: px(blank.top + blank.ascent), runs: [] }];
   if (!boxes.length) return empty || undefined;
   let ranges: Array<{ start: number; end: number; hyphenated: boolean }>;
