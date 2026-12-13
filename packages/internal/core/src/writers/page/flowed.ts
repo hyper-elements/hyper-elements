@@ -7,7 +7,8 @@
  * - A block of text's copy carries the lines it shows (`lines`), which its writer draws line by line, as measured
  *   (Text.tsx). A line's text is cut from the block's by character, counted as its PDF counts them (src/pdf/runs.ts):
  *   a line break, an image in a line and each character of a merge tag or a page number as written.
- * - The id of a block cut between pages is on its first part only.
+ * - The id of a block cut between pages is on its first part only, and a Span's or a Link's cut between lines on the
+ *   line it starts on (Document.tsx: a page's on its first sheet).
  * - A Row's column with nothing on a page (it has ended, or starts on the next) is a copy of it with its place across the
  *   Row and nothing in it, so the others stay in their places.
  * - A part that goes on to the next page fills the rest of its page (`fills`), as its PDF's does (src/pdf/paint.ts): its
@@ -120,9 +121,10 @@ function lengthOf(child: ResolvedNode | string, numbers: { number: number; total
 const atomic = (child: ResolvedNode): boolean => child.type === "LineBreak" || child.type === "Image" || child.type === "MergeTag" || child.type === "PageNumber";
 
 /**
- * A block of text's runs between two of its characters: strings cut, a Span or a Link kept around its part, a run
- * that counts as one piece (a line break, an image, a merge tag, a page number) whole, in the part it starts in. The
- * PDF can break a merge tag longer than its line between lines; the print HTML has it once, on the first of them.
+ * A block of text's runs between two of its characters: strings cut, a Span or a Link kept around its part (its id on
+ * the part it starts in only), a run that counts as one piece (a line break, an image, a merge tag, a page number)
+ * whole, in the part it starts in. The PDF can break a merge tag longer than its line between lines; the print HTML has
+ * it once, on the first of them.
  */
 export function runsBetween(children: Array<ResolvedNode | string>, from: number, to: number, numbers: { number: number; total: number }): Array<ResolvedNode | string> {
   const out: Array<ResolvedNode | string> = [];
@@ -135,7 +137,7 @@ export function runsBetween(children: Array<ResolvedNode | string>, from: number
     if (typeof child === "string") out.push(child.slice(Math.max(0, from - start), to - start));
     else if (atomic(child)) {
       if (start >= from) out.push(child);
-    } else out.push({ ...child, children: runsBetween(child.children, Math.max(0, from - start), to - start, numbers) });
+    } else out.push({ ...child, ...(start < from ? { id: undefined } : {}), children: runsBetween(child.children, Math.max(0, from - start), to - start, numbers) });
   }
   return out;
 }

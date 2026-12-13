@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { Column, Document, Heading, Image, Layer, LineBreak, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
+import { Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
 import type { PlannedPart } from "@hyper-elements/core";
 import { reactPdf, writeDocument } from "@hyper-elements/core/pdf";
 import { createPaginator, designPages, layoutDocument, paginate, renderPdf } from "../../src/pdf";
@@ -487,6 +487,30 @@ describe("a Document's content that doesn't fit its page", () => {
     // An id names one element: the header row and its cell as first drawn.
     expect(html.match(/\bid="items-head"/g)).toHaveLength(1);
     expect(html.match(/\bid="item-col"/g)).toHaveLength(1);
+  });
+
+  it("names an element once in the print HTML drawn from a plan: a Link across lines and pages, and a page's sheets", async () => {
+    const design = (
+      <Document>
+        <Document.Page id="mySheet">
+          <Text>
+            Read <Link id="terms" href="https://example.test/terms">{"the conditions of this agreement ".repeat(200)}</Link> before signing.
+          </Text>
+        </Document.Page>
+      </Document>
+    );
+    const { plan } = await paginate(design);
+    expect(plan.pages.length).toBeGreaterThan(1);
+    for (const options of [{}, { plan }]) {
+      const { html } = await render(design, options);
+      const label = "plan" in options ? "planned" : "plain";
+      expect(html.match(/\bid="terms"/g), label).toHaveLength(1);
+      expect(html.match(/\bid="mySheet"/g), label).toHaveLength(1);
+    }
+    // Drawn from its plan: every line of the Link a link, the id on its first.
+    const { html } = await render(design, { plan });
+    expect(html.match(/href="https:\/\/example\.test\/terms"/g)!.length).toBeGreaterThan(plan.pages.length);
+    expect(html.indexOf('id="terms"')).toBeLessThan(html.indexOf('href="https://example.test/terms"', html.indexOf('id="terms"') + 1));
   });
 
   it("doesn't leave a heading last on a page: it goes on with what follows it", async () => {

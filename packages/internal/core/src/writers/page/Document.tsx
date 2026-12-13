@@ -33,6 +33,8 @@ export const Document: Component = ({ node: root, style, rtl, render, options })
   const { header, footer } = written;
   // Its pages as written, or as its plan places its blocks (the same pages as its PDF).
   const pages = options.plan ? flowedPages(root, options.plan).map(({ from, content }) => ({ page: written.pages[from]?.page, children: content })) : written.pages;
+  // A Document.Page's id on the first sheet it's drawn on (it goes on to others, from a plan).
+  const named = (index: number) => pages.findIndex(({ page }) => page === pages[index].page) === index;
   return (
     <main style={textDeclarations(root.text, undefined)}>
       {pages.map(({ page, children }, index) =>
@@ -42,7 +44,7 @@ export const Document: Component = ({ node: root, style, rtl, render, options })
           // drawn over the footer and the bottom margin.
           const sheet = (
             <section
-              id={page?.id}
+              id={named(index) ? page?.id : undefined}
               class="elements-page"
               style={{
                 boxSizing: "border-box",
