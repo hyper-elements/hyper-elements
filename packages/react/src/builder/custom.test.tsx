@@ -1692,7 +1692,8 @@ describe("a list's field", () => {
     // Its parts start at their defaults, or empty: not kept till it's filled.
     expect(kept).toEqual([]);
     expect(error().textContent).toBe("Questions: item 3, Question: is needed");
-    expect(document.activeElement).toBe(button("remove", third));
+    // Its user is in its first part, to fill it: not on its Remove button, where Enter would remove it.
+    expect(document.activeElement).toBe(part(`${third}/question`));
     // The list takes 3 at most.
     expect(button("add", "").disabled).toBe(true);
     type(part(`${third}/question`), "Do you ship abroad?");
@@ -1734,6 +1735,42 @@ describe("a list's field", () => {
     expect(kept).toEqual([[{ ...ENTRIES[0], question: "Shipping?" }, ENTRIES[1]]]);
     draw(kept[0]);
     expect(document.activeElement).toBe(part(`${first}/answer`));
+  });
+
+  it("puts its user in a new block's first part they can edit, past one that isn't editable; on its type where it has none", () => {
+    const Survey = defineElement({
+      type: "acme.Survey",
+      label: "Survey",
+      props: {
+        parts: prop.blocks(
+          {
+            question: prop.object({ kind: prop.text({ label: "Kind", default: "q", editable: false }), text: prop.text({ label: "Text", required: true }), required: prop.boolean({ label: "Required", default: false }) }, { label: "Question" }),
+            divider: prop.object({ kind: prop.text({ label: "Kind", default: "d", editable: false }) }, { label: "Divider" }),
+          },
+          { label: "Parts" }
+        ),
+      },
+      render: () => <Text>Survey</Text>,
+    });
+    const { builder, editors } = fakeBuilder();
+    registerTools(builder, [Survey]);
+    const widget = editors[0].Widget;
+    const node = document.createElement("div");
+    document.body.append(node);
+    const update = () => {};
+    node.innerHTML = widget.render([{ type: "divider" }], update);
+    widget.mount(node, [{ type: "divider" }], update);
+    node.querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
+    const added = [...node.querySelectorAll("[data-row]")][1].getAttribute("data-row")!;
+    expect(document.activeElement).toBe(node.querySelector(`input[data-path="${added}/text"]`));
+    // A block with no part to edit: its type, not Remove.
+    const only = defineElement({ type: "acme.Dividers", label: "Dividers", props: { parts: prop.blocks({ divider: prop.object({ kind: prop.text({ label: "Kind", default: "d", editable: false }) }, { label: "Divider" }) }, { label: "Parts" }) }, render: () => <Text>Dividers</Text> });
+    const second = fakeBuilder();
+    registerTools(second.builder, [only]);
+    node.innerHTML = second.editors[0].Widget.render([], update);
+    second.editors[0].Widget.mount(node, [], update);
+    node.querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
+    expect(document.activeElement!.getAttribute("data-act")).toBe("type");
   });
 
   it("puts a list of texts' focus and error on the text, not its item's box", () => {

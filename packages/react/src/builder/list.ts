@@ -210,6 +210,23 @@ function sync(draft: Draft, value: unknown): boolean {
   return changed;
 }
 
+/** The first part of a draft its user can edit, by its path (a new item's, which they're put in): none where it has none. */
+function firstEditable(draft: Draft, path: string): string | undefined {
+  if (draft.t === "leaf") return draft.spec.editable === false ? undefined : path;
+  if (draft.t === "object") {
+    for (const [key, field] of Object.entries(draft.fields)) {
+      const found = draft.spec.fields?.[key]?.editable === false ? undefined : firstEditable(field, `${path}/${step(key)}`);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  for (const row of draft.rows) {
+    const found = row.unknown === undefined ? firstEditable(row.item, `${path}/${row.id}`) : undefined;
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /** The part of a draft at a path ("/i3/question"), and the list it's an item of, where it's one. */
 function find(draft: Draft, path: string): { draft: Draft; list?: Rows; row?: Row } | undefined {
   let here: Draft = draft;
@@ -499,9 +516,10 @@ export function listField(spec: Composed, label: string, owner: string): Widget 
         const type = list.t === "blocks" ? Object.keys(list.spec.blocks ?? {})[0] : undefined;
         const row: Row = { id: nextId(), ...(type ? { type } : {}), item: fresh((type ? list.spec.blocks?.[type] : list.spec.item) as PropSpec) };
         list.rows.push(row);
-        // To the new item's first part, or to its buttons where it has none.
+        // To the new item's first part its user can edit; where it has none, to its type (a block's), or its buttons.
         const first = `${path}/${row.id}`;
-        return keep({ key: row.item.t === "leaf" ? `part:${first}` : `remove:${first}` }, true);
+        const part = firstEditable(row.item, first);
+        return keep({ key: part !== undefined ? `part:${part}` : type ? `type:${first}` : `remove:${first}` }, true);
       }
       const found = find(open.draft, path);
       if (!found?.list || !found.row) return;
