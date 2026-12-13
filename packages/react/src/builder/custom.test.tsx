@@ -1309,6 +1309,34 @@ describe("registerTools", () => {
     expect(fromDesign(design, { elements: [Padded] }).report.join("\n")).toContain("whose prop containerPadding is the builder's own in a block: left out");
   });
 
+  it("refuses a choice with two values the builder's dropdown keeps as one text, which toDesign() keeps an HTML block and fromDesign() leaves out", () => {
+    const Pick = defineElement({ type: "acme.Pick", label: "Pick", props: { size: prop.choice([1, "1", 2], { label: "Size", default: 1 }) }, render: (p) => <Text>{`${typeof p.size} ${p.size}`}</Text> });
+    expect(() => registerTools(fakeBuilder().builder, [Pick])).toThrow(`acme.Pick has a prop named size, which has choices the builder's dropdown keeps as one text (1 and "1"), so it couldn't tell which a block has: give each choice a text of its own`);
+    const { design, report } = toDesign(<Email><Pick size="1" /></Email>, { customTools: true });
+    expect(blocks(design).map((content) => content.type)).toEqual(["html"]);
+    expect(report.join("\n")).toContain("its prop size has choices the builder's dropdown keeps as one text");
+    design.body.rows[0].columns[0].contents.push({ type: "custom", slug: "acme_pick", values: { size: "1" } });
+    const back = fromDesign(design, { elements: [Pick] });
+    expect(back.report.join("\n")).toContain(`the custom tool "acme_pick" is a acme.Pick's, whose prop size has choices the builder's dropdown keeps as one text`);
+    expect(back.code).not.toContain("<Pick");
+  });
+
+  it("refuses a value saved as a choice's text that's a list or an object, saying which: it doesn't throw", async () => {
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [ProductCard]);
+    const [tool] = tools;
+    for (const badge of [["new"], { toString: null, valueOf: null }]) {
+      const values = { badge };
+      expect(tool.validator({ values }), JSON.stringify(badge)).toEqual([expect.objectContaining({ description: expect.stringContaining(`its badge ${JSON.stringify(badge)} isn't one it takes (`) })]);
+      expect(tool.renderer.Viewer.render(values)).toContain("its badge");
+      expect(() => tool.renderer.exporters.email(values)).toThrow(`its badge ${JSON.stringify(badge)} isn't one it takes`);
+      const { design } = toDesign(<Email><ProductCard /></Email>, { customTools: true });
+      blocks(design)[0].values.badge = badge;
+      // (One whose own toString isn't a function is left out of any design read, and said, before its block is.)
+      expect(fromDesign(design, { elements: [ProductCard] }).report.join("\n")).toMatch(Array.isArray(badge) ? `has its badge ${JSON.stringify(badge)} (` : "values.badge: a value whose own toString or valueOf isn't a function can't be read");
+    }
+  });
+
   it("keeps the value of a tool's own property in the block, and out of the element", async () => {
     const { design } = toDesign(<Email><ProductCard name="Mug" /></Email>, { customTools: true });
     blocks(design)[0].values.product = { selected: { id: 2 } };
@@ -2115,6 +2143,26 @@ describe("a list's field", () => {
     vi.advanceTimersByTime(1);
     expect(kept).toEqual([[{ ...ENTRIES[0], question: "Shipping?" }, ENTRIES[1]]]);
     expect(tool.renderer.exporters.email({ ...block, entries: kept[0] })).toContain("Shipping?");
+  });
+
+  it("picks a part's choice by the value it is, of two with one text: 1 is 1, and \"1\" is \"1\"", () => {
+    const Sizes = defineElement({ type: "acme.Sizes", label: "Sizes", props: { rows: prop.list(prop.object({ size: prop.choice([1, "1"], { label: "Size", required: true }) }, { label: "Row" }), { label: "Rows" }) }, render: () => <Text>Sizes</Text> });
+    const { builder, editors } = fakeBuilder();
+    registerTools(builder, [Sizes]);
+    const widget = editors[0].Widget;
+    const kept: unknown[] = [];
+    const update = (next: unknown) => void kept.push(next);
+    const node = document.createElement("div");
+    document.body.append(node);
+    const saved = [{ size: 1 }, { size: "1" }];
+    node.innerHTML = widget.render(saved, update);
+    widget.mount(node, saved, update);
+    const selects = [...node.querySelectorAll<HTMLSelectElement>("select[data-path]")];
+    expect(selects.map((select) => select.value)).toEqual(["0", "1"]);
+    // Picked, each is kept as the value it is.
+    selects[0].value = "1";
+    selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+    expect(last(kept)).toEqual([{ size: "1" }, { size: "1" }]);
   });
 
   it("says in its block's audit what it holds that isn't kept, and in no other block's", () => {

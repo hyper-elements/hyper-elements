@@ -55,10 +55,43 @@ const inSection = (definition: CustomDefinition<any>): boolean => definition.cat
 const BLOCK_VALUES = ["containerPadding", "anchor", "displayCondition", "hideDesktop", "hideMobile", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked"];
 /** Whether a block's value is the builder's own, by its name: one of those, or one that starts as its own do (`_…`). */
 const builders = (key: string): boolean => key.startsWith("_") || BLOCK_VALUES.includes(key);
-/** A prop that a block can't keep under its name, which is one of the builder's own there: none where it keeps them all. */
-export const unkept = (definition: CustomDefinition<any>): string | undefined => Object.keys(definition.props).find(builders);
 
 type Spec = CustomDefinition<any>["props"][string];
+
+/** A value a dropdown's text is compared by: a choice's own kind of value, never an object's or a list's text. */
+const scalar = (value: unknown): value is string | number | boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+
+/** Two choices of a prop that the builder's dropdown keeps as one text (`1` and `"1"`): none where each has its own. */
+function sameText(spec: Spec): [Json, Json] | undefined {
+  if (spec.kind.editor !== "choice") return undefined;
+  const values = (spec.kind.jsonSchema() as Schema).enum ?? [];
+  for (const [index, value] of values.entries()) {
+    const other = values.slice(0, index).find((one) => String(one) === String(value));
+    if (other !== undefined) return [other, value];
+  }
+  return undefined;
+}
+
+/** A prop a block can't keep, with what it is (`is`) and what to do (`fix`). */
+export interface NotKept {
+  key: string;
+  is: string;
+  fix: string;
+}
+
+/**
+ * A prop a tool's block can't keep: one named as one of the builder's own values for a block; a choice with two values
+ * the builder's dropdown keeps as one text, which it couldn't tell apart (it'd read a block's back as the first). None
+ * where it keeps them all.
+ */
+export function unkept(definition: CustomDefinition<any>): NotKept | undefined {
+  for (const [key, spec] of Object.entries(definition.props) as Array<[string, Spec]>) {
+    if (builders(key)) return { key, is: "is the builder's own in a block", fix: "as a tool, it takes another name" };
+    const same = sameText(spec);
+    if (same) return { key, is: `has choices the builder's dropdown keeps as one text (${same.map((one) => JSON.stringify(one)).join(" and ")}), so it couldn't tell which a block has`, fix: "give each choice a text of its own" };
+  }
+  return undefined;
+}
 type Schema = { type?: string; minimum?: number; maximum?: number; enum?: Json[]; anyOf?: Schema[] };
 
 /** One of the builder's property editors for a prop: its name there, what it takes besides the value, and the value as it keeps one and as that's read back. */
@@ -122,8 +155,9 @@ function editorOf(spec: Spec): PropertyEditor | undefined {
       return { widget: "dropdown", data: options(WEIGHTS), store: (value) => String(fontWeight(value) ?? value), read: (value) => fontWeight(value) ?? value };
     case "choice": {
       // The builder's dropdown keeps text: a number among the choices is that number.
+      // A value of another kind (a list, an object) isn't one of them, whatever its text: it's read as it is, and refused.
       const values = schema.enum ?? [];
-      return { widget: "dropdown", data: options(values), store: String, read: (value) => values.find((choice) => String(choice) === String(value)) ?? value };
+      return { widget: "dropdown", data: options(values), store: String, read: (value) => (scalar(value) ? (values.find((choice) => String(choice) === String(value)) ?? value) : value) };
     }
     case "link":
       return { widget: "link", store: (value) => builderLink(value as LinkValue), read: (value, say) => link(value, say) };
@@ -232,7 +266,7 @@ export function readCustom(slug: unknown, values: Values, context: Context, tool
   // (registerTools() refuses one: written by hand.)
   const taken = unkept(definition);
   if (taken) {
-    context.say(`${tool} is a ${definition.type}'s, whose prop ${taken} is the builder's own in a block: left out`);
+    context.say(`${tool} is a ${definition.type}'s, whose prop ${taken.key} ${taken.is}: left out`);
     return [];
   }
   const refused: Refused[] = [];
@@ -518,7 +552,7 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
   }
   for (const [name, definition] of tools) {
     const taken = unkept(definition);
-    if (taken) throw new Error(`[Elements] registerTools: ${definition.type} has a prop named ${taken}, which is the builder's own in a block: as a tool, it takes another name`);
+    if (taken) throw new Error(`[Elements] registerTools: ${definition.type} has a prop named ${taken.key}, which ${taken.is}: ${taken.fix}`);
     const { properties: own = {}, ...settings } = options.tools?.[definition.type] ?? {};
     for (const key of Object.keys(own)) {
       if (Object.hasOwn(definition.props, key)) throw new Error(`[Elements] registerTools: ${definition.type} has a prop named ${key}: a property of the tool's own takes another name`);

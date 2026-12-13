@@ -178,10 +178,12 @@ export function raise(element: React.ReactElement, options: { customTools?: bool
       return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
     },
     custom: (node, path, around, hiding) => {
-      // An element placed where a Section goes renders a band across the window, which no block in a column is; one
-      // with a prop named as one of the builder's own for a block can't keep it there.
-      const definition = options.customTools ? components.find((c) => c.type === node.type && !c.categories.includes("section") && !unkept(c)) : undefined;
+      // An element placed where a Section goes renders a band across the window, which no block in a column is. One
+      // with a prop its block can't keep (a name that's the builder's own there) is its markup, and said.
+      const definition = options.customTools ? components.find((c) => c.type === node.type && !c.categories.includes("section")) : undefined;
       if (!definition) return undefined;
+      const taken = unkept(definition);
+      if (taken) return place.locked(node, path, `its prop ${taken.key} ${taken.is}, so a ${definition.type} isn't a tool of the builder's`, around);
       // Checked once the rows are written, at the room its column leaves it there (below).
       const made = put(customBlock(node, definition, around, hiding));
       tools.set(made, { node, path, around, definition });

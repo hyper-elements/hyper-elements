@@ -81,7 +81,11 @@ function shown(spec: PropSpec, value: unknown): string | boolean {
   if (spec.kind.editor === "toggle") return value === true;
   const choices = choicesOf(spec);
   if (choices) {
-    const at = choices.findIndex((choice) => String(choice) === String(value));
+    // The choice that's the value itself (of `1` and `"1"`, which a choice may both have, the one it is); one saved as
+    // its text otherwise ("1" for 1), never an object's or a list's.
+    const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+    const own = choices.findIndex((choice) => choice === value);
+    const at = own >= 0 || !scalar ? own : choices.findIndex((choice) => String(choice) === String(value));
     return at < 0 ? "" : String(at);
   }
   if (value === undefined || value === null) return "";
