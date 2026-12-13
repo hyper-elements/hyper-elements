@@ -818,6 +818,49 @@ describe("registerTools", () => {
     );
   });
 
+  it("starts a block with values it's drawn with: no field for a prop its root doesn't take, unset where empty isn't taken, the default where there's no field", () => {
+    const Note = defineElement({
+      type: "acme.Note",
+      label: "Note",
+      props: {
+        footnote: prop.text({ label: "Footnote", roots: ["Document"] }),
+        items: prop.list(prop.text({ label: "Item", required: true }), { label: "Items", min: 1 }),
+        code: prop.text({ label: "Code", required: true, editable: false, default: "N-1" }),
+      },
+      render: (p) => <Text>{`${p.footnote ?? ""}|${(p.items ?? []).join(",")}|${p.code}`}</Text>,
+    });
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [Note]);
+    const [tool] = tools;
+    const options = tool.options.acme_note.options;
+    // A footnote is for a Document: an Email's block has no field for it.
+    expect(Object.keys(options)).toEqual(["items"]);
+    // A list of at least one item, which the block can go without, starts unset; the code, which has no field, with
+    // its default, which it needs given.
+    expect(options.items).toEqual({ label: "Items", widget: "elements_list__acme_note__items" });
+    expect(tool.values).toEqual({ code: "N-1" });
+    // So a block dragged in (the tool's values, then each field's) is drawn, and passes the audit.
+    const fields = Object.entries(options as Record<string, { defaultValue?: unknown }>).flatMap(([key, option]) => (option.defaultValue === undefined ? [] : [[key, option.defaultValue]]));
+    const start = { ...tool.values, ...Object.fromEntries(fields) };
+    expect(tool.validator({ values: start })).toEqual([]);
+    expect(tool.renderer.exporters.email(start, 0, 0, [12], { contentWidth: "600px" })).toContain("||N-1");
+    // In a Document, the footnote has its field.
+    const document = fakeBuilder();
+    registerTools(document.builder, [Note], { displayMode: "document" });
+    expect(document.tools[0].options.acme_note.options.footnote).toEqual({ label: "Footnote", defaultValue: "", widget: "elements_text__acme_note__footnote" });
+  });
+
+  it("refuses a default its prop doesn't take, and a prop its element needs that has no field and no default", () => {
+    const Count = defineElement({ type: "acme.Count", label: "Count", props: { count: prop.number({ label: "Count", min: 1, default: 0 }) }, render: (p) => <Text>{String(p.count)}</Text> });
+    expect(() => registerTools(fakeBuilder().builder, [Count])).toThrow("[Elements] registerTools: acme.Count's count has a default it doesn't take (");
+    const Code = defineElement({ type: "acme.Code", label: "Code", props: { code: prop.text({ label: "Code", maxLength: 3, default: "ABCD" }) }, render: (p) => <Text>{p.code}</Text> });
+    expect(() => registerTools(fakeBuilder().builder, [Code])).toThrow("[Elements] registerTools: acme.Code's code has a default it doesn't take (");
+    const Fixed = defineElement({ type: "acme.Fixed", label: "Fixed", props: { code: prop.text({ label: "Code", required: true, editable: false }) }, render: (p) => <Text>{p.code}</Text> });
+    expect(() => registerTools(fakeBuilder().builder, [Fixed])).toThrow(
+      "[Elements] registerTools: acme.Fixed's code is needed, and the builder has no field for it (it isn't editable): give it a default"
+    );
+  });
+
   it("registers a property's control given as it's written, for each prop that's the property, with the prop's value as the prop has it", () => {
     const currency = defineProperty({ name: "acme.currency", base: prop.number, options: { symbol: prop.text({ enum: ["$", "€", "£"], default: "$" }) } });
     const Price = defineElement({ type: "acme.Price", label: "Price", props: { price: currency({ label: "Price", min: 0, default: 7.5, symbol: "€" }) }, render: (p) => <Text>{p.price.toFixed(2)}</Text> });

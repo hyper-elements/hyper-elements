@@ -8,7 +8,7 @@
  */
 import { checkDocument, ElementsError, expandDocument, propertyOf, registryOf, renderTemplate, type CustomDefinition, type Json, type LinkValue, type Node, type RootName } from "@hyper-elements/core";
 import type { PropertyDefinition } from "../primitives/properties";
-import { DECIMAL, emptyNeeded, listsEmpty } from "../primitives/properties/check";
+import { checkValue, DECIMAL, emptyNeeded, listsEmpty } from "../primitives/properties/check";
 import { link } from "./blocks";
 import { withoutPhones } from "./check";
 import { block, type Block, type Hiding } from "./design";
@@ -590,13 +590,29 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
     const modes = displayModesOf(definition);
     if (!modes.length) throw new Error(`[Elements] registerTools: ${definition.type} goes only in a Canvas, which the builder has no display mode for: it can't be a tool`);
     const properties: Record<string, unknown> = { ...own };
+    // What a block dragged in starts with besides its fields' values (each field's is its own): the default of a prop
+    // it needs that it has no field for.
+    const values: Values = {};
     for (const [key, spec] of Object.entries(definition.props) as Array<[string, Spec]>) {
+      // A default the prop doesn't take (`min: 1, default: 0`): every block would start with what can't be drawn.
+      const fallback = spec.default === undefined ? undefined : checkValue(spec, spec.default);
+      if (fallback && !fallback.ok) throw new Error(`[Elements] registerTools: ${definition.type}'s ${key} has a default it doesn't take (${fallback.message})`);
+      // A prop the canvas's root doesn't take (one for a Document, in an Email): a block here can't be given it.
+      if (spec.roots && !spec.roots.includes(canvas)) continue;
       const editor = editorOf(spec);
       // The control of the team's own, where the prop is a property of theirs given one; the builder's otherwise.
       const named = propertyOf(spec);
       const theirs = named && Object.hasOwn(editors, named.name) ? editors[named.name] : undefined;
       let widget = theirs ? named?.name : editor?.widget;
-      if (!widget || spec.editable === false) continue;
+      if (!widget || spec.editable === false) {
+        // No field, so no value but the one a block starts with: a prop its element needs (whose default it isn't
+        // drawn with: it needs one given) starts with its default, and with none, no block could be drawn.
+        if (spec.required) {
+          if (spec.default === undefined) throw new Error(`[Elements] registerTools: ${definition.type}'s ${key} is needed, and the builder has no field for it (${spec.editable === false ? "it isn't editable" : `nothing edits a ${spec.kind.name}`}): give it a default`);
+          values[key] = editor?.store?.(spec.default as Json) ?? spec.default;
+        }
+        continue;
+      }
       const theirOptions: EditorOptions = { label: spec.label, ...named?.options };
       // The value as the builder keeps it, as the prop has it (a price as a number, where the builder keeps one that
       // isn't whole as text), and the other way.
@@ -633,7 +649,10 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
               : editor?.list && (spec as { fields?: unknown }).fields === undefined
                 ? []
                 : undefined;
-      properties[key] = { label: spec.label, ...(initial !== undefined ? { defaultValue: initial } : {}), widget, ...(Object.keys(data).length ? { data } : {}) };
+      // A prop its element can go without starts unset where that empty value isn't one it takes (a list of at least
+      // one item): its block is drawn without it until its user gives it one.
+      const starts = initial !== undefined && spec.default === undefined && !spec.required && !checkValue(spec, read(initial)).ok ? undefined : initial;
+      properties[key] = { label: spec.label, ...(starts !== undefined ? { defaultValue: starts } : {}), widget, ...(Object.keys(data).length ? { data } : {}) };
     }
     // What the builder exports: the element as that output's markup. Where its values can't be drawn, the export
     // fails, saying which block and why (the builder writes that in place of the HTML): left out, the block would be
@@ -658,7 +677,7 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
       icon: options.icons?.[definition.type] ?? "fa-cube",
       supportedDisplayModes: modes,
       options: Object.keys(properties).length ? { [name]: { title: definition.label, position: 1, options: properties } } : {},
-      values: {},
+      values,
       renderer: {
         // The canvas: the element as drawn, or what stops it from being: a value a design was saved with that its prop
         // doesn't take (its field says which, to be corrected), a required prop with no value yet.
