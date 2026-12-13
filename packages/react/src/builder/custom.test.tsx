@@ -1904,6 +1904,54 @@ describe("a list's field", () => {
     expect(tool.renderer.exporters.email({ entries: other, tags: [], parts: [] })).toContain("Other?");
   });
 
+  it("keeps a box its element needs ticked, then unticked, as false, whether its user fills the rest first or after: in a list, an object and a list of blocks", () => {
+    vi.useFakeTimers();
+    const person = () => ({ active: prop.boolean({ label: "Active", required: true }), name: prop.text({ label: "Name", required: true }) });
+    const Staff = defineElement({
+      type: "acme.Staff",
+      label: "Staff",
+      props: { people: prop.list(prop.object(person(), { label: "Person" }), { label: "People" }), lead: prop.object(person(), { label: "Lead" }), parts: prop.blocks({ person: prop.object(person(), { label: "Person" }) }, { label: "Parts" }) },
+      render: () => <Text>Staff</Text>,
+    });
+    const { builder, editors } = fakeBuilder();
+    registerTools(builder, [Staff]);
+    for (const [key, empty, made] of [
+      ["people", [], [{ active: false, name: "Ada" }]],
+      ["lead", undefined, { active: false, name: "Ada" }],
+      ["parts", [], [{ type: "person", active: false, name: "Ada" }]],
+    ] as const) {
+      for (const nameFirst of [false, true]) {
+        const widget = editors.find((editor) => editor.name === `elements_list__acme_staff__${key}`)!.Widget;
+        const kept: unknown[] = [];
+        const update = (next: unknown) => void kept.push(next);
+        const node = document.createElement("div");
+        document.body.append(node);
+        node.innerHTML = widget.render(empty, update);
+        widget.mount(node, empty, update);
+        if (key !== "lead") node.querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
+        const box = () => node.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        const tick = (on: boolean) => {
+          box().checked = on;
+          box().dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const name = () => {
+          const input = node.querySelector<HTMLInputElement>('input[type="text"]')!;
+          input.value = "Ada";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          vi.advanceTimersByTime(1);
+        };
+        if (nameFirst) name();
+        tick(true);
+        tick(false);
+        if (!nameFirst) name();
+        expect(kept[kept.length - 1], `${key}, name ${nameFirst ? "first" : "last"}`).toEqual(made);
+        expect(node.querySelector<HTMLElement>("[data-elements-field-error]")!.style.display).toBe("none");
+        node.remove();
+      }
+    }
+  });
+
   it("keeps a part its user put back as it was saved, a link's target too; shows a part left empty at its default; and shows an item that isn't editable as it is", () => {
     vi.useFakeTimers();
     const Shop = defineElement({

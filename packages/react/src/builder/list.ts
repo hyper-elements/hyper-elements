@@ -480,7 +480,9 @@ export function listField(spec: Composed, label: string, owner: string): Widget 
       }
       if (found?.draft.t !== "leaf") return;
       found.draft.held = target instanceof HTMLInputElement && target.type === "checkbox" ? target.checked : target.value;
-      found.draft.edited = found.draft.held !== shown(found.draft.spec, found.draft.saved);
+      // A box its user ticked or unticked where it was saved with none is theirs: unticked, it's false, not left out
+      // (it shows unticked either way, so it's no more what it was saved with).
+      found.draft.edited = found.draft.held !== shown(found.draft.spec, found.draft.saved) || (found.draft.spec.kind.editor === "toggle" && found.draft.saved === undefined);
       if (target instanceof HTMLInputElement && target.type === "text") later();
       else keep();
     });
