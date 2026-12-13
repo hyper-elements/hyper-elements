@@ -339,6 +339,34 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(html.match(/\bid="total"/g)).toHaveLength(1);
   });
 
+  it("lays out a header and a footer taller together than their page as the PDF does: each squeezed, the content with no room", async () => {
+    const lines = (what: string) => Array.from({ length: 16 }, (_, i) => `${what} line ${i + 1}`).join("\n");
+    const design = (
+      <Document size="A5">
+        <PageHeader>
+          <Text>{lines("Header")}</Text>
+        </PageHeader>
+        <Text>Body</Text>
+        <PageFooter>
+          <Text>{lines("Footer")}</Text>
+        </PageFooter>
+      </Document>
+    );
+    const drawn = await layoutDocument(design);
+    const measured = (await createPaginator()).paginate(design, { layout: true, svg: true });
+    const boxes = (layout: typeof drawn) => layout.nodes.filter((node) => node.type !== "Text" || !node.path.startsWith("root.children[1]")).map(({ path, y, height }) => ({ path, y: Math.round(y), height: Math.round(height) }));
+    expect(drawn.pages[0].room.top).toBe(drawn.pages[0].room.bottom);
+    expect(measured.layout!.pages[0].room).toEqual(drawn.pages[0].room);
+    expect(boxes(measured.layout!)).toEqual(boxes(drawn));
+    // Said, with no room to say it of; and where it's a guess.
+    for (const diagnostics of [drawn.diagnostics, measured.diagnostics]) {
+      const overflow = diagnostics.find(({ code }) => code === "document/overflow")!;
+      expect(overflow.message).toMatch(/^Page 1's header and footer take all of its height/);
+    }
+    expect(measured.diagnostics.map(({ code }) => code)).toContain("pdf/measure");
+    expect(measured.svg![0]).not.toMatch(/(height|width)="-/);
+  });
+
   it("lays out each page's blocks in the same order with or without drawing it: each block before the blocks in it", async () => {
     const design = (
       <Document>

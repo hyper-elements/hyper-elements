@@ -701,15 +701,26 @@ function measurePage(page: Page, styled: (style: Style) => Style, kit: Textkit, 
   const left = page.margin.left;
   const width = page.width - page.margin.left - page.margin.right;
   const header = page.header ? measurer.block(page.header, left, page.margin.top, width) : 0;
+  const headed = measurer.frames.length;
   // The footer's height first (measured aside), to know where the room ends and the footer starts.
   const aside = new Measurer(styled, kit, cache, undefined, guesses);
   aside.area = area;
   const footer = page.footer ? aside.block(page.footer, left, 0, width) : 0;
-  const top = page.margin.top + header;
-  const bottom = page.margin.top + page.contentHeight - footer;
+  // A header and a footer taller together than the page: react-pdf shrinks each, in proportion to its height, to share
+  // it, and the content has no room. How it squeezes what's in them isn't followed (each is cut to its box): guessed.
+  const squeeze = header + footer > page.contentHeight ? page.contentHeight / (header + footer) : 1;
+  if (squeeze < 1) measurer.refuse(page.header?.path ?? page.footer?.path);
+  const top = page.margin.top + header * squeeze;
+  const bottom = squeeze < 1 ? top : page.margin.top + page.contentHeight - footer;
   // Its content a column at least as tall as the room (react-pdf.tsx), so a part that goes on to the next page fills it.
   measurer.children({ kind: "box", style: { flexDirection: "column", gap: page.gap }, children: page.content }, left, top, width, bottom - top);
+  const footed = measurer.frames.length;
   if (page.footer) measurer.block(page.footer, left, bottom, width);
+  if (squeeze < 1) {
+    const cut = (frames: PlacedFrame[], end: number) => frames.forEach((frame) => (frame.height = Math.max(0, Math.min(frame.height, end - frame.y))));
+    cut(measurer.frames.slice(0, headed), top);
+    cut(measurer.frames.slice(footed), page.margin.top + page.contentHeight);
+  }
   return { room: { top, bottom }, blocks: placedOf(inOrder(measurer.frames, [page.header, ...page.content, page.footer])), frames: measurer.frames };
 }
 

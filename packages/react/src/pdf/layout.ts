@@ -172,7 +172,11 @@ export function measuredOverflow(root: ResolvedNode, pages: Page[], placed: Plac
     out.push({
       code: "document/overflow",
       severity: "warning",
-      message: `Page ${i + 1}'s content is ${Math.round(((bottom - room.top) / height) * 100)}% as tall as its room, measured with its fonts, and what runs past it can't go on to the next page (an image, a block with a set height and a Row whose columns sit at its middle or end stay whole). What doesn't fit is cut off, from here on`,
+      // A page whose header and footer take all of it (react-pdf shrinks them to share it) has no room at all.
+      message:
+        height > 0
+          ? `Page ${i + 1}'s content is ${Math.round(((bottom - room.top) / height) * 100)}% as tall as its room, measured with its fonts, and what runs past it can't go on to the next page (an image, a block with a set height and a Row whose columns sit at its middle or end stay whole). What doesn't fit is cut off, from here on`
+          : `Page ${i + 1}'s header and footer take all of its height, so its content has no room and is cut off: make them shorter, or the page's margins smaller`,
       path: first?.path ?? "root",
       ...(id ? { nodeId: id } : {}),
     });
