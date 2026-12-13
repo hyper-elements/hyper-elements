@@ -212,13 +212,14 @@ jobs:
       # kept and HTML blocks drawn as the design does, and a Table's lines, cells across columns, border, width and ids
       # as the builder's table's (32,845 bytes more, 606,341 measured); 607,100 for an HTML block in place of a custom
       # tool's block that can't be drawn kept where that block was: hidden where its Column is, and given the space it
-      # holds on each device (667 bytes more, 607,008 measured).
+      # holds on each device (667 bytes more, 607,008 measured); 610,100 with main's #359 merged in: each web font's
+      # weights, in the writers it shares (3,030 bytes more, 610,038 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=607100
+          MAX_SIZE=610100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

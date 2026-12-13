@@ -22,3 +22,4 @@
 - [ ] Tests cover the change
 - [ ] Generated files are regenerated, not edited by hand
 - [ ] A changelog entry, if users will notice the change
+- [ ] An AI agent helped write this, and I've reviewed and tested it

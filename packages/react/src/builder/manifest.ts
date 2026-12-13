@@ -94,6 +94,8 @@ export const BUILDER_KEYS: Readonly<Record<string, readonly string[]>> = {
     "enableHeader", "repeatHeaderOnEachPage", "headerFontFamily", "headerBackgroundColor", "headerFontWeight", "headerFontSize", "headerColor", "headerTextAlign", "headerVerticalAlign", "headerPadding",
     "contentFontFamily", "contentBackgroundColor", "contentFontWeight", "contentFontSize", "contentColor", "contentTextAlign", "contentVerticalAlign", "contentLineHeight", "contentLetterSpacing", "contentPadding",
     "enableFooter", "repeatFooterOnEachPage", "footerFontFamily", "footerBackgroundColor", "footerFontWeight", "footerFontSize", "footerColor", "footerTextAlign", "footerVerticalAlign", "footerPadding",
+    // Not a field, but builders before 1.547.0 read a table's weight fields from it (see tableFont).
+    "fontFamily",
   ],
 };
 

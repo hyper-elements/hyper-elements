@@ -62,7 +62,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 500,
            "letterSpacing": "-0.5px",
@@ -96,7 +105,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -151,7 +171,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -248,7 +279,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "letterSpacing": "-2.5px"
           }
@@ -280,7 +320,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -335,7 +384,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -369,7 +429,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -466,7 +535,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -500,7 +580,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -555,7 +644,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -589,7 +689,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -644,7 +753,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -678,7 +798,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -733,7 +862,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -767,7 +907,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "0px",
@@ -1335,13 +1484,31 @@
            "headerFontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "headerColor": "#1c1b19",
            "contentFontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "contentFontWeight": 400,
            "contentColor": "#1c1b19",
@@ -1349,10 +1516,31 @@
            "footerFontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "footerColor": "#1c1b19",
-           "borderCollapse": "separate"
+           "borderCollapse": "separate",
+           "fontFamily": {
+            "url": "data:text/css,",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
+           }
           }
          }
         ],
@@ -1438,7 +1626,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -1472,7 +1671,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -1527,7 +1735,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -1561,7 +1780,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -1616,7 +1844,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -1650,7 +1889,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -1705,7 +1953,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -1739,7 +1998,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -1904,7 +2172,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 500,
            "letterSpacing": "-0.3px",
@@ -1959,7 +2236,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -2131,7 +2419,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "letterSpacing": "-1.1px"
           }
@@ -2163,7 +2460,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2250,7 +2556,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -2339,7 +2656,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2431,7 +2757,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2528,7 +2863,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2620,7 +2964,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2717,7 +3070,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2809,7 +3171,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2906,7 +3277,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -2998,7 +3378,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3095,7 +3484,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3187,7 +3585,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3282,7 +3689,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -3446,7 +3864,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3496,7 +3923,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3546,7 +3982,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3596,7 +4041,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3646,7 +4100,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3696,7 +4159,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3746,7 +4218,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3796,7 +4277,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3846,7 +4336,16 @@
            "fontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -3941,7 +4440,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 600,
            "letterSpacing": "1.1px",
@@ -4119,13 +4629,31 @@
            "headerFontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "headerColor": "#1c1b19",
            "contentFontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "contentFontWeight": 400,
            "contentColor": "#1c1b19",
@@ -4133,13 +4661,34 @@
            "footerFontFamily": {
             "label": "Newsreader",
             "value": "Newsreader, Georgia, 'Times New Roman', serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            },
            "footerColor": "#1c1b19",
            "rowBorder": {
             "borderTopWidth": "1px",
             "borderTopStyle": "solid",
             "borderTopColor": "#dad6cd"
+           },
+           "fontFamily": {
+            "url": "data:text/css,",
+            "weights": [
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800
+            ]
            }
           }
          },
@@ -4170,7 +4719,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -4233,7 +4793,16 @@
      "fontFamily": {
       "label": "Newsreader",
       "value": "Newsreader, Georgia, 'Times New Roman', serif",
-      "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D"
+      "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9AfjOCX1hbuyalUrK4397yjIJFJpc.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Anormal%7D%40font-face%7Bfont-family%3A'Newsreader'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fnewsreader%2Fv26%2FcY9CfjOCX1hbuyalUrK439vCjohCBJWxZA.woff2)%20format('woff2')%3Bfont-weight%3A200%20800%3Bfont-style%3Aitalic%7D",
+      "weights": [
+       200,
+       300,
+       400,
+       500,
+       600,
+       700,
+       800
+      ]
      },
      "textColor": "#1c1b19",
      "language": {},
@@ -4331,7 +4900,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
@@ -4386,7 +4966,18 @@
            "fontFamily": {
             "label": "Hanken Grotesk",
             "value": "'Hanken Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D"
+            "url": "data:text/css;charset=utf-8,%40font-face%7Bfont-family%3A'Hanken%20Grotesk'%3Bsrc%3Aurl(https%3A%2F%2Ffonts.gstatic.com%2Fs%2Fhankengrotesk%2Fv12%2FieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2)%20format('woff2')%3Bfont-weight%3A100%20900%3Bfont-style%3Anormal%7D",
+            "weights": [
+             100,
+             200,
+             300,
+             400,
+             500,
+             600,
+             700,
+             800,
+             900
+            ]
            },
            "fontWeight": 400,
            "letterSpacing": "0px",
