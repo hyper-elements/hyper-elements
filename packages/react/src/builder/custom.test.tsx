@@ -861,6 +861,22 @@ describe("registerTools", () => {
     );
   });
 
+  it("draws a block's text the way the design's runs, where it sets no direction of its own", () => {
+    const Greeting = defineElement({ type: "acme.Greeting", label: "Greeting", props: {}, render: () => <Text>مرحبا</Text> });
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [Greeting]);
+    const { Viewer, exporters } = tools[0].renderer;
+    const rtl = { contentWidth: "600px", textDirection: "rtl" };
+    // Right to left, as fromDesign() reads the body: not set to the left.
+    for (const html of [Viewer.render({}, rtl), exporters.email({}, 0, 0, [12], rtl), exporters.web({}, 0, 0, [12], rtl)]) {
+      expect(html).toContain('dir="rtl"');
+      expect(html).not.toMatch(/text-align:\s*left/);
+    }
+    // A body with no direction, or one the builder doesn't give, is left to right.
+    expect(Viewer.render({}, { contentWidth: "600px" })).not.toContain("dir=");
+    expect(Viewer.render({}, { contentWidth: "600px", textDirection: "sideways" })).not.toContain("dir=");
+  });
+
   it("registers a property's control given as it's written, for each prop that's the property, with the prop's value as the prop has it", () => {
     const currency = defineProperty({ name: "acme.currency", base: prop.number, options: { symbol: prop.text({ enum: ["$", "€", "£"], default: "$" }) } });
     const Price = defineElement({ type: "acme.Price", label: "Price", props: { price: currency({ label: "Price", min: 0, default: 7.5, symbol: "€" }) }, render: (p) => <Text>{p.price.toFixed(2)}</Text> });

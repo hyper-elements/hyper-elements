@@ -479,13 +479,17 @@ function draw(definition: CustomDefinition<any>, tools: readonly CustomDefinitio
   if (refused.length) throw new Error(refused.map((one) => `its ${one.key} ${JSON.stringify(one.kept)} isn't one it takes (${one.reason})`).join("; "));
   const own: Node = make(definition.type, { id: given && TEMPLATE_ID.test(given) ? given : undefined, props });
   const node: Node = room < width ? { type: "Column", style: { width: room }, children: [own] } : own;
-  const written = renderTemplate({ root: { type: root, props: { width }, children: [node] } }, { components: tools, customRootsAs });
+  // Its text runs the way the design's does where it sets no direction of its own (right to left, in Arabic): the
+  // body's, as fromDesign() reads it onto the root.
+  const dir = ["ltr", "rtl", "auto"].find((one) => one === obj(body).textDirection);
+  const written = renderTemplate({ root: { type: root, props: { width, ...(dir ? { dir } : {}) }, children: [node] } }, { components: tools, customRootsAs });
   const style = /<style>[\s\S]*?<\/style>/.exec(written.head)?.[0] ?? "";
   // An Email is on a phone below its own width, which here is its block's: its styles for phones start where the
   // whole email's do, which is also where the builder stacks its columns.
   const queries = root === "Email" ? style.replace(/(@media \(m(?:ax|in)-width: )(\d+)(?=px\))/g, (_, query: string, at: string) => `${query}${Number(at) - width + content}`) : style;
-  // A page's <main> is centered by its margins, which shrink it to its words in a flex box: it fills its block.
-  return queries + written.body.replace(/^<main style="/, '<main style="width:100%;');
+  // A page's <main> is centered by its margins, which shrink it to its words in a flex box: it fills its block. A page
+  // writes its direction on <html>, which a block has none of: its <main> has it.
+  return queries + written.body.replace(/^<main style="/, `<main${dir ? ` dir="${dir}"` : ""} style="width:100%;`);
 }
 
 /** What stopped a drawing, in words: the first of an error's problems. */
