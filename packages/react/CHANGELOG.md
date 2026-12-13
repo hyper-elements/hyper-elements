@@ -268,8 +268,9 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   open took in what followed the block (on a Page, the rest of the page), and a comment, a `<style>` or a tag left
   unfinished swallowed it. What's left open at the block's end is now closed there, and a tag left unfinished is left
   out, as a browser reads it on its own. What a browser closes itself (a paragraph, a list item, a cell, a button in a
-  button, an HTML tag in an SVG) isn't closed again. Markup with nothing left open is written as it is, and so is
-  markup with a stray end tag that closes what holds the block.
+  button, an HTML tag in an SVG) isn't closed again. A link or bold closed with what holds it, which a browser opens
+  again around what follows (`<p><a href="…">Offer</p>`), is closed too. Markup with nothing left open is written as
+  it is, and so is markup with a stray end tag that closes what holds the block.
 - **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
   but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
   the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,
