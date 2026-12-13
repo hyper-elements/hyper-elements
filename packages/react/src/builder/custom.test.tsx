@@ -1309,6 +1309,27 @@ describe("registerTools", () => {
     expect(fromDesign(design, { elements: [Padded] }).report.join("\n")).toContain("whose prop containerPadding is the builder's own in a block: left out");
   });
 
+  it("refuses an element with a prop named as what React or Elements take from its JSX, which wouldn't come back from the builder as the prop", async () => {
+    for (const name of ["id", "key", "ref", "children", "style", "hidden", "compat"]) {
+      const Named = defineElement({ type: "acme.Named", label: "Named", props: { sku: prop.text({ label: "SKU", default: "OLD" }), [name]: prop.text({ label: "Other", default: "OLD" }) }, render: (p: Record<string, unknown>) => <Text>{`${p.sku}`}</Text> });
+      expect(() => registerTools(fakeBuilder().builder, [Named]), name).toThrow(`acme.Named has a prop named ${name}, which is what React or Elements take from an element written in JSX, not a prop`);
+      // A block of one, written by hand or registered before, is left out and said, not read back with the prop lost.
+      const design = { body: { rows: [{ cells: [1], columns: [{ contents: [{ type: "custom", slug: "acme_named", values: { sku: "NEW", [name]: "NEW" } }], values: {} }], values: {} }], values: {} } };
+      const back = fromDesign(design, { elements: [Named] });
+      expect(back.report.join("\n"), name).toContain(`whose prop ${name} is what React or Elements take from an element written in JSX`);
+      expect(back.code).not.toContain("<Named");
+    }
+    // toDesign() keeps it its markup, and says why.
+    const Keyed = defineElement({ type: "acme.Keyed", label: "Keyed", props: { compat: prop.text({ label: "Compat", default: "a" }) }, render: () => <Text>Keyed</Text> });
+    const { design, report } = toDesign(<Email><Keyed /></Email>, { customTools: true });
+    expect(blocks(design).map((content) => content.type)).toEqual(["html"]);
+    expect(report.join("\n")).toContain("its prop compat is what React or Elements take from an element written in JSX");
+    // Any other name is the element's, and comes back as it.
+    const Sku = defineElement({ type: "acme.Sku", label: "Sku", props: { sku: prop.text({ label: "SKU", default: "OLD" }) }, render: (p) => <Text>{p.sku}</Text> });
+    const sku = toDesign(<Email><Sku sku="NEW" /></Email>, { customTools: true });
+    expect((await render(fromDesign(sku.design, { elements: [Sku] }).element)).html).toContain("NEW");
+  });
+
   it("refuses a choice with two values the builder's dropdown keeps as one text, which toDesign() keeps an HTML block and fromDesign() leaves out", () => {
     const Pick = defineElement({ type: "acme.Pick", label: "Pick", props: { size: prop.choice([1, "1", 2], { label: "Size", default: 1 }) }, render: (p) => <Text>{`${typeof p.size} ${p.size}`}</Text> });
     expect(() => registerTools(fakeBuilder().builder, [Pick])).toThrow(`acme.Pick has a prop named size, which has choices the builder's dropdown keeps as one text (1 and "1"), so it couldn't tell which a block has: give each choice a text of its own`);

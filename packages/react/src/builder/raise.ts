@@ -179,7 +179,7 @@ export function raise(element: React.ReactElement, options: { customTools?: bool
     },
     custom: (node, path, around, hiding) => {
       // An element placed where a Section goes renders a band across the window, which no block in a column is. One
-      // with a prop its block can't keep (a name that's the builder's own there) is its markup, and said.
+      // with a prop its block can't keep (a name that's the builder's own there, or React's) is its markup, and said.
       const definition = options.customTools ? components.find((c) => c.type === node.type && !c.categories.includes("section")) : undefined;
       if (!definition) return undefined;
       const taken = unkept(definition);

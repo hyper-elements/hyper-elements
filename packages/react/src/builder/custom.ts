@@ -55,6 +55,12 @@ const inSection = (definition: CustomDefinition<any>): boolean => definition.cat
 const BLOCK_VALUES = ["containerPadding", "anchor", "displayCondition", "hideDesktop", "hideMobile", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked"];
 /** Whether a block's value is the builder's own, by its name: one of those, or one that starts as its own do (`_…`). */
 const builders = (key: string): boolean => key.startsWith("_") || BLOCK_VALUES.includes(key);
+/**
+ * What React and Elements take from an element written in JSX as their own: never its props. A prop of one of these
+ * names can't be given in a template, so what its block holds wouldn't come back as the prop (fromDesign()'s
+ * `<ProductCard id="…" />` is the element's id), or wouldn't render (a `style` that's a text).
+ */
+const JSX_NAMES = ["id", "key", "ref", "children", "style", "hidden", "compat"];
 
 type Spec = CustomDefinition<any>["props"][string];
 
@@ -80,13 +86,14 @@ export interface NotKept {
 }
 
 /**
- * A prop a tool's block can't keep: one named as one of the builder's own values for a block; a choice with two values
- * the builder's dropdown keeps as one text, which it couldn't tell apart (it'd read a block's back as the first). None
- * where it keeps them all.
+ * A prop a tool's block can't keep: one named as one of the builder's own values for a block, or as what React or
+ * Elements take from an element's JSX; a choice with two values the builder's dropdown keeps as one text, which it
+ * couldn't tell apart (it'd read a block's back as the first). None where it keeps them all.
  */
 export function unkept(definition: CustomDefinition<any>): NotKept | undefined {
   for (const [key, spec] of Object.entries(definition.props) as Array<[string, Spec]>) {
     if (builders(key)) return { key, is: "is the builder's own in a block", fix: "as a tool, it takes another name" };
+    if (JSX_NAMES.includes(key)) return { key, is: "is what React or Elements take from an element written in JSX, not a prop (what a block holds wouldn't come back as it)", fix: "as a tool, it takes another name" };
     const same = sameText(spec);
     if (same) return { key, is: `has choices the builder's dropdown keeps as one text (${same.map((one) => JSON.stringify(one)).join(" and ")}), so it couldn't tell which a block has`, fix: "give each choice a text of its own" };
   }
