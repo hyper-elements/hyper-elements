@@ -209,11 +209,21 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   export while a field holds a value that isn't kept. What a failed export says is plain text, with `<`, `>` and `&`
   written as JSON escapes them (`\u003c`), as the builder writes it in place of the HTML. `fromDesign()` leaves such a block out and says so, as it does a block its element can't render with its values (two that don't go together); a saved number is read as it's written in decimal, as its field reads it. `toDesign()` refuses two elements that are one tool in the builder, as `registerTools()` does. An element
   its tool can't draw on its own, at the room the builder gives its block (one with a theme's token in its `render`),
-  stays an HTML block, and `toDesign()`'s report says why.
+  stays an HTML block, and `toDesign()`'s report says why. So does an element with a prop named as one of the
+  builder's own values for a block, or as what React or Elements take from an element written in JSX (`id`, `key`,
+  `ref`, `children`, `style`, `hidden`, `compat`), or with two choices of one text (`1` and `"1"`), which the builder's
+  dropdown keeps as one: `registerTools()` refuses it. A block starts with values it can be drawn with: a prop its
+  root doesn't take has no field there, one its element can go without starts unset where its empty value isn't one
+  it takes (a list of at least one item), and one it needs that has no field (`editable: false`) starts with its
+  `default`. `registerTools()` refuses a `default` its prop doesn't take (`min: 1, default: 0`), and a prop its
+  element needs with no field and no `default`. A field holding a value that isn't kept is an error in its block's
+  audit too, and a team's control gives each change with `{ typing: true }` as its user types, which holds it
+  without a word until they're done. A block's text runs the way the design's does (right to left, where it's set so).
 - **`checkValue()`: a field checked as its prop checks it.** `checkValue(spec, held)` checks what a field holds against
   the prop it edits (an element's `definition.props.price`): `{ ok: true, value }`, or `{ ok: false, message }` with why
   (`"expected a number from 0, not -5"`). An empty field is the prop not given, and a number's field holds its digits
-  as text. It imports no React, so any editing app checks a field the same way, with the same words.
+  as text. An empty text that an item of a list or an object needs is none too (`"item 1, Name: is needed"`). It
+  imports no React, so any editing app checks a field the same way, with the same words.
 - **A property of your own, for an editor of your own.** `defineProperty()` defines a property once, as data: a name,
   the helper of `prop` it's made on, and the options its editor takes, each made with a helper too (`const currency =
   defineProperty({ name: "acme.currency", base: prop.number, options: { symbol: prop.text({ enum: ["$", "€", "£"],
@@ -229,7 +239,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   property's control to `registerTools()` in `editors`, under the property's name, as it's written
   (`{ render, mount }`): `EditorWidget<typeof currency>` types its value and options from the property, and it's given
   the prop's value as the prop has it, or none where the block has one the prop doesn't take. What it gives back is
-  kept only where the prop takes it.
+  kept only where the prop takes it. An option named as what its prop takes, `editor`, `editorOptions`, or a name
+  every object has (`toString`) is refused where the property is defined.
 - **A text that's one of a few.** `prop.text({ label: "Tone", enum: ["calm", "loud"] })` takes one of the texts its
   `enum` lists: typed as those in `render`'s props and in JSX, checked as a `prop.choice()` is, and edited in a
   dropdown in Unlayer's builder.
