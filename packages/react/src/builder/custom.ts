@@ -202,9 +202,30 @@ export interface Refused {
   reason: string;
 }
 
-/** Whether a field's value is what the builder keeps for one its user emptied: nothing for its prop. */
-const emptied = (spec: Spec, kept: unknown): boolean =>
-  kept === "" || (spec.kind.editor === "link" && webLink(kept) === null) || (spec.kind.editor === "image" && !obj(kept).url) || (spec.kind.editor === "fontFamily" && font(kept) === undefined && (typeof kept !== "object" || obj(kept).value === ""));
+/** Whether a part of a value the builder keeps holds nothing: none, or an empty text. */
+const blank = (value: unknown): boolean => value === undefined || value === null || value === "";
+
+/**
+ * Whether a field's value is what the builder keeps for one its user emptied: nothing for its prop. That's its editor's
+ * own shape with nothing in it (a link's `{ name, values: { href: "" } }`, an image's `{ url: "" }`, a font's
+ * `{ value: "" }`), or an empty text. A value of another shape (a number for an image, a link's href that's `false`)
+ * isn't: it's refused, and said, not read as the prop not given.
+ */
+function emptied(spec: Spec, kept: unknown): boolean {
+  if (kept === "") return true;
+  if (typeof kept !== "object" || kept === null || Array.isArray(kept)) return false;
+  const held = obj(kept);
+  switch (spec.kind.editor) {
+    case "link":
+      return webLink(kept) === null && ("url" in held ? blank(held.url) : blank(obj(held.values).href) && blank(obj(held.attrs).href));
+    case "image":
+      return blank(held.url);
+    case "fontFamily":
+      return held.value === "";
+    default:
+      return false;
+  }
+}
 
 /**
  * A tool's values as its element's props: each read back and checked by its kind. One it doesn't take is left out,
@@ -220,11 +241,11 @@ export function toolProps(definition: CustomDefinition<any>, values: Values, say
     const heard: string[] = [];
     let given = editor?.read ? editor.read(kept, (message) => heard.push(message)) : kept;
     // A link its user emptied, where the prop has one by default, is a link to nothing: not its default again.
-    if (given === undefined && spec.kind.editor === "link" && spec.default !== undefined && webLink(kept) === null) given = { href: "" };
+    if (given === undefined && spec.kind.editor === "link" && spec.default !== undefined && emptied(spec, kept)) given = { href: "" };
     if (given === undefined) {
       // One that holds something its field can't read as its kind (a link with a target or a class of its own) isn't
       // taken: read as nothing, the block would be drawn with the prop's default instead.
-      if (!emptied(spec, kept)) refuse({ key, kept, reason: spec.kind.editor === "link" ? "a link Elements draws is a URL, opened in the same tab or a new one, with no class, attributes or click handler of its own" : `it isn't a ${spec.kind.editor} Elements reads` });
+      if (!emptied(spec, kept)) refuse({ key, kept, reason: spec.kind.editor === "link" && webLink(kept) === undefined ? "a link Elements draws is a URL, opened in the same tab or a new one, with no class, attributes or click handler of its own" : `it isn't a ${spec.kind.editor} Elements reads` });
       else heard.forEach(say);
       continue;
     }

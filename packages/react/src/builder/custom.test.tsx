@@ -1342,6 +1342,30 @@ describe("registerTools", () => {
     expect(back.code).not.toContain("<Pick");
   });
 
+  it("refuses an optional image, font or link saved in another shape than its editor keeps, rather than read it as emptied", () => {
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [ProductCard]);
+    const [tool] = tools;
+    for (const [key, saved] of [
+      ["photo", 42],
+      ["font", 42],
+      ["href", { name: "web", values: { href: false } }],
+    ] as const) {
+      const values = { [key]: saved };
+      expect(tool.validator({ values }), key).toEqual([expect.objectContaining({ description: expect.stringContaining(`its ${key} ${JSON.stringify(saved)} isn't one it takes (it isn't a`) })]);
+      expect(() => tool.renderer.exporters.email(values), key).toThrow(`its ${key} ${JSON.stringify(saved)} isn't one it takes`);
+      const { design } = toDesign(<Email><ProductCard /></Email>, { customTools: true });
+      Object.assign(blocks(design)[0].values, values);
+      const back = fromDesign(design, { elements: [ProductCard] });
+      expect(back.report.join("\n"), key).toContain(`has its ${key} ${JSON.stringify(saved)} (`);
+      expect(back.code).not.toContain("<ProductCard");
+    }
+    // Emptied in its editor, each is the prop not given (a link with a default is a link to nothing).
+    for (const values of [{ photo: { url: "", width: 0, height: 0 } }, { font: { label: "", value: "" } }, { href: { name: "web", values: { href: "", target: "_blank" } } }, { photo: "" }]) {
+      expect(tool.validator({ values }), JSON.stringify(values)).toEqual([]);
+    }
+  });
+
   it("refuses a value saved as a choice's text that's a list or an object, saying which: it doesn't throw", async () => {
     const { builder, tools } = fakeBuilder();
     registerTools(builder, [ProductCard]);
