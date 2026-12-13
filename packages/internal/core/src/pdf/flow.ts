@@ -3,7 +3,7 @@
  * measured at full height (../plan.ts's MeasuredPage), a Plan of which part of which block goes on which page. Pure.
  *
  * - A block of text is split between its lines, keeping at least two on each side (orphans and widows), never after a
- *   line that ends in a word broken by a hyphen.
+ *   line that ends in a word broken by a hyphen. One taller than a page is split as it fits, however few its lines.
  * - A stack of blocks (a Section, a Column, a List) is split between and inside them; a table between its rows, with
  *   its header rows on top of each page it goes on to and its footer rows at the foot of each. A stack that's cut has its top edge on its first part only, its
  *   bottom edge on its last (paint.ts slices its style); what it ends with goes on with that edge where the edge
@@ -69,7 +69,8 @@ function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inR
   if (!measures) return undefined;
   const piece: Piece = { block, measured: measures, whole: true, parts: 0 };
   const splits = (block.kind === "box" || block.kind === "text") && block.style.height === undefined ? block.splits : undefined;
-  if (splits === "lines" && measures.lines && measures.lines.length >= ORPHANS + WIDOWS) {
+  // (One of fewer lines than leave two on each side is split only where it's taller than a page: Planner.lines.)
+  if (splits === "lines" && measures.lines && measures.lines.length >= 2) {
     piece.text = { from: 0 };
   } else if ((splits === "children" || splits === "rows" || (splits === "columns" && !inRow)) && block.kind === "box") {
     // A stack with nothing in it can't be split: it stays whole (cut off where it's taller than a page).
@@ -226,6 +227,9 @@ class Planner {
     const { measured } = piece;
     const { from } = piece.text!;
     const lines = measured.lines!;
+    // Too few lines to leave two on each side: whole, as a block that can't be split, where it fits on a page of its own
+    // (it goes on to the next whole). Taller than a page, it's split as it fits rather than cut off.
+    if (from === 0 && lines.length < ORPHANS + WIDOWS && heightOf(piece) <= this.room + SLACK) return force ? { part: rest(piece), height: heightOf(piece) } : undefined;
     const top = from === 0 ? measured.y : lines[from].top;
     // Its first part's top edge, where its lines were measured from inside its padding only: its engine sets a block of
     // text's lines over its top border, which a part drawn line by line has above them (paint.ts).

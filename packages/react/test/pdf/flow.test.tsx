@@ -1008,6 +1008,31 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(htmlPages).toEqual(pdfPages.map((page) => page.replace(/\s/g, "")));
   });
 
+  it("splits a paragraph of fewer than four lines taller than its page as it fits, and keeps one that fits a page whole", async () => {
+    // Lines 330px tall (220px text at 1.5): two to a page of A5. Three don't fit on one, and four go on two and two.
+    const tall = (count: number) => (
+      <Document size="A5">
+        <Text style={{ fontSize: 220, lineHeight: 1.5 }}>{Array.from({ length: count }, (_, i) => `N${i + 1}`).join("\n")}</Text>
+      </Document>
+    );
+    for (const count of [2, 3, 4]) {
+      const { pdf, diagnostics } = await renderPdf(tall(count));
+      expect(diagnostics, `${count} lines`).toEqual([]);
+      expect((await words(pdf)).join(" "), `${count} lines`).toBe(Array.from({ length: count }, (_, i) => `N${i + 1}`).join(" "));
+    }
+    // Three lines after 27 on A5: they don't all fit below them, and go on to the next page together, not one alone.
+    const { pdf, diagnostics } = await renderPdf(
+      <Document size="A5">
+        <Text>{Array.from({ length: 27 }, (_, i) => `Line ${i + 1}`).join("\n")}</Text>
+        <Text>{"Short one\nShort two\nShort three"}</Text>
+      </Document>
+    );
+    expect(diagnostics).toEqual([]);
+    const pages = await words(pdf);
+    expect(pages).toHaveLength(2);
+    expect(pages[1]).toBe("Short one Short two Short three");
+  });
+
   it("goes on with a line a page where not even one fits, and says what's cut off", async () => {
     const design = (
       <Document size="A5" margin={{ top: 388, bottom: 388, left: 48, right: 48 }}>
