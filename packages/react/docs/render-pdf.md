@@ -197,6 +197,20 @@ const pages = designPages(plan, parts);
 - **Each page** lists every part with something on it, in the order it's drawn (a row before its columns, a column before its blocks, a table before its rows), each once. A row or a column is listed where the template has a node for it: a row with several columns, a background or a look of its own, a column with a box of its own. A plain one-column row is its blocks in the template, so they're listed without the row and its column (each block's `at` still names them). `first` says the part starts on the page, `last` that it ends there; a part whole on the page is both. A table's header and footer rows are on each page it runs to; the Document's header and footer are on every page and listed on none.
 - **The same design:** `parts` holds for that `element` and that design. A design written again by `toDesign()` has ids of its own. A place is in the design as the builder loads it: a value the design leaves out is its tool's default (a table saved without its `table` value has the table tool's rows).
 - **Where pages break inside a block:** the plan splits text between its lines and a Row between its columns. Where an editor moves whole blocks to the next page, its pages differ there.
+- **Hit testing:** a Menu's items and a Social's icons are made as the template is rendered, so a node a layout has in them (the Text `caretAt()` finds for a Menu's label) has a path `parts` doesn't hold. The block it's in is its nearest container's part:
+
+```tsx
+/** The part of the design a layout's node stands for: its own, else its nearest container's. */
+function partOf(path: string) {
+  for (let at = path; at.includes(".children["); at = at.slice(0, at.lastIndexOf(".children["))) {
+    if (parts[at]) return parts[at];
+  }
+  return undefined;
+}
+
+const hit = caretAt(layout, point);
+const part = hit && partOf(hit.path); // a Menu's label: { at: "rows[0].columns[0].contents[1]", id: "u_content_menu_1" }
+```
 
 ## Where everything landed
 

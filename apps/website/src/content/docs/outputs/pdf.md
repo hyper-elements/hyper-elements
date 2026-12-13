@@ -234,6 +234,18 @@ const pages = designPages((await paginate(element, { fonts })).plan, parts);
 
 The plan splits text between its lines and a Row between its columns: where an editor moves whole blocks to the next page instead, its pages differ there.
 
+A Menu's items and a Social's icons are made as the template is rendered, so a node a layout has in them (the Text `caretAt()` finds for a Menu's label) has a path `parts` doesn't hold. For hit testing, take its nearest container's part:
+
+```tsx
+/** The part of the design a layout's node stands for: its own, else its nearest container's. */
+function partOf(path: string) {
+  for (let at = path; at.includes(".children["); at = at.slice(0, at.lastIndexOf(".children["))) {
+    if (parts[at]) return parts[at];
+  }
+  return undefined;
+}
+```
+
 ### Where everything landed
 
 `layoutDocument(design, { fonts, images })` takes `renderPdf()`'s options and gives the Document as its PDF lays it out:
