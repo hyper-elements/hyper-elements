@@ -339,6 +339,31 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(html.match(/\bid="total"/g)).toHaveLength(1);
   });
 
+  it("lists a table cell's lines in its plan, so the print HTML draws its words where the PDF breaks them", async () => {
+    const words = "A cell with words enough to wrap over three lines in its narrow column, so a browser could break them elsewhere.";
+    const design = (
+      <Document>
+        <Table>
+          <TableRow>
+            <TableCell id="wrapping" style={{ width: 120 }}>{words}</TableCell>
+            <TableCell>Short</TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    const { plan } = await paginate(design);
+    const row = plan.pages[0].parts[0].children![0];
+    const [cell, short] = row.children!;
+    expect(cell.lines!.length).toBeGreaterThan(2);
+    // Its lines are its text, in order (a word broken by a hyphen is broken between two).
+    expect([cell.lines![0].start, cell.lines![cell.lines!.length - 1].end]).toEqual([0, words.length]);
+    expect(cell.lines!.map((line) => words.slice(line.start, line.end)).join("").replace(/\s+/g, "")).toBe(words.replace(/\s+/g, ""));
+    expect(short.lines).toHaveLength(1);
+    const { html } = await render(design, { plan });
+    const drawn = html.match(/<td id="wrapping"[^>]*>([\s\S]*?)<\/td>/)![1];
+    expect(drawn.match(/white-space:nowrap/g)).toHaveLength(cell.lines!.length);
+  });
+
   it("draws a table's header row again on each page of the print HTML, its ids on the first page only", async () => {
     const design = (
       <Document>

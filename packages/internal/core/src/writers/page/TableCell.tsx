@@ -1,9 +1,13 @@
-/** A TableCell: `<th>` in a header row, else `<td>`; its padding and border inside its width; its weight and alignment always written (a header cell's own are bold and centered). */
+/**
+ * A TableCell: `<th>` in a header row, else `<td>`; its padding and border inside its width; its weight and alignment
+ * always written (a header cell's own are bold and centered). Drawn from a Document's plan, its text on its PDF's lines.
+ */
 import { h } from "../jsx";
 import { textDeclarations } from "../shared/css";
 import type { Component } from "./context";
+import { flowedLines } from "./Text";
 
-export const TableCell: Component = ({ node, style, parent: row, classes, children }) => {
+export const TableCell: Component = ({ node, style, parent: row, classes, children, render }) => {
   const Cell = row.props.header ? "th" : "td";
   const span = Number(node.props.colSpan);
   return (
@@ -20,7 +24,7 @@ export const TableCell: Component = ({ node, style, parent: row, classes, childr
         { textDecoration: style.textDecoration },
       ]}
     >
-      {children()}
+      {node.flowed ? flowedLines(node, render) : children()}
     </Cell>
   );
 };

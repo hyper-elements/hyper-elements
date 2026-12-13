@@ -65,6 +65,24 @@ const designs: Record<string, ReactElement> = {
       ))}
     </Document>
   ),
+  "a table cell's lines above a page's footer, on Letter in one font file": (
+    <Document size="Letter" fonts={[liberationFace]} style={{ fontFamily: "Liberation" }}>
+      <PageFooter>
+        <Text style={{ fontSize: 10, textAlign: "right" }}>
+          Page <PageNumber /> of <PageNumber total />
+        </Text>
+      </PageFooter>
+      <Text>{Array.from({ length: 36 }, (_, i) => `Line ${i + 1} of the text above the table`).join("\n")}</Text>
+      <Table>
+        <TableRow>
+          <TableCell>{prose(40, 65)[21]}</TableCell>
+        </TableRow>
+        <TableRow>
+          <TableCell>NEXT ROW</TableCell>
+        </TableRow>
+      </Table>
+    </Document>
+  ),
   "long text, a header and a footer": (
     <Document style={font}>
       <PageHeader>
@@ -123,7 +141,10 @@ const designs: Record<string, ReactElement> = {
 };
 
 /** What a design's PDF is drawn with: the font file its HTML loads. */
-const given: Record<string, PdfOptions> = { "40 paragraphs of prose on Letter, in one font file": { fonts: [{ family: "Liberation", src: liberation }] } };
+const given: Record<string, PdfOptions> = {
+  "40 paragraphs of prose on Letter, in one font file": { fonts: [{ family: "Liberation", src: liberation }] },
+  "a table cell's lines above a page's footer, on Letter in one font file": { fonts: [{ family: "Liberation", src: liberation }] },
+};
 
 /** The designs whose pages end in a block that goes on to the next (a paragraph, a Section, a Row). */
 const continuing = new Set(["a justified paragraph with bold runs", "a table with a header row, in a padded Section", "a Row of Columns taller than a page, centered"]);
@@ -137,6 +158,8 @@ describe("a Document's print HTML drawn from its plan", () => {
       expect(expected.length).toBeGreaterThan(1);
       const { html } = await render(design, { plan });
       const page = await browser.newPage();
+      // Laid out as it's printed.
+      await page.emulateMedia({ media: "print" });
       await page.setContent(html);
       await page.evaluate(() => document.fonts.ready);
       const sheets = await page.evaluate(() =>

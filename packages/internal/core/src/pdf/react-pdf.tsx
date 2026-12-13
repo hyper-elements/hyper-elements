@@ -237,6 +237,13 @@ function naturalWidth(line: NonNullable<LaidOutNode["lines"]>[number]): number {
   }, 0);
 }
 
+/** What a block with a path gathers of the texts in it with none: their lines' boxes, and its own texts' lines. */
+interface Gathered {
+  boxes: PlacedLine[];
+  lines: NonNullable<PlacedBlock["lines"]>;
+  texts: number;
+}
+
 /**
  * Where each page's blocks were laid out, from react-pdf's layout: undefined where it has none or another shape (a
  * react-pdf that hands its onRender another layout), so the caller says what it can without it.
@@ -247,8 +254,11 @@ function placed(document: LaidOutNode, withEdges: boolean): PlacedPage[] | undef
   for (const page of document.children) {
     let room: PlacedPage["room"] | undefined;
     const blocks: PlacedBlock[] = [];
-    /** `gathering`: the lines of the texts with no path in the block with a path they're in (a part drawn line by line). */
-    const visit = (node: LaidOutNode, top: number, left: number, gathering?: PlacedLine[]) => {
+    /**
+     * `gathering`: the lines of the texts with no path in the block with a path they're in (a part drawn line by line), and
+     * of its own texts (`of` it), how many and their lines as measured.
+     */
+    const visit = (node: LaidOutNode, top: number, left: number, gathering?: Gathered) => {
       if (!node.box) return;
       const y = top + node.box.top;
       const x = left + node.box.left;
@@ -262,21 +272,27 @@ function placed(document: LaidOutNode, withEdges: boolean): PlacedPage[] | undef
         const edges = withEdges && line.runs && line.string !== undefined ? lineEdges(line as unknown as LaidOutLine) : undefined;
         return { text: line.string ?? "", x: x + (node.box!.paddingLeft ?? 0) - (node.alignOffset ?? 0), top: top0 + line.box.y, height: line.box.height, ascent: line.ascent ?? 0, ...(edges ? { edges } : {}) };
       });
+      const lines = node.lines?.map((line) => ({ top: top0 + line.box.y, height: line.box.height, text: line.string ?? "", width: line.box.width, natural: naturalWidth(line) }));
       let gathered = gathering;
       if (typeof path === "string") {
         const placedBlock: PlacedBlock = { path, x, y, width: node.box.width, height: node.box.height };
-        if (node.lines?.length) {
-          placedBlock.lines = node.lines.map((line) => ({ top: top0 + line.box.y, height: line.box.height, text: line.string ?? "", width: line.box.width, natural: naturalWidth(line) }));
+        if (lines?.length) {
+          placedBlock.lines = lines;
           placedBlock.boxes = boxes;
         } else {
-          gathered = [];
+          gathered = { boxes: [], lines: [], texts: 0 };
         }
         blocks.push(placedBlock);
         for (const child of node.children ?? []) visit(child, y, x, gathered);
-        if (gathered?.length && !node.lines?.length) placedBlock.boxes = gathered;
+        if (gathered?.boxes.length && !lines?.length) placedBlock.boxes = gathered.boxes;
+        if (gathered?.texts === 1 && gathered.lines.length && !lines?.length) placedBlock.textLines = gathered.lines;
         return;
       }
-      if (boxes?.length && node.props?.[OF] !== undefined) gathering?.push(...boxes);
+      if (node.props?.[OF] !== undefined && gathering) {
+        if (boxes?.length) gathering.boxes.push(...boxes);
+        gathering.texts += 1;
+        if (lines) gathering.lines.push(...lines);
+      }
       for (const child of node.children ?? []) visit(child, y, x, gathered);
     };
     visit(page, 0, 0);

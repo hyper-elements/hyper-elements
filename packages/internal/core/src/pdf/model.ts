@@ -109,6 +109,11 @@ export interface PlacedBlock {
    */
   lines?: Array<{ top: number; height: number; text: string; width: number; natural: number }>;
   /**
+   * A block whose text is one text of its own (`of` it, its only block: a TableCell's): that text's lines, as `lines`,
+   * so a plan lists them and the print HTML draws them where the PDF does (a browser can wrap a cell to a line more).
+   */
+  textLines?: PlacedBlock["lines"];
+  /**
    * Where its lines' text is drawn, each line's: `x`, where its text starts across the page (its box's left and left
    * padding, from the page's left), its `top` and `height` (as `lines`), and its `ascent` (its baseline below its top);
    * `edges`, its characters' (carets.ts), from `x`. A block whose text is a text of its own (a text that's `of` it: a

@@ -50,6 +50,8 @@ interface Piece {
   row?: boolean;
   /** A Row's column that has ended on a page before: it keeps its room, empty. */
   ended?: boolean;
+  /** A table's row: its cells, which it's drawn with (never split), each with its lines. */
+  cells?: Piece[];
 }
 
 const number = (value: unknown): number => (typeof value === "number" ? value : 0);
@@ -82,6 +84,12 @@ function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inR
     piece.children = children;
     if (splits === "columns") piece.row = true;
     if (splits === "rows") {
+      // Each row with its cells, where each was measured: placed whole, it lists their lines.
+      for (const row of children) {
+        if (row.block.kind !== "box") continue;
+        const cells = row.block.children.map((cell) => pieceOf(cell, measured, inRow));
+        if (cells.every((cell): cell is Piece => cell !== undefined)) row.cells = cells;
+      }
       // A table's header rows: those it starts with. A table of header rows only has nothing to repeat them over.
       const count = children.findIndex((child) => !(child.block.kind === "box" && child.block.repeat));
       if (count > 0) piece.header = children.slice(0, count);
@@ -117,14 +125,15 @@ const ended = (piece: Piece): Piece => ({ ...piece, whole: false, ended: true, p
 
 /**
  * A piece placed whole: its block as written, with what draws it where its PDF does. A block of text's lines as
- * measured, and a stack's blocks (each whole), so the print HTML draws each line of each paragraph where the PDF does,
- * not where the browser would break it.
+ * measured, a table cell's (its text's), and a stack's blocks and a table row's cells (each whole), so the print HTML
+ * draws each line of each paragraph and cell where the PDF does, not where the browser would break it.
  */
 function entire(piece: Piece): PlannedPart {
   const { block, measured } = piece;
   const part: PlannedPart = { path: measured.path, part: 0, first: true, last: true };
-  if (piece.children) part.children = piece.children.map(entire);
-  else if (block.kind === "text" && block.splits === "lines" && block.style.height === undefined && measured.lines?.length) part.lines = measured.lines.map(planned);
+  const children = piece.children ?? piece.cells;
+  if (children) part.children = children.map(entire);
+  else if (((block.kind === "text" && block.splits === "lines") || block.kind === "box") && block.style.height === undefined && measured.lines?.length) part.lines = measured.lines.map(planned);
   return part;
 }
 

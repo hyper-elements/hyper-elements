@@ -16,13 +16,14 @@ const blank = (runs: Array<ResolvedNode | string>): boolean => runs.every((run) 
 const px = (points: number) => `${Math.round((points / 0.75) * 1000) / 1000}px`;
 
 /**
- * A block of text cut between pages (a Plan's part of it, flowed.ts): its lines one under another, each as measured,
+ * A block of text cut between pages, or placed whole with its lines (a Plan's part of it, flowed.ts; a TableCell's text
+ * too): its lines one under another, each as measured,
  * on a line of its own that doesn't wrap, with the room its spaces between words were given (in px: a point is 4/3 px),
  * and its hyphen where it ends in a broken word (not in a merge tag, drawn whole on its first line). A line with nothing
  * drawn in it (between two line breaks, or spaces only) is as tall as it was measured, as in the PDF: a browser draws a
  * line of nothing 0 tall.
  */
-function lines(node: ResolvedNode, render: Props["render"]): Html {
+export function flowedLines(node: ResolvedNode, render: Props["render"]): Html {
   const { lines: measured, page } = node.flowed!;
   return (
     <>
@@ -50,7 +51,7 @@ export const textBlock = ({ node, style, parent, placement, classes, children, r
     dir={node.props.dir as string | undefined}
     style={[placement, { margin: 0 }, textDeclarations(node.text, parent.text, always), { textDecoration: style.textDecoration }, box(node, parent.type !== "Row")]}
   >
-    {node.flowed ? lines(node, render) : children()}
+    {node.flowed ? flowedLines(node, render) : children()}
   </Tag>
 );
 
