@@ -37,7 +37,20 @@ export default defineConfig([
   // validation, with no writer it doesn't reach.
   { ...shared, entry: { inspect: 'src/inspect/index.ts' } },
   output('pdf', ['@react-pdf/renderer']),
-  output('image', ['satori', '@resvg/resvg-js']),
+  // The image entry: its CommonJS build; its module build, which bundlers take; and Node's module build (node.ts, the
+  // "node" condition of its exports), which reads the engines' versions with a require from its own URL. The two module
+  // builds share their code, in a chunk named for the entry (so the package's files, dist/image.*, take it).
+  { ...output('image', ['satori', '@resvg/resvg-js']), format: ['cjs'] },
+  {
+    ...output('image', ['satori', '@resvg/resvg-js']),
+    entry: { image: 'src/image/index.ts', 'image.node': 'src/image/node.ts' },
+    format: ['esm'],
+    splitting: true,
+    esbuildOptions(options, context) {
+      shared.esbuildOptions?.(options, context);
+      options.chunkNames = 'image.chunk-[hash]';
+    },
+  },
   // Templates: reusable designs with guardrails. No engine; the main entry is external, as for /pdf and /image.
   output('template', ['@hyper-elements/react/inspect']),
 ]);

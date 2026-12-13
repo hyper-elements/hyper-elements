@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **An Email's pictures.** A Canvas in an Email (or an `Svg` on its own) is a PNG file the email links to.
+  `render --assets-url <url>` links each under the URL and writes it in `<out>/assets/` (or `--assets-dir <dir>`), to
+  upload there; without `--assets-url`, such an Email fails with `email/canvas-assets`. `check --rendered` draws them
+  (under `--assets-url`, or a stand-in), `preview` writes them in `assets/` beside the previews, which link them there
+  (or under its own `--assets-url`), and `dev` serves them. A template's image domains hold `--assets-url`'s host, not
+  a stand-in's. They're drawn with the project's `@hyper-elements/react/image`, `satori` and `@resvg/resvg-js`. A
+  values file's images, however it writes them (a URL alone, `{ src }`, or with a size), are loaded only from inside
+  its project or from the public internet, up to 50 MB each, as sent and decompressed.
 - **`describe` lists elements.** ⚠️ With `--json` its list is `elements`, not `components`, whichever Elements the
   project has: a script that reads `components` from it reads `elements` now. An Elements from before
   `describeElements()` is asked with `describeComponents()`, and its list given under the new name in its place. The

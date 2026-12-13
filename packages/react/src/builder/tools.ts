@@ -183,7 +183,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       if (!parts.width && image.style.width === undefined) place.report.push(`${imagePath}: an image without its size (its src's width and height) takes its own size, and in the builder its column's width`);
       const action = linked ? builderLink(node.props!.href as LinkValue) : { name: "web", values: { href: "", target: "_blank" } };
       const values: Values = {
-        src: { url: parts.src, ...(parts.width ? { width: parts.width } : {}), ...(parts.height ? { height: parts.height } : {}), ...imageWidth(image) },
+        src: { url: parts.src, ...(parts.width ? { width: parts.width } : {}), ...(parts.height ? { height: parts.height } : {}), ...imageWidth(image, room === undefined ? undefined : room - around.left - around.right) },
         altText: String(image.props.alt ?? ""),
         action,
         textAlign: alignIn(parent),
@@ -322,12 +322,15 @@ const meta = (id: string | undefined, tool = "html"): Values => (id ? { _meta: {
 
 const TEXT_STYLES = ["color", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textAlign", "textTransform"];
 
-/** An image's width as the builder's: its share of its place, or as wide as its own size allows. */
-function imageWidth(image: ResolvedNode): Values {
+/**
+ * An image's width as the builder's: its share of its place, or as wide as its own size allows. `column`: how wide the
+ * builder draws inside the column it's in, where that's its own (a Row's child): its place there, not the Row.
+ */
+function imageWidth(image: ResolvedNode, column?: number): Values {
   const width = image.style.width;
   if (width === undefined) return { autoWidth: true, maxWidth: "100%" };
   if (typeof width === "string" && width.endsWith("%")) return { autoWidth: false, maxWidth: width };
-  const room = image.available ?? image.width ?? 0;
+  const room = column ?? image.available ?? image.width ?? 0;
   const drawn = image.width ?? 0;
   return { autoWidth: false, maxWidth: room > 0 ? `${Math.round((drawn / room) * 10000) / 100}%` : "100%" };
 }

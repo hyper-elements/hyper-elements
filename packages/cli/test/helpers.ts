@@ -262,7 +262,8 @@ export function copyElements(dir: string, options: { templateAssets?: boolean; t
     if (!name.endsWith(".js")) continue;
     if (options.templates === false && name === "template.js") continue;
     let text = readFileSync(join(from, "dist", name), "utf8");
-    if (options.templateAssets === false && (name === "pdf.js" || name === "image.js")) {
+    // An entry's module build, and for /image Node's entry and the chunk the two share (where it's defined).
+    if (options.templateAssets === false && /^(pdf|image)(\.node|\.chunk-[\w-]+)?\.js$/.test(name)) {
       text = text
         .replace(/export \{([^}]*)\};\s*$/, (_, names: string) => `export {${names.split(",").filter((n) => n.trim() !== "templateAssets").join(",")} };\n`)
         .replaceAll("templateAssets", "listedAssets");
@@ -327,6 +328,57 @@ export default function Card() {
 }
 `;
 }
+
+/** An Email with a picture: a Canvas (200 by 80, drawn at twice its size) whose text is in Inter, the fixtures' fonts. */
+export function pictureEmail(fonts = `[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }]`): string {
+  return `import { Canvas, Email, Text } from "@hyper-elements/react";
+export default function Launch() {
+  return (
+    <Email>
+      <Text>Beside the picture</Text>
+      <Canvas width={200} height={80} alt="Launch night" fonts={${fonts}} style={{ backgroundColor: "#1e1b4b", color: "#ffffff", fontFamily: "Inter", padding: 16 }}>
+        <Text>Launch night</Text>
+      </Canvas>
+    </Email>
+  );
+}
+`;
+}
+
+/** A template whose Email has a picture and image domains (cdn.example.com): where its files are hosted is held to them. */
+export const HOSTED_TEMPLATE = `import { Canvas, Email, Text, prop } from "@hyper-elements/react";
+import { template } from "@hyper-elements/react/template";
+
+export default template({
+  id: "acme.Hosted",
+  version: "1.0.0",
+  label: "Hosted",
+  root: "Email",
+  fields: { title: prop.text({ label: "Title", required: true }) },
+  rules: { images: { domains: ["cdn.example.com"] } },
+  example: { title: "Launch night" },
+  render: (v) => (
+    <Email>
+      <Text>Beside the picture</Text>
+      <Canvas width={200} height={80} alt="Launch night" fonts={[{ family: "Inter", src: "../fonts/Inter-Regular.ttf", weight: 400 }]} style={{ backgroundColor: "#1e1b4b", color: "#ffffff", fontFamily: "Inter", padding: 16 }}>
+        <Text>{v.title}</Text>
+      </Canvas>
+    </Email>
+  ),
+});
+`;
+
+/** A picture's file name, as Elements names it. */
+export const PICTURE = /^[0-9a-f]{32}-2x\.png$/;
+
+/** What a project with an Email's pictures links: Elements, and the engines beside it, as an app installs its peers. */
+export const WITH_ENGINES: Record<string, string> = {
+  react: "react",
+  "react-dom": "react-dom",
+  "@hyper-elements/react": "@hyper-elements/react",
+  satori: join(REPO, "packages", "react", "node_modules", "satori"),
+  "@resvg/resvg-js": join(REPO, "packages", "react", "node_modules", "@resvg", "resvg-js"),
+};
 
 /** A Document template (its text in Inter) with these fonts and children. */
 export function documentTemplate(fonts: string, children = "<Text>Invoice</Text>", imports = ""): string {

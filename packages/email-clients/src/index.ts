@@ -63,6 +63,12 @@ export interface EmailClientsResult<D = Diagnostic> {
    * HTML, what's found in it, each with its line. (What a preview finds is in the file, once it's opened.)
    */
   diagnostics: D[];
+  /**
+   * For a template with `assets`, render()'s `files`: the PNG of each Canvas (and Svg) the email links to, to upload
+   * under `assets.baseUrl`; the previews show them from there, as the email does. (Its shape is written out: the
+   * @hyper-elements/react releases this package takes before the one with pictures have no RenderedFile.)
+   */
+  files?: Array<{ name: string; contentType: string; bytes: Uint8Array; width: number; height: number }>;
 }
 
 /**
@@ -106,5 +112,5 @@ export async function renderInEmailClients(input: React.ReactElement | string, o
   // Only an Email is previewed: the map's first entry is the root, with its component (a map without one isn't an Email's).
   if (blocks.entries[0]?.type !== "Email") throw notAnEmail();
   const previews = await previewsOf(rendered.html, blocks, variants, models, { fonts, source: "render" });
-  return { previews, skipped, diagnostics: rendered.diagnostics };
+  return { previews, skipped, diagnostics: rendered.diagnostics, ...(rendered.files ? { files: rendered.files } : {}) };
 }

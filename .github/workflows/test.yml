@@ -129,14 +129,16 @@ jobs:
       # the list, object and date kinds, snapshots, the blocks kind, frozen kinds and definitions, and fitted text in a
       # Canvas; 435,300 bytes for them and this branch's page styles together (434,633 measured);
       # main's block map of every root (829 bytes more there, 350,800 bytes); 436,300 bytes with it (435,861 measured);
-      # main's design drawn as part of a wider one (2,005 bytes more there, 352,600 bytes); 438,100 bytes with it (437,866 measured).
+      # main's design drawn as part of a wider one (2,005 bytes more there, 352,600 bytes); 438,100 bytes with it (437,866 measured);
+      # main's Canvas and Svg in an Email as pictures, with their fixes and the rest since (32,200 bytes more there, 384,800
+      # bytes); 470,800 bytes with them (470,267 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=438100
+          MAX_SIZE=470800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -175,13 +177,15 @@ jobs:
       # kind; 609,000 bytes for them and this branch's page styles together (608,241 measured);
       # main's block map of every root (844 bytes more there, 522,500 bytes); 609,800 bytes with it (609,151 measured);
       # main's report of what the builder changes, what's hidden on a device, the builder's table and web font weights
-      # (35,700 bytes more there, 558,200 bytes); 645,500 bytes with them (644,959 measured).
+      # (35,700 bytes more there, 558,200 bytes); 645,500 bytes with them (644,959 measured);
+      # main's Canvas and Svg in an Email as pictures, which the builder's copy of core writes too, with their fixes (33,500
+      # bytes more there, 591,700 bytes); 679,000 bytes with them (678,587 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=645500
+          MAX_SIZE=679000
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -216,12 +220,13 @@ jobs:
       # and findings around the models, minified, about 8KB). The models are their own
       # package (a dependency, not bundled), and so is core (external). Set from that plus
       # 2,000 bytes. Raise it on purpose, with what grew. Raised 400 bytes with Outlook for Mac's previews (about 125).
+      # Raised 1,000 bytes with the check for an image that's a data: URI (1,005 measured).
       - name: Check email client previews bundle size
         run: |
           BUNDLE="packages/email-clients/dist/index.js"
           test -s "$BUNDLE" && test -s "packages/email-clients/dist/index.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=62800
+          MAX_SIZE=63800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Email client previews bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

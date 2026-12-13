@@ -4,7 +4,7 @@
  * checked).
  */
 import { CONDITION_NAMES, CONDITIONS, shownAnywhere } from "./conditions";
-import type { ComponentDefinition, RootName, StyleSpecs } from "./define";
+import { rootInside, type ComponentDefinition, type RootName, type StyleSpecs } from "./define";
 import { Diagnostics, ElementsError, type Diagnostic } from "./diagnostics";
 import { type Child, type ElementsDocument, type Json, type Node } from "./model";
 import { CUSTOM_TYPE, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
@@ -220,6 +220,8 @@ function unknownProp(definition: ComponentDefinition, key: string, environment?:
   const condition = conditionHint(definition, key);
   if (condition) return `${a(definition.type)} has no prop "${key}": ${condition}`;
   if (Object.prototype.hasOwnProperty.call(definition.style, key)) return `${a(definition.type)} has no prop "${key}": it's a style, style={{ ${key}: … }}`;
+  // An Svg's drawing is transformed by its shapes and groups, as SVG's own outer <svg> isn't.
+  if (definition.type === "Svg" && key === "transform") return seeing(`An Svg has no prop "transform": put it on a shape or on a G around the shapes, <G transform="…">`, "Svg");
   const known = Object.keys(definition.props);
   const meant = nearest(key, known);
   return seeing(`${a(definition.type)} has no prop "${key}"${meant ? `: did you mean "${meant}"?` : known.length ? ` (it has ${known.join(", ")})` : ""}`, definition.type);
@@ -261,7 +263,8 @@ function readNode(input: unknown, path: string, parent: ComponentDefinition | nu
     return null;
   }
   const root = context.root;
-  if (root && !rootTakes(definition.roots, root) && sharesOutput(definition, root)) {
+  // A root's `roots` are where it may go in another (a Canvas in an Email): as the template's root, it's its own.
+  if (root && parent && !rootTakes(definition.roots, root) && sharesOutput(definition, root)) {
     const { code, message } = definition.notAllowed ?? {
       code: "element/not-supported",
       message: (under: string) => `${a(definition.type)} goes in ${rootList(definition.roots ?? [])}, not in ${a(under).replace(/^A/, "a")}`,
@@ -363,7 +366,9 @@ function readNode(input: unknown, path: string, parent: ComponentDefinition | nu
       environment: context.environment,
       definition,
       props: propsWithDefaults(definition, node.props),
-      roles: isRoot || !SCOPES.has(definition.type) ? "all" : scope ? scopePaths(scope) : new Set<string>(),
+      // A root's surface (background, body text) is the template's: a Canvas in an Email is a picture there, and takes
+      // the text styles of where it is, as a Text does, not the theme's surface over them.
+      roles: isRoot ? (parent === null ? "all" : new Set<string>()) : !SCOPES.has(definition.type) ? "all" : scope ? scopePaths(scope) : new Set<string>(),
       conditionAllowed: (name) => {
         const condition = CONDITIONS.find((c) => c.name === name);
         return !condition?.roots || condition.roots(context.root);
@@ -463,7 +468,11 @@ function readNode(input: unknown, path: string, parent: ComponentDefinition | nu
     if (hidden) node.hidden = hidden;
   }
 
+  // What's in a root inside another (a Canvas in an Email) is read under its rules (rootInside).
+  const outer = context.root;
+  context.root = rootInside(definition, outer, parent !== null);
   const children = readChildren(input.children, definition, `${path}.children`, id, context);
+  context.root = outer;
   if (children.length) node.children = children;
   context.environment = saved.environment;
   context.inherited = saved.inherited;

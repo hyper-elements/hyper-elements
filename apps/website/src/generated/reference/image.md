@@ -50,6 +50,7 @@ Props:
 - `height`: a length (a number of px); on a Page, a length (a number of px), or on a Page a length (a number of px, rem, em, %, vw, vh, calc(), min(), max(), clamp(), "auto", "min-content", "max-content", "fit-content") (Size)
 - `border`: *border* (Border)
 - `borderRadius`: *radius*; on a Page, px for every corner, [topLeft, topRight, bottomRight, bottomLeft], or { topLeft, topRight, bottomRight, bottomLeft }, or on a Page one to 4 lengths (Border)
+- `backgroundColor`: *color* (Background). Behind the image, and in its place where it doesn't load (images turned off): its alternate text is then in the text's color and font.
 - `flex`: *flex* (Layout). In a Row: its share of the width left after children with a width (default 1); "none" takes its own size.
 - `verticalAlign`: one of "top", "middle" (Layout). Where it sits in a line of text it's in.
 

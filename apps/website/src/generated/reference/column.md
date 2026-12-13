@@ -7,7 +7,7 @@
 
 Stacks its children vertically, with its own spacing and box.
 
-Holds: Row, Column, Box, Grid, Layer, Svg, Text, Heading, Link, Button, Image, Divider, List, Table, Video, Social, Menu, Html.
+Holds: Row, Column, Box, Grid, Layer, Canvas (in Email), Svg, Text, Heading, Link, Button, Image, Divider, List, Table, Video, Social, Menu, Html.
 
 `style`:
 - `display`: one of "block", "flex", "grid", "inline", "inline-block", "inline-flex", "none" (only in Page, Layout). How it lays out its children, as CSS display: a Box is a flex column unless it says otherwise.

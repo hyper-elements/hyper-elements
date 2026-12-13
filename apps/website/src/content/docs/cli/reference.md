@@ -32,7 +32,9 @@ description: "Every hyper-elements command and its options: render's files, font
 | `--clients <a,b>` | `render`, `check`, `preview`, `dev` | The email clients to check for, or to preview |
 | `--no-lint` | `render`, `check`, `dev` | Leaves out lint's checks |
 | `--max-warnings <n>` | `check` | Fails the run (exit 1) with more than `n` warnings |
-| `--rendered` | `check` | Also renders, for the check only the written HTML has |
+| `--rendered` | `check` | Also renders, for the check only the written HTML has, drawing an Email's pictures |
+| `--assets-url <url>` | `render`, `check`, `preview` | Where an Email's pictures will be hosted |
+| `--assets-dir <dir>` | `render` | Where `render` writes an Email's pictures, `<out>/assets` by default |
 | `--stdout` | `render` | Writes the one design's HTML, PDF or image to stdout |
 | `--pretty` | `render` | Indents the HTML |
 | `--html` | `render` | Also writes a Document's print HTML |
@@ -70,13 +72,23 @@ Neither engine loads a font or an image itself. The CLI loads the ones the desig
 
 Give fonts as TTF, OTF or WOFF files: neither engine draws WOFF2, Google Fonts' default. A source that can't be loaded is left out with a `cli/asset` warning that says why. A Document's PDF is written on Node.js only: on Bun, `render` refuses a Document (`cli/bun`).
 
+### An Email's pictures
+
+A [Canvas in an Email](/docs/outputs/email) (or an `Svg` on its own) is a picture: a PNG file the email links to. Say where the files will be hosted with `--assets-url`, and `render` writes them in `<out>/assets/` (or `--assets-dir <dir>`), to upload there:
+
+```bash
+npx hyper-elements render emails/ --assets-url https://cdn.example.com/email/
+```
+
+An Email with a picture and no `--assets-url` fails with `email/canvas-assets`. The pictures are drawn as a Canvas is, so they need `satori` and `@resvg/resvg-js`, and their fonts and images are loaded as above. Each file's name comes from what it shows, so a file never changes once uploaded.
+
 ## check
 
 `check` runs every check `validate()` runs, without writing anything.
 
 - **Email client checks** run where the project has `@hyper-elements/email-clients` (`npm i -D @hyper-elements/email-clients`), naming the clients each problem is about. `--clients gmail,outlook` picks the clients.
 - **[Lint](#lint)** runs on each Email and Page.
-- **`--rendered`** also renders each design, for the one check that needs the written HTML: an email's size against Gmail's limit.
+- **`--rendered`** also renders each design, for the one check that needs the written HTML: an email's size against Gmail's limit. It draws an Email's pictures too, linked under `--assets-url` or a stand-in, so a picture that can't be drawn fails the check.
 - **`--max-warnings 0`** fails the run on any warning.
 
 ## Lint
@@ -97,7 +109,7 @@ Its options go in the `package.json` nearest the current folder, read once when 
 
 ## preview
 
-`preview` writes each Email as the email clients show it, with the project's `@hyper-elements/email-clients` (`renderInEmailClients()`): one self-contained HTML file per client and variant, under `out/clients/<its path>/<name>/` (`out/clients/emails/welcome/` for `emails/welcome.tsx`). `--clients`, `--dark` and `--fonts inline` are [its options](/docs/email-client-emulator#options). A design whose root isn't an Email is skipped.
+`preview` writes each Email as the email clients show it, with the project's `@hyper-elements/email-clients` (`renderInEmailClients()`): one self-contained HTML file per client and variant, under `out/clients/<its path>/<name>/` (`out/clients/emails/welcome/` for `emails/welcome.tsx`). `--clients`, `--dark` and `--fonts inline` are [its options](/docs/email-client-emulator#options). A design whose root isn't an Email is skipped. An Email's pictures are written beside its previews, in `assets/`, and each preview links them there.
 
 A preview file draws the email when a browser opens it, and lists what the client changed.
 
@@ -135,7 +147,7 @@ To try the client previews before installing anything, open the [email testing p
 npx hyper-elements dev emails/ docs/
 ```
 
-`dev` prints a URL on `127.0.0.1` and serves a page that lists the designs and shows the one you pick: an Email or a Page at desktop width and at 375px, a Document's PDF, a Canvas's image, its diagnostics, and, for an Email with `@hyper-elements/email-clients`, links to its previews in each email client.
+`dev` prints a URL on `127.0.0.1` and serves a page that lists the designs and shows the one you pick: an Email or a Page at desktop width and at 375px, a Document's PDF, a Canvas's image, its diagnostics, and, for an Email with `@hyper-elements/email-clients`, links to its previews in each email client. It serves an Email's pictures too, and links them there.
 
 It renders every design again when the project's source, or a workspace package it depends on, changes. It writes nothing in the project, and runs until Ctrl-C. It serves on a free port; `--port <n>` picks one, to forward from a container or a remote machine (the path still starts with a random token).
 

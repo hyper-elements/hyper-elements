@@ -86,9 +86,10 @@ describe("GUIDE.md, REFERENCE.md and the skill", () => {
     // command line's line beside the render example: 26,500 and 28,500 before. The skill's by what an agent does
     // before writing (install the package, compare the guide's id), and both by where an image's src comes from (agents
     // made one up, and the email showed broken images): 26,750 and 28,750 before. Then by the line pointing to
-    // templates: 27,400 and 30,000 before.
-    expect(read("GUIDE.md").length).toBeLessThan(27_520);
-    expect(read(SKILL).length).toBeLessThan(30_120);
+    // templates: 27,400 and 30,000 before. Then by what a Canvas and an Svg are in an email, and an Svg's groups and
+    // transforms: 27,520 and 30,120 before.
+    expect(read("GUIDE.md").length).toBeLessThan(28_000);
+    expect(read(SKILL).length).toBeLessThan(30_620);
   });
 });
 
