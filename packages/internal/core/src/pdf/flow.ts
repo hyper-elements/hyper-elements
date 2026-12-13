@@ -320,6 +320,12 @@ class Planner {
     }
     // A heading (or headings) that would end the page goes on with what follows, where something else stays.
     while (left.length && placed.length > 1 && placed[placed.length - 1].whole && keptWithNext(placed[placed.length - 1].whole!)) left = [placed.pop()!.whole!, ...left];
+    // A table's footer rows don't go on alone (where they, or its bottom edge below them, don't fit): its last row goes on
+    // with them, where a row of it stays here.
+    if (footer.length && left.length && left.every((child) => footer.includes(child))) {
+      const body = (entry: (typeof placed)[number]) => entry.whole !== undefined && !header.includes(entry.whole) && !footer.includes(entry.whole);
+      if (placed.filter(body).length > 1 && body(placed[placed.length - 1])) left = [placed.pop()!.whole!, ...left];
+    }
     // A table whose header rows alone would end the page goes on whole.
     if (left.length && placed.every((entry) => entry.whole && header.includes(entry.whole)) && !force) return undefined;
     // A Section or a Column that would end the page with the headings it opens with goes on whole, with them.

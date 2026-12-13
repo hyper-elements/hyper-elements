@@ -364,6 +364,38 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(drawn.match(/white-space:nowrap/g)).toHaveLength(cell.lines!.length);
   });
 
+  it("doesn't send a table's footer row on alone where its bottom border doesn't fit: its last row goes on with it", async () => {
+    // On A5, 27 products leave room for the footer row but not the 4px border below it; 28 don't leave room for the row.
+    for (const count of [27, 28]) {
+      const design = (
+        <Document size="A5">
+          <Table style={{ border: { bottom: "4px solid #000000" } }}>
+            <TableRow header>
+              <TableCell>Name</TableCell>
+            </TableRow>
+            {Array.from({ length: count }, (_, i) => (
+              <TableRow key={i}>
+                <TableCell>{`Product ${i + 1}`}</TableCell>
+              </TableRow>
+            ))}
+            <TableRow footer>
+              <TableCell>Total</TableCell>
+            </TableRow>
+          </Table>
+        </Document>
+      );
+      const { pdf, plan, diagnostics } = await renderPdf(design);
+      expect(diagnostics, `${count} products`).toEqual([]);
+      const pages = await words(pdf);
+      expect(pages, `${count} products`).toHaveLength(2);
+      // Each page: the header row, some products, the footer row.
+      for (const page of pages) expect(page, `${count} products`).toMatch(/^Name Product \d+( Product \d+)* Total$/);
+      expect(pages.join(" ").match(/Product \d+/g), `${count} products`).toEqual(Array.from({ length: count }, (_, i) => `Product ${i + 1}`));
+      const { html } = await render(design, { plan });
+      expect(html.match(/>Total</g), `${count} products`).toHaveLength(2);
+    }
+  });
+
   it("draws a table's header row again on each page of the print HTML, its ids on the first page only", async () => {
     const design = (
       <Document>
