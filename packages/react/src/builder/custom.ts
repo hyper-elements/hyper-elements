@@ -290,6 +290,13 @@ export type EditorOptions<D = unknown> = { label: string } & (D extends Property
 type Edited<D> = D extends PropertyDefinition<infer V, any> ? V : Json;
 
 /**
+ * What a team's editor gives back: the value (none, for a field emptied), and, while its user is still typing,
+ * `{ typing: true }`. A value given so is held, not kept: an export fails meanwhile, and nothing is said under the
+ * field yet, so what isn't a value so far ("1e" on the way to "1e3") may be typed.
+ */
+export type EditorUpdate<D = unknown> = (value: Edited<D> | undefined, giving?: { typing?: boolean }) => void;
+
+/**
  * A property editor of a team's own, as the builder takes one: the control of a property a template defines
  * (`EditorWidget<typeof currency>` types its value and options as the property's). It's given its prop's value as
  * the prop has it (a price as a number), none where the block has one the prop doesn't take, and gives back the same.
@@ -299,9 +306,13 @@ type Edited<D> = D extends PropertyDefinition<infer V, any> ? V : Json;
  */
 export interface EditorWidget<D = unknown> {
   /** Its markup. The builder draws nothing around an editor that isn't its own: its label is here too. */
-  render(value: Edited<D> | undefined, update: (value: Edited<D> | undefined) => void, options: EditorOptions<D>): string;
-  /** Once its markup is in the page: where it listens, and calls `update` with the new value. */
-  mount?(node: HTMLElement, value: Edited<D> | undefined, update: (value: Edited<D> | undefined) => void, options: EditorOptions<D>): void;
+  render(value: Edited<D> | undefined, update: EditorUpdate<D>, options: EditorOptions<D>): string;
+  /**
+   * Once its markup is in the page: where it listens, and calls `update` with the new value. As its user types, it
+   * calls `update(value, { typing: true })`, so an export fails rather than go out with the value the block had; once
+   * they're done (the input's change), `update(value)` keeps it, or says why it isn't one.
+   */
+  mount?(node: HTMLElement, value: Edited<D> | undefined, update: EditorUpdate<D>, options: EditorOptions<D>): void;
 }
 
 export interface RegisterToolsOptions {
@@ -533,17 +544,17 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
         // Given as it's written: registered for this prop, checked (field.ts).
         if (typeof builder.registerPropertyEditor !== "function" || typeof builder.createWidget !== "function") throw new Error(`[Elements] registerTools: editors gives ${widget} as it's written, which takes a builder with registerPropertyEditor() and createWidget()`);
         widget = `${widget.replace(".", "_")}__${name}__${key}`;
-        builder.registerPropertyEditor({ name: widget, Widget: builder.createWidget(checkedControl(spec, spec.label, definition.label, theirs, theirOptions, read, store, keptSchema(spec, editor))) });
+        builder.registerPropertyEditor({ name: widget, Widget: builder.createWidget(checkedControl(spec, spec.label, definition.label, theirs, theirOptions, read, store, keptSchema(spec, editor), { tool: name, key })) });
       } else if (!theirs && editor?.field) {
         // A text, and a number or a length the builder keeps as text: registerTools()'s own field (field.ts).
         if (typeof builder.registerPropertyEditor !== "function" || typeof builder.createWidget !== "function") throw new Error(`[Elements] registerTools: ${definition.type}'s ${key} is edited with a text field of its own, which takes a builder with registerPropertyEditor() and createWidget()`);
         widget = `elements_text__${name}__${key}`;
-        builder.registerPropertyEditor({ name: widget, Widget: builder.createWidget(textField(spec, spec.label, definition.label, (value) => String(store(value)))) });
+        builder.registerPropertyEditor({ name: widget, Widget: builder.createWidget(textField(spec, spec.label, definition.label, (value) => String(store(value)), { tool: name, key })) });
       } else if (!theirs && editor?.list && composed(spec)) {
         // A list, an object or a list of blocks: registerTools()'s own field (list.ts), its value the prop's as it is.
         if (typeof builder.registerPropertyEditor !== "function" || typeof builder.createWidget !== "function") throw new Error(`[Elements] registerTools: ${definition.type}'s ${key} is edited with a field of its own, which takes a builder with registerPropertyEditor() and createWidget()`);
         widget = `elements_list__${name}__${key}`;
-        builder.registerPropertyEditor({ name: widget, Widget: builder.createWidget(listField(spec, spec.label, definition.label)) });
+        builder.registerPropertyEditor({ name: widget, Widget: builder.createWidget(listField(spec, spec.label, definition.label, { tool: name, key })) });
       }
       // The builder's own editor takes what the prop's kind gives it (a number's limits); the options of a team's own
       // editor that isn't given here are that editor's alone.
@@ -605,8 +616,12 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
       // canvas says and whose export fails, is an error at the block's place (auditProblem()). A
       // validator given in `tools` runs too, and its errors follow.
       validator(data: { values?: Values; defaultErrors?: unknown[] } = {}) {
-        const problem = auditProblem(definition, all, canvas, obj(data.values));
+        const values = obj(data.values);
+        const problem = auditProblem(definition, all, canvas, values);
         const ours: AuditError[] = problem ? [{ id: "HYPER_ELEMENTS_TOOL_VALUES", icon: "fa-exclamation-triangle", severity: "ERROR", title: `${definition.label} can't be drawn`, description: problem }] : [];
+        // A field open for this block that holds a value that isn't kept, which its export fails on: the block has the
+        // value it had, not the one its user sees there.
+        for (const held of unkeptValues({ tool: name, values })) ours.push({ id: "HYPER_ELEMENTS_FIELD_VALUE", icon: "fa-exclamation-triangle", severity: "ERROR", title: `${definition.label} has a field to correct`, description: held });
         const theirs = typeof settings.validator === "function" ? (settings.validator as (data: unknown) => unknown)(data) : (data.defaultErrors ?? []);
         const after = (errors: unknown) => [...ours, ...(Array.isArray(errors) ? errors : [])];
         const pending = theirs as PromiseLike<unknown> | undefined;

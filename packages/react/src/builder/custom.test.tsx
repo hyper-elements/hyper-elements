@@ -4,7 +4,7 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as primitives from "../primitives";
 import { Button, Column, defineElement, defineProperty, defineTheme, Document, Email, Heading, Image, Layer, Page, PageBreak, PageNumber, prop, render, Row, Section, Text, token, type RootName } from "../primitives/index";
-import { fromDesign, registerTools, toDesign, toolName, type Builder, type EditorWidget } from "./index";
+import { fromDesign, registerTools, toDesign, toolName, type Builder, type EditorUpdate, type EditorWidget } from "./index";
 
 type Values = Record<string, any>;
 type Content = { type: string; slug?: string; values: Values };
@@ -1528,6 +1528,75 @@ describe("a tool's fields", () => {
     expect(document.activeElement).not.toBe(later.input);
   });
 
+  it("says in a block's audit what a field open for it holds that isn't kept, and in no other block's: corrected, put back or let go, it's gone", () => {
+    const { input, tool, node, kept } = field("price", "7.5");
+    const block = { code: "ABC", price: "7.5" };
+    // Another block of the tool, with another price.
+    const other = { code: "ABC", price: "12" };
+    const change = (text: string) => {
+      type(input, text);
+      input.dispatchEvent(new Event("change"));
+    };
+    expect(tool.validator({ values: block })).toEqual([]);
+    change("-5");
+    expect(tool.validator({ values: block })).toEqual([{ id: "HYPER_ELEMENTS_FIELD_VALUE", icon: "fa-exclamation-triangle", severity: "ERROR", title: "Code has a field to correct", description: `Code's Price holds "-5", which isn't kept (expected a number from 0, not -5)` }]);
+    expect(tool.validator({ values: other })).toEqual([]);
+    // Corrected, it's kept, and the block has it.
+    change("9");
+    expect(kept).toEqual(["9"]);
+    expect(tool.validator({ values: { ...block, price: "9" } })).toEqual([]);
+    // Put back as the block has it.
+    change("-5");
+    expect(tool.validator({ values: { ...block, price: "9" } })).toHaveLength(1);
+    change("9");
+    expect(tool.validator({ values: { ...block, price: "9" } })).toEqual([]);
+    // Let go: its block's fields closed.
+    change("-5");
+    node.remove();
+    expect(tool.validator({ values: { ...block, price: "9" } })).toEqual([]);
+  });
+
+  it("holds what a team's control gives back as its user types: its export and its block's audit fail, nothing's said yet, and it's kept once they're done", () => {
+    const money = defineProperty({ name: "acme.money", base: prop.number });
+    const Tag = defineElement({ type: "acme.PriceTag", label: "Tag", props: { price: money({ label: "Price", min: 0, default: 7.5 }) }, render: (p) => <Text>{`€${p.price}`}</Text> });
+    const { builder, editors, tools } = fakeBuilder();
+    let give: EditorUpdate<typeof money> = () => {};
+    registerTools(builder, [Tag], { editors: { [money.name]: { render: () => "<input>", mount: (_node, _value, update) => void (give = update) } } });
+    const widget = editors[0].Widget;
+    const kept: unknown[] = [];
+    const node = document.createElement("div");
+    document.body.append(node);
+    node.innerHTML = widget.render("64", (value: unknown) => kept.push(value));
+    widget.mount(node, "64", (value: unknown) => kept.push(value));
+    const error = node.querySelector<HTMLElement>("[data-elements-field-error]")!;
+    const [tool] = tools;
+    give(-5, { typing: true });
+    expect(kept).toEqual([]);
+    expect(error.style.display).toBe("none");
+    expect(() => tool.renderer.exporters.email({ price: "64" })).toThrow("Tag's Price holds -5, which isn't kept (expected a number from 0, not -5)");
+    expect(tool.validator({ values: { price: "64" } })).toEqual([expect.objectContaining({ id: "HYPER_ELEMENTS_FIELD_VALUE" })]);
+    expect(tool.validator({ values: { price: "12" } })).toEqual([]);
+    // What isn't a number yet is typed on: not said.
+    give(Number.NaN, { typing: true });
+    expect(error.style.display).toBe("none");
+    expect(() => tool.renderer.exporters.email({ price: "64" })).toThrow("isn't a number");
+    // Typed back to the price the block has, it holds none.
+    give(64, { typing: true });
+    expect(tool.renderer.exporters.email({ price: "64" })).toContain("€64");
+    // A price it takes, not done yet: held, not kept.
+    give(70, { typing: true });
+    expect(kept).toEqual([]);
+    expect(() => tool.renderer.exporters.email({ price: "64" })).toThrow("Tag's Price holds 70, which isn't kept (it's being typed)");
+    // Done: kept.
+    give(70);
+    expect(kept).toEqual(["70"]);
+    expect(tool.renderer.exporters.email({ price: "70" })).toContain("€70");
+    // Done with one it doesn't take: said.
+    give(-5, { typing: true });
+    give(-5);
+    expect(error.textContent).toBe("Price: expected a number from 0, not -5");
+  });
+
   it("checks a team's own control: given its prop's value only where the prop takes it, and keeping only one it takes", () => {
     const currency = defineProperty({ name: "acme.currency", base: prop.number });
     const Price = defineElement({ type: "acme.Price", label: "Price", props: { price: currency({ label: "Price", min: 0, default: 7.5 }) }, render: (p) => <Text>{p.price}</Text> });
@@ -2046,6 +2115,16 @@ describe("a list's field", () => {
     vi.advanceTimersByTime(1);
     expect(kept).toEqual([[{ ...ENTRIES[0], question: "Shipping?" }, ENTRIES[1]]]);
     expect(tool.renderer.exporters.email({ ...block, entries: kept[0] })).toContain("Shipping?");
+  });
+
+  it("says in its block's audit what it holds that isn't kept, and in no other block's", () => {
+    const { part, rows, tool } = field("entries", ENTRIES);
+    const input = part(`${rows()[0]}/answer`);
+    input.value = "Soon.";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    const values = { entries: ENTRIES, tags: [], parts: [] };
+    expect(tool.validator({ values })).toEqual([expect.objectContaining({ id: "HYPER_ELEMENTS_FIELD_VALUE", description: `FAQ's Questions holds "Soon.", which isn't kept (it's being typed)` })]);
+    expect(tool.validator({ values: { ...values, entries: [ENTRIES[1]] } })).toEqual([]);
   });
 
   it("shows a list a design was saved with that its prop doesn't take, with why", () => {

@@ -49,7 +49,25 @@ export interface Unkept {
   node: Node | null;
   /** Given to the block in a moment (its user has left the field): held even once the field's out of the page. */
   pending?: boolean;
+  /**
+   * Whether a block's values (its tool's, by name) are those of the block the field is open for: its prop's value is
+   * the one the field was given. The builder tells a field nothing else of its block, so two blocks of a tool with the
+   * same value there are both.
+   */
+  of?: (tool: string, values: Record<string, unknown>) => boolean;
 }
+
+/** A field's block, as its tool's validator knows one: the tool's name and the prop the field is for. */
+export interface FieldOf {
+  tool: string;
+  key: string;
+}
+
+/** Whether a block (`tool`, `values`) is the one a field (`at`) is open for, given what its prop has there (`same`). */
+export const blockOf = (at: FieldOf | undefined, same: (value: unknown) => boolean): Unkept["of"] => (at ? (tool, values) => tool === at.tool && same(values[at.key]) : undefined);
+
+/** A value given to a field, as it's compared with a block's: the same JSON. */
+export const sameValue = (value: unknown): string => JSON.stringify(value ?? null) ?? "null";
 
 /**
  * What the fields in the page hold that isn't kept. The block keeps the value it had, so an export now would be of
@@ -64,15 +82,26 @@ export function holdUnkept(field: object, one?: Unkept): void {
   else unkept.delete(field);
 }
 
-/** Each value a field in the page holds that isn't kept, said ("Product's Price holds -5, which isn't kept (…)"). */
-export function unkeptValues(): string[] {
+const sayHeld = (one: Unkept) => `${one.where} holds ${typeof one.held === "number" ? String(one.held) : JSON.stringify(one.held)}, which isn't kept (${one.message})`;
+
+/**
+ * Each value a field in the page holds that isn't kept, said ("Product's Price holds -5, which isn't kept (…)"); or,
+ * given a block (its tool's name, its values), each a field open for that block holds, as its audit says them.
+ */
+export function unkeptValues(block?: { tool: string; values: Record<string, unknown> }): string[] {
   const said: string[] = [];
   for (const [field, one] of unkept) {
     if (!one.node?.isConnected && !one.pending) unkept.delete(field);
-    else said.push(`${one.where} holds ${typeof one.held === "number" ? String(one.held) : JSON.stringify(one.held)}, which isn't kept (${one.message})`);
+    else if (!block || one.of?.(block.tool, block.values)) said.push(sayHeld(one));
   }
   return said;
 }
+
+/**
+ * What a text field shows for the value a block has: its text, a number's digits, or (one saved with another shape,
+ * which it says isn't one its prop takes) its JSON.
+ */
+const textOf = (value: unknown): string => (value === undefined || value === null ? "" : typeof value === "object" ? sameValue(value) : String(value));
 
 /** How long a field waits, once its user stops typing, to keep a value its prop takes, and to say why it isn't one. */
 const KEEP_AFTER = 250;
@@ -104,16 +133,18 @@ interface Typed {
  * its value changes, in a new input, so the one its user was typing in is gone: what they had there (the text, the
  * caret) is put back in the new one, focused, and they type on.
  */
-export function textField(spec: PropSpec, label: string, owner: string, store: (value: Json) => string = String): Widget {
+export function textField(spec: PropSpec, label: string, owner: string, store: (value: Json) => string = String, at?: FieldOf): Widget {
   const typing = new WeakMap<HTMLInputElement, Typing>();
   const check = (held: string): CheckedValue => checkValue(spec, held);
   const where = `${owner}'s ${label}`;
   // What the field holds, checked, and so whether it holds a value that isn't kept (unkeptValues()): one its prop
-  // doesn't take, or one it does that's waiting to be kept, as its user may still be typing.
+  // doesn't take, or one it does that's waiting to be kept, as its user may still be typing. Known as its block's by
+  // the value the block has (`state.kept`, which it shows as text).
   const holding = (input: HTMLInputElement, state: Typing): CheckedValue => {
     const checked = check(input.value);
-    if (!checked.ok) unkept.set(input, { where, held: input.value, message: checked.message, node: input });
-    else if ((checked.value === undefined ? "" : store(checked.value)) !== state.kept) unkept.set(input, { where, held: input.value, message: "it's being typed", node: input });
+    const of = blockOf(at, (value) => textOf(value) === state.kept);
+    if (!checked.ok) unkept.set(input, { where, held: input.value, message: checked.message, node: input, of });
+    else if ((checked.value === undefined ? "" : store(checked.value)) !== state.kept) unkept.set(input, { where, held: input.value, message: "it's being typed", node: input, of });
     else unkept.delete(input);
     return checked;
   };
@@ -140,7 +171,7 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
     mount(node, value, update) {
       const input = node?.querySelector<HTMLInputElement>("input");
       if (!node || !input) return;
-      const shown = value === undefined || value === null ? "" : String(value);
+      const shown = textOf(value);
       let state = typing.get(input);
       if (!state) {
         const fresh: Typing = { update, kept: shown };
@@ -212,24 +243,35 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
   };
 }
 
+/** What a team's control says with a value it gives back: `typing`, its user is still at it (not done yet). */
+export interface Giving {
+  typing?: boolean;
+}
+
 /**
  * A team's own control (`render`, `mount`), checked: given its prop's value only where the prop takes it (none
  * otherwise), and what it gives back kept only where the prop takes it. One it doesn't is said under the control, and
- * the block keeps the value it had. `read` is the value the builder keeps as the prop has it, `store` the other way.
- * `owner` is its tool's label. `schema` is what the builder keeps, for its AI to fill the control by.
+ * the block keeps the value it had. What it gives back as its user types (`{ typing: true }`) is held, not kept or
+ * said yet: an export fails meanwhile, and the value is kept, or said, once it's given back without (they're done).
+ * `read` is the value the builder keeps as the prop has it, `store` the other way. `owner` is its tool's label.
+ * `schema` is what the builder keeps, for its AI to fill the control by. `at`: its tool and prop, for the audit.
  */
 export function checkedControl(
   spec: PropSpec,
   label: string,
   owner: string,
-  control: { render(value: any, update: (value: any) => void, options: any): string; mount?(node: HTMLElement, value: any, update: (value: any) => void, options: any): void },
+  control: { render(value: any, update: (value: any, giving?: Giving) => void, options: any): string; mount?(node: HTMLElement, value: any, update: (value: any, giving?: Giving) => void, options: any): void },
   options: unknown,
   read: (kept: unknown) => unknown,
   store: (value: Json) => unknown,
-  schema?: unknown
+  schema?: unknown,
+  at?: FieldOf
 ): Widget {
   // The control's markup in the page, where it says why: one at a time is open in the builder's panel.
   let shown: HTMLElement | null = null;
+  // The value the block has, as the builder keeps it: what's typed back to it is that value, and the audit knows the
+  // block by it.
+  let current: unknown;
   const checked = (kept: unknown) => (kept === undefined || kept === null ? ({ ok: true, value: undefined } as const) : checkValue(spec, read(kept)));
   const given = (kept: unknown) => {
     const one = checked(kept);
@@ -237,10 +279,20 @@ export function checkedControl(
   };
   // This control, as a field holding a value that isn't kept (unkeptValues()).
   const field = {};
-  const updating = (keep: (value: unknown) => void) => (next: unknown) => {
+  const where = `${owner}'s ${label}`;
+  const of = blockOf(at, (value) => sameValue(value) === sameValue(current));
+  const updating = (keep: (value: unknown) => void) => (next: unknown, giving?: Giving) => {
     const one = checkValue(spec, next);
+    if (giving?.typing) {
+      // Not done yet: what isn't a value so far ("1e" on the way to "1e3") isn't said, and what is isn't kept, so the
+      // block isn't drawn again under its user's hands. Typed back to the value the block has, it holds none.
+      if (one.ok && sameValue(one.value === undefined ? undefined : store(one.value)) === sameValue(current)) unkept.delete(field);
+      else unkept.set(field, { where, held: next, message: one.ok ? "it's being typed" : one.message, node: shown, of });
+      if (one.ok) say(shown, label, undefined);
+      return;
+    }
     if (!one.ok) {
-      unkept.set(field, { where: `${owner}'s ${label}`, held: next, message: one.message, node: shown });
+      unkept.set(field, { where, held: next, message: one.message, node: shown, of });
       return say(shown, label, one.message);
     }
     unkept.delete(field);
@@ -252,6 +304,7 @@ export function checkedControl(
     render: (kept, keep) => control.render(given(kept), updating(keep), options) + errorLine,
     mount(node, kept, keep) {
       shown = node;
+      current = kept;
       unkept.delete(field);
       control.mount?.(node as HTMLElement, given(kept), updating(keep), options);
       const one = checked(kept);

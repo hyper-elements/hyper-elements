@@ -17,7 +17,7 @@
  */
 import type { Json, PropSpec } from "@hyper-elements/core";
 import { checkValue } from "../primitives/properties";
-import { errorLine, escape, holdUnkept, say, type Widget } from "./field";
+import { blockOf, errorLine, escape, holdUnkept, say, type FieldOf, type Widget } from "./field";
 
 /** A prop that's a list, an object or a list of blocks, with what it's made of, as `prop`'s helpers keep it. */
 export type Composed = PropSpec & { item?: PropSpec; fields?: Record<string, PropSpec>; blocks?: Record<string, PropSpec> };
@@ -354,9 +354,9 @@ interface Open {
 
 /**
  * registerTools()'s field for a list, an object or a list of blocks (`spec`) of a tool (`owner`, its label), labelled
- * `label`. Its value is the prop's, as a template has it.
+ * `label`. Its value is the prop's, as a template has it. `at`: its tool and prop, for the audit.
  */
-export function listField(spec: Composed, label: string, owner: string): Widget {
+export function listField(spec: Composed, label: string, owner: string, at?: FieldOf): Widget {
   let open: Open | undefined;
   const where = `${owner}'s ${label}`;
   const key = (value: unknown) => JSON.stringify(value ?? null);
@@ -410,8 +410,10 @@ export function listField(spec: Composed, label: string, owner: string): Widget 
   const hold = (held?: { held: unknown; message: string }, pending = false) => {
     if (!open) return;
     open.held = held;
-    // Known by the field as it's open for one block: another block's opening doesn't let it go.
-    holdUnkept(open, held ? { where, ...held, node: open.node, pending } : undefined);
+    // Known by the field as it's open for one block: another block's opening doesn't let it go. The audit knows that
+    // block by the value it has, which the field was given.
+    const was = open;
+    holdUnkept(open, held ? { where, ...held, node: open.node, pending, of: blockOf(at, (value) => key(value) === was.kept) } : undefined);
   };
   // The field's value to the block, once its prop takes it: the builder draws the field again with it. `structural`:
   // items were added, moved or removed, or a block's type changed, so the field is drawn again here first.

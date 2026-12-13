@@ -21,16 +21,20 @@ export const currencyField: EditorWidget<typeof currency> = {
     `<span style="padding:8px 12px;background:#f3f1ec;font:600 13px/1 sans-serif;color:#1a1917">${escape(options.symbol)}</span>` +
     `<input class="example-currency" type="text" inputmode="decimal" value="${value ?? ""}" style="flex:1;min-width:0;border:0;padding:8px 10px;font:14px/1.2 sans-serif" />` +
     `</div>`,
-  // What it gives back is kept only where the prop takes it: a price below its minimum, or what isn't a number yet
+  // What it gives back is kept only where the prop takes it: a price below its minimum, or what isn't a number
   // ("1e"), stays in the field, and registerTools() says why under it, while the block keeps the price it had. A text
   // input, so what's typed reaches that check as it is. An empty field is no price, and what isn't a number as it's
-  // written in decimal ("0x10", which Number() reads as 16) isn't one.
+  // written in decimal ("0x10", which Number() reads as 16) isn't one. As its user types, each change is given with
+  // `{ typing: true }`: held, not kept, so the card keeps its price and an export fails rather than go out with it, and
+  // nothing's said yet ("1e" on the way to "1e3"). Once they're done (the input's change), it's kept or said.
   mount(node, _value, update) {
     const input = node.querySelector<HTMLInputElement>(".example-currency");
     if (!input) return;
-    input.onchange = () => {
+    const price = () => {
       const text = input.value.trim();
-      update(text === "" ? undefined : DECIMAL.test(text) ? Number(text) : Number.NaN);
+      return text === "" ? undefined : DECIMAL.test(text) ? Number(text) : Number.NaN;
     };
+    input.oninput = () => update(price(), { typing: true });
+    input.onchange = () => update(price());
   },
 };
