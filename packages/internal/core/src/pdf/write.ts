@@ -253,13 +253,14 @@ class Writer {
       case "Image":
         return this.image(node, placed);
       case "Link": {
-        // A Link of words (a Menu's links too) is a run of text; one holding an Image, that image.
+        // A Link of words (a Menu's links too) is a run of text, its own (`of` it, as a Button's: where a caret goes in
+        // it); one holding an Image, that image.
         const words = node.children.some((child) => typeof child === "string" || child.definition.categories.includes("inline"));
         return {
           kind: "link",
           href: linkParts(node.props.href as LinkValue).href,
           style: { ...placed, textDecoration: "none" },
-          children: words ? [{ kind: "text", style: this.text(node), runs: this.runs(node) }] : present(nodes(node).map((child) => this.block(child, node))),
+          children: words ? [{ kind: "text", of: node.path, style: this.text(node), runs: this.runs(node) }] : present(nodes(node).map((child) => this.block(child, node))),
         };
       }
       case "Divider": {

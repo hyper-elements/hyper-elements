@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { ReactElement } from "react";
-import { Button, Document, Image, LineBreak, List, ListItem, PageFooter, PageHeader, PageNumber, Section, Span, Table, TableCell, TableRow, Text } from "@hyper-elements/react";
+import { Button, Document, Image, LineBreak, Link, List, ListItem, PageFooter, PageHeader, PageNumber, Section, Span, Table, TableCell, TableRow, Text } from "@hyper-elements/react";
 import { caretAt, caretBox, createPaginator, renderPdf, selectionBoxes, type DocumentLayout, type DocumentLine, type DocumentNode } from "../../src/pdf";
 import { arabic, arabicSentences } from "./arabic";
 import { glyphs } from "./operators";
@@ -208,6 +208,24 @@ describe("a paginator's layout with its lines", () => {
       expect(caretBox(bidi, hit)).toEqual(box);
     }
     expect(Math.abs(caretBox(bidi, { path: text.path, offset, affinity: "before" })!.x - caretBox(bidi, { path: text.path, offset })!.x)).toBeGreaterThan(10);
+  });
+
+  it("puts a caret in a Link of words on its own, as in a Button: clicked, its words, not the block after it", async () => {
+    const layout = await laidOut(
+      <Document style={{ fontFamily: "Liberation" }}>
+        <Link href="https://example.test">click me</Link>
+        <Text>End</Text>
+      </Document>
+    );
+    const link = layout.nodes.find((node) => node.type === "Link")!;
+    expect(link.text).toBe("click me");
+    expect(link.lineBoxes).toHaveLength(1);
+    const [line] = link.lineBoxes!;
+    const hit = caretAt(layout, { page: 1, x: line.x + line.width / 2, y: line.y + line.height / 2 })!;
+    expect(hit.path).toBe(link.path);
+    expect(hit.offset).toBeGreaterThan(0);
+    expect(hit.offset).toBeLessThan(8);
+    expect(caretBox(layout, { path: link.path, offset: 8 })).toMatchObject({ page: 1, y: line.y });
   });
 
   it("puts a caret in an empty text, and after a line break a text ends in, where its first character would go", async () => {
