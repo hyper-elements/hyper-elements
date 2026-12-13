@@ -564,6 +564,18 @@ describe("web HTML", () => {
       ["<button><svg><div/><button>Label", "<button><svg><div/><button>Label</button>"],
       ["<select><option>a<div>b", "<select><option>a<div>b</select>"],
       ["<math><desc><div>x", "<math><desc><div>x</div>"],
+      // A link or bold closed with what it's in, which the browser opens again around what follows, until its end tag
+      // (but not past a cell it was opened in, nor for an SVG's link).
+      ['<p><a href="https://example.org">Offer</p>', '<p><a href="https://example.org">Offer</p></a>'],
+      ["<div><b>Bold</div>", "<div><b>Bold</div></b>"],
+      ["<p><b><i>x</p>More", "<p><b><i>x</p>More</i></b>"],
+      ["<p><b>x</p><div>y", "<p><b>x</p><div>y</div></b>"],
+      ["<table><tr><td><b>x</td><td><i>y</table><p><u>z</p>", "<table><tr><td><b>x</td><td><i>y</table><p><u>z</p></u>"],
+      // One opened before a cell or an object left open, which closing it doesn't forget.
+      ["<p><b>x</p><table><tr><td>y", "<p><b>x</p><table><tr><td>y</table></b>"],
+      ["<p><b>x</p><table><tr><td><b>y", "<p><b>x</p><table><tr><td><b>y</b></table></b>"],
+      ["<p><i>x</p><object>y", "<p><i>x</p><object>y</object></i>"],
+      ["<p><a>x<svg><a>y</a></svg></p>", "<p><a>x<svg><a>y</a></svg></p></a>"],
     ];
     for (const [markup, written] of cases) {
       const body = at(markup);
@@ -572,12 +584,14 @@ describe("web HTML", () => {
       const after = document.getElementById("after");
       expect([markup, document.getElementById("raw")?.parentElement?.id, after?.parentElement?.id]).toEqual([markup, "column", "column"]);
       expect(after!.innerHTML).toBe("After");
+      expect([markup, after!.closest("a, b, i, u")]).toEqual([markup, null]);
     }
     // Markup with nothing left open is written as it is: what HTML closes itself (a paragraph, a list item, a cell),
     // void and self-closed elements, empty comments, a quote in a quoted value, a quote in an unquoted one, a
-    // heading's end tag past MathML, a select in a select, and a textarea's text that only looks like its end tag.
+    // heading's end tag past MathML, a select in a select, a textarea's text that only looks like its end tag, and a
+    // link or bold closed by its own end tag, or opened in a cell or an object, which the browser forgets with it.
     // So is markup with a stray end tag that closes what holds the block: closing more wouldn't put it back.
-    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>', "<h1><div><math><desc></h2>", "<select><a><div/><select>", '<textarea>Hello</textarea x=">World</textarea>', "</div><div><pre>x"]) {
+    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>', "<h1><div><math><desc></h2>", "<select><a><div/><select>", '<textarea>Hello</textarea x=">World</textarea>', "</div><div><pre>x", "<p><a>x</a></p>", "<table><tr><td><b>x</table>", "<table><tr><td><b>x<td>y</td></table>", "<object><b>x</object>"]) {
       expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
     }
   });
