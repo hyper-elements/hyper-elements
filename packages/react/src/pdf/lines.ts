@@ -3,7 +3,7 @@
  * caret goes between its characters (DocumentLine). Made from where the measurer (or the PDF engine) drew each line and
  * each of its characters (core's carets.ts), and from the node's text as the page model holds it.
  */
-import { lineEnds, runsText, type Block, type DrawnDocument, type PlacedBlock, type PlacedLine } from "@hyper-elements/core/pdf";
+import { lineEnds, runsText, type Block, type DrawnDocument, type PlacedBlock, type PlacedLine, type Run } from "@hyper-elements/core/pdf";
 import type { PlannedPart } from "@hyper-elements/core";
 
 /** A run of a line's characters written one way, side by side: where a caret goes between them. */
@@ -40,8 +40,53 @@ export interface DocumentLine {
 /** A PDF point in px: a point is 1/72 of an inch, a px 1/96. */
 const px = (points: number) => Math.round((points / 0.75) * 100) / 100;
 
-/** A node's text on a page (from 0), or undefined; `whole`, where it's all on that page (not a part of it that goes on). */
-export type NodeTexts = (path: string, page: number, whole?: boolean) => string | undefined;
+/**
+ * A node's text on a page (from 0), or undefined; `whole`, where it's all on that page (not a part of it that goes on).
+ * `at`: where an offset in its text as measured (a plan's) is in it, where they differ (its page numbers).
+ */
+export type NodeTexts = (path: string, page: number, whole?: boolean) => { text: string; at?: (offset: number) => number } | undefined;
+
+/**
+ * A text's runs with the numbers a page draws in it (`page`: its number, of how many), and where each offset of its
+ * text as written is in theirs: a number's characters at its start, as far as it goes.
+ */
+function renumbered(runs: Run[], page: { number: number; total: number }): { runs: Run[]; at: (offset: number) => number } | undefined {
+  const numbers: Array<{ from: number; written: number; drawn: number }> = [];
+  let offset = 0;
+  const visit = (list: Run[]): Run[] =>
+    list.map((run): Run => {
+      if (typeof run === "string") {
+        offset += run.length;
+        return run;
+      }
+      if (run.kind === "image") {
+        offset += 1;
+        return run;
+      }
+      if (run.kind === "span" && run.page) {
+        const text = String(run.page === "total" ? page.total : page.number);
+        const written = runsText(run.runs, {})?.length ?? 0;
+        numbers.push({ from: offset, written, drawn: text.length });
+        offset += written;
+        return { ...run, runs: [text] };
+      }
+      return { ...run, runs: visit(run.runs) };
+    });
+  const out = visit(runs);
+  if (numbers.every(({ written, drawn }) => written === drawn)) return undefined;
+  return {
+    runs: out,
+    at: (at) => {
+      let moved = 0;
+      for (const { from, written, drawn } of numbers) {
+        if (at >= from + written) moved += drawn - written;
+        else if (at > from) return from + moved + Math.min(at - from, drawn);
+        else break;
+      }
+      return at + moved;
+    },
+  };
+}
 
 /**
  * Each node's text, as the page model holds it: its block of text's, or the text that's `of` it (a list item's
@@ -66,9 +111,25 @@ export function nodeTexts(written: DrawnDocument, drawn: DrawnDocument = written
   };
   const content = new Map<string, string>();
   for (const page of written.pages) for (const [path, text] of textsIn(page.content)) if (!content.has(path)) content.set(path, text);
+  // Each block of text as written, by its path: a part of it on a page, with that page's numbers.
+  const blocks = new Map<string, Extract<Block, { kind: "text" }>>();
+  const visit = (block: Block) => {
+    if (block.kind === "text" && block.path !== undefined && !blocks.has(block.path)) blocks.set(block.path, block);
+    else if (block.kind === "box" || block.kind === "link") block.children.forEach(visit);
+  };
+  for (const page of written.pages) page.content.forEach(visit);
   const around = drawn.pages.map((page) => textsIn([page.header, page.footer]));
   const whole = drawn.pages.map((page) => textsIn(page.content));
-  return (path, page, all) => around[page]?.get(path) ?? (all ? whole[page]?.get(path) : undefined) ?? content.get(path);
+  return (path, page, all) => {
+    const own = around[page]?.get(path) ?? (all ? whole[page]?.get(path) : undefined);
+    if (own !== undefined) return { text: own };
+    const block = blocks.get(path);
+    const numbered = block && renumbered(block.runs, { number: page + 1, total: drawn.pages.length });
+    const text = numbered && runsText(numbered.runs, block.style);
+    if (numbered && text !== undefined) return { text, at: numbered.at };
+    const written = content.get(path);
+    return written === undefined ? undefined : { text: written };
+  };
 }
 
 /** Whether the UTF-16 unit at `i` is inside a character: the second of a pair, a mark on a letter, or what a zero-width joiner joins. */
@@ -90,20 +151,21 @@ function inside(text: string, i: number): boolean {
 
 /**
  * A node's lines as drawn (`boxes`), each one's characters in its text: a part drawn line by line by its plan's
- * lines, else matched to its text. Undefined where they can't be matched (a transform that changes its text's length).
+ * lines (`at`: where their offsets are in its text), else matched to its text. Undefined where they can't be matched
+ * (a transform that changes its text's length).
  */
-export function documentLines(text: string, block: PlacedBlock, part: PlannedPart | undefined): DocumentLine[] | undefined {
+export function documentLines(text: string, block: PlacedBlock, part: PlannedPart | undefined, at: (offset: number) => number = (offset) => offset): DocumentLine[] | undefined {
   const all = block.boxes ?? [];
   // A line with no characters (an empty block of text's, or the one after the line break it ends in): at its end (a
   // part's that goes on, at its last line's end).
   const boxes = all.filter((box) => !box.blank);
   const blank = all.find((box) => box.blank);
-  const end = part?.lines?.length && !part.last ? part.lines[part.lines.length - 1].end : text.length;
+  const end = part?.lines?.length && !part.last ? at(part.lines[part.lines.length - 1].end) : text.length;
   const empty = blank && [{ start: end, end, x: px(blank.x), width: 0, y: px(blank.top), height: px(blank.height), baseline: px(blank.top + blank.ascent), runs: [] }];
   if (!boxes.length) return empty || undefined;
   let ranges: Array<{ start: number; end: number; hyphenated: boolean }>;
   if (part?.lines && part.lines.length === boxes.length) {
-    ranges = part.lines.map((line) => ({ start: line.start, end: line.end, hyphenated: line.hyphenated }));
+    ranges = part.lines.map((line) => ({ start: at(line.start), end: at(line.end), hyphenated: line.hyphenated }));
   } else {
     const ends = lineEnds(text, boxes.map((box) => box.text));
     if (!ends) return undefined;

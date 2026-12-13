@@ -127,8 +127,10 @@ export function documentLayout(root: ResolvedNode, pages: Page[], placed: Placed
         const part = planned && planned.first && planned.last ? { ...planned, lines: undefined } : planned;
         const count = block.lines?.length ?? part?.lines?.length;
         // All of it on this page (no part of it goes on): its text as this page draws it, with its page numbers.
-        const text = texts?.(block.path, i, part === undefined || (part.first && part.last));
-        const lineBoxes = text !== undefined ? documentLines(text, block, part) : undefined;
+        const own = texts?.(block.path, i, part === undefined || (part.first && part.last));
+        const text = own?.text;
+        const at = own?.at ?? ((offset: number) => offset);
+        const lineBoxes = text !== undefined ? documentLines(text, block, part, at) : undefined;
         return {
           path: block.path,
           ...(node?.id ? { id: node.id } : {}),
@@ -136,7 +138,7 @@ export function documentLayout(root: ResolvedNode, pages: Page[], placed: Placed
           type: node?.type ?? "",
           page: i + 1,
           part: part?.part ?? 0,
-          ...(part?.lines?.length ? { chars: { start: part.lines[0].start, end: part.lines[part.lines.length - 1].end } } : {}),
+          ...(part?.lines?.length ? { chars: { start: at(part.lines[0].start), end: at(part.lines[part.lines.length - 1].end) } } : {}),
           x: px(block.x),
           y: px(block.y),
           width: px(block.width),

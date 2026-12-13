@@ -402,6 +402,34 @@ describe("a paginator's layout with its lines", () => {
     expect(caretBox(layout, { path: node.path, offset: 10, page: 2 })).toMatchObject({ page: 2, y: node.lineBoxes![0].y });
   });
 
+  it("has a text that goes on to other pages with each page's numbers in it, as that page draws it, its carets on them", async () => {
+    // Measured with the widest number (10) in each line; drawn with each page's own.
+    const layout = await laidOut(
+      <Document size="A5" margin={{ top: 300, bottom: 300, left: 48, right: 48 }}>
+        <Text>
+          {Array.from({ length: 78 }, (_, i) => (
+            <Span key={i}>
+              Row {i + 1} on <PageNumber /> end{i < 77 ? "\n" : ""}
+            </Span>
+          ))}
+        </Text>
+      </Document>
+    );
+    const parts = lined(layout);
+    expect(parts.length).toBe(10);
+    for (const node of parts) {
+      expect(node.text.split("\n")[0], `page ${node.page}`).toBe(`Row 1 on ${node.page} end`);
+      expect(node.chars).toEqual({ start: node.lineBoxes[0].start, end: node.lineBoxes[node.lineBoxes.length - 1].end });
+      for (const line of node.lineBoxes) {
+        expect(node.text.slice(line.start, line.end), `page ${node.page}`).toMatch(new RegExp(`^Row \\d+ on ${node.page} end$`));
+        // Its last character selected, and found at its right edge.
+        const [box] = selectionBoxes(layout, { path: node.path, start: line.end - 1, end: line.end }).filter((found) => found.page === node.page);
+        expect(box?.width, `page ${node.page}`).toBeGreaterThan(0);
+        expect(caretAt(layout, { page: node.page, x: line.x + line.width, y: line.y + line.height / 2 })).toMatchObject({ path: node.path, offset: line.end });
+      }
+    }
+  });
+
   it("lays out and draws the pages a view asks for only, each as it is in the whole layout, and says which pages changed", async () => {
     const report = (typed: string) => (
       <Document>
