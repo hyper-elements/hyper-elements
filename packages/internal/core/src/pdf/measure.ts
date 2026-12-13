@@ -4,7 +4,7 @@
  */
 import type { MeasuredBlock, MeasuredPage } from "../plan";
 import type { Block, DrawnDocument, PlacedPage } from "./model";
-import { lineEnds, runsText } from "./runs";
+import { plainText, runsLineEnds } from "./runs";
 
 /** A length to a thousandth of a point (no negative zero). */
 const thousandth = (points: number) => Math.round(points * 1000) / 1000 || 0;
@@ -33,10 +33,11 @@ export function measure(document: DrawnDocument, placed: PlacedPage[]): Measured
         const block = written.get(path);
         const out: MeasuredBlock = { path, x, y, width, height };
         if (lines?.length && block?.kind === "text") {
-          const text = runsText(block.runs, block.style);
-          const ends = text === undefined ? undefined : lineEnds(text, lines.map((line) => line.text));
+          // Its lines matched to its text as drawn, each one's characters in its runs' own text (where they're cut).
+          const ends = runsLineEnds(block.runs, block.style, lines.map((line) => line.text));
+          const text = plainText(block.runs);
           const justified = block.style.textAlign === "justify";
-          if (ends && text !== undefined) {
+          if (ends) {
             out.lines = ends.map((end, j) => {
               const line = lines[j];
               const start = j === 0 ? 0 : ends[j - 1].next;

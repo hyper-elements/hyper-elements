@@ -13,7 +13,7 @@
  */
 import type { Block, Run, Style } from "./model";
 import { isComplete, type PlannedLine, type PlannedPart } from "../plan";
-import { runsText, splitRuns } from "./runs";
+import { plainText, splitRuns } from "./runs";
 
 const TOP = ["paddingTop", "borderTopWidth", "borderTopStyle", "borderTopColor", "borderTopLeftRadius", "borderTopRightRadius"];
 const BOTTOM = ["paddingBottom", "borderBottomWidth", "borderBottomStyle", "borderBottomColor", "borderBottomLeftRadius", "borderBottomRightRadius"];
@@ -175,7 +175,7 @@ export class Painter {
       const justified = block.style.textAlign === "justify";
       const rtl = block.style.direction === "rtl";
       // Where a line written right to left is a paragraph's last (its block's, or one a line break ends).
-      const text = justified && rtl ? runsText(block.runs, block.style) : undefined;
+      const text = justified && rtl ? plainText(block.runs) : undefined;
       // Its lines one under another, each as measured. Its text style is the box's, which they take, and its direction,
       // which react-pdf hands down to nothing. A justified block's lines are as wide as its spacing makes them, each set
       // from its start (its right, written right to left) but a paragraph's last, set from its left as react-pdf sets it.

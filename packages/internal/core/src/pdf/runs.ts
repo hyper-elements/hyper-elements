@@ -1,10 +1,11 @@
 /**
  * A block of text split between two of its lines, where a page ends: its runs cut at a character, from the lines the
  * engine laid out. The engine reports each line's characters, less the block's line breaks and with a hyphen where a
- * word is broken; they're matched against the runs' own text, and where they don't match (a transform that changes the
- * text's length, a run the engine draws otherwise) the block isn't split. A line with words written right to left is
- * reported as it's drawn, its characters in the order they're seen and its brackets mirrored: it's matched by its
- * characters, in any order.
+ * word is broken; they're matched against the runs' text as drawn (transformed), and each line's end taken back to its
+ * character in the runs' own text, where they're cut: an uppercase "Straße" is drawn "STRASSE", one character longer.
+ * Where they don't match (a run the engine draws otherwise, a line that ends inside what one character became) the block
+ * isn't split. A line with words written right to left is reported as it's drawn, its characters in the order they're
+ * seen and its brackets mirrored: it's matched by its characters, in any order.
  */
 import type { Run, Style } from "./model";
 
@@ -14,13 +15,47 @@ const OBJECT = "￼";
 /** A letter of a script written right to left: Hebrew, Arabic, Syriac, Thaana, N'Ko and the rest to U+08FF, their presentation forms, and those past U+FFFF. */
 export const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 
-/** A run's text as the engine lays it out, with its transform (inherited from `transform`, the run's own over it). */
-function textOf(runs: Run[], transform: unknown, out: string[]): void {
+/**
+ * The runs' text as the engine lays it out, with its transform (inherited from `transform`, the run's own over it), and
+ * where each of its characters is in the runs' own text (`source`: -1 for one past the first that a character became).
+ */
+function textOf(runs: Run[], transform: unknown, out: { text: string[]; source: number[]; at: number }): boolean {
   for (const run of runs) {
-    if (typeof run === "string") out.push(transformed(run, transform));
-    else if (run.kind === "image") out.push(OBJECT);
-    else textOf(run.runs, (run.style as Style).textTransform ?? transform, out);
+    if (typeof run === "string") {
+      const drawn = transformed(run, transform);
+      if (drawn.length === run.length) {
+        for (let i = 0; i < run.length; i++) out.source.push(out.at + i);
+      } else if (!mapped(run, transform, drawn, out)) return false;
+      out.text.push(drawn);
+      out.at += run.length;
+    } else if (run.kind === "image") {
+      out.text.push(OBJECT);
+      out.source.push(out.at);
+      out.at += 1;
+    } else if (!textOf(run.runs, (run.style as Style).textTransform ?? transform, out)) return false;
   }
+  return true;
+}
+
+/**
+ * Where each character of a run transformed to another length (`drawn`) is in the run: each of its characters
+ * transformed alone, each of what it became at it. False where that isn't `drawn` (a letter cased by the ones around it).
+ */
+function mapped(run: string, transform: unknown, drawn: string, out: { source: number[]; at: number }): boolean {
+  const pieces: string[] = [];
+  const source: number[] = [];
+  for (let i = 0; i < run.length; ) {
+    const code = run.codePointAt(i)!;
+    const width = code > 0xffff ? 2 : 1;
+    // Capitalized: a character (a UTF-16 unit, as its pattern reads one) at the run's start or after a space.
+    const piece = transform === "capitalize" ? (/\S/.test(run[i]) && (i === 0 || /\s/.test(run[i - 1])) ? run[i].toUpperCase() + run.slice(i + 1, i + width) : run.slice(i, i + width)) : transformed(run.slice(i, i + width), transform);
+    pieces.push(piece);
+    for (let j = 0; j < piece.length; j++) source.push(j === 0 ? out.at + i : -1);
+    i += width;
+  }
+  if (pieces.join("") !== drawn) return false;
+  out.source.push(...source);
+  return true;
 }
 
 function transformed(text: string, transform: unknown): string {
@@ -36,14 +71,29 @@ function transformed(text: string, transform: unknown): string {
   }
 }
 
-/** The runs' text, transformed as drawn: undefined where a transform changes its length, so offsets can't be matched. */
+/** The runs' own text, as written: no transform, an image a character. What a part's offsets count. */
+export function plainText(runs: Run[]): string {
+  return runs.map((run) => (typeof run === "string" ? run : run.kind === "image" ? OBJECT : plainText(run.runs))).join("");
+}
+
+/**
+ * The runs' text as drawn (transformed), and where each of its characters, and its end, is in their own text (-1 for
+ * one past the first that a character became); undefined where that can't be told.
+ */
+export function drawnText(runs: Run[], style: Style): { text: string; source: number[] } | undefined {
+  const out = { text: [] as string[], source: [] as number[], at: 0 };
+  if (!textOf(runs, style.textTransform, out)) return undefined;
+  out.source.push(out.at);
+  return { text: out.text.join(""), source: out.source };
+}
+
+/**
+ * The runs' text, transformed as drawn: undefined where a transform changes its length (any run's, a span's own
+ * transform too), so an offset in it isn't one in the runs.
+ */
 export function runsText(runs: Run[], style: Style): string | undefined {
-  const out: string[] = [];
-  textOf(runs, style.textTransform, out);
-  const drawn = out.join("");
-  const plain: string[] = [];
-  textOf(runs, undefined, plain);
-  return drawn.length === plain.join("").length ? drawn : undefined;
+  const drawn = drawnText(runs, style);
+  return drawn && drawn.text.length === plainText(runs).length ? drawn.text : undefined;
 }
 
 /**
@@ -98,6 +148,23 @@ export function lineEnds(text: string, lines: readonly string[]): LineEnd[] | un
     ends.push({ end, next: at, hyphenated });
   }
   return at === text.length ? ends : undefined;
+}
+
+/**
+ * Each line's end in the runs' own text: the lines matched to their text as drawn (lineEnds), each end taken back to its
+ * character in the runs. Undefined where they don't match, or a line ends inside what one character became.
+ */
+export function runsLineEnds(runs: Run[], style: Style, lines: readonly string[]): LineEnd[] | undefined {
+  const drawn = drawnText(runs, style);
+  const ends = drawn && lineEnds(drawn.text, lines);
+  if (!drawn || !ends) return undefined;
+  const out: LineEnd[] = [];
+  for (const { end, next, hyphenated } of ends) {
+    const [from, to] = [drawn.source[end], drawn.source[next]];
+    if (from < 0 || to < 0) return undefined;
+    out.push({ end: from, next: to, hyphenated });
+  }
+  return out;
 }
 
 /** The runs cut at a character of their text: what's before it and what's from it on, each run's style kept on both sides. */

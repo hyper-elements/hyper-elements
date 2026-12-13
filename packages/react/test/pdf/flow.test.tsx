@@ -140,6 +140,29 @@ describe("a Document's content that doesn't fit its page", () => {
     }
   });
 
+  it("keeps every character of a text that a span's transform draws longer: an uppercase \"Straße\" (\"STRASSE\") before an amount", async () => {
+    const design = (more: number) => (
+      <Document>
+        <Text>
+          <Span style={{ textTransform: "uppercase" }}>Straße</Span>
+          <LineBreak />
+          100 EUR due
+          {Array.from({ length: more }, (_, i) => [<LineBreak key={i} />, `Line ${i + 1} after the amount`])}
+        </Text>
+      </Document>
+    );
+    // On one page, the print HTML drawn from its plan.
+    const { plan } = await paginate(design(0));
+    const { html } = await render(design(0), { plan });
+    expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain(" Straße 100 EUR due ");
+    // Going on to a second page, the PDF: cut where its line ends in its own text, not one character on.
+    const { pdf, diagnostics } = await renderPdf(design(47));
+    expect(diagnostics).toEqual([]);
+    const pages = await words(pdf);
+    expect(pages).toHaveLength(2);
+    expect(pages.join(" ")).toBe(["STRASSE 100 EUR due", ...Array.from({ length: 47 }, (_, i) => `Line ${i + 1} after the amount`)].join(" "));
+  });
+
   it("is planned the same without drawing (paginate()) as from the PDF's own layout (renderPdf())", async () => {
     const designs = [
       <Document key="text">

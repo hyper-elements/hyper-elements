@@ -5,7 +5,7 @@
 import type { PlannedLine } from "../src/plan";
 import type { Block, Run } from "../src/pdf/model";
 import { Painter } from "../src/pdf/paint";
-import { lineEnds, runsText, splitRuns } from "../src/pdf/runs";
+import { lineEnds, runsLineEnds, runsText, splitRuns } from "../src/pdf/runs";
 
 describe("a block of text's lines, matched to its text", () => {
   it("ends each where its characters end, a line break between two lines in neither", () => {
@@ -40,6 +40,30 @@ describe("a block of text's runs", () => {
   it("are transformed as drawn, and can't be matched where a transform changes the text's length", () => {
     expect(runsText(["Straße"], { textTransform: "lowercase" })).toBe("straße");
     expect(runsText(["Straße"], { textTransform: "uppercase" })).toBeUndefined();
+  });
+
+  it("can't be matched where a span's own transform changes its length: its text as written is shorter", () => {
+    const runs: Run[] = [{ kind: "span", style: { textTransform: "uppercase" }, runs: ["Straße"] }, "\n100 EUR due"];
+    expect(runsText(runs, {})).toBeUndefined();
+    expect(runsText([{ kind: "span", style: { textTransform: "uppercase" }, runs: ["Strasse"] }, "\n100"], {})).toBe("STRASSE\n100");
+  });
+
+  it("have their lines' ends, matched as drawn, taken back to their own text, where they're cut", () => {
+    // "Straße" is drawn "STRASSE": the amount's line starts at 7 in the runs, 8 as drawn.
+    const runs: Run[] = [{ kind: "span", style: { textTransform: "uppercase" }, runs: ["Straße"] }, "\n100 EUR due"];
+    const ends = runsLineEnds(runs, {}, ["STRASSE", "100 EUR due"]);
+    expect(ends).toEqual([
+      { end: 6, next: 7, hyphenated: false },
+      { end: 18, next: 18, hyphenated: false },
+    ]);
+    expect(splitRuns(runs, ends![0].next)[1]).toEqual(["100 EUR due"]);
+    // Capitalized as drawn, each word's first letter ("ß" alone is "SS"), and the block's own transform.
+    expect(runsLineEnds(["ßig straße"], { textTransform: "capitalize" }, ["SSig ", "Straße"])).toEqual([
+      { end: 4, next: 4, hyphenated: false },
+      { end: 10, next: 10, hyphenated: false },
+    ]);
+    // A line that ends inside what one character became can't be cut there.
+    expect(runsLineEnds(["Straße"], { textTransform: "uppercase" }, ["STRAS", "SE"])).toBeUndefined();
   });
 
   it("cut at a character, each run's style kept on both sides", () => {
