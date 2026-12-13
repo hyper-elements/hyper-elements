@@ -131,6 +131,14 @@ export const FieldNote = defineElement({
   ),
 });
 
+/**
+ * The price's size: as large as it goes on one line beside the button, which a longer amount (€129.50) takes a smaller
+ * size for. Five characters (€1299) fit at 96px.
+ */
+const priceSize = (text: string) => (text.length <= 5 ? 96 : Math.floor((96 * 5.5) / text.length));
+/** A length at 96px, as it is at another size. */
+const scaled = (px: number, size: number) => Math.round(((px * size) / 96) * 10) / 10;
+
 /** The closing band: the price as large as it goes, and the button again. */
 export const PriceBand = defineElement({
   type: "oyen.PriceBand",
@@ -143,24 +151,28 @@ export const PriceBand = defineElement({
     href: prop.link({ label: "Button link", default: SITE }),
     background: prop.color({ label: "Band", default: SIGNAL }),
   },
-  render: (p) => (
-    <Column style={{ backgroundColor: p.background, padding: [44, 48, 48], mobile: { padding: [36, 24] } }}>
-      <Row style={{ alignItems: "end", gap: 24, mobile: { gap: 28 } }}>
-        <Column style={{ gap: 14 }}>
-          <Text style={{ ...label, color: INK }}>{p.eyebrow}</Text>
-          <Heading level={2} style={{ ...words, fontSize: 96, lineHeight: 0.9, letterSpacing: -4.5, fontWeight: 500, mobile: { fontSize: 80, letterSpacing: -3.6 } }}>
-            {money(p.price)}
-          </Heading>
-          {p.note ? <Text style={{ ...words, fontSize: 15, lineHeight: 1.5 }}>{p.note}</Text> : null}
-        </Column>
-        <Column style={{ width: 168, mobile: { width: "100%" } }}>
-          <Button href={p.href} style={{ width: "100%", backgroundColor: INK, color: PAPER, fontFamily: SANS, fontSize: 15, fontWeight: 600, padding: [16, 20], borderRadius: 2, hover: { backgroundColor: "#3A3833" } }}>
-            {p.button}
-          </Button>
-        </Column>
-      </Row>
-    </Column>
-  ),
+  render: (p) => {
+    const price = money(p.price);
+    const size = priceSize(price);
+    return (
+      <Column style={{ backgroundColor: p.background, padding: [44, 48, 48], mobile: { padding: [36, 24] } }}>
+        <Row style={{ alignItems: "end", gap: 24, mobile: { gap: 28 } }}>
+          <Column style={{ gap: 14 }}>
+            <Text style={{ ...label, color: INK }}>{p.eyebrow}</Text>
+            <Heading level={2} style={{ ...words, fontSize: size, lineHeight: 0.9, letterSpacing: -scaled(4.5, size), fontWeight: 500, mobile: { fontSize: scaled(80, size), letterSpacing: -scaled(3.6, size) } }}>
+              {price}
+            </Heading>
+            {p.note ? <Text style={{ ...words, fontSize: 15, lineHeight: 1.5 }}>{p.note}</Text> : null}
+          </Column>
+          <Column style={{ width: 168, mobile: { width: "100%" } }}>
+            <Button href={p.href} style={{ width: "100%", backgroundColor: INK, color: PAPER, fontFamily: SANS, fontSize: 15, fontWeight: 600, padding: [16, 20], borderRadius: 2, hover: { backgroundColor: "#3A3833" } }}>
+              {p.button}
+            </Button>
+          </Column>
+        </Row>
+      </Column>
+    );
+  },
 });
 
 /** Every element, for the editor and for reading a design back. */
