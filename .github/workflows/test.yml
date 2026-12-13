@@ -143,14 +143,16 @@ jobs:
       # and a custom element's roots and its props' checkable as another root's; 887 bytes more, 358,016 measured);
       # 360,100 bytes with main's #349 merged in (a design drawn as part of a wider one, the builder's HTML blocks, on
       # a phone where that one is and filling its column there, and a Row's child in it drawn as its cell; 2,005 bytes
-      # more, 360,021 measured).
+      # more, 360,021 measured); 361,600 bytes for checkValue() refusing an empty text an item of a list or an object
+      # needs, and defineProperty() refusing an option named editorOptions or as what every object has (1,490 bytes
+      # more, 361,511 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=360100
+          MAX_SIZE=361600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -213,13 +215,18 @@ jobs:
       # as the builder's table's (32,845 bytes more, 606,341 measured); 607,100 for an HTML block in place of a custom
       # tool's block that can't be drawn kept where that block was: hidden where its Column is, and given the space it
       # holds on each device (667 bytes more, 607,008 measured); 610,100 with main's #359 merged in: each web font's
-      # weights, in the writers it shares (3,030 bytes more, 610,038 measured).
+      # weights, in the writers it shares (3,030 bytes more, 610,038 measured); 616,900 for a review's round: a field's
+      # value that isn't kept in its block's audit and a control's typing held, a Document's block read and drawn as a
+      # Document's, a list field's unticked box and Add, a choice read as the value it is, prop names and choices a tool
+      # can't keep refused, a value saved in another shape refused, what a block starts with and the defaults refused,
+      # a font weight control's schema, and a block drawn in the design's text direction (6,750 bytes more, 616,788
+      # measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=610100
+          MAX_SIZE=616900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
