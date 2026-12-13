@@ -119,18 +119,15 @@ function runOf(line: DocumentLine, offset: number, affinity: "before" | "after")
 export function caretBox(layout: DocumentLayout, caret: CaretOptions): CaretBox | undefined {
   if (caret.page !== undefined) laidOut(layout, caret.page);
   const affinity = caret.affinity ?? "after";
-  const found: Array<{ node: DocumentNode; line: DocumentLine }> = [];
+  // A node on every page (a PageHeader's, a PageFooter's: the same part on each, its page number in it perhaps longer on
+  // one than another): its first page's, where no page is asked for, whatever its affinity.
+  const first = new Map<number, number>();
+  if (caret.page === undefined) for (const node of layout.nodes) if (node.path === caret.path && lined(node)) first.set(node.part, Math.min(first.get(node.part) ?? Infinity, node.page));
+  const lines: Array<{ node: DocumentNode; line: DocumentLine }> = [];
   for (const node of layout.nodes) {
-    if (node.path !== caret.path || (caret.page !== undefined && node.page !== caret.page) || !lined(node)) continue;
-    for (const line of node.lineBoxes) if (caret.offset >= line.start && caret.offset <= line.end) found.push({ node, line });
+    if (node.path !== caret.path || node.page !== (caret.page ?? first.get(node.part)) || !lined(node)) continue;
+    for (const line of node.lineBoxes) if (caret.offset >= line.start && caret.offset <= line.end) lines.push({ node, line });
   }
-  // A node on every page (a PageHeader's) has the same lines on each: its first page's, where no page is asked for.
-  const seen = new Set<string>();
-  const lines = found.filter(({ line }) => {
-    const key = `${line.start}-${line.end}`;
-    if (caret.page !== undefined || !seen.has(key)) return seen.add(key);
-    return false;
-  });
   if (!lines.length) return undefined;
   // At the end of one line and the start of the next: the next's start ("after"), or the end of the one before.
   const chosen = affinity === "after" ? (lines.find(({ line }) => caret.offset < line.end) ?? lines[lines.length - 1]) : ([...lines].reverse().find(({ line }) => caret.offset > line.start) ?? lines[0]);

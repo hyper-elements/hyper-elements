@@ -324,6 +324,24 @@ describe("a paginator's layout with its lines", () => {
     expect(caretBox(layout, { path: second.path, offset: 6, page: 2 })).toMatchObject({ page: 2, y: second.lineBoxes[0].y });
   });
 
+  it("puts a footer's caret on its first page where no page is asked for, whatever its affinity: its number longer on a later page", async () => {
+    const layout = await laidOut(
+      <Document>
+        <PageFooter>
+          <Text>Page <PageNumber /> of <PageNumber total /></Text>
+        </PageFooter>
+        <Text>{sentences(1000, "a text that goes on")}</Text>
+      </Document>
+    );
+    const footers = lined(layout).filter((node) => node.text.startsWith("Page"));
+    expect(footers.map(({ text }) => text)).toEqual(Array.from({ length: 10 }, (_, i) => `Page ${i + 1} of 10`));
+    for (const affinity of ["before", "after"] as const) {
+      for (const offset of [0, 1, 12]) expect(caretBox(layout, { path: footers[0].path, offset, affinity })?.page, `${affinity} ${offset}`).toBe(1);
+      // Asked for, its page's own.
+      expect(caretBox(layout, { path: footers[0].path, offset: 13, affinity, page: 10 })?.page).toBe(10);
+    }
+  });
+
   it("has a page number's text in the content as the page it went on to draws it, with its lines", async () => {
     const layout = await laidOut(
       <Document size="A5">
