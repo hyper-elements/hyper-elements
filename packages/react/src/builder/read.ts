@@ -24,6 +24,8 @@ const wordsIn = (value: unknown, depth: number): string[] => (typeof value === "
 const ROOTS: Record<DisplayMode, string> = { email: "Email", web: "Page", document: "Document" };
 /** The page sizes a Document takes. */
 const SIZES = new Set(["A3", "A4", "A5", "Letter", "Legal", "Tabloid"]);
+/** The builder's blocks that only a document has (its display modes: document only). */
+const DOCUMENT_TOOLS = new Set(["page_break", "page_number"]);
 
 export function readDesign(given: unknown, displayMode: DisplayMode | undefined, report: string[], toSafeHtml?: (html: string) => string): Node {
   const design = withoutMalformed(given, report);
@@ -38,9 +40,10 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   const rows = rowsOf("rows");
   const headers = rowsOf("headers");
   const footers = rowsOf("footers");
-  // A design made in the builder with no mode given is an Email, or a Document where it has a document's parts.
-  const breaks = rows.some((row) => arr(obj(row).columns).some((column) => arr(obj(column).contents).some((content) => obj(content).type === "page_break")));
-  const mode: DisplayMode = displayMode && Object.hasOwn(ROOTS, displayMode) ? displayMode : headers.length || footers.length || breaks ? "document" : "email";
+  // A design made in the builder with no mode given is an Email, or a Document where it has a document's parts: a
+  // header, a footer, or a block only a document has (a page break, a page number) in its body.
+  const paged = rows.some((row) => arr(obj(row).columns).some((column) => arr(obj(column).contents).some((content) => DOCUMENT_TOOLS.has(obj(content).type as string))));
+  const mode: DisplayMode = displayMode && Object.hasOwn(ROOTS, displayMode) ? displayMode : headers.length || footers.length || paged ? "document" : "email";
   const root = rootOf(mode, values, (message) => report.push(`body: ${message}`));
   sayUnread("body", obj(body.values), undefined, (message) => report.push(`body: ${message}`));
   const context = (where: string): Context => ({

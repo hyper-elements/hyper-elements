@@ -2413,6 +2413,19 @@ describe("a page number", () => {
     expect(code).toContain('color: "#666666"');
   });
 
+  it("makes a design with no mode given a Document where its body has one, with no header, footer or page break", () => {
+    const { design } = toDesign(<Document><Text>Report</Text><Text>x</Text></Document>);
+    const copy = JSON.parse(JSON.stringify(design));
+    delete copy.body.headers;
+    delete copy.body.footers;
+    copy.body.rows[0].columns[0].contents[0] = { type: "page_number", values: { text: "Page {{page_number}} of {{page_count}}" } };
+    const { code, report } = fromDesign(copy);
+    expect(report).toEqual([]);
+    expect(code).toMatch(/<Document[ >]/);
+    expect(code).toContain('{"Page "}<PageNumber />{" of "}<PageNumber total />');
+    expect(code).not.toContain("MergeTag");
+  });
+
   it("is read with the block's own line where it has no text, and its text kept as text", () => {
     expect(fromDesign(footed({}), { displayMode: "document" }).code).toContain('{"Page "}<PageNumber />{" of "}<PageNumber total />');
     const { code, report } = fromDesign(footed({ text: "<b>{{page_number}}</b> & co" }), { displayMode: "document" });
