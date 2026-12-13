@@ -58,11 +58,12 @@ npm install @hyper-elements/react @react-pdf/renderer @react-pdf/textkit react r
 | Peer dependency | Version | Why |
 |-----------------|---------|-----|
 | `@react-pdf/renderer` | `^4.9.0` (optional: only for `/pdf`) | Draws the pages |
+| `@react-pdf/textkit` | `^7.0.1` (optional) | Measures the pages without drawing them, for `paginate()` and `createPaginator()`. Without it, `paginate()` draws the PDF to measure it, and `createPaginator()` rejects |
 | `react`, `react-dom` | `>=18` | |
 
 `/pdf` is an entry of `@hyper-elements/react`. Its engine is an optional peer dependency, so a project that doesn't import `/pdf` installs nothing for it, and the main entry never loads it.
 
-`renderPdf()` runs in Node.js: it draws the PDF with react-pdf's Node build. A paginator (`createPaginator()`, below) runs in Node, in a browser and in a Worker. If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderPdf()` throws an `ElementsError` (`pdf/version`) rather than drawing the design wrong.
+`renderPdf()` and `layoutDocument()` run in Node.js: they draw the PDF with react-pdf's Node build. A paginator (`createPaginator()`, below) runs in Node, in a browser and in a Worker. If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderPdf()` throws an `ElementsError` (`pdf/version`) rather than drawing the design wrong.
 
 ## The Document
 

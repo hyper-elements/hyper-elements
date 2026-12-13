@@ -144,6 +144,7 @@ try {
 | `custom/render` | Your own element's `render` throws, or returns something other than one element |
 | `custom/depth` | Your own elements expanding into each other too deep, as when one contains itself |
 | `custom/duplicate` | Two different `defineElement()` definitions with one `type` |
+| `render/plan` | A Document's `plan` that isn't one: give `render()` the plan `paginate()` or `renderPdf()` returns, as it is |
 
 ### Warnings and notes: what an output can't show
 
@@ -170,6 +171,7 @@ try {
 | `jsx/compat` | warning | A `compat` prop on a root, which is left out |
 | `document/overflow` | warning | A page's content is taller than its room. From `renderPdf()`, measured, once its content has gone on to the next pages: what stays whole (an image, a block with a set height, a Row whose columns sit at its middle) and is taller than a page. From `validate()` and `render()` without a plan, an estimate |
 | `canvas/overflow` | warning | A Canvas's content looks taller than the Canvas (an estimate) |
+| `render/plan` | warning | A Document's `plan` made from another version of it (it's changed since), or one that doesn't say which (no `design`): its pages are drawn as written. Paginate it again for the PDF's pages |
 
 `renderPdf()` and `renderImage()` add codes of their own (`pdf/…`, `image/…`). See [PDF](/docs/outputs/pdf#diagnostics) and [Image](/docs/outputs/image#diagnostics).
 
