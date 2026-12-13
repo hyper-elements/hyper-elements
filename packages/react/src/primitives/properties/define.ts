@@ -67,7 +67,9 @@ export function defineProperty<const Name extends string, const N extends keyof 
   }
   const taken = [...EVERY, ...(BESIDES[base] ?? [])];
   for (const [option, spec] of Object.entries(specs) as Array<[string, OptionSpecs[string] | undefined]>) {
-    if (taken.includes(option) || option === "editor") throw new Error(`[Elements] The property ${name} can't have an option named ${option}: that's its prop's`);
+    if (taken.includes(option) || option === "editor" || option === "editorOptions") throw new Error(`[Elements] The property ${name} can't have an option named ${option}: that's its prop's`);
+    // One every object has (toString), which a prop given without it would be read as having.
+    if (option in Object.prototype) throw new Error(`[Elements] The property ${name} can't have an option named ${option}: every object has one`);
     if (typeof spec?.kind?.parse !== "function") throw new Error(`[Elements] The property ${name}: its option ${option} is made with one of prop's helpers (prop.text({ default: "$" })), not ${JSON.stringify(spec)}`);
     if (spec.default !== undefined) {
       const parsed = spec.kind.parse(spec.default);

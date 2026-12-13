@@ -512,8 +512,12 @@ describe("component()", () => {
     // @ts-expect-error -- a choice takes its values apart from its options: a text with an enum is the base for one.
     expect(() => defineProperty({ name: "acme.currency", base: prop.choice })).toThrow(`The property acme.currency is made on one of prop's helpers (${helpers}): for one of a few values, prop.text with an enum`);
     // An option named as something its prop takes would hide it.
-    for (const option of ["label", "default", "required", "min", "integer", "editor"]) {
+    for (const option of ["label", "default", "required", "min", "integer", "editor", "editorOptions"]) {
       expect(() => defineProperty({ name: "acme.currency", base: prop.number, options: { [option]: prop.text({}) } })).toThrow(`The property acme.currency can't have an option named ${option}: that's its prop's`);
+    }
+    // And one every object has, which a prop given without it would be read as having (a function, not its default).
+    for (const option of ["toString", "valueOf", "constructor", "hasOwnProperty"]) {
+      expect(() => defineProperty({ name: "acme.currency", base: prop.number, options: { [option]: prop.text({ default: "a" }) } })).toThrow(`The property acme.currency can't have an option named ${option}: every object has one`);
     }
     // (What another helper takes is free: a number has no enum, a text no min.)
     expect(() => defineProperty({ name: "acme.currency", base: prop.number, options: { enum: prop.text({}), units: prop.text({}) } })).not.toThrow();
