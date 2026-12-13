@@ -102,6 +102,15 @@ describe("properties where React can't load", () => {
     expect(checkValue(prop.number({ label: "Price", required: true }), "")).toEqual({ ok: false, message: "is needed" });
     // Unless the empty text is one of the values the prop lists.
     expect(checkValue(prop.choice(["", "urgent"], { label: "Badge", required: true }), "")).toEqual({ ok: true, value: "" });
+    // An empty text an item of a list, an object or a list of blocks needs is none there too, said at its part.
+    const person = { name: prop.text({ label: "Name", required: true }), badge: prop.choice(["", "lead"], { label: "Badge", required: true }), note: prop.text({ label: "Note" }) };
+    const people = prop.list(prop.object(person, { label: "Person" }), { label: "People" });
+    expect(checkValue(people, [{ name: "Ada", badge: "" }, { name: "", badge: "" }])).toEqual({ ok: false, message: "item 2, Name: is needed" });
+    expect(checkValue(prop.object(person, { label: "Lead" }), { name: "", badge: "" })).toEqual({ ok: false, message: "Name: is needed" });
+    expect(checkValue(prop.blocks({ person: prop.object(person, { label: "Person" }) }, { label: "Parts" }), [{ type: "person", name: "", badge: "" }])).toEqual({ ok: false, message: "block 1, Name: is needed" });
+    expect(checkValue(prop.list(prop.text({ label: "Tag", required: true }), { label: "Tags" }), ["new", ""])).toEqual({ ok: false, message: "item 2: is needed" });
+    // One its prop lists, and one it doesn't need, is the empty text.
+    expect(checkValue(people, [{ name: "Ada", badge: "", note: "" }])).toEqual({ ok: true, value: [{ name: "Ada", badge: "", note: "" }] });
     // Text is what's typed: "A&lt;B" is six characters, never "A<B".
     const code = prop.text({ label: "Code", maxLength: 3 });
     expect(checkValue(code, "A<B")).toEqual({ ok: true, value: "A<B" });

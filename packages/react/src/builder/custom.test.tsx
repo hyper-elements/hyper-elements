@@ -2052,6 +2052,38 @@ describe("a list's field", () => {
     const { error } = field("entries", [{ question: "Only a question" }]);
     expect(error().textContent).toBe("Questions: item 1, Answer: is needed");
   });
+
+  it("refuses a list, an object or a list of blocks saved with an empty text an item needs, as its field does: in the audit, the export and fromDesign()", async () => {
+    const person = () => ({ name: prop.text({ label: "Name", required: true }), active: prop.boolean({ label: "Active", default: false }), badge: prop.choice(["", "lead"], { label: "Badge", required: true, default: "" }) });
+    const Staff = defineElement({
+      type: "acme.Team",
+      label: "Team",
+      props: { people: prop.list(prop.object(person(), { label: "Person" }), { label: "People" }), lead: prop.object(person(), { label: "Lead" }), parts: prop.blocks({ person: prop.object(person(), { label: "Person" }) }, { label: "Parts" }) },
+      render: (p) => <Text>{`${(p.people ?? []).map((one) => one.name).join(",")} ${p.lead?.name ?? ""}`}</Text>,
+    });
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [Staff]);
+    const [tool] = tools;
+    for (const [key, saved, where] of [
+      ["people", [{ name: "", active: false, badge: "" }], "item 1, Name: is needed"],
+      ["lead", { name: "", active: false, badge: "" }, "Name: is needed"],
+      ["parts", [{ type: "person", name: "", active: false, badge: "" }], "block 1, Name: is needed"],
+    ] as const) {
+      const values = { [key]: saved };
+      expect(tool.validator({ values }), key).toEqual([expect.objectContaining({ severity: "ERROR", description: expect.stringContaining(`(${where})`) })]);
+      expect(() => tool.renderer.exporters.email(values), key).toThrow(where);
+      const { design } = toDesign(<Email><Staff /><Text>After</Text></Email>, { customTools: true });
+      Object.assign(blocks(design)[0].values, values);
+      const back = fromDesign(design, { elements: [Staff] });
+      expect(back.report.join("\n"), key).toContain(`the custom tool "acme_team" has its ${key}`);
+      expect(back.report.join("\n"), key).toContain(where);
+      expect(back.code).not.toContain("<Team");
+    }
+    // The empty text a part's prop lists is a value: saved so, the block is drawn.
+    const listed = { people: [{ name: "Ada", active: false, badge: "" }] };
+    expect(tool.validator({ values: listed })).toEqual([]);
+    expect(tool.renderer.exporters.email(listed)).toContain("Ada");
+  });
 });
 
 describe("a Page's own elements", () => {

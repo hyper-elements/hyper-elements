@@ -8,7 +8,7 @@
  */
 import { checkDocument, ElementsError, expandDocument, propertyOf, registryOf, renderTemplate, type CustomDefinition, type Json, type LinkValue, type Node, type RootName } from "@hyper-elements/core";
 import type { PropertyDefinition } from "../primitives/properties";
-import { DECIMAL, listsEmpty } from "../primitives/properties/check";
+import { DECIMAL, emptyNeeded, listsEmpty } from "../primitives/properties/check";
 import { link } from "./blocks";
 import { withoutPhones } from "./check";
 import { block, type Block, type Hiding } from "./design";
@@ -192,6 +192,13 @@ export function toolProps(definition: CustomDefinition<any>, values: Values, say
     // the empty text is one of the values the prop lists, it's that value.
     if (given === "" && spec.required && !listsEmpty(spec)) continue;
     const parsed = spec.kind.parse(given);
+    // An empty text a list's item or an object needs is none, as its field says (and as one at the top is): with it,
+    // the block would be drawn and exported without what its element needs.
+    const empty = parsed.ok ? emptyNeeded(spec, parsed.value) : undefined;
+    if (empty) {
+      refuse({ key, kept, reason: empty });
+      continue;
+    }
     // Its default is what the element takes anyway: not written, as a template wouldn't. One it needs is given
     // either way (a template has to give it), its default too.
     if (parsed.ok && !spec.required && JSON.stringify(parsed.value) === JSON.stringify(spec.default)) continue;
