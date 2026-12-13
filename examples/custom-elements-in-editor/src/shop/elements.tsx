@@ -207,9 +207,17 @@ const CODE39: Record<string, string> = {
   U: "110000001", V: "011000001", W: "111000000", X: "010010001", Y: "110010000", Z: "011010000", "-": "010000101", ".": "110000100", " ": "011000100", "*": "010010100",
 };
 
-/** A code as a barcode's bars and spaces, each with its width in px: Code 39, between its start and stop marks. */
+/** What a ticket's code may be: what Code 39 draws here (a small letter is drawn as its capital, as it's printed). */
+const CODE39_TEXT = "^[0-9A-Za-z. -]+$";
+
+/**
+ * A code as a barcode's bars and spaces, each with its width in px: Code 39, between its start and stop marks. A
+ * character it has no bars for is refused, not left out: the bars would scan as another code than the one printed.
+ */
 export function bars(code: string): Array<{ bar: boolean; width: number }> {
-  const text = code.toUpperCase().replace(/[^0-9A-Z. -]/g, "");
+  const text = code.toUpperCase();
+  const missing = [...text].find((char) => char === "*" || !Object.hasOwn(CODE39, char));
+  if (missing !== undefined) throw new Error(`A barcode has no ${JSON.stringify(missing)}: its code is letters, digits, dots, dashes and spaces`);
   const out: Array<{ bar: boolean; width: number }> = [];
   for (const char of `*${text}*`) {
     [...CODE39[char]!].forEach((wide, i) => out.push({ bar: i % 2 === 0, width: wide === "1" ? 4 : 2 }));
@@ -229,7 +237,7 @@ export const Ticket = defineElement({
     place: prop.text({ label: "Place", default: "" }),
     seat: prop.text({ label: "Seat", default: "" }),
     name: prop.text({ label: "Whose it is", default: "" }),
-    code: prop.text({ label: "Code", required: true }),
+    code: prop.text({ label: "Code", required: true, pattern: CODE39_TEXT }),
     accent,
   },
   render: (p) => {
