@@ -128,6 +128,8 @@ const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
  * value its own way (a link, an image, a font), which the prop's schema doesn't describe.
  */
 function keptSchema(spec: Spec, editor: PropertyEditor | undefined): unknown {
+  // A weight is kept as its number's text ("400"), each the prop takes.
+  if (spec.kind.editor === "fontWeight") return { type: "string", enum: WEIGHTS.filter((weight) => spec.kind.parse(weight).ok).map(String) };
   if (editor?.store === String) {
     if (spec.kind.editor === "text") return spec.kind.jsonSchema();
     const choices = (spec.kind.jsonSchema() as Schema).enum;

@@ -900,6 +900,12 @@ describe("registerTools", () => {
     const other = fakeBuilder();
     registerTools(other.builder, [Plan], { editors: { [plan.name]: { render: () => "" } } });
     expect(other.editors[0].Widget.schema).toEqual({ type: "string", enum: ["monthly", "annual"] });
+    // A font weight, which the builder keeps as its number's text.
+    const weight = defineProperty({ name: "acme.weight", base: prop.fontWeight, options: {} });
+    const Weighted = defineElement({ type: "acme.Weighted", label: "Weighted", props: { weight: weight({ label: "Weight", default: 400 }) }, render: (p) => <Text style={{ fontWeight: p.weight }}>x</Text> });
+    const third = fakeBuilder();
+    registerTools(third.builder, [Weighted], { editors: { [weight.name]: { render: () => "" } } });
+    expect(third.editors[0].Widget.schema).toEqual({ type: "string", enum: ["100", "200", "300", "400", "500", "600", "700", "800", "900"] });
   });
 
   it("gives a property a template defines its control: the prop's own value, and the property's options as the prop has them", () => {
