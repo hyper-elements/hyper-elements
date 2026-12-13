@@ -5,14 +5,23 @@
  */
 import { SourceCache } from "./source-cache";
 
+/** Spaces and line breaks in base64, which a decoder passes over (a file's base64 wrapped in lines of 76, or 64). */
+const SPACE = /[\t\n\f\r ]+/g;
+
+/** Base64's first `count` characters, less its spaces and line breaks. */
+function headOf(data: string, count: number): string {
+  let out = "";
+  for (let at = 0; out.length < count && at < data.length; at += count) out += data.slice(at, at + count).replace(SPACE, "");
+  return out.length > count ? out.slice(0, count) : out;
+}
+
 /** A data URI's bytes (base64), its first `limit` of them at most, or undefined where it isn't one. */
 function bytesOf(src: string, limit: number): Uint8Array | undefined {
   const comma = src.indexOf(",");
   if (!src.startsWith("data:") || comma < 0 || !src.slice(0, comma).endsWith(";base64")) return undefined;
   try {
-    const data = src.slice(comma + 1);
     // Whole groups of four characters (three bytes each), or all of it.
-    const binary = atob(data.length > (limit / 3) * 4 ? data.slice(0, Math.floor(limit / 3) * 4) : data);
+    const binary = atob(headOf(src.slice(comma + 1), limit === Infinity ? Infinity : Math.floor(limit / 3) * 4));
     const out = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
     return out;
@@ -96,7 +105,8 @@ const IEND = [0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
  * Its last bytes only are read.
  */
 function whole(src: string): boolean {
-  const data = src.slice(src.indexOf(",") + 1).trimEnd();
+  // Less its spaces and line breaks, so its groups of four are counted from its start.
+  const data = src.slice(src.indexOf(",") + 1).replace(SPACE, "");
   // Its last 24 characters or so, from a group of four's start: its last 15 bytes at least.
   const start = Math.max(0, data.length - 24);
   const end = bytesOf(`data:;base64,${data.slice(start - (start % 4))}`, Infinity);
