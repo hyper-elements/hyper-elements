@@ -43,6 +43,12 @@ The rules are in `CONTRIBUTING.md`, under "Pull Requests", and the code is held 
 - Write the description under the headings of `.github/PULL_REQUEST_TEMPLATE.md` (What and why, Kind, How I checked
   it, Checklist), and fill them in. `gh pr create --body` doesn't add the template for you.
 
+## Commits
+
+- Don't add a `Co-Authored-By:` trailer for an AI agent or tool (Claude Code, Codex, Cursor, Copilot and the like) to
+  a commit, a merge commit or a squash-merge message, even where the tool adds one by default. Say that an AI agent
+  helped in the pull request, with the last box of the template's checklist.
+
 ## Layout
 
 `packages/` holds what's published to npm. `packages/internal/` holds workspace packages that never are: they're bundled
