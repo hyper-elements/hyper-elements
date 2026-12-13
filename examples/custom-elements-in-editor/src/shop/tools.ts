@@ -71,7 +71,8 @@ registerTools(unlayer, elements, {
   },
   tools: {
     "shop.ProductCard": {
-      properties: { product: { label: "From the store", widget: "store_picker" } },
+      // Picked by hand: the editor's AI leaves it out, and writes the fields it fills in.
+      properties: { product: { label: "From the store", widget: "store_picker", supportedByAI: false } },
       // The editor's hook, with the block's values as the editor stores them: an image is `{ url, width, height }`,
       // a link `{ name, values }`, a number that isn't whole text.
       transformer: (values: Record<string, unknown>, source: { name: string; value: unknown }) => {
