@@ -4,7 +4,7 @@
  * author gave a part, where it's hidden, and a text tool's link style. fromDesign() reads designs with these; today's
  * components' lowering (src/compat) reads them with the same.
  */
-import type { Json } from "@hyper-elements/core";
+import { markupIn, type Json } from "@hyper-elements/core";
 import type { Run } from "./read-runs";
 
 export type Values = Record<string, any>;
@@ -174,11 +174,14 @@ function filledLink(template: string, values: Record<string, any>): string {
 /**
  * Whether text holds an email service's tag that the new engine would write otherwise than legacy: <%name%>, a Liquid
  * tag ({% if orders > 1 %}), or a merge tag holding what it escapes ({{ a > b }}, {{ name | default: "x" }}). A plain
- * merge tag ({{name}}) is written as it is.
+ * merge tag ({{name}}) is written as it is. `mergeTags`: text read into runs, where a merge tag holding no markup is a
+ * MergeTag's tag, written as it is (its HTML's entities are its characters).
  */
-export function serviceTag(text: string): boolean {
-  return text.includes("<%") || text.includes("{%") || /\{\{[^}]*[<>&"'][^}]*\}\}/.test(text);
+export function serviceTag(text: string, mergeTags = false): boolean {
+  const own = (tag: string) => mergeTags && !markupIn(tag.replace(/&(lt|gt|quot|#39|apos|amp);/g, (_, name: string) => ENTITIES[name]));
+  return text.includes("<%") || text.includes("{%") || [...text.matchAll(/\{\{[^}]*[<>&"'][^}]*\}\}/g)].some(([tag]) => !own(tag));
 }
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", amp: "&" };
 
 /**
  * Whether text holds what Elements 0.2's lowering kept of an email service's tag, a mark it wrote as `\uFDD0<n>\uFDD1`:

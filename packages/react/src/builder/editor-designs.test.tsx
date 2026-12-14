@@ -271,11 +271,46 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     expect(text.children).toEqual(["x", { type: "Span", style: { verticalAlign: "super" }, children: [{ type: "MergeTag", props: { name: "power" } }] }]);
   });
 
-  it("says a merge tag's label and sample are left out where it isn't read as a MergeTag, or another of its name has others", () => {
-    const other = { ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" };
-    expect(paragraph(words("Hi "), other).report).toEqual([expect.stringContaining("the labels and samples of its merge tags not written {{name}}, which are read as their text: left out")]);
+  it("reads a merge tag in another syntax, or with a fallback or filters, as a MergeTag's tag, written back as the editor's merge tag", () => {
+    // The issue's cases: a smart merge tag with its label and sample, a Liquid tag with a fallback typed as text, a
+    // smart merge tag in another syntax, and tags typed as text in other syntaxes (text, as they're written alike).
+    const liquid = '{{ name | default: "friend" }}';
+    const out = paragraph(
+      { ...mergeTag({ name: "First Name", value: "{{first_name}}", sample: "Ana" }), text: "{{first_name}}" },
+      words(` ${liquid} `),
+      { ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" },
+      words(" [unsubscribe] %%name%%")
+    );
+    expect(out.report).toEqual([]);
+    expect(out.root.children[0].children).toEqual([
+      { type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } },
+      " ",
+      { type: "MergeTag", props: { tag: liquid } },
+      " ",
+      { type: "MergeTag", props: { tag: "*|FNAME|*", label: "First" } },
+      " [unsubscribe] %%name%%",
+    ]);
+    // Written back as the editor's merge tags, and read back the same.
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical([{ ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" }, words(` ${liquid}`)]);
+    const written = toDesign(fromDesign(holding(tool)).element);
+    expect(written.report).toEqual([]);
+    const nodes = JSON.parse(contents(written.design).find((tool) => tool.type === "paragraph")!.values.textJson).root.children[0].children;
+    expect(nodes.filter((node: { type: string }) => node.type === "merge_tag").map((node: { text: string; properties: unknown }) => [node.text, node.properties])).toEqual([
+      ["*|FNAME|*", { name: "First", value: "*|FNAME|*" }],
+      [liquid, { name: liquid, value: liquid }],
+    ]);
+    expect(read(written.design).root.children[0].children).toEqual([{ type: "MergeTag", props: { tag: "*|FNAME|*", label: "First" } }, " ", { type: "MergeTag", props: { tag: liquid } }]);
+    // A tag holding markup is its text, and a {{ }} holding markup an email service's tag kept as written.
+    const markup = paragraph(words("Hi "), { ...mergeTag({ name: "Bold", value: "<b>x</b>" }), text: "<b>x</b>" });
+    expect(markup.report).toEqual([expect.stringContaining("the labels and samples of its merge tags holding markup, which are read as their text: left out")]);
+    expect(markup.root.children[0].children).toEqual(["Hi <b>x</b>"]);
+    expect(paragraph(words("{{ a <b }}")).report).toEqual([expect.stringContaining("an email service's tag, kept as written")]);
+  });
+
+  it("says a merge tag's label and sample are left out where another of its name has others", () => {
     const out = paragraph(mergeTag({ name: "First Name", value: "{{first_name}}" }), words(" "), mergeTag({ name: "Given name", value: "{{first_name}}" }));
-    expect(out.report).toEqual([expect.stringContaining("a merge tag's label or sample other than the first's of its name: left out")]);
+    expect(out.report).toEqual([expect.stringContaining("a merge tag's label or sample other than the first's of its name or tag: left out")]);
     expect(out.root.children[0].children.map((child: { props?: unknown }) => child.props ?? child)).toEqual([{ name: "first_name", label: "First Name" }, " ", { name: "first_name", label: "First Name" }]);
   });
 
@@ -298,7 +333,12 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     expect(out.root.children[0].children[0].children[0].children).toEqual(["Hi ", { type: "MergeTag", props: { name: "first_name", label: "First Name" } }]);
     cell.textJson = lexical([words("Hi "), { ...mergeTag({ name: "First", value: "*|FNAME|*" }), text: "*|FNAME|*" }]);
     cell.text = "<p>Hi *|FNAME|*</p>";
-    expect(read(holding(tool)).report).toEqual([expect.stringContaining("a table cell's rich text: the labels and samples of its merge tags not written {{name}}, which are read as their text: left out")]);
+    const other = read(holding(tool));
+    expect(other.report).toEqual([]);
+    expect(other.root.children[0].children[0].children[0].children).toEqual(["Hi ", { type: "MergeTag", props: { tag: "*|FNAME|*", label: "First" } }]);
+    cell.textJson = lexical([words("Hi "), { ...mergeTag({ name: "Bold", value: "<b>x</b>" }), text: "<b>x</b>" }]);
+    cell.text = "<p>Hi &lt;b&gt;x&lt;/b&gt;</p>";
+    expect(read(holding(tool)).report).toEqual([expect.stringContaining("a table cell's rich text: the labels and samples of its merge tags holding markup, which are read as their text: left out")]);
   });
 });
 

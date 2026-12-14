@@ -36,10 +36,10 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   // nodes it doesn't read, an email service's tag, a tag that isn't closed; nor in a box of its own, its paragraphs
   // painted. Where no block is read, the text is one Html block, as it was.)
   const unread = (part: (typeof parts)[number]) => (part.block?.left.length ?? 0) > 0;
-  const byBlock = parts.length > 1 && parts.some((part) => !unread(part)) && !boxed && !rich.markup && !serviceTag(html) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
+  const byBlock = parts.length > 1 && parts.some((part) => !unread(part)) && !boxed && !rich.markup && !serviceTag(html, true) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
   if (rich.markup) left.push(rich.markup);
   // An email service's tag ({% if %}, <%name%>) is written as it is for the service to fill in, as today's writers do.
-  if (serviceTag(html)) left.push("an email service's tag, kept as written");
+  if (serviceTag(html, true)) left.push("an email service's tag, kept as written");
   const containerPadding = sides(values.containerPadding ?? "10px") ?? ZERO;
   const phonePadding = sides(obj(obj(values._override).mobile).containerPadding);
   const id = context.id(values);

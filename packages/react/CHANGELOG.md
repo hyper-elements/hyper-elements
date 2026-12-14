@@ -18,7 +18,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   whatever the render's `mergeTag` syntax, and so does its plain text; a Page, a Document and an image write it as
   text. A tag can't hold markup: a `<` that starts a tag (`<b`, `</`, `<!`, `<?`), a `<` last, or a NUL character is
   `prop/invalid`, so a design can't add an element through one (`{% if x < 5 %}` and `x<5` are fine). A `MergeTag`
-  takes a `name` or a `tag`: neither is `prop/required`, both `prop/invalid`.
+  takes a `name` or a `tag`: neither is `prop/required`, both `prop/invalid`. `fromDesign()` reads the editor's merge
+  tag in another syntax, or with a fallback or filters, and a `{{ … }}` with them typed as text, into a `tag`, where it
+  read the first as its text and made the tool an `Html` block for the second (`report` said "an email service's tag,
+  kept as written"). `toDesign()` writes a tag back as the editor's merge tag.
 
 ### The builder reads designs as its editor shows them
 
@@ -39,7 +42,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
   as none, for the same reason.
 - `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a checklist's checked items,
-  and the label and sample of a merge tag it doesn't read as a `MergeTag` (`*|FNAME|*`). A tool's translations (`_languages`) are said by their languages ("its
+  and the label and sample of a merge tag it doesn't read as a `MergeTag` (one holding markup). A tool's translations (`_languages`) are said by their languages ("its
   translations (fr, pt-BR) aren't read"), where the line quoted each language's text whole.
 - What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
   left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link

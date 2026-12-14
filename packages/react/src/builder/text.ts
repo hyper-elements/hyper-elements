@@ -5,11 +5,11 @@
  * its own style gives it some, which are its padding. A `<ul>` or `<ol>` is a List, its padding its indent and its items' margin its gap.
  * What isn't read exactly is said in `left`, and the block is kept as its markup.
  */
-import { LIST_MARKERS, type Child, type Json, type Node } from "@hyper-elements/core";
+import { LIST_MARKERS, markupIn, type Child, type Json, type Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
 import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
-import { textJsonHtml, type TagLabels } from "./text-json";
+import { MERGE_TAG_NAME, textJsonHtml, type TagLabels } from "./text-json";
 
 export interface TextPart {
   /** A Text's runs, or a List. */
@@ -103,20 +103,28 @@ function margins(d: Record<string, string>, given: number, fontSize: number): { 
 }
 
 /**
- * Text with merge tags (`{{name}}`) as MergeTags, each with its label and sample from `tags` (the editor's, by name); a
- * Document's page tokens as PageNumbers, where `pages`.
+ * Text with merge tags as MergeTags, each with its label and sample from `tags` (the editor's, by name or tag): a
+ * `{{name}}` by its name; a `{{ … }}` with a fallback or filters, and a merge tag of the editor's in another syntax
+ * (`*|FNAME|*`, a key of `tags` that isn't a name), by its tag, where it holds no markup. A Document's page tokens as
+ * PageNumbers, where `pages`.
  */
 export function mergeTags(runs: Run[], pages: boolean, tags: Record<string, TagLabels> = {}): Child[] {
+  const others = Object.keys(tags).filter((key) => !/^[\w.-]+$/.test(key) && !key.startsWith("{{"));
+  const found = new RegExp([String.raw`\{\{(?:(?!\{\{|\}\})[\s\S])*\}\}`, ...others.map((tag) => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))].join("|"), "g");
   return runs.flatMap((run): Child[] => {
     if (typeof run !== "string") return [{ ...(run as Node), ...(run.children ? { children: mergeTags(run.children, pages, tags) } : {}) }];
     const out: Child[] = [];
     let last = 0;
-    for (const match of run.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)) {
+    for (const match of run.matchAll(found)) {
+      const tag = match[0];
+      const name = MERGE_TAG_NAME.exec(tag)?.[1];
+      // A `{{ … }}` holding markup stays text.
+      if (!name && markupIn(tag)) continue;
       if (match.index! > last) out.push(run.slice(last, match.index));
-      const name = match[1];
-      if (pages && (name === "page_number" || name === "page_count")) out.push({ type: "PageNumber", ...(name === "page_count" ? { props: { total: true } } : {}) });
-      else out.push({ type: "MergeTag", props: { name, ...(Object.hasOwn(tags, name) ? tags[name] : {}) } });
-      last = match.index! + match[0].length;
+      const labels = Object.hasOwn(tags, name ?? tag) ? tags[name ?? tag] : {};
+      if (name && pages && (name === "page_number" || name === "page_count")) out.push({ type: "PageNumber", ...(name === "page_count" ? { props: { total: true } } : {}) });
+      else out.push({ type: "MergeTag", props: { ...(name ? { name } : { tag }), ...labels } });
+      last = match.index! + tag.length;
     }
     if (last < run.length) out.push(run.slice(last));
     return out;
@@ -142,7 +150,8 @@ export function richText(values: Record<string, unknown>, tool: TextToolName, di
   // A node the editor saves that isn't read is never dropped: its `text` (the editor's own export of it), else its
   // markup as written, without that node.
   const nodes = unread.join(", ");
-  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...(Object.keys(tags).length ? { lost: [...lost, "its merge tags' labels and samples, which its text doesn't hold"] } : kept) };
+  const labels = Object.values(tags).some((labels) => Object.keys(labels).length);
+  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...(labels ? { lost: [...lost, "its merge tags' labels and samples, which its text doesn't hold"] } : kept), ...labeled };
   // A heading's or a button's text its rich text doesn't hold is what the editor shows: on loading a design it drops
   // rich text its `text` isn't the export of (one an older editor changed, or rich text it never wrote).
   if ((tool === "heading" || tool === "button") && text !== undefined && shownOf(text) !== shownOf(html)) return { html: text };

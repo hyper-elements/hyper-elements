@@ -59,8 +59,13 @@ export function runsHtml(node: Node, lost: string[] = []): string {
         case "LineBreak":
           return "<br>";
         case "MergeTag":
-          // A heading's or a button's text, written as markup: its name only.
+          // A heading's or a button's text, written as markup: its name, or its tag as text (read back as one where
+          // it's a {{ … }}).
           if (child.props?.label !== undefined || child.props?.sample !== undefined) lost.push("merge tag's label or sample in a heading or a button");
+          if (typeof child.props?.tag === "string") {
+            if (!child.props.tag.trimStart().startsWith("{{")) lost.push("merge tag in another syntax than {{ }} in a heading or a button, which is its text there");
+            return escapeHtml(child.props.tag);
+          }
           return `{{${escapeHtml(String(child.props?.name ?? ""))}}}`;
         case "PageNumber":
           // The builder has no page numbers: its tokens in their place, read back as them in a Document.
@@ -113,16 +118,17 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
       case "LineBreak":
         return [{ type: "linebreak", version: 1 }];
       case "MergeTag": {
-        const tag = `{{${String(child.props?.name ?? "")}}}`;
+        const given = typeof child.props?.tag === "string" ? child.props.tag : undefined;
+        const tag = given ?? `{{${String(child.props?.name ?? "")}}}`;
         const { label, sample } = (child.props ?? {}) as { label?: string; sample?: string };
-        // With a label or a sample, the editor's merge tag, which shows its label (its name where it has only a sample).
-        // Raised or lowered, its text: the editor's merge tag is neither.
-        if (label === undefined && sample === undefined) return [textItem(tag, own, format)];
+        // With a label, a sample or a tag of its own, the editor's merge tag, which shows its label (its name or tag
+        // where it has none). Raised or lowered, its text: the editor's merge tag is neither.
+        if (label === undefined && sample === undefined && given === undefined) return [textItem(tag, own, format)];
         if (format & RAISED_FORMATS) {
-          lost.push("merge tag's label or sample in a superscript or a subscript");
+          lost.push(given === undefined ? "merge tag's label or sample in a superscript or a subscript" : "merge tag in a superscript or a subscript, which is its text there");
           return [textItem(tag, own, format)];
         }
-        return [{ ...textItem(tag, own, format), type: "merge_tag", properties: { name: label ?? String(child.props?.name ?? ""), value: tag, ...(sample !== undefined ? { sample } : {}) } }];
+        return [{ ...textItem(tag, own, format), type: "merge_tag", properties: { name: label ?? given ?? String(child.props?.name ?? ""), value: tag, ...(sample !== undefined ? { sample } : {}) } }];
       }
       case "PageNumber":
         // The builder has no page numbers: its tokens in their place, read back as them in a Document.

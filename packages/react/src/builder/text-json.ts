@@ -8,7 +8,8 @@
  * - a link (`extended-link`, an `autolink`): a `link` with its URL, target and rel, and its title, style, class, click
  *   handler, download and own attributes; an automatic link its writer unlinked is its words;
  * - a merge tag (`merge_tag`): its text, the tag as the editor writes it (`{{first_name}}`), in its format and style,
- *   and its label (`properties.name`) and sample in `tags`, by its name, for its MergeTag;
+ *   and its label (`properties.name`) and sample in `tags`, by its name (by its tag where it's in another syntax or
+ *   has a fallback or filters, `*|FNAME|*`), for its MergeTag;
  * - a list (`extended-list`, and `bulletlist` and `numberedlist` from before the editor's list migration) and its
  *   items (`extended-listitem`): a `list` of its type with its start, marker and direction, and `listitem`s with their
  *   direction and alignment (one holding only a nested list shows no marker);
@@ -22,10 +23,11 @@
  * - a run's code format (16), which the editor's export doesn't write: its words.
  *
  * A checklist's checked items, which Elements' List doesn't hold, are said in `lost`, as are the label and sample of a
- * merge tag that isn't read as a MergeTag (one in another syntax, `*|FNAME|*`, is its text), and of one whose name
- * another has with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
+ * merge tag that isn't read as a MergeTag (one holding markup is its text), and of one whose name or tag another has
+ * with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
  * `unread`. Pure: the JSON isn't changed.
  */
+import { markupIn } from "@hyper-elements/core";
 import { generateHtmlFromTextJson } from "./lexical";
 
 /** What isn't Lexical's JSON or an HTML passthrough, as `unread` says it. */
@@ -58,11 +60,16 @@ const own = (value: unknown): Array<[string, unknown]> => (value && typeof value
 export type TagLabels = { label?: string; sample?: string };
 
 /** A merge tag written as Elements reads one (`{{name}}`), its name. */
-const TAG_NAME = /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/;
+export const MERGE_TAG_NAME = /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/;
+
+const TAG_NAME = MERGE_TAG_NAME;
 
 export interface TextJsonHtml {
   html: string;
-  /** Each merge tag's label and sample (where it has either), by its name. */
+  /**
+   * Each merge tag's label and sample (where it has either), by its name; and each merge tag in another syntax or with
+   * a fallback or filters (`*|FNAME|*`, `{{ name | default: "x" }}`), by its tag, which is read as a MergeTag's tag.
+   */
   tags: Record<string, TagLabels>;
   /** The node types the editor's export writes that this doesn't, left out. */
   unread: string[];
@@ -89,13 +96,17 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       if (type === "merge_tag") {
         const properties = Object.fromEntries(own(item.properties));
         const written = text(item.text) ?? text(properties.value) ?? "";
-        const name = TAG_NAME.exec(written)?.[1];
-        // Its label is what the editor shows; one that's its name says nothing more (toDesign() writes that where it has a sample only).
-        const labels: TagLabels = { ...(text(properties.name) && properties.name !== name ? { label: properties.name as string } : {}), ...(text(properties.sample) ? { sample: properties.sample as string } : {}) };
+        // A tag in another syntax, or with a fallback or filters, is a MergeTag's tag, by its text; one holding markup
+        // is its text.
+        // (Not a bare word, which text around it may hold too.)
+        const tag = TAG_NAME.exec(written)?.[1] ?? (/[^\w\s.-]/.test(written) && !markupIn(written) ? written : undefined);
+        // Its label is what the editor shows; one that's its name or tag says nothing more (toDesign() writes that where it has a sample only).
+        const labels: TagLabels = { ...(text(properties.name) && properties.name !== tag ? { label: properties.name as string } : {}), ...(text(properties.sample) ? { sample: properties.sample as string } : {}) };
+        if (tag && !TAG_NAME.test(written) && !tags[tag]) tags[tag] = {};
         if (Object.keys(labels).length) {
-          if (!name) lost.add("the labels and samples of its merge tags not written {{name}}, which are read as their text");
-          else if (!tags[name]) tags[name] = labels;
-          else if (tags[name].label !== labels.label || tags[name].sample !== labels.sample) lost.add("a merge tag's label or sample other than the first's of its name");
+          if (!tag) lost.add("the labels and samples of its merge tags holding markup, which are read as their text");
+          else if (!Object.keys(tags[tag] ?? {}).length) tags[tag] = labels;
+          else if (tags[tag].label !== labels.label || tags[tag].sample !== labels.sample) lost.add("a merge tag's label or sample other than the first's of its name or tag");
         }
         // Its text in its bold, italic, underline and strike (its export writes those), and its style.
         return { type: "extended-text", text: written, format: Number(item.format) & 15, style: item.style };
