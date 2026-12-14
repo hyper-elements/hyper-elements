@@ -353,8 +353,11 @@ export function checkedControl(
     const one = checkValue(spec, next);
     if (giving?.typing) {
       // Not done yet: what isn't a value so far ("1e" on the way to "1e3") isn't said, and what is isn't kept, so the
-      // block isn't drawn again under its user's hands. Typed back to the value the block has, it holds none.
-      if (one.ok && sameValue(one.value === undefined ? undefined : store(one.value)) === sameValue(current)) unkept.delete(field);
+      // block isn't drawn again under its user's hands. Typed back to the value the block has, it holds none: the
+      // value as the prop has it, so a price saved as "96.00" is typed back to as 96 (its input then gives no change,
+      // its text being as it was, so nothing else would let it go).
+      const has = checked(current);
+      if (one.ok && has.ok && sameValue(one.value) === sameValue(has.value)) unkept.delete(field);
       else unkept.set(field, { where, held: next, message: one.ok ? "it's being typed" : one.message, node: shown, of });
       if (one.ok) say(shown, label, undefined);
       return;

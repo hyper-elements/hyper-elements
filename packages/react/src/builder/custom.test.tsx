@@ -1814,6 +1814,31 @@ describe("a tool's fields", () => {
     expect(error.textContent).toBe("Price: expected a number from 0, not -5");
   });
 
+  it("holds nothing once a team's control is typed back to the price a block has, saved as it's written (96.00), though it's given back with no change", () => {
+    const money = defineProperty({ name: "acme.money", base: prop.number });
+    const Tag = defineElement({ type: "acme.PriceTag", label: "Tag", props: { price: money({ label: "Price", min: 0, default: 7.5 }) }, render: (p) => <Text>{`€${p.price}`}</Text> });
+    const { builder, editors, tools } = fakeBuilder();
+    let give: EditorUpdate<typeof money> = () => {};
+    registerTools(builder, [Tag], { editors: { [money.name]: { render: () => "<input>", mount: (_node, _value, update) => void (give = update) } } });
+    const widget = editors[0].Widget;
+    const [tool] = tools;
+    for (const [saved, price] of [["96.00", 96], ["19.90", 19.9]] as const) {
+      const kept: unknown[] = [];
+      const node = document.createElement("div");
+      document.body.append(node);
+      node.innerHTML = widget.render(saved, (value: unknown) => kept.push(value));
+      widget.mount(node, saved, (value: unknown) => kept.push(value));
+      // 96, then 965, then back to 96: the input's text is as it was, so it gives no change, and nothing's kept.
+      give(price * 10 + 5, { typing: true });
+      expect(() => tool.renderer.exporters.email({ price: saved })).toThrow("it's being typed");
+      give(price, { typing: true });
+      expect(tool.renderer.exporters.email({ price: saved })).toContain(`€${price}`);
+      expect(tool.validator({ values: { price: saved } })).toEqual([]);
+      expect(kept).toEqual([]);
+      node.remove();
+    }
+  });
+
   it("checks a team's own control: given its prop's value only where the prop takes it, and keeping only one it takes", () => {
     const currency = defineProperty({ name: "acme.currency", base: prop.number });
     const Price = defineElement({ type: "acme.Price", label: "Price", props: { price: currency({ label: "Price", min: 0, default: 7.5 }) }, render: (p) => <Text>{p.price}</Text> });
