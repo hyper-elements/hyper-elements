@@ -735,6 +735,23 @@ describe("a display condition, a row's and a tool's", () => {
     const count = (text: string, part: string) => text.split(part).length - 1;
     /** What an Email writes between the condition's before and after. */
     const between = (html: string) => html.slice(html.indexOf("{{#member}}") + "{{#member}}".length, html.indexOf("{{/member}}"));
+    /**
+     * The Email as a browser parses it, which moves text a table can't hold out of it: the before and the after each in
+     * one text node, the two side by side under one element. Gives the words between them, and all the words in order.
+     */
+    function parsed(html: string) {
+      const dom = new JSDOM(html).window.document;
+      const texts: CharacterData[] = [];
+      const walker = dom.createTreeWalker(dom.body, 0x4 /* text */);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as CharacterData);
+      const open = texts.filter((node) => node.data.includes("{{#member}}"));
+      const close = texts.filter((node) => node.data.includes("{{/member}}"));
+      expect([open.length, close.length]).toEqual([1, 1]);
+      expect(open[0].parentNode).toBe(close[0].parentNode);
+      const inside: string[] = [];
+      for (let node = open[0].nextSibling; node && node !== close[0]; node = node.nextSibling) inside.push(node.textContent ?? "");
+      return { inside: inside.join(""), words: dom.body.textContent! };
+    }
     /** The design read, rendered as an Email; saved with toDesign(), reopened, and rendered again. */
     async function readSavedAndReopened(design: unknown) {
       const opened = fromDesign(design);
@@ -762,6 +779,11 @@ describe("a display condition, a row's and a tool's", () => {
 
       expect(count(html, "{{#member}}")).toBe(1);
       expect(count(html, "{{/member}}")).toBe(1);
+      // Where a browser keeps them: around both paragraphs of the row, the rows beside it before and after.
+      const { inside, words } = parsed(html);
+      expect(inside).toBe("Members onlyMember price");
+      expect(words.indexOf("Everyone sees this")).toBeLessThan(words.indexOf("{{#member}}"));
+      expect(words.indexOf("Everyone sees this too")).toBeGreaterThan(words.indexOf("{{/member}}"));
       const row = between(html);
       // The row's whole table, opened after the before and closed before the after, Outlook's own table for it too.
       expect(row).toMatch(/^<table [^>]*>[\s\S]*<\/table>$/);
@@ -796,6 +818,11 @@ describe("a display condition, a row's and a tool's", () => {
 
       expect(count(html, "{{#member}}")).toBe(1);
       expect(count(html, "{{/member}}")).toBe(1);
+      // Where a browser keeps them: around the middle paragraph's words only, the first's before and the last's after.
+      const { inside, words } = parsed(html);
+      expect(inside).toBe("Members only");
+      expect(words.indexOf("Everyone sees this")).toBeLessThan(words.indexOf("{{#member}}"));
+      expect(words.indexOf("Everyone sees this too")).toBeGreaterThan(words.indexOf("{{/member}}"));
       // The middle paragraph's whole element, and nothing else.
       expect(between(html)).toMatch(/^<p [^>]*>Members only<\/p>$/);
       expect(html.indexOf(">Everyone sees this</p>")).toBeLessThan(html.indexOf("{{#member}}"));
