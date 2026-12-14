@@ -1415,6 +1415,9 @@ describe("registerTools", () => {
       ["photo", 42],
       ["font", 42],
       ["href", { name: "web", values: { href: false } }],
+      // An object with something in it, in another shape than the builder's: an image's URL as `src`, a link's as `url`.
+      ["photo", { src: "https://example.com/a.png" }],
+      ["href", { name: "web", values: { url: "https://example.com/new" } }],
     ] as const) {
       const values = { [key]: saved };
       expect(tool.validator({ values }), key).toEqual([expect.objectContaining({ description: expect.stringContaining(`its ${key} ${JSON.stringify(saved)} isn't one it takes (it isn't a`) })]);
@@ -1426,7 +1429,16 @@ describe("registerTools", () => {
       expect(back.code).not.toContain("<ProductCard");
     }
     // Emptied in its editor, each is the prop not given (a link with a default is a link to nothing).
-    for (const values of [{ photo: { url: "", width: 0, height: 0 } }, { font: { label: "", value: "" } }, { href: { name: "web", values: { href: "", target: "_blank" } } }, { photo: "" }]) {
+    // What the builder keeps beside an emptied value (what it knew of the image, where the link opens) is the builder's.
+    for (const values of [
+      { photo: { url: "", width: 0, height: 0 } },
+      { photo: { url: "", autoWidth: true, maxWidth: "100%", filename: "a.png" } },
+      { photo: {} },
+      { font: { label: "", value: "" } },
+      { href: { name: "web", values: { href: "", target: "_blank" } } },
+      { href: { name: "web", values: { href: "", target: "_blank" }, attrs: { target: "_blank" } } },
+      { photo: "" },
+    ]) {
       expect(tool.validator({ values }), JSON.stringify(values)).toEqual([]);
     }
   });

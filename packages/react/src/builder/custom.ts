@@ -207,11 +207,15 @@ export interface Refused {
 /** Whether a part of a value the builder keeps holds nothing: none, or an empty text. */
 const blank = (value: unknown): boolean => value === undefined || value === null || value === "";
 
+/** Whether an object holds something besides a target: a part of a link that isn't where it opens. */
+const holdsMore = (part: unknown): boolean => Object.entries(obj(part)).some(([key, value]) => key !== "target" && !blank(value));
+
 /**
  * Whether a field's value is what the builder keeps for one its user emptied: nothing for its prop. That's its editor's
  * own shape with nothing in it (a link's `{ name, values: { href: "" } }`, an image's `{ url: "" }`, a font's
- * `{ value: "" }`), or an empty text. A value of another shape (a number for an image, a link's href that's `false`)
- * isn't: it's refused, and said, not read as the prop not given.
+ * `{ value: "" }`), or an empty text. A value of another shape (a number for an image, a link's href that's `false`, an
+ * image's `{ src }`, a link's `{ values: { url } }`) isn't: it's refused, and said, not read as the prop not given.
+ * What the builder keeps beside a value (an image's size, a link's target) doesn't make it another shape.
  */
 function emptied(spec: Spec, kept: unknown): boolean {
   if (kept === "") return true;
@@ -219,9 +223,13 @@ function emptied(spec: Spec, kept: unknown): boolean {
   const held = obj(kept);
   switch (spec.kind.editor) {
     case "link":
-      return webLink(kept) === null && ("url" in held ? blank(held.url) : blank(obj(held.values).href) && blank(obj(held.attrs).href));
+      // The builder's link holds what it links to in its values (a web link's href, an email link's address) or its
+      // attributes: emptied, nothing's there but where it opens.
+      return webLink(kept) === null && ("url" in held ? blank(held.url) : !holdsMore(held.values) && !holdsMore(held.attrs));
     case "image":
-      return blank(held.url);
+      // The builder's image editor keeps its URL in `url`, emptied too, beside what it knew of the image (its size, an
+      // upload's name): one without it is emptied only where it holds nothing at all.
+      return Object.hasOwn(held, "url") ? blank(held.url) : Object.values(held).every(blank);
     case "fontFamily":
       return held.value === "";
     default:
@@ -247,7 +255,7 @@ export function toolProps(definition: CustomDefinition<any>, values: Values, say
     if (given === undefined) {
       // One that holds something its field can't read as its kind (a link with a target or a class of its own) isn't
       // taken: read as nothing, the block would be drawn with the prop's default instead.
-      if (!emptied(spec, kept)) refuse({ key, kept, reason: spec.kind.editor === "link" && webLink(kept) === undefined ? "a link Elements draws is a URL, opened in the same tab or a new one, with no class, attributes or click handler of its own" : `it isn't a ${spec.kind.editor} Elements reads` });
+      if (!emptied(spec, kept)) refuse({ key, kept, reason: spec.kind.editor === "link" && webLink(kept) === undefined ? "a link Elements draws is a URL, opened in the same tab or a new one, with no class, attributes or click handler of its own" : `it isn't ${/^[aeiou]/.test(spec.kind.editor) ? "an" : "a"} ${spec.kind.editor} Elements reads` });
       else heard.forEach(say);
       continue;
     }
