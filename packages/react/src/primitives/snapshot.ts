@@ -11,6 +11,7 @@ import React from "react";
 import { checkDocument, ElementsError, Registry, type CustomDefinition, type Diagnostic, type Json } from "@hyper-elements/core";
 import { boundFields, collectNodes, SLOT_MARK, SNAPSHOT, withFields, type CollectedTemplate, type JsonNode, type SnapshotData } from "./collect";
 import { collectingPrimitives, recordPrimitive } from "./collect";
+import { FRAGMENT_LIMITS } from "./limits";
 
 // ─── Captures ───────────────────────────────────────────────────────────────
 
@@ -44,8 +45,10 @@ export interface FragmentCapture {
 /** The custom components a capture made in this process registered, held off its JSON, for a check by identity. */
 const DEFINITIONS = Symbol.for("hyper-elements.fragment.definitions");
 const NODE_KEYS = ["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "variant", "tokens", "theme", "children"];
-const MAX_DEPTH = 64;
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_DEPTH = FRAGMENT_LIMITS.depth;
+const MAX_BYTES = FRAGMENT_LIMITS.bytes;
+/** What a fragment deeper than its limit is told (the place is the diagnostic's path). */
+const TOO_DEEP = `A fragment is at most ${MAX_DEPTH} levels deep, counting its elements and the lists and objects in their values`;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -53,8 +56,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-/** A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. */
-function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0): Json | undefined {
+/**
+ * A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. With `deep`, a
+ * value nested past the limit is that code instead (a fragment's `fragment/too-deep`).
+ */
+function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, deep?: string): Json | undefined {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") {
     if (Number.isFinite(value)) return value;
@@ -62,17 +68,21 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0):
   else if (depth < MAX_DEPTH && Array.isArray(value)) {
     const out: Json[] = [];
     for (let i = 0; i < value.length; i++) {
-      const item = owned(value[i], `${path}[${i}]`, problems, depth + 1);
+      const item = owned(value[i], `${path}[${i}]`, problems, depth + 1, deep);
       out.push(item === undefined ? null : item);
     }
     return out;
   } else if (depth < MAX_DEPTH && isPlainObject(value)) {
     const out: { [key: string]: Json } = {};
     for (const key of Object.keys(value)) {
-      const item = owned(value[key], `${path}.${key}`, problems, depth + 1);
+      const item = owned(value[key], `${path}.${key}`, problems, depth + 1, deep);
       if (item !== undefined) out[key] = item;
     }
     return out;
+  }
+  if (deep && depth >= MAX_DEPTH && (Array.isArray(value) || isPlainObject(value))) {
+    problems.push({ code: deep, severity: "error", message: TOO_DEEP, path });
+    return undefined;
   }
   const what = typeof value === "function" ? "a function" : typeof value === "number" ? String(value) : typeof value === "object" ? `${depth >= MAX_DEPTH ? "nested past 64 levels" : `a ${(value as object).constructor?.name ?? "class"} instance`}` : `a ${typeof value}`;
   problems.push({ code: "jsx/value", severity: "error", message: `A value in a design is plain data (text, numbers, lists, objects), not ${what}`, path });
@@ -118,13 +128,17 @@ export function fragmentDefinitions(capture: FragmentCapture): readonly CustomDe
   return ((capture as unknown as Record<symbol, unknown>)[DEFINITIONS] as readonly CustomDefinition<any>[] | undefined) ?? [];
 }
 
-const fragmentError = (message: string): never => {
-  throw new ElementsError([{ code: "jsx/fragment", severity: "error", message, path: "fragment" }]);
+/** The top-level node a place in a fragment is in (`fragment[2]`): where a fragment too deep is said to be, not the whole way down. */
+const topOf = (path: string) => /^fragment\[\d+\]/.exec(path)?.[0] ?? "fragment";
+
+const fragmentError = (message: string, code = "jsx/fragment", path = "fragment"): never => {
+  throw new ElementsError([{ code, severity: "error", message, path }]);
 };
 
 /**
  * A capture that came from elsewhere (a file, another process) checked and read: its kind and version, every node's
- * keys, every value plain data, at most 64 levels deep and 8 MB. Throws an `ElementsError` (`jsx/fragment`).
+ * keys, every value plain data, at most 64 levels deep (`fragment/too-deep`) and 8 MiB (`fragment/too-large`). Throws an
+ * `ElementsError`: with those codes for the limits, `jsx/fragment` for the rest.
  */
 export function readFragment(json: unknown): FragmentCapture {
   let size = 0;
@@ -133,7 +147,7 @@ export function readFragment(json: unknown): FragmentCapture {
   } catch {
     fragmentError("A fragment is JSON");
   }
-  if (size > MAX_BYTES) fragmentError(`A fragment is at most 8 MB; this one is ${Math.ceil(size / 1024 / 1024)} MB`);
+  if (size > MAX_BYTES) fragmentError(`A fragment is at most ${MAX_BYTES} bytes (8 MiB) of JSON; this one is ${size}`, FRAGMENT_LIMITS.tooLarge);
   if (!isPlainObject(json) || json.kind !== "hyper-elements.fragment") fragmentError('A fragment is { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted }');
   const input = json as Record<string, unknown>;
   if (input.version !== 1) fragmentError(`This Elements reads fragments of version 1, not ${JSON.stringify(input.version)}`);
@@ -141,14 +155,14 @@ export function readFragment(json: unknown): FragmentCapture {
   const problems: Diagnostic[] = [];
   const node = (value: unknown, at: string, depth: number): CapturedNode | string => {
     if (typeof value === "string") return value;
-    if (depth > MAX_DEPTH) fragmentError(`A fragment is at most ${MAX_DEPTH} levels deep: ${at} is deeper`);
+    if (depth > MAX_DEPTH) fragmentError(TOO_DEEP, FRAGMENT_LIMITS.tooDeep, topOf(at));
     if (!isPlainObject(value) || typeof value.type !== "string") return fragmentError(`${at} is a node ({ type, …, children }) or text`);
     const extra = Object.keys(value).find((key) => !NODE_KEYS.includes(key));
     if (extra) fragmentError(`${at}.${extra} isn't part of a node (${NODE_KEYS.join(", ")})`);
     const out = { type: value.type, children: [] } as unknown as CapturedNode;
     for (const key of NODE_KEYS) {
       if (key === "type" || key === "children" || value[key] === undefined) continue;
-      const copy = owned(value[key], `${at}.${key}`, problems, depth);
+      const copy = owned(value[key], `${at}.${key}`, problems, depth, FRAGMENT_LIMITS.tooDeep);
       if (copy !== undefined) (out as unknown as Record<string, Json>)[key] = copy;
     }
     if (value.children !== undefined && !Array.isArray(value.children)) fragmentError(`${at}.children is a list`);
@@ -156,7 +170,9 @@ export function readFragment(json: unknown): FragmentCapture {
     return out;
   };
   const nodes = (input.nodes as unknown[]).map((child, i) => node(child, `fragment[${i}]`, 1));
-  if (problems.length) fragmentError(problems[0].message.replace(/^A value in a design/, `${problems[0].path}: a value in a fragment`));
+  const first = problems[0];
+  if (first?.code === FRAGMENT_LIMITS.tooDeep) fragmentError(first.message, first.code, topOf(first.path));
+  if (first) fragmentError(first.message.replace(/^A value in a design/, `${first.path}: a value in a fragment`));
   const diagnostics = (input.diagnostics as unknown[]).map((d) => {
     const copy = owned(d, "fragment.diagnostics", problems) as unknown as Diagnostic;
     if (!isPlainObject(copy) || typeof copy.code !== "string" || typeof copy.message !== "string" || !["error", "warning", "info"].includes(copy.severity as string)) fragmentError("A fragment's diagnostics each have a code, a severity and a message");
