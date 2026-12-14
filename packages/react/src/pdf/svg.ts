@@ -104,7 +104,12 @@ function item(drawn: Drawn, images?: SharedImages): string {
       return `<image x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" preserveAspectRatio="${aspectOf(drawn)}" href="${escape(drawn.src)}"/>`;
     }
     case "drawing": {
-      const shapes = drawn.shapes.map((shape) => `<${shape.kind}${Object.entries(shape.attributes).filter(([, value]) => value !== undefined).map(([name, value]) => ` ${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${escape(String(value))}"`).join("")}/>`).join("");
+      // A shape with its attributes; a group around what it holds.
+      const shape = ({ kind, attributes, children }: (typeof drawn.shapes)[number]): string => {
+        const open = `<${kind}${Object.entries(attributes).filter(([, value]) => value !== undefined).map(([name, value]) => ` ${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${escape(String(value))}"`).join("")}`;
+        return kind === "g" ? `${open}>${(children ?? []).map(shape).join("")}</g>` : `${open}/>`;
+      };
+      const shapes = drawn.shapes.map(shape).join("");
       return `<svg x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" viewBox="${escape(drawn.viewBox)}">${shapes}</svg>`;
     }
     case "words": {

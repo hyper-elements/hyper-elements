@@ -308,6 +308,26 @@ describe("renderPdf", () => {
     expect(Math.max(...xs), path).toBeLessThanOrEqual((box.x + box.width) * 0.75 + 0.01);
   });
 
+  it("draws an Svg's groups in a paginator's SVG with what they hold, under their transform, as the PDF does", async () => {
+    const design = (
+      <Document>
+        <Svg width={100} height={100}>
+          <G transform="translate(50 50)">
+            <G transform="rotate(90)">
+              <Rect width={40} height={20} style={{ fill: "#ff0000" }} />
+            </G>
+            <Circle cx={5} cy={5} r={5} style={{ fill: "#00ff00" }} />
+          </G>
+          <Rect width={10} height={10} transform="translate(85 5)" style={{ fill: "#0000ff" }} />
+        </Svg>
+      </Document>
+    );
+    const svg = (await createPaginator()).paginate(design, { svg: true }).svg![0]!;
+    const drawing = /<svg [^>]*viewBox="[^"]*">(.*?)<\/svg>/.exec(svg)![1];
+    // Each group around what it holds, nested as written; the shape after them outside both.
+    expect(drawing).toMatch(/^<g transform="translate\(50 50\)"><g transform="rotate\(90\)"><rect [^>]*fill="#ff0000"[^>]*\/><\/g><circle [^>]*fill="#00ff00"[^>]*\/><\/g><rect [^>]*transform="translate\(85 5\)"[^>]*\/>$/);
+  });
+
   it("writes each family in fontFaces() as a name only: a quote, a backslash, a line break or markup in it can't end its rule or its style", async () => {
     const src = new Uint8Array([0, 1, 0, 0]);
     const names = ["It's </style><img src=x onerror=alert(1)>", "Back\\", "Line\nbreak", 'Q"uote; } body { color: red'];
