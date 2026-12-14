@@ -7,6 +7,7 @@
  */
 import { assetParts, type Asset } from "../../kinds";
 import { h, NotOutlook, raw } from "../jsx";
+import { markBlock } from "../shared/block-map";
 import type { Component } from "./context";
 import { boxWidth, layerShape, phoneWidth, sized, VALIGN } from "./layout";
 import { bgcolor, ownBorders, pictureCell, Table } from "./markup";
@@ -29,7 +30,9 @@ export const Layer: Component = ({ node, style, mobile, fill, render }) => {
   return (
     <Table id={node.id} phone={phoneWidth(mobile.maxWidth ?? mobile.width)} width={box.width} style={{ maxWidth: box.maxWidth, borderCollapse: ownBorders(style, mobile) }}>
       <tr>
+        {markBlock(
         <td
+          id={base.id}
           background={picture.background}
           bgcolor={background}
           height={height}
@@ -59,7 +62,9 @@ export const Layer: Component = ({ node, style, mobile, fill, render }) => {
           )}
           {over && render(over, { fill: style.justifyItems === "stretch" && !sized(over) })}
           {picture.close}
-        </td>
+        </td>,
+        base
+        )}
       </tr>
     </Table>
   );

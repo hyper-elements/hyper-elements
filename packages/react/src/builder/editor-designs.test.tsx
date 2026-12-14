@@ -700,12 +700,17 @@ describe("a design's ids, where the editor writes them", () => {
     expect(read(design).report).toEqual(['rows[0].columns[0].contents[4]: its anchor "details" is on nothing that\'s written: left out, and links to it go nowhere']);
   });
 
-  it("says a body's own id is left out: a root has none", () => {
+  it("keeps a body's own id as its root's, and the one the builder numbers only where something refers to it", () => {
     const design = written();
     design.body.values._meta = { htmlID: "page", htmlClassNames: "u_body" };
-    expect(read(design).report).toEqual(['body: its id "page" isn\'t written: a root has no id in Elements: left out']);
+    expect(read(design).report).toEqual([]);
+    expect(read(design).root.id).toBe("page");
     design.body.values._meta.htmlID = "u_body";
     expect(read(design).report).toEqual([]);
+    expect(read(design).root.id).toBeUndefined();
+    // One a template doesn't take is changed into one it does.
+    design.body.values._meta.htmlID = "9 page";
+    expect(read(design).root.id).toBe("id-9-page");
   });
 });
 
@@ -778,5 +783,19 @@ describe("the report as data", () => {
         }
       }
     }
+  });
+});
+
+describe("the root's id", () => {
+  it("is the body's id in the builder's design, and read back from it", () => {
+    const design = toDesign(
+      <Email id="newsletter">
+        <Text>Hi</Text>
+      </Email>
+    );
+    expect(design.design.body.values._meta).toEqual({ htmlID: "newsletter", htmlClassNames: "u_body" });
+    expect(read(design.design).root.id).toBe("newsletter");
+    // None is the builder's own.
+    expect(toDesign(<Email><Text>Hi</Text></Email>).design.body.values._meta.htmlID).toBe("u_body");
   });
 });

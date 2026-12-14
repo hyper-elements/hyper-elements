@@ -105,6 +105,8 @@ export interface Body {
   fields: BodyFields;
   /** An Email's preview text, the builder's `preheaderText`. */
   previewText?: string;
+  /** The root's id, the body's `_meta.htmlID` (`u_body` where it has none). */
+  id?: string;
   values: Values;
   rows: Row[];
   headers?: Row[];
@@ -226,7 +228,7 @@ function bodyValues(body: Body): Values {
     else delete values.textDirection;
   }
   if (body.previewText !== undefined) values.preheaderText = body.previewText;
-  values._meta = { htmlID: "u_body", htmlClassNames: "u_body" };
+  values._meta = { htmlID: body.id ?? "u_body", htmlClassNames: "u_body" };
   return values;
 }
 

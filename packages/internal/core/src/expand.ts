@@ -138,6 +138,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
         responsive: !!under?.responsive,
         report: (diagnostic) => reported.push(diagnostic),
         theme: environment?.view() ?? {},
+        ...(node.id ? { id: node.id } : {}),
       });
     } catch (error) {
       d.error("custom/render", `${node.type} failed to render: ${error instanceof Error ? error.message : String(error)}`, path, node.id);
@@ -153,12 +154,17 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     const { node: expanded, diagnostics } = checkFragment(raw, { parent, root: under, idPrefix: node.id ?? null, taken, registry, path: `${path}(${node.type})`, environment });
     for (const diagnostic of diagnostics) d.list.push(diagnostic);
     if (!expanded) return undefined;
+    // Its id is on the outer box of what it renders, as written (the ids in it go after it): one the render gives that
+    // box is left out, said.
+    if (node.id && expanded.id !== node.id) {
+      if (expanded.id) d.add("id/dropped", "info", `The id "${expanded.id}" is left out: the outer box of what ${node.type} renders has the element's own id, "${node.id}"`, `${path}(${node.type}).id`, node.id);
+      expanded.id = node.id;
+    }
     collectIds(expanded);
     // The custom node's place in a Row and its visibility go onto what it renders; a built-in's (a Menu's, a
-    // Social's) id and phone styles too. A custom element's id is only what the ids in it go after.
+    // Social's) phone styles too.
     if (node.style?.flex !== undefined) expanded.style = { ...expanded.style, flex: node.style.flex };
     if (node.hidden) expanded.hidden = { ...expanded.hidden, ...node.hidden };
-    if (node.id && !expanded.id && !CUSTOM_TYPE.test(node.type)) expanded.id = node.id;
     // So does a built-in's field: a Menu bound to a template field is the Row it becomes.
     if (node.field && !expanded.field && !CUSTOM_TYPE.test(node.type)) expanded.field = node.field;
     for (const condition of CONDITIONS) {

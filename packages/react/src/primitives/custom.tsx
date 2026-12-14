@@ -176,6 +176,11 @@ export interface ElementSpec<P extends PropSpecs> {
 export interface RenderContext {
   /** The theme's tokens where the instance is, as values: `theme.colors.primary`. Empty without a theme. */
   readonly theme: ThemeValues;
+  /**
+   * The instance's id, where it has one. It goes on the outer box of what the render returns; the ids the render
+   * writes go after it (`card-inner`).
+   */
+  readonly id?: string;
 }
 
 /** A theme's tokens as values, by group. */
@@ -208,7 +213,7 @@ export function defineElement<const P extends PropSpecs>(spec: ElementSpec<P>): 
     props: spec.props,
     placement: spec.placement,
     expand(props, context) {
-      const { nodes, components, diagnostics } = collectNodes(render(props, { theme: ((context as { theme?: unknown }).theme ?? {}) as ThemeValues }));
+      const { nodes, components, diagnostics } = collectNodes(render(props, { theme: ((context as { theme?: unknown }).theme ?? {}) as ThemeValues, ...(typeof context.id === "string" ? { id: context.id } : {}) }));
       for (const used of components) context.register(used);
       // An error stops it; a warning or a note (a deprecated prop) is said at the instance's place.
       if (diagnostics.some((diagnostic) => diagnostic.severity === "error")) throw new Error(formatDiagnostics(diagnostics));

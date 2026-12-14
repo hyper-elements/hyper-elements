@@ -35,6 +35,11 @@ export interface ExpandContext {
   report(diagnostic: Diagnostic): void;
   /** The theme's tokens where the node is (its scopes' over the theme's), resolved: groups of values. */
   theme: Record<string, Json>;
+  /**
+   * The instance's id, where it has one: it goes on the outer box of what the instance renders, and the ids the
+   * render writes go after it (`card-inner`).
+   */
+  id?: string;
 }
 
 export interface CustomDefinition<P extends PropSpecs = PropSpecs> extends ComponentDefinition<P, typeof placementStyle> {

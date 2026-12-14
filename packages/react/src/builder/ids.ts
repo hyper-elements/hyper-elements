@@ -105,7 +105,8 @@ export interface DesignIds {
 export function designIds(design: Values, report: string[]): DesignIds {
   const body = obj(design.body);
   const arr = (value: unknown): unknown[] => (Array.isArray(value) ? Array.from(value) : []);
-  const items: Array<[string, Values]> = [];
+  // The body's id is the root's.
+  const items: Array<[string, Values]> = [["body", obj(body.values)]];
   for (const part of ["headers", "rows", "footers"]) {
     arr(body[part]).forEach((row, r) => {
       items.push([`${part}[${r}]`, obj(obj(row).values)]);
@@ -180,8 +181,6 @@ export function designIds(design: Values, report: string[]): DesignIds {
       note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
     }
   }
-  const bodyId = text(obj(obj(body.values)._meta).htmlID);
-  if (bodyId && (!NUMBERED.test(bodyId) || referred.has(bodyId))) report.push(`body: its id ${JSON.stringify(bodyId)} isn't written: a root has no id in Elements: left out`);
   const unheld = (root: Node) => {
     const held = new Set<string>();
     const collect = (node: Node) => {

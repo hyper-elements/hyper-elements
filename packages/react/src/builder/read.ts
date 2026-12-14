@@ -81,7 +81,9 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   if (webFonts.length) report.push(`body: ${webFonts.join(", ")}: web fonts the builder loads from a stylesheet, which a root doesn't take (its fonts are font files): left out, so text shows in the next font of its stack`);
   const tags = [...new Set(wordsIn(all, 12).flatMap((text) => [...text.matchAll(/\[\[\s*[\w.-]+\s*\]\]/g)].map((match) => match[0])))];
   if (tags.length) note(report, "body", `${tags.join(", ")}: design tags are filled in by the builder, from what it's given: written as they are`, "builder/written-otherwise");
-  const read = { ...root, children };
+  // The body's id is the root's, which it writes on the email's or page's own box.
+  const id = ids.of(obj(body.values));
+  const read = { ...(id ? { id } : {}), ...root, children };
   ids.unheld(read);
   return withRenamedLinks(read, ids.renamed);
 }

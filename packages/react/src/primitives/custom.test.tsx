@@ -93,8 +93,8 @@ describe("component()", () => {
     expect(body).toContain("background-color:#f00");
     expect(body).toContain("background-color:#0879a1");
     expect(text).toContain("NEW ARRIVALS");
-    // An id only where one is written: "boot" on the second card is the instance's, not written into its render.
-    expect(body).not.toMatch(/ id="/);
+    // An id only where one is written: "boot", the second card's own, on the outer box of what it renders.
+    expect([...body.matchAll(/ id="([^"]+)"/g)].map((match) => match[1])).toEqual(["boot"]);
   });
 
   it("works among the template's own components, hooks and context", () => {

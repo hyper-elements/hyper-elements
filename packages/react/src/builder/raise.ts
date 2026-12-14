@@ -475,16 +475,18 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   };
   // Its title, the builder's accessibility title (which its export writes as the page's <title>).
   const title = typeof root.props?.title === "string" && root.props.title ? { accessibilityTitle: root.props.title } : {};
+  // Its id, the body's.
+  const id = root.id ? { id: root.id } : {};
   // A Document's margin: the builder has one for every side (design.ts), the template's sides kept where they differ.
   const margin = root.type === "Document" ? { margin: cssSides((root.props?.margin as Sides | undefined) ?? DOCUMENT_MARGIN) } : {};
   // No background is none (the builder's own default is a grey).
   const bodyHidden = { ...hiddenOf("body", root, ["props.margin"]), ...margin, ...title, backgroundColor: (style.backgroundColor as string | undefined) ?? "" };
   if (root.type === "Document") {
     const paper = { documentSize: (root.props?.size as string | undefined) ?? "A4", documentOrientation: (root.props?.orientation as string | undefined) ?? "portrait" };
-    return { body: { root: root.type, fields: { ...common, ...paper }, values: bodyHidden, rows: body, headers, footers }, report };
+    return { body: { root: root.type, fields: { ...common, ...paper }, ...id, values: bodyHidden, rows: body, headers, footers }, report };
   }
   const previewText = root.type === "Email" && root.props?.previewText ? { previewText: String(root.props.previewText) } : {};
-  return { body: { root: root.type, fields: common, ...previewText, values: bodyHidden, rows: body }, report };
+  return { body: { root: root.type, fields: common, ...previewText, ...id, values: bodyHidden, rows: body }, report };
 }
 
 /** How many rows of the builder's children make (a Grid's rows each, runs of blocks one). */

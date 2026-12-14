@@ -125,8 +125,13 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
   };
 }
 
-/** What writes no element of its own, so has no place in the block map: a line break, and a merge tag (its markup is the template's). */
-const UNMAPPED = new Set(["LineBreak", "MergeTag"]);
+/**
+ * What writes no element of its own, so has no place in the block map: a line break; a merge tag (its markup is the
+ * template's), but where it has an id, the span that has it.
+ */
+const unmapped = (node: ResolvedNode) => node.type === "LineBreak" || (node.type === "MergeTag" && !node.id);
+/** What marks its own block, on the element its id is on: a Section's cell, not its row. */
+const MARKS_ITSELF = new Set(["Section"]);
 
 function write(node: ResolvedNode, place: Place, options: EmailOptions & PartOptions): Html {
   if (place.inline) {
@@ -134,11 +139,12 @@ function write(node: ResolvedNode, place: Place, options: EmailOptions & PartOpt
     const component = INLINES[node.type];
     if (!component) throw new Error(`[Elements] The email exporter can't render a ${node.type} inside text`);
     const html = component(propsOf(node, place, options));
-    return UNMAPPED.has(node.type) ? html : markBlock(html, node);
+    return unmapped(node) ? html : markBlock(html, node);
   }
   const component = BLOCKS[node.type];
   if (!component) throw new Error(`[Elements] The email exporter can't render a ${node.type} here (in a ${place.parent.type})`);
-  return markBlock(component(propsOf(node, place, options)), node);
+  const html = component(propsOf(node, place, options));
+  return MARKS_ITSELF.has(node.type) ? html : markBlock(html, node);
 }
 
 export interface EmailHtml {
@@ -167,20 +173,27 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const d = new Diagnostics();
   const fonts = fontFaces(root, { swap: false });
   const width = emailWidth(root);
-  const write = (marks: BlockMarks | null) => {
-    const sheet = new Stylesheet(options.classPrefix);
-    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, rtl: false }, options)), root))));
-    return { sheet, markup };
-  };
-  // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.
-  const { written, found } = writeMarked(options.blockMap, write, "email");
-  const { sheet, markup: email } = written;
-
   const background = root.style.backgroundColor as string | undefined;
   const lang = root.props.lang as string | undefined;
   const dir = root.props.dir as string | undefined;
   const title = typeof root.props.title === "string" ? root.props.title : undefined;
   const preview = typeof root.props.previewText === "string" && root.props.previewText ? root.props.previewText : undefined;
+  // Gmail drops <html>'s attributes and <body>: the root's id, language, direction and background are kept on the
+  // email's own box too, which is the root's block. A word too long for its line (a long link) breaks onto the next
+  // rather than widening the email past a phone's screen: in a table cell too, whose width its longest word would set
+  // (word-break: break-word, as legacy's cells have it).
+  const opening = `<div${attrs({ id: root.id, role: "article", "aria-roledescription": "email", "aria-label": title, lang, dir })}${styleAttr([["background-color", background], ["overflow-wrap", "break-word"], ["word-break", "break-word"]])}>`;
+
+  const write = (marks: BlockMarks | null) => {
+    const sheet = new Stylesheet(options.classPrefix);
+    const markup = withStylesheet(sheet, () =>
+      withBlockMarks(marks, () => String(markBlock(raw(`${opening}${String(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, rtl: false }, options)))}</div>`), root)))
+    );
+    return { sheet, markup };
+  };
+  // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.
+  const { written, found } = writeMarked(options.blockMap, write, "email");
+  const { sheet, markup: email } = written;
 
   const resets =
     "table,td{mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse}img{-ms-interpolation-mode:bicubic}a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}";
@@ -208,11 +221,7 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const preheader = preview
     ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all" aria-hidden="true" data-skip-in-text="true">${escapeText(preview)}${"&#847;&zwnj;&nbsp;".repeat(30)}</div>`
     : "";
-  // Gmail drops <html>'s attributes and <body>: the language, direction and background are kept on the email too. A word
-  // too long for its line (a long link) breaks onto the next rather than widening the email past a phone's screen: in a
-  // table cell too, whose width its longest word would set (word-break: break-word, as legacy's cells have it).
-  const opening = `<div${attrs({ role: "article", "aria-roledescription": "email", "aria-label": title, lang, dir })}${styleAttr([["background-color", background], ["overflow-wrap", "break-word"], ["word-break", "break-word"]])}>`;
-  const body = `${preheader}${opening}${email}</div>`;
+  const body = `${preheader}${email}`;
   const bodyDeclarations: Array<[string, string | undefined]> = [
     ["margin", "0"],
     ["padding", "0"],
@@ -225,5 +234,5 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
     `<head>${head}</head><body${styleAttr(bodyDeclarations)}>`;
   const html = `${shell}${body}</body></html>`;
 
-  return { html, head, body, bodyStyle, stylesheet, diagnostics: d.list, ...(found ? { blocks: blockMapOf(resolved, found, email, utf8Bytes(shell + preheader + opening)) } : {}) };
+  return { html, head, body, bodyStyle, stylesheet, diagnostics: d.list, ...(found ? { blocks: blockMapOf(resolved, found, email, utf8Bytes(shell + preheader)) } : {}) };
 }
