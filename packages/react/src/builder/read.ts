@@ -43,15 +43,15 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   // A design made in the builder with no mode given is an Email, or a Document where it has a document's parts.
   const breaks = rows.some((row) => arr(obj(row).columns).some((column) => arr(obj(column).contents).some((content) => obj(content).type === "page_break")));
   const mode: DisplayMode = displayMode && Object.hasOwn(ROOTS, displayMode) ? displayMode : headers.length || footers.length || breaks ? "document" : "email";
-  const root = rootOf(mode, values, (message, code) => note(report, "body", message, code));
-  sayUnread("body", obj(body.values), undefined, (message) => report.push(`body: ${message}`));
+  const root = rootOf(mode, values, (message, code, field) => note(report, "body", message, code, field));
+  sayUnread("body", obj(body.values), undefined, (message, code, field) => note(report, "body", message, code, field));
   const context = (where: string): Context => ({
     inherited: { color: (root.style?.color as string | undefined) ?? "#000000", fontFamily: (root.style?.fontFamily as string | undefined) ?? "Arial, Helvetica, sans-serif", fontWeight: (root.style?.fontWeight as number | undefined) ?? 400 },
     mode,
     dir: (root.props?.dir as string | undefined) ?? "ltr",
     safe: (html) => (toSafeHtml ? toSafeHtml(html) : html),
     document: mode === "document",
-    say: (message, code) => note(report, where, message, code),
+    say: (message, code, field) => note(report, where, message, code, field),
     id: ids.of,
   });
   const children: Child[] = [];
@@ -96,12 +96,12 @@ function rootOf(mode: DisplayMode, values: Values, say: Context["say"]): Node {
   if (mode === "email" || mode === "web") {
     const width = px(values.contentWidth);
     props.width = width !== undefined && width !== (mode === "email" ? 600 : 1200) && width >= 200 ? width : undefined;
-    if (width !== undefined && width < 200) say(`a content width of ${width}px is narrower than a root's least, 200px: left out`);
+    if (width !== undefined && width < 200) say(`a content width of ${width}px is narrower than a root's least, 200px: left out`, undefined, "contentWidth");
   }
   if (mode === "email" && typeof values.preheaderText === "string" && values.preheaderText.trim()) props.previewText = values.preheaderText;
   // The builder's accessibility title, which its export writes as the page's <title>.
   if (typeof values.accessibilityTitle === "string" && values.accessibilityTitle.trim()) props.title = values.accessibilityTitle;
-  if (mode === "email" && typeof values.preheaderText === "string" && serviceTag(values.preheaderText)) say("its preview text has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in", "builder/written-otherwise");
+  if (mode === "email" && typeof values.preheaderText === "string" && serviceTag(values.preheaderText)) say("its preview text has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in", "builder/written-otherwise", "preheaderText");
   if (["ltr", "rtl", "auto"].includes(values.textDirection)) props.dir = values.textDirection;
   if (mode === "document") {
     if (SIZES.has(values.documentSize) && values.documentSize !== "A4") props.size = values.documentSize;

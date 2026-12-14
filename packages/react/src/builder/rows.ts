@@ -75,7 +75,8 @@ function phoneOf(columnValues: Values): Record<string, Json> {
 
 /** A column as a Column: its id, its share, its box and padding, its phone values and hiding. */
 function columnOf(columnValues: Values, children: Node[], share: string | undefined, say: (message: string) => void, id: string | undefined): Node {
-  const hidden = readHidden("column", "Column", columnValues, say);
+  // Said at its row's path, where a key of the column's values would name the row's: so with no field.
+  const hidden = readHidden("column", "Column", columnValues, (message) => say(message));
   const phone = { ...phoneOf(columnValues), ...hidden.mobile };
   const radius = readRadius(columnValues.borderRadius);
   if (radius === undefined && columnValues.borderRadius) say(`a column's border radius ${JSON.stringify(columnValues.borderRadius)} isn't one Elements draws: left out`);

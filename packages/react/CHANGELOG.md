@@ -64,7 +64,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
   (`builder/left-out`, `builder/block-left-out`, `builder/link-unset`, `builder/written-otherwise` or
   `builder/markup`), its `path` in the design or in the element read, the `id` of the row, column or tool it's about,
-  and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`.
+  and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`. A line
+  about one value has its `field`, the value's name where the design holds it: a key of the tool's or row's values
+  (`letterSpacing`, `_override.mobile.letterSpacing` for its value on phones), the CSS property where it's one style in
+  a text (`text-shadow`), or, in the element read, the node's part and name (`style.letterSpacing`, `props.href`). Two
+  values of one block are two issues with the same code and path and fields of their own.
 - A tab is a tab character, a run in the code format is its words, and a line break last in a paragraph, heading or
   list item is an empty line, as the editor's export draws them. Before, the tab or the code run made the tool an
   `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item

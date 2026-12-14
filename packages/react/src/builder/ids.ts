@@ -4,6 +4,9 @@ import type { Values } from "./read-values";
 import { obj } from "./reading";
 import { note } from "./report";
 
+/** Where an item's id and its anchor are in its values: what a line about one says is its field. */
+const FIELD = { id: "_meta.htmlID", anchor: "anchor" } as const;
+
 export function uniqueIds(root: Node): Node {
   const taken = new Set<string>();
   const collect = (node: Node) => {
@@ -162,7 +165,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     return (id === undefined ? undefined : valid(id)) ?? (name === undefined ? undefined : valid(name));
   };
   /** Each item's id in the template: where it is, whether it's its anchor, and the id. */
-  const given: Array<[string, string, string]> = [];
+  const given: Array<[string, "id" | "anchor", string]> = [];
   for (const [where, values] of items) {
     const id = own(values);
     const name = anchor(values);
@@ -172,13 +175,13 @@ export function designIds(design: Values, report: string[]): DesignIds {
     for (const [what, given] of [["id", id], ["anchor", kept ? undefined : name]] as const) {
       if (given === undefined || VALID.test(given)) continue;
       const made = valid(given);
-      if (made) note(report, where, `its ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise");
-      else report.push(`${where}: its ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`);
+      if (made) note(report, where, `its ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise", FIELD[what]);
+      else note(report, where, `its ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`, undefined, FIELD[what]);
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
     if (name && kept && name !== kept) {
       if (!owned.has(name)) renamed.set(name, kept);
-      note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
+      note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise", FIELD.anchor);
     }
   }
   const unheld = (root: Node) => {
@@ -188,7 +191,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
       for (const child of node.children ?? []) if (typeof child !== "string") collect(child);
     };
     collect(root);
-    for (const [where, what, id] of given) if (!held.has(id)) report.push(`${where}: its ${what} ${JSON.stringify(id)} is on nothing that's written: left out, and links to it go nowhere`);
+    for (const [where, what, id] of given) if (!held.has(id)) note(report, where, `its ${what} ${JSON.stringify(id)} is on nothing that's written: left out, and links to it go nowhere`, undefined, FIELD[what]);
   };
   return { of, renamed, unheld };
 }

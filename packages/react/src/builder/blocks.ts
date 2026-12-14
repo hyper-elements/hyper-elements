@@ -7,7 +7,7 @@
  */
 import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type Node } from "@hyper-elements/core";
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
-import { parseRuns } from "./read-runs";
+import { oneStyle, parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
 import { color, fontWeight, font, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
@@ -26,9 +26,9 @@ export type { Context, Slot };
  * where it opens somewhere other than its own window, the URL alone otherwise. None where it has no URL; where it holds what a link here
  * can't (a class, attributes of its own, a click handler, another target), that's said and it's left out.
  */
-function link(value: unknown, say: (message: string) => void, what = "its link"): Json | undefined {
+function link(value: unknown, say: Context["say"], field: string, what = "its link"): Json | undefined {
   const read = webLink(value);
-  if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`);
+  if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`, undefined, field);
   if (!read) return undefined;
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
   const given = obj(value);
@@ -46,10 +46,10 @@ function button(values: Values, context: Context): Node[] {
   const phone = obj(obj(values._override).mobile);
   // Its width on phones: a width of its own; its own size there where it has a width on desktop can't be.
   const phoneWidth = sizeOf(phone.size);
-  if (phone.size !== undefined && phoneWidth === undefined && width !== undefined && obj(phone.size).autoWidth !== false) context.say("its own size on phones, beside a width on desktop, isn't one Elements' Button takes: left out");
+  if (phone.size !== undefined && phoneWidth === undefined && width !== undefined && obj(phone.size).autoWidth !== false) context.say("its own size on phones, beside a width on desktop, isn't one Elements' Button takes: left out", undefined, "_override.mobile.size");
   // Its alignment on phones places the button (today's writers' `.v-text-align`), which a Column's can't on phones.
   const phoneAlign = str(phone.textAlign);
-  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) places the button there, which Elements can't: left out`);
+  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) places the button there, which Elements can't: left out`, undefined, "_override.mobile.textAlign");
   const style = defined({
     ...textStyle({ ...values, textAlign: undefined, color: undefined }, defaults, context),
     color: unless(base.color, defaults.color),
@@ -61,14 +61,14 @@ function button(values: Values, context: Context): Node[] {
     ...hidden.style,
   });
   const hover = defined({ color: unless(color(colors.hoverColor), base.color), backgroundColor: unless(color(colors.hoverBackgroundColor), base.backgroundColor) });
-  const href = link(values.href, context.say);
-  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset");
+  const href = link(values.href, context.say, "href");
+  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset", "href");
   const rich = richText(values, "button", str(values.textDirection) ?? context.dir);
   sayRichText(rich, context.say);
   const labelHtml = context.safe(rich.html);
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
-  if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`);
+  if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`, undefined, oneStyle(label.left));
   tagged(rich.html, "its label", context.say);
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
@@ -103,10 +103,10 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
   const phone = obj(obj(obj(values._override).mobile).src);
   const mobile = defined({ ...(Object.keys(phone).length ? imageWidth({ ...src, ...phone }) : {}), ...hidden.mobile });
   const phoneAlign = str(obj(obj(values._override).mobile).textAlign);
-  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements can place it in there: left out`);
+  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements can place it in there: left out`, undefined, "_override.mobile.textAlign");
   const alt = str(values.altText) ?? "";
   const node = make("Image", { props: defined({ src: asset, ...(alt ? { alt } : {}), ...hidden.props }), style, mobile });
-  const href = link(values.action, context.say);
+  const href = link(values.action, context.say, "action");
   const linked = href ? make("Link", { props: { href }, children: [node] }) : node;
   const withId = context.id(values) ? { ...linked, id: context.id(values) } : linked;
   return [placed(withId, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
@@ -155,7 +155,7 @@ function divider(values: Values, context: Context): Node[] {
 function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
-  const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
+  const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `menu.items[${i}].link`, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
   if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set", "builder/link-unset");
   for (const item of items) tagged(item.text, "a menu item's text", context.say);
   const size = px(values.fontSize ?? "14px");
@@ -185,7 +185,7 @@ function social(values: Values, context: Context): Node[] {
     return [];
   }
   const iconType = obj(values.icons).iconType;
-  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`, "builder/written-otherwise");
+  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`, "builder/written-otherwise", "icons.iconType");
   const props = defined({ icons: icons.map((icon) => ({ name: String(icon.name), href: str(icon.url) ? String(icon.url) : { href: "" } })) as Json, iconType: iconType === "rounded" || iconType === "squared" ? iconType : undefined, size: unless(px(values.iconSize), 32), ...hidden.props });
   const style = defined({ gap: unless(px(values.spacing), defaults.gap), justifyContent: unless(alignOf(values.align ?? "center"), defaults.justifyContent), ...hidden.style });
   const node = make("Social", { id: context.id(values), props, style, mobile: hidden.mobile });
@@ -209,9 +209,9 @@ function video(values: Values, context: Context): Node[] {
 }
 
 /** A radius the builder holds; one Elements doesn't draw is said, and left out. */
-function radiusOf(value: unknown, say: (message: string) => void): Json | undefined {
+function radiusOf(value: unknown, say: Context["say"]): Json | undefined {
   const read = readRadius(value);
-  if (read === undefined && value !== undefined && value !== "") say(`its border radius ${JSON.stringify(value)} isn't one Elements draws: left out`);
+  if (read === undefined && value !== undefined && value !== "") say(`its border radius ${JSON.stringify(value)} isn't one Elements draws: left out`, undefined, "borderRadius");
   return read;
 }
 

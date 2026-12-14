@@ -1,6 +1,6 @@
 /**
- * fromDesign()'s report as data, beside its lines as text: each line's code, where it is, and the id of what it's
- * about. `issues[i]` is `report[i]`: `report[i]` is its path, ": " and its message (its message alone where it's about
+ * fromDesign()'s report as data, beside its lines as text: each line's code, where it is, the id of what it's about,
+ * and the value it's about where it's about one. `issues[i]` is `report[i]`: `report[i]` is its path, ": " and its message (its message alone where it's about
  * the whole design).
  */
 import type { Child, Node } from "@hyper-elements/core";
@@ -33,19 +33,36 @@ export interface ReportIssue {
    * the id its HTML has); in the element, the node's (`id`).
    */
   id?: string;
+  /**
+   * The value it's about, where it's about one, as what `path` points at holds it: in the design, a key of the row's,
+   * column's or tool's `values` (`letterSpacing`, `_override.mobile.letterSpacing` for its value on phones,
+   * `menu.items[0].link`); in a text's style, the CSS property (`text-shadow`); in the element, the node's part and
+   * name (`style.letterSpacing`, `props.href`, `id`). Two values of one block are two issues with the same code and path
+   * and fields of their own. None where a line is about a whole block, several values, or the whole design.
+   */
+  field?: string;
   message: string;
 }
 
+/** Says a line of the report: its message, and the code and value it's about where it has them. */
+export type Say = (message: string, code?: ReportCode, field?: string) => void;
+
 /** Each report's codes, by line, where a line has one of its own. */
 const CODES = new WeakMap<string[], Map<number, ReportCode>>();
+/** Each report's fields, by line, where a line is about one value. */
+const FIELDS = new WeakMap<string[], Map<number, string>>();
 
-/** Says a line in the report, with its code where it has one of its own. */
-export function note(report: string[], path: string, message: string, code?: ReportCode): void {
-  if (code && code !== "builder/left-out") {
-    const codes = CODES.get(report) ?? new Map<number, ReportCode>();
-    CODES.set(report, codes);
-    codes.set(report.length, code);
-  }
+/** Keeps a value for the report's next line. */
+function keep<T>(store: WeakMap<string[], Map<number, T>>, report: string[], value: T): void {
+  const values = store.get(report) ?? new Map<number, T>();
+  store.set(report, values);
+  values.set(report.length, value);
+}
+
+/** Says a line in the report, with its code where it has one of its own, and the value it's about where it's one. */
+export function note(report: string[], path: string, message: string, code?: ReportCode, field?: string): void {
+  if (code && code !== "builder/left-out") keep(CODES, report, code);
+  if (field) keep(FIELDS, report, field);
   report.push(path ? `${path}: ${message}` : message);
 }
 
@@ -59,10 +76,12 @@ const STEP = /\[(\d+)\]|\.?([A-Za-z_$][\w$]*)/g;
  */
 export function issuesOf(report: readonly string[], design: unknown, element: (line: number) => Node | undefined): ReportIssue[] {
   const codes = CODES.get(report as string[]);
+  const fields = FIELDS.get(report as string[]);
   return report.map((line, i) => {
     const path = PATH.exec(line)?.[1] ?? "";
     const id = path.startsWith("root") ? nodeId(path, element(i)) : path ? designId(path, design) : undefined;
-    return { code: codes?.get(i) ?? "builder/left-out", path, ...(id ? { id } : {}), message: path ? line.slice(path.length + 2) : line };
+    const field = fields?.get(i);
+    return { code: codes?.get(i) ?? "builder/left-out", path, ...(id ? { id } : {}), ...(field ? { field } : {}), message: path ? line.slice(path.length + 2) : line };
   });
 }
 
