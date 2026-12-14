@@ -223,7 +223,7 @@ on a bound node also names its `field`. Errors make a design invalid; warnings a
 
 | Code | What triggers it |
 |------|------------------|
-| `template/slot-element` | Content uses an element the slot doesn't allow, a root, an `Html` block, or its own definition of a custom element |
+| `template/slot-element` | Content uses an element the slot doesn't allow, a root (but a `Canvas` in an Email), an `Html` block, or its own definition of a custom element |
 | `template/slot-style` | A style or a brand value the slot's `styles` doesn't take: a literal under `"theme"`, any style under `"none"` |
 | `template/slot-tokens` | Content sets `tokens` or `theme` |
 | `template/slot-attrs` | Content sets `attrs` |

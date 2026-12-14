@@ -19,10 +19,14 @@ const only = (style: Record<string, Json> | undefined, keys: readonly string[]) 
   return Object.keys(out).length ? out : undefined;
 };
 
-/** A Grid as the Column of Rows it is: its children `columns` to a Row, each in a cell of equal width (the last Row's empty cells too). */
-function arrangeGrid(node: Node): Node {
+/**
+ * A Grid as the Column of Rows it is: its children `columns` to a Row, each in a cell of equal width (the last Row's
+ * empty cells too). Under a root with no phone width (a Canvas), nothing is added for phones.
+ */
+function arrangeGrid(node: Node, { responsive }: { responsive: boolean } = { responsive: true }): Node {
   const columns = Math.max(1, Math.floor(Number(node.props?.columns ?? 2)));
   const stackOnMobile = node.props?.stackOnMobile !== false;
+  const phones = responsive ? node.mobile : undefined;
   const style = node.style ?? {};
   const gap = style.gap;
   const rowGap = style.rowGap ?? gap;
@@ -32,8 +36,8 @@ function arrangeGrid(node: Node): Node {
     const cells: Node[] = children.slice(start, start + columns).map((child) => ({ type: "Column", children: [child] }));
     // The last Row's empty cells keep its cells as wide as the others; on phones, where the cells stack, they're not
     // drawn (where they stay side by side, they are: the cells keep their widths there too).
-    while (cells.length < columns) cells.push({ type: "Column", ...(stackOnMobile ? { hidden: { mobile: true } } : {}), children: [] });
-    const mobileGap = node.mobile?.gap;
+    while (cells.length < columns) cells.push({ type: "Column", ...(stackOnMobile && responsive ? { hidden: { mobile: true } } : {}), children: [] });
+    const mobileGap = phones?.gap;
     rows.push({
       type: "Row",
       props: { stackOnMobile },
@@ -43,11 +47,11 @@ function arrangeGrid(node: Node): Node {
     });
   }
   const box = only(style, BOX);
-  const mobileBox = only(node.mobile, BOX);
+  const mobileBox = only(phones, BOX);
   // On phones, where the children stack one under another, the gap is between every two of them, across a row's end
   // too: the rows are its gap apart there, not rowGap.
-  const phoneGap = node.mobile?.gap ?? gap ?? 0;
-  const mobileRowGap = stackOnMobile ? (phoneGap !== (rowGap ?? 0) ? phoneGap : undefined) : (node.mobile?.rowGap ?? node.mobile?.gap);
+  const phoneGap = phones?.gap ?? gap ?? 0;
+  const mobileRowGap = !responsive ? undefined : stackOnMobile ? (phoneGap !== (rowGap ?? 0) ? phoneGap : undefined) : (phones?.rowGap ?? phones?.gap);
   return {
     type: "Column",
     ...(node.id ? { id: node.id } : {}),

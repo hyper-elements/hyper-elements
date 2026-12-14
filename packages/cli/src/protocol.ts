@@ -93,6 +93,11 @@ export interface ChildOptions {
   refreshSince?: number;
   /** render: nothing is fetched; an http(s) source not in the cache fails the template. */
   offline?: boolean;
+  /**
+   * render, check, dev: the URL an Email's pictures (each Canvas in it, and Svg on its own) are linked under
+   * (`--assets-url`; dev's own server's). preview links them beside its files.
+   */
+  assetsUrl?: string;
   /** preview: renderInEmailClients()'s `dark` and `fonts`. */
   dark?: boolean;
   fonts?: "url" | "inline";
@@ -169,6 +174,12 @@ export interface TemplateLayout {
   review?: unknown[];
 }
 
+/** One of an Email's pictures, drawn: its file's name (`<hash>-2x.png`) and its bytes, base64. */
+export interface PictureFile {
+  name: string;
+  data: string;
+}
+
 /** One preview file from renderInEmailClients(), for the parent to write. */
 export interface PreviewFile {
   id: string;
@@ -195,6 +206,8 @@ export interface ResultMessage {
   binary?: string[];
   /** `preview`: the files renderInEmailClients() made. */
   previews?: PreviewFile[];
+  /** render, preview, dev: an Email's pictures, for the parent to write (render: in --assets-dir; preview: beside the previews). */
+  pictures?: PictureFile[];
   /** `inspect`: inspect()'s result, as it is. */
   inspection?: unknown;
   /** `describe`: describeElements()'s or describeElement()'s result, as it is (an older Elements' given in that shape). */

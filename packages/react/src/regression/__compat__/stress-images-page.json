@@ -360,7 +360,7 @@
            "src": {
             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAQ0lEQVR42u3PMREAMAgDQMxgov4XVFET2fhc5tyn5nWkG0oBAQEBAQEBAQEBAQEdA6WGUseAgICAgICAgICAgICOgT41J6eP4K9UuAAAAABJRU5ErkJggg==",
             "autoWidth": false,
-            "maxWidth": "8.96%"
+            "maxWidth": "100%"
            },
            "textAlign": "center",
            "altText": "Signal flag U, red and white checks: no size given, shown at 48 px",

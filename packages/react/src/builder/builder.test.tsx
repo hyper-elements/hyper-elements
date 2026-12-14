@@ -1,10 +1,12 @@
 /** toDesign(): a template as the builder's design JSON, every block a tool where one shows it, and what it can't hold said. */
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { Button, Canvas, Column, component, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, Row, Span, Section, Svg, Table, TableCell, TableRow } from "../primitives";
+import { Button, Canvas, Column, component, defineElement, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, Row, Span, Section, Svg, Table, TableCell, TableRow } from "../primitives";
 import { airbnb, stripe } from "../primitives/testing/codemod-examples";
 import { collectTemplate } from "../primitives/collect";
+import { ZERO } from "./columns";
 import { faceWeights } from "./fonts";
+import { lockedHtml } from "./locked";
 import { withParagraphMargin } from "./text";
 import { fromDesign, toDesign } from "./index";
 import { textJsonHtml } from "./text-json";
@@ -82,6 +84,341 @@ describe("toDesign", () => {
     expect(String(contents[2].values.html)).toContain("<svg");
     expect(String(contents[4].values.html)).toContain("Mine");
     expect(report.filter((line) => line.includes("it's an HTML block")).map((line) => line.split(":")[0])).toEqual(["root.children[1]", "root.children[2]", "root.children[3].children[0].children[0]", "root.children[4]"]);
+  });
+
+  describe("an Email's pictures", () => {
+    // A drawer never called: toDesign() names each picture's file, render() draws it.
+    const draw = { key: "k", suffix: "2x", extension: "png" as const, contentType: "image/png" as const, draw: async () => ({ bytes: Uint8Array.of(1), diagnostics: [] }) };
+    const assets = { baseUrl: "https://cdn.example.com/email/", draw };
+    const launch = (
+      <Email>
+        <Text>Tonight</Text>
+        <Link href="https://example.com/launch">
+          <Canvas width={300} height={100} alt="Launch night" style={{ backgroundColor: "#1e1b4b" }}>
+            <Text>Launch night</Text>
+          </Canvas>
+        </Link>
+        <Svg width={40} height={20} title="The moon">
+          <Rect width={40} height={20} style={{ fill: "#1e1b4b" }} />
+        </Svg>
+      </Email>
+    );
+
+    it("go to the builder as images of the files render() returns, at their size, linked where they're in a Link", async () => {
+      const { design, report } = toDesign(launch, { assets });
+      const { files, html } = await (await import("../primitives")).render(launch, { assets });
+      const images = blocks(design).filter((content) => content.type === "image");
+      // The same files: the builder's images link to what render() wrote and returned.
+      expect(images.map((image) => (image.values.src as { url: string }).url)).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+      for (const file of files!) expect(html).toContain(`${assets.baseUrl}${file.name}`);
+      expect(images.map((image) => [(image.values.src as { width: number }).width, (image.values.src as { height: number }).height, image.values.altText])).toEqual([
+        [300, 100, "Launch night"],
+        [40, 20, "The moon"],
+      ]);
+      expect((images[0]!.values.action as { values: { href: string } }).values.href).toBe("https://example.com/launch");
+      expect(report.filter((line) => line.includes("is a picture")).map((line) => line.split(":")[0])).toEqual(["root.children[1].children[0]", "root.children[2]"]);
+    });
+
+    it("are sized as a share of the column the builder puts them in", () => {
+      const badge = (fill: string) => (
+        <Svg width={24} height={24}>
+          <Rect width={24} height={24} style={{ fill }} />
+        </Svg>
+      );
+      const shares = (email: React.ReactElement) => blocks(toDesign(email, { assets }).design).filter((content) => content.type === "image").map((image) => (image.values.src as { maxWidth: string }).maxWidth);
+      // A Row's child is its own column, 24px inside: all of it, not 24px of the Row's 600.
+      expect(shares(<Email><Row style={{ gap: 8 }}>{badge("#00aa00")}<Text>Verified</Text></Row></Email>)).toEqual(["100%"]);
+      // In a Column of the Row, its share of the Column (296px inside, the gap's half at its side).
+      expect(shares(<Email><Row style={{ gap: 8 }}><Column>{badge("#0000aa")}</Column><Column><Text>Verified</Text></Column></Row></Email>)).toEqual(["8.11%"]);
+      // A Row with room free: the builder's column fills it.
+      expect(shares(<Email><Row>{badge("#00aa00")}</Row></Email>)).toEqual(["4%"]);
+    });
+
+    it("link the same files with a baseUrl written without its last slash", async () => {
+      const bare = { ...assets, baseUrl: "https://cdn.example.com/email" };
+      const { files } = await (await import("../primitives")).render(launch, { assets: bare });
+      const images = blocks(toDesign(launch, { assets: bare }).design).filter((content) => content.type === "image");
+      expect(images.map((image) => (image.values.src as { url: string }).url)).toEqual(files!.map((file) => `https://cdn.example.com/email/${file.name}`));
+      // In a block kept as HTML (a box in a column), its Image links the file at the same URL.
+      const boxed = (
+        <Email>
+          <Row>
+            <Column>
+              <Column style={{ backgroundColor: "#eeeeee" }}>
+                <Svg width={40} height={20}>
+                  <Rect width={40} height={20} style={{ fill: "#1e1b4b" }} />
+                </Svg>
+              </Column>
+            </Column>
+          </Row>
+        </Email>
+      );
+      const [file] = (await (await import("../primitives")).render(boxed, { assets: bare })).files!;
+      const html = blocks(toDesign(boxed, { assets: bare }).design).filter((content) => content.type === "html").map((content) => String(content.values.html));
+      expect(html).toHaveLength(1);
+      expect([...html[0]!.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`https://cdn.example.com/email/${file!.name}`]);
+    });
+
+    it("need the assets render() takes, and say so", () => {
+      expect(() => toDesign(launch)).toThrow("toDesign(email, { assets }) with the assets render() takes");
+      expect(() => toDesign(launch, { assets: { baseUrl: "cdn", draw } })).toThrow("assets.baseUrl");
+      expect(() => toDesign(launch, { assets: { baseUrl: "https://999.999.999.999/a", draw } })).toThrow("assets.baseUrl");
+    });
+
+    it("in a block the builder holds as HTML (a custom element's) link the files render() returns", async () => {
+      const Promo = defineElement({
+        type: "acme.Promo",
+        label: "Promo",
+        props: { title: prop.text({ label: "Title", required: true }) },
+        render: ({ title }) => (
+          <Column>
+            <Canvas width={300} height={100} alt={title} style={{ backgroundColor: "#1e1b4b" }}>
+              <Text>{title}</Text>
+            </Canvas>
+            <Canvas width={200} height={50} alt="Second" style={{ backgroundColor: "#000000" }}>
+              <Text>Second</Text>
+            </Canvas>
+          </Column>
+        ),
+      });
+      // In a Section with its own text color and font, which the block drawn on its own has around it otherwise.
+      const email = (
+        <Email lang="fr">
+          <Section style={{ color: "#ff0000", fontFamily: "Georgia, serif" }}>
+            <Promo title="Sale" />
+          </Section>
+        </Email>
+      );
+      const { files } = await (await import("../primitives")).render(email, { assets });
+      const { design } = toDesign(email, { assets });
+      const html = blocks(design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      const linked = [...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+      expect(linked).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+    });
+
+    it("in a block the builder draws as HTML for its own reasons (a Layer, a box in a column) link the files render() returns", async () => {
+      const card = (
+        <Canvas width={300} height={100} alt="Launch night" style={{ backgroundColor: "#1e1b4b" }}>
+          <Text>Launch night</Text>
+        </Canvas>
+      );
+      for (const email of [
+        <Email>
+          <Layer>
+            <Image src={{ src: "https://img.example.com/bg.png", width: 600, height: 200 }} alt="" />
+            {card}
+          </Layer>
+        </Email>,
+        <Email>
+          <Row>
+            <Column>
+              <Column style={{ backgroundColor: "#eeeeee", padding: 10 }}>{card}</Column>
+            </Column>
+            <Column>
+              <Text>Beside</Text>
+            </Column>
+          </Row>
+        </Email>,
+      ]) {
+        const { files } = await (await import("../primitives")).render(email, { assets });
+        const html = blocks(toDesign(email, { assets }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+        expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1]).filter((src) => src!.startsWith(assets.baseUrl))).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+      }
+    });
+
+    it("link the files render() returns under a baseUrl with an & in it, in a block drawn as HTML too", async () => {
+      const Logo = defineElement({
+        type: "acme.Logo",
+        label: "Logo",
+        props: {},
+        render: () => (
+          <Canvas width={20} height={20} alt="Acme">
+            <Text>A</Text>
+          </Canvas>
+        ),
+      });
+      // (Its text's language is the picture's, which the block drawn on its own doesn't have: its file is named otherwise there.)
+      const email = (
+        <Email lang="en">
+          <Logo />
+        </Email>
+      );
+      const amp = { ...assets, baseUrl: "https://cdn.example.com/R&D/" };
+      const { files, html } = await (await import("../primitives")).render(email, { assets: amp });
+      // The HTML writes the & as &amp;: the builder's block links the same file.
+      expect(html).toContain(`src="https://cdn.example.com/R&amp;D/${files![0]!.name}"`);
+      expect(JSON.stringify(toDesign(email, { assets: amp }).design)).toContain(`https://cdn.example.com/R&amp;D/${files![0]!.name}`);
+    });
+
+    it("in a block drawn as HTML link each its own file, the one render() returns for it there", async () => {
+      // Two pictures in a custom element, its block drawn on its own: each named otherwise there (no language for its text).
+      const Badges = defineElement({
+        type: "acme.Badges",
+        label: "Badges",
+        props: {},
+        render: () => (
+          <Column>
+            <Canvas width={20} height={20} alt="A">
+              <Text>A</Text>
+            </Canvas>
+            <Column style={{ padding: 4 }}>
+              <Canvas width={30} height={20} alt="B">
+                <Text>B</Text>
+              </Canvas>
+            </Column>
+          </Column>
+        ),
+      });
+      const email = (
+        <Email lang="en">
+          <Badges />
+        </Email>
+      );
+      const { files } = await (await import("../primitives")).render(email, { assets });
+      expect(files!.map((file) => file.width)).toEqual([20, 30]);
+      const html = blocks(toDesign(email, { assets }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+    });
+
+    it("in a block drawn as HTML link each its own file where its Row's direction isn't its Email's", async () => {
+      // One takes its Row's ltr, the other is rtl as the Email is (both centered, so only their direction differs): two
+      // files, which the block, drawn in its place's direction, links each its own.
+      const Arrows = defineElement({
+        type: "acme.Arrows",
+        label: "Arrows",
+        props: {},
+        render: () => (
+          <Column>
+            <Canvas width={120} height={40} alt="Previous" style={{ textAlign: "center" }}>
+              <Text>Previous</Text>
+            </Canvas>
+            <Canvas width={120} height={40} dir="rtl" alt="Previous" style={{ textAlign: "center" }}>
+              <Text>Previous</Text>
+            </Canvas>
+          </Column>
+        ),
+      });
+      const email = (
+        <Email dir="rtl">
+          <Row dir="ltr">
+            <Arrows />
+            <Column>
+              <Text>Beside</Text>
+            </Column>
+          </Row>
+        </Email>
+      );
+      const { files } = await (await import("../primitives")).render(email, { assets });
+      expect(files!.length).toBe(2);
+      const html = blocks(toDesign(email, { assets }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+    });
+
+    it("in a block drawn as HTML link each its own file where its Row keeps the Email's alignment in its own direction", async () => {
+      // An ltr Row that keeps the rtl Email's right alignment: one Canvas takes it, the other is left-aligned, two files.
+      const Cards = defineElement({
+        type: "acme.Cards",
+        label: "Cards",
+        props: {},
+        render: () => (
+          <Column>
+            <Canvas width={120} height={40} alt="Previous">
+              <Text>Previous</Text>
+            </Canvas>
+            <Canvas width={120} height={40} alt="Previous" style={{ textAlign: "left" }}>
+              <Text>Previous</Text>
+            </Canvas>
+          </Column>
+        ),
+      });
+      const email = (
+        <Email dir="rtl">
+          <Row dir="ltr" style={{ textAlign: "right" }}>
+            <Cards />
+            <Column>
+              <Text>Beside</Text>
+            </Column>
+          </Row>
+        </Email>
+      );
+      const { files } = await (await import("../primitives")).render(email, { assets });
+      expect(files!.length).toBe(2);
+      const html = blocks(toDesign(email, { assets }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+    });
+
+    it("in a block drawn as HTML link the template's file at each place, though drawn alike there", () => {
+      // Two Canvases alike in the block drawn on its own, two files in the template's render: each links its place's.
+      const canvas = { type: "Canvas", props: { width: 120, height: 40 }, children: [{ type: "Text", children: ["Previous"] }] };
+      const pictures = ["one-2x.png", "two-2x.png"].map((name, i) => ({ name, laidOut: `root.children[0].children[${i}]`, width: 120, height: 40 }));
+      const { values } = lockedHtml({ type: "Column", children: [canvas, canvas] }, 300, { type: "Email", children: [] }, undefined, ZERO, {}, { assets, at: "root.children[0]", pictures });
+      expect([...String(values.html).matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`${assets.baseUrl}one-2x.png`, `${assets.baseUrl}two-2x.png`]);
+    });
+
+    it("in custom elements in a Grid link the files render() returns, each its own", async () => {
+      // A Grid's cells are its Rows' as laid out: the builder finds each card's picture by its place there.
+      const Card = defineElement({
+        type: "acme.PictureCard",
+        label: "Picture card",
+        props: { title: prop.text({ label: "Title", required: true }) },
+        render: ({ title }) => (
+          <Column>
+            <Canvas width={250} height={100} alt={title} style={{ backgroundColor: "#1e1b4b" }}>
+              <Text>{title}</Text>
+            </Canvas>
+            <Text>Below</Text>
+          </Column>
+        ),
+      });
+      const email = (
+        <Email lang="en">
+          <Grid columns={2}>
+            <Card title="One" />
+            <Card title="Two" />
+            <Card title="Three" />
+          </Grid>
+        </Email>
+      );
+      const { files } = await (await import("../primitives")).render(email, { assets });
+      expect(files!.length).toBe(3);
+      const html = blocks(toDesign(email, { assets }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual(files!.map((file) => `${assets.baseUrl}${file.name}`));
+    });
+
+    it("of no size are nothing in the builder, where they are and in a Section", () => {
+      const { design } = toDesign(
+        <Email>
+          <Svg width={0} height={20} />
+          <Text>After</Text>
+        </Email>
+      );
+      expect(blocks(design).map((content) => content.type)).toEqual(["paragraph"]);
+      // In a Section, between two blocks: no row of its own, and the block after it is the Text it is.
+      const inSection = toDesign(
+        <Email>
+          <Section>
+            <Text>Before</Text>
+            <Svg width={0} height={20} />
+            <Text>After</Text>
+          </Section>
+        </Email>
+      ).design;
+      expect(inSection.body.rows.map((row: any) => row.columns.flatMap((c: any) => c.contents.map((x: any) => x.type)))).toEqual([["paragraph", "paragraph"]]);
+      expect(JSON.stringify(inSection)).toContain("After");
+    });
+
+    it("come back from the builder as images", () => {
+      const { design } = toDesign(launch, { assets });
+      const { element } = fromDesign(design);
+      const types: string[] = [];
+      const walk = (node: { type: string; children?: unknown[] }) => {
+        types.push(node.type);
+        for (const child of node.children ?? []) if (child && typeof child === "object") walk(child as never);
+      };
+      walk(collectTemplate(element).document!.root as never);
+      expect(types.filter((type) => type === "Image").length).toBe(2);
+      expect(types).not.toContain("Canvas");
+    });
   });
 
   it("writes an HTML block of the new engine's markup without the root's background, which the builder draws behind it", () => {
@@ -2268,6 +2605,27 @@ describe("what the builder can't hold", () => {
     expect(email).toMatch(/<div [^>]*dir="rtl"/);
     expect(email).toContain("text-align:right");
     expect(lockedHtml(<Page dir="rtl">{text}</Page>)).toContain("text-align:right");
+  });
+
+  it("draws an HTML block in the direction its place gives it, aligned as it is there", () => {
+    // In an ltr Row of an rtl Email: left to right, its words at the left, or at the right where the Row keeps them there.
+    const text = <Text>Hello <Span hidden={{ mobile: true }}>world</Span></Text>;
+    const words = (row: React.ReactElement) => String(blocks(toDesign(<Email dir="rtl">{row}</Email>).design)[0].values.html);
+    const ltr = words(
+      <Row dir="ltr">
+        {text}
+        <Text>Beside it</Text>
+      </Row>
+    );
+    expect(ltr).toMatch(/<div [^>]*dir="ltr"/);
+    expect(ltr).toMatch(/<p [^>]*text-align:left/);
+    const right = words(
+      <Row dir="ltr" style={{ textAlign: "right" }}>
+        {text}
+        <Text>Beside it</Text>
+      </Row>
+    );
+    expect(right).toMatch(/<p [^>]*text-align:right/);
   });
 
   it("switches an HTML block in a column to phones where its root does, and fills its column there", () => {
