@@ -100,6 +100,63 @@ the root from the map's first entry.
   whose host is a tag, an inline `data:` image and a relative one. It's off unless given, so templates without it
   check as before. `describe()` lists it in `rules.images`.
 
+### An Email's pictures in an editor's preview
+
+`assets` takes `url` in place of `baseUrl`: a function that gives each picture's address. `draw` is optional with it.
+With no `draw`, `render()` draws nothing and returns the pictures still to draw, in `pictures`, in place of `files`.
+An editor can show a placeholder for each one, draw it with the new `drawPicture()`, and render again with a `blob:`
+URL of each drawing:
+
+```tsx
+import { drawPicture, render } from "@hyper-elements/react";
+import { emailImages } from "@hyper-elements/react/image/browser";
+
+const drawn = new Map<string, string>(); // each picture's blob: URL, by its hash
+const preview = () => render(<Launch />, { assets: { url: (picture) => drawn.get(picture.hash) ?? "/placeholder.png" } });
+
+const { pictures = [] } = await preview(); // a placeholder at each picture's size
+const draw = emailImages({ fonts });
+for (const picture of pictures) {
+  if (drawn.has(picture.hash)) continue;
+  const { bytes, contentType } = await drawPicture(picture, draw);
+  drawn.set(picture.hash, URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
+}
+const { html } = await preview(); // each picture drawn
+```
+
+- `url` is called as the HTML is written, once for each picture, with its `hash`, `width`, `height`, `path`, `nodeId`
+  and `document` (what it draws). It returns an http or https URL, a `blob:` URL, a path or a `data:image` URI.
+  Anything else is a `render/assets` error at that picture. A template's image domains check the host of each http or
+  https address, as they check `baseUrl`'s.
+- `hash` is the SHA-256 of what the picture draws, with nothing of what draws it: the same picture has the same hash
+  in every render, on Node and in a browser. Each file `render()` returns has it too.
+- `pictures` is plain data, each picture once, so it can be posted to a Worker and drawn there. `drawPicture()` says
+  what drawing found at the picture's place in the design, and the drawer's notes (`image/engine-version`) with it.
+- With `url` and `draw`, `render()` draws the files as with `baseUrl`, to host where `url` says. With `baseUrl` and
+  `draw`, the HTML and files are the same as before.
+- `toDesign(element, { assets: { url } })` links each picture where `url` says.
+- Without `assets`, `email/canvas-assets` names every picture, each at its place, and says how to pass `url`.
+
+### `/image` in a browser
+
+`@hyper-elements/react/image/browser` is `/image` for a browser: `renderImage()`, `layoutImage()`,
+`templateAssets()` and `emailImages()`, drawn with resvg's WebAssembly build (`@resvg/resvg-wasm`, a new optional
+peer) in place of its Node addon. It draws the same pixels as Node. Node's bundles don't change.
+
+```tsx
+import { loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+
+await loadResvg(fetch(resvgWasmUrl)); // @resvg/resvg-wasm/index_bg.wasm, served by your app
+const { image } = await renderImage(<Banner />, { fonts });
+```
+
+- Call `loadResvg()` once before drawing; drawing before it is an `image/engine` error.
+- Satori's text shaper fetches `hb.wasm` (from `harfbuzzjs`) from beside the page, or the worker's script: serve it
+  there. A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild:
+  `external: ["fs"]`; webpack: `resolve.fallback: { fs: false }`). Vite does it for you.
+- It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` warns
+  `image/engine-version` there: name the files a server hosts on Node.
+
 ### A Canvas in an Email
 
 A `Canvas` goes in an Email now, as a picture: a banner, a chart or a badge, laid out as any Canvas is and drawn as a

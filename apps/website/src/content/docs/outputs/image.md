@@ -49,11 +49,12 @@ Give satori's range as above. pnpm and yarn otherwise add satori's newest versio
 |-----------------|---------|-----|
 | `satori` | `^0.33.5` (optional: only for `/image`) | Lays out the Canvas and draws its text as paths, as SVG |
 | `@resvg/resvg-js` | `^2.6.2` (optional: only for `/image`) | Draws that SVG as a PNG |
+| `@resvg/resvg-wasm` | `^2.6.2` (optional: only for `/image/browser`) | Draws that SVG as a PNG in a browser |
 | `react`, `react-dom` | `>=18` | |
 
 `/image` is an entry of `@hyper-elements/react`. Its engines are optional peer dependencies, so a project that doesn't import `/image` installs nothing for them, and the main entry never loads them.
 
-It runs in Node.js only. If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderImage()` throws an `ElementsError` (`image/version`) rather than drawing the design wrong.
+It runs in Node.js. In a browser, import `@hyper-elements/react/image/browser` instead (see [In a browser](#in-a-browser)). If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderImage()` throws an `ElementsError` (`image/version`) rather than drawing the design wrong.
 
 > **Note:** Satori runs WebAssembly, which a Content-Security-Policy without `'wasm-unsafe-eval'` blocks. That's one reason image output is its own entry, `@hyper-elements/react/image`, which the main entry never loads.
 
@@ -65,6 +66,29 @@ export default { serverExternalPackages: ["@resvg/resvg-js", "satori"] };
 ```
 
 Satori lays out all of a Canvas's text, the part that's cut off too, so a very long text takes time and memory in proportion: about 1 GB for a 100,000-character title. Limit the length of text that comes from users to what the Canvas can show.
+
+## In a browser
+
+`@hyper-elements/react/image/browser` is the same entry for a browser: `renderImage()`, `layoutImage()`, `templateAssets()` and `emailImages()`. It draws with resvg's WebAssembly build, `@resvg/resvg-wasm`, in place of its Node addon, and gives the same pixels as Node. Use it to draw an image, or an email's pictures in an editor's preview (see [Email](/docs/outputs/email#in-an-editors-preview)), without a server.
+
+```bash
+npm install @hyper-elements/react satori@^0.33.5 @resvg/resvg-wasm react react-dom
+```
+
+```tsx
+import { loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm?url"; // the file's URL, as your bundler gives it (here, Vite's)
+
+await loadResvg(fetch(resvgWasm));
+const { image } = await renderImage(<PostCard title="Launch week" author="Ada Lovelace" />, { fonts });
+```
+
+- **Load resvg once, before drawing**: `loadResvg()` takes its `.wasm` file's URL, a `fetch()` of it, its bytes or a compiled module. Drawing before it is an error (`image/engine`). A later call waits for the first, and one made with resvg's own `initWasm()` counts.
+- **Serve `hb.wasm` beside the page**, or beside the worker's script in a Worker: Satori shapes text with HarfBuzz (`harfbuzzjs`), which fetches it from there. It's in `harfbuzzjs`, which Satori installs.
+- **Leave Node's `fs` out of the bundle.** HarfBuzz's script names it for Node only. Vite does this for you; with esbuild, mark it external (`external: ["fs"]`); with webpack, `resolve.fallback: { fs: false }`.
+- **It's an ES module only**, for a bundler. In Node, import `@hyper-elements/react/image`.
+- **A picture's file name can't follow the engines' versions here**: a bundle doesn't say them. `emailImages()` says so with `image/engine-version`. Name the files a server hosts on Node.
+- **Fonts and images are given as bytes**, as on Node: nothing is fetched while drawing.
 
 ## The Canvas
 
@@ -108,6 +132,7 @@ An image with text needs at least one font. Text whose `fontFamily` has no file 
 | Code | Severity | When |
 |------|----------|------|
 | `image/root` | error | The design isn't a Canvas |
+| `image/engine` | error | In a browser (`/image/browser`), drawing before `loadResvg()` |
 | `image/version` | error | A second copy of `@hyper-elements/react` lays the design out in another version |
 | `image/font` | error | The Canvas has text and no font is given |
 | `image/font` | warning | A font in the Canvas's `fonts` isn't given, or a file given is WOFF2 |

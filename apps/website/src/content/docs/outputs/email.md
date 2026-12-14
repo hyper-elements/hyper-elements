@@ -116,7 +116,34 @@ for (const file of files ?? []) await upload(`email/${file.name}`, file.bytes, f
 - **Keep body copy in `Text`.** Text in a picture doesn't show where images don't load, can't be selected or found, and scores worse with spam filters. A `MergeTag` in a picture would be drawn as written, never filled in: that's an error.
 - **Make it no wider than its column.** Phones and most clients shrink it to fit, but classic Outlook shows it at its width. It's drawn on whole pixels: a width or height of 300.5 is drawn as 301.
 
-Without `assets`, `render()` rejects an Email with a Canvas or an Svg (`email/canvas-assets`), saying what to pass. `validate()` doesn't need them. In the Unlayer builder, `toDesign()` takes the same `assets`: each picture is an image linking the same file (see [Visual editor](/docs/guides/visual-editor#what-the-builder-holds)).
+Without `assets`, `render()` rejects an Email with a Canvas or an Svg (`email/canvas-assets`, one for each picture, at its place), saying what to pass. `validate()` doesn't need them. In the Unlayer builder, `toDesign()` takes the same `assets`: each picture is an image linking the same file (see [Visual editor](/docs/guides/visual-editor#what-the-builder-holds)).
+
+### In an editor's preview
+
+An editor shows the email while it's being made, before anything is hosted. Give `assets` a `url` in place of `baseUrl`: a function that gives each picture's address. With no `draw`, `render()` draws nothing and returns the pictures still to draw, in `pictures`, in place of `files`. Show a placeholder for each one, draw it with `drawPicture()`, then render again with a `blob:` URL of each drawing:
+
+```tsx
+import { drawPicture, render } from "@hyper-elements/react";
+import { emailImages } from "@hyper-elements/react/image/browser";
+
+const drawn = new Map<string, string>(); // each picture's blob: URL, by its hash
+const preview = () => render(<Launch />, { assets: { url: (picture) => drawn.get(picture.hash) ?? "/placeholder.png" } });
+
+const { pictures = [] } = await preview(); // a placeholder at each picture's size
+const draw = emailImages({ fonts });
+for (const picture of pictures) {
+  if (drawn.has(picture.hash)) continue;
+  const { bytes, contentType } = await drawPicture(picture, draw);
+  drawn.set(picture.hash, URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
+}
+const { html } = await preview(); // each picture drawn
+```
+
+- **`url` is called as the HTML is written**, once for each picture, with its `hash`, `width`, `height`, `path` (its place in the design), `nodeId` and `document` (what it draws). It returns an http or https URL, a `blob:` URL, a path or a `data:image` URI. Anything else is a `render/assets` error at that picture.
+- **The `hash` is the SHA-256 of what the picture draws**, with nothing of what draws it: the same picture has the same hash in every render, on Node and in a browser, so cache drawings by it. A picture whose content changes gets a new hash.
+- **`pictures` is plain data**, each picture once: you can post them to a Worker and draw them there. `drawPicture()` says what drawing found at the picture's place in the design (at its `path`, for a copy).
+- **An email to send needs hosted files.** With `url` and `draw`, `render()` draws the files too, each with its `hash`, for you to host where `url` says. `baseUrl` and `draw` name and link them for you.
+- **In a browser, draw with `@hyper-elements/react/image/browser`** (see [Image](/docs/outputs/image#in-a-browser)). On a server, `@hyper-elements/react/image` draws the same pixels.
 
 ## What email can't do
 
