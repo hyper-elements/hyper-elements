@@ -220,13 +220,16 @@ jobs:
       # Document's, a list field's unticked box and Add, a choice read as the value it is, prop names and choices a tool
       # can't keep refused, a value saved in another shape refused, what a block starts with and the defaults refused,
       # a font weight control's schema, and a block drawn in the design's text direction (6,750 bytes more, 616,788
-      # measured).
+      # measured); 619,700 for the next round: a text of more than one line typed in a box of lines, which keeps its
+      # line breaks, a Yes or No for a yes or no an item needs with no default, an image or a link saved with something
+      # in another shape refused, and the builder told its audit is out of date as what a field holds changes (2,790
+      # bytes more, 619,578 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=616900
+          MAX_SIZE=619700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
