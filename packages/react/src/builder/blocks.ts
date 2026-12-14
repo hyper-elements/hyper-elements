@@ -16,6 +16,7 @@ import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textSt
 import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
 import { textTool } from "./text-tool";
 import { sayUnread } from "./unread";
+import { conditioned, readCondition } from "./condition";
 import { readBorder } from "./values";
 
 export type { Context, Slot };
@@ -272,5 +273,7 @@ export function readBlock(type: unknown, values: Values, context: Context, slot?
     return [];
   }
   sayUnread(type as string, values, DEFAULTS.get(type as string), context.say);
-  return read({ ...DEFAULTS.get(type as string), ...values }, context, slot);
+  // Its display condition on what it's read as: the one node, else a Column around them (a text of several paragraphs).
+  const condition = readCondition(values.displayCondition, context.say);
+  return conditioned(read({ ...DEFAULTS.get(type as string), ...values }, context, slot), condition, "Column", () => true, context.say);
 }

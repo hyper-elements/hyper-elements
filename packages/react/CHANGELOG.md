@@ -30,7 +30,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   editor's, never written. A Page, a Document and a Canvas leave it out, with a `displayCondition/not-written`
   warning; in text, on a list item or on a root it's `displayCondition/not-here`. A custom element takes one, around
   what it renders and that one's own. `outline()` shows an Email's by its label, else its tag, and a `MergeTag`'s tag
-  as it's written.
+  as it's written. `fromDesign()` reads a row's and a tool's display condition onto what it reads them as (a row's on
+  its Section or Row, else on a `Section` around its blocks; a tool's on its block, else on a `Column` around its
+  paragraphs), where `report` said it was shown to everyone; one holding markup is still left out, and said.
+  `toDesign()` writes them back on the row and the tool, one inside another nested.
 
 ### The builder reads designs as its editor shows them
 

@@ -5,7 +5,7 @@
  */
 import { phoneSidesDiffer } from "./spacing";
 import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
-import { wrapsBlocks } from "./columns";
+import { nested, wrapsBlocks } from "./columns";
 import { sides } from "./read-values";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
@@ -87,7 +87,7 @@ const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign
 export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
   const own = place.at(path);
   const id = meta(node.id, TOOLS[node.type]);
-  const hiding = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined };
+  const hiding = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined, displayCondition: node.displayCondition };
   const lost: string[] = [];
   const said = () => {
     if (lost.length) place.report.push(`${path}: the builder's text holds no ${[...new Set(lost)].join(", ")}: left out`);
@@ -193,7 +193,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         ...meta(imageNode.id ?? node.id, "image"),
       };
       const phone = phoneImage(imageNode);
-      const imageHiding = { hideOnMobile: (node.hidden?.mobile || imageNode.hidden?.mobile) || undefined, hideOnDesktop: (node.hidden?.desktop || imageNode.hidden?.desktop) || undefined };
+      const imageHiding = { hideOnMobile: (node.hidden?.mobile || imageNode.hidden?.mobile) || undefined, hideOnDesktop: (node.hidden?.desktop || imageNode.hidden?.desktop) || undefined, displayCondition: node.displayCondition };
       return place.put(block("image", imageHiding), merge(merge(values, phone ? { _override: { mobile: { src: phone } } } : {}), hiddenOf("image", imageNode)));
     }
     case "Divider": {
@@ -290,7 +290,9 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       if (plain && (!node.hidden || (node.type === "Column" && wrapsBlocks(node)))) {
         if (phone.length) place.report.push(`${path}: the builder has no phone values for a plain ${node.type} (${phone.join(", ")}): left out`);
         const blocks = place.stack(node, path, around);
-        if (node.hidden) for (const made of blocks) made.hiding = { hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
+        if (node.hidden) for (const made of blocks) made.hiding = { ...made.hiding, hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
+        // Its display condition, each block's (around one of its own): the builder has none for a Column.
+        if (node.displayCondition) for (const made of blocks) made.hiding = { ...made.hiding, displayCondition: nested(node.displayCondition, made.hiding.displayCondition) };
         // Its phone padding at its sides, where it's another than its padding's, in each block's phone padding (its
         // ends are given on each device as its padding's are, spacing.ts).
         if (phoneSidesDiffer(node)) {

@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Email, Heading, Html, LineBreak, Link, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Column, Email, Heading, Html, LineBreak, Link, MergeTag, render, Row, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { checkTemplate } from "./check";
 import { fromDesign, toDesign } from "./index";
@@ -505,6 +505,80 @@ describe("what the editor draws that Elements holds, read so (where its text was
     const out = legacy("<div>\n<div>inlineFontControls</div>\n</div>");
     expect(out.report).toEqual([]);
     expect(out.root.children[0]).toMatchObject({ type: "Text", children: ["inlineFontControls"] });
+  });
+});
+
+describe("a display condition, a row's and a tool's", () => {
+  // The issue's condition, as the editor saves it.
+  const members = { type: "custom", label: "Members", description: "Members only", before: "{{#member}}", after: "{{/member}}" };
+  const vip = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" };
+  const rowOf = (design: any) => design.body.rows[0].values;
+  /** The design toDesign() writes of what fromDesign() read, and the conditions on its rows and tools. */
+  const back = (design: unknown) => {
+    const again = toDesign(fromDesign(design).element);
+    expect(again.report).toEqual([]);
+    return { rows: again.design.body.rows.map((row: any) => row.values.displayCondition), tools: contents(again.design).map((tool) => tool.values.displayCondition ?? null) };
+  };
+
+  it("reads a tool's onto what it's read as, and writes it back on the tool", async () => {
+    const tool = toolOf("paragraph");
+    tool.values.displayCondition = members;
+    const design = holding(tool);
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    expect(out.root.children).toEqual([expect.objectContaining({ type: "Text", displayCondition: members })]);
+    expect(out.code).toContain('displayCondition={{ before: "{{#member}}", after: "{{/member}}", label: "Members", description: "Members only", type: "custom" }}');
+    const { html, text } = await render(fromDesign(design).element as ReactElement);
+    expect(html).toMatch(/\{\{#member\}\}<p [^>]*>Text words<\/p>\{\{\/member\}\}/);
+    expect(text).toBe("{{#member}}Text words{{/member}}");
+    expect(back(design)).toEqual({ rows: [null], tools: [members] });
+  });
+
+  it("reads a row's around what it's read as, and writes it back on the row; one inside the other, both", () => {
+    const design = holding(toolOf("paragraph"));
+    rowOf(design).displayCondition = members;
+    const out = read(design);
+    expect(out.report).toEqual([]);
+    expect(out.root.children).toEqual([expect.objectContaining({ type: "Section", displayCondition: members, children: [expect.objectContaining({ type: "Text" })] })]);
+    expect(back(design)).toEqual({ rows: [members], tools: [null] });
+    // A row's and its tool's.
+    contents(design)[0].values.displayCondition = vip;
+    expect(read(design).root.children).toEqual([expect.objectContaining({ type: "Section", displayCondition: members, children: [expect.objectContaining({ type: "Text", displayCondition: vip })] })]);
+    expect(back(design)).toEqual({ rows: [members], tools: [vip] });
+    // A row of columns: on its Row.
+    const columns = toDesign(
+      <Email>
+        <Row>
+          <Column><Text>A</Text></Column>
+          <Column><Text>B</Text></Column>
+        </Row>
+      </Email>
+    ).design as any;
+    rowOf(columns).displayCondition = members;
+    expect(read(columns).root.children).toEqual([expect.objectContaining({ type: "Row", displayCondition: members })]);
+    expect(back(columns)).toEqual({ rows: [members], tools: [null, null] });
+  });
+
+  it("holds a text tool's paragraphs under one, and says what it can't write as it is", () => {
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical([words("One")], [words("Two")]);
+    tool.values.text = "<p>One</p><p>Two</p>";
+    tool.values.displayCondition = members;
+    const out = read(holding(tool));
+    expect(out.report).toEqual([]);
+    expect(out.root.children).toEqual([expect.objectContaining({ type: "Column", displayCondition: members, children: [expect.objectContaining({ type: "Text" }), expect.objectContaining({ type: "Text" })] })]);
+    // Each paragraph a tool of its own, under the condition.
+    expect(back(holding(tool)).tools).toEqual([members, members]);
+
+    const marked = toolOf("paragraph");
+    marked.values.displayCondition = { ...members, before: "<!-- if member -->" };
+    const lost = read(holding(marked));
+    expect(lost.report).toEqual([expect.stringMatching(/^rows\[0\]\.columns\[0\]\.contents\[0\]: its display condition's before holds markup: "<!" starts a tag, which Elements doesn't write as it is: left out, so it's shown to everyone$/)]);
+    expect(lost.root.children[0].displayCondition).toBeUndefined();
+    marked.values.displayCondition = { before: "{{#a}}", after: "{{/a}}", id: 7 };
+    expect(read(holding(marked)).report).toEqual([expect.stringMatching(/its display condition's id isn't read: left out$/)]);
+    marked.values.displayCondition = { label: "Everyone" };
+    expect(read(holding(marked)).root.children[0].displayCondition).toEqual({ before: "", after: "", label: "Everyone" });
   });
 });
 

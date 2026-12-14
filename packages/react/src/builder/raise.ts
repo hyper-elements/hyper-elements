@@ -12,7 +12,7 @@
 import { checkAssetsOption, pageBox, phoneWidth, pictureUrl, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
-import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
+import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, within, ZERO, type Child, type Sides, type Writer } from "./columns";
 import { block, columnWith, rowWith, type Block, type Body, type BodyFields, type Row } from "./design";
 import { hiddenOf, leftOut, merge } from "./hide";
 import { lockedHtml, type Where } from "./locked";
@@ -322,7 +322,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     const lineRow = (line: Json | undefined, space: Sides, node: Node, path: string) => {
       if (!line) return;
       const [divider] = given([put(block("divider"), { border: builderBorder({ top: line as never }), width: "100%", textAlign: "center", containerPadding: cssSides(space) })], path, space);
-      out.push(put(rowWith([1], { padding: "0px", ...hiding(node), ...band, ...sectionHiding }, [columnWith({ padding: "0px" }, [divider])]), bandHidden(out.length)));
+      out.push(put(rowWith([1], { padding: "0px", ...within(hiding(node), { ...band, ...sectionHiding }) }, [columnWith({ padding: "0px" }, [divider])]), bandHidden(out.length)));
     };
     children.forEach(({ child, path }, i) => {
       const last = i === children.length - 1;
@@ -367,7 +367,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
           const shape = nodeOf(gridRow);
           const cells = (shape.children ?? []).map((cell) => (typeof cell !== "string" && cell.children?.length ? { ...cell, children: [items[next++]] } : cell));
           const space = { ...pad, top: r === 0 ? (out.length === 0 ? pad.top : gap) : gridGap, bottom: last && r === arranged.children.length - 1 ? pad.bottom : 0 };
-          out.push(...given([row({ ...shape, children: cells }, gridRow.path, { ...band, ...sectionHiding, ...gridHiding }, space, bandHidden(out.length), gridRow)], gridRow.path, space));
+          out.push(...given([row({ ...shape, children: cells }, gridRow.path, within(gridHiding, { ...band, ...sectionHiding }), space, bandHidden(out.length), gridRow)], gridRow.path, space));
         });
       } else if (child.type === "Column" && (boxesRow(child) || !childrenOf(child, path).length) && !hasLayout(child)) {
         flush(false);
