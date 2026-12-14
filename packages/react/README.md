@@ -420,6 +420,8 @@ const { valid, nodes } = inspect(<Welcome />);
 
 `inspect()` checks what `validate()` checks, without rendering, and puts each problem on the element it's on. Your own elements (`defineElement()`) are described with the built-in ones: `describeElements({ elements: [ProductCard] })`.
 
+What `describeElements()` returns also holds what the library does, for an editor to read instead of copying: a fragment's `limits`, what an id and a custom element's type accept (`names`), each JSX tag's type and root (`tags`, `rootTags`), the `papers`, where phone styles start (`phones`), each length property's `units`, and which types draw no box. The `/inspect` entry imports no React, so it loads in a React Server Component and in a bundle without React.
+
 ## Task guides and runnable examples
 
 - [Transactional email in React](https://github.com/hyper-elements/hyper-elements/blob/main/packages/react/docs/transactional-email.md): render HTML and plain text, then send a receipt.
