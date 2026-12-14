@@ -11,13 +11,14 @@
  * meanwhile, as it does while any field holds a value that isn't kept.
  *
  * An item's parts are drawn by the field itself, since one of the builder's editors can't be drawn inside another: a
- * text, a number, a length, a color, a link, an image, a date or a font is typed, a choice or a font weight picked, and
- * a yes or no ticked. A part saved with more than a field shows (a link's target, an image's size) keeps it till its
+ * text, a number, a length, a color, a link, an image, a date or a font is typed (a text of more than one line in a box
+ * of lines), a choice or a font weight picked, and a yes or no ticked, or, where its item needs one and it has no
+ * default, picked: Yes or No. A part saved with more than a field shows (a link's target, an image's size) keeps it till its
  * user types another.
  */
 import type { Json, PropSpec } from "@hyper-elements/core";
 import { checkValue } from "../primitives/properties";
-import { blockOf, errorLine, escape, holdUnkept, say, type FieldOf, type Widget } from "./field";
+import { blockOf, errorLine, escape, holdUnkept, lines, linesBox, say, typable, unkeptChanged, type FieldOf, type Widget } from "./field";
 
 /** A prop that's a list, an object or a list of blocks, with what it's made of, as `prop`'s helpers keep it. */
 export type Composed = PropSpec & { item?: PropSpec; fields?: Record<string, PropSpec>; blocks?: Record<string, PropSpec> };
@@ -27,6 +28,15 @@ export const composed = (spec: PropSpec): spec is Composed => {
   const one = spec as Composed;
   return spec.kind.editor === "items" && (one.item !== undefined || one.fields !== undefined || one.blocks !== undefined);
 };
+
+/**
+ * Whether a part is a yes or no its item needs, with no default: one its user answers, Yes or No, picked from a list
+ * that starts with neither. A box to tick couldn't tell No from not answered yet: both are a box not ticked.
+ */
+const asked = (spec: PropSpec): boolean => spec.kind.editor === "toggle" && spec.required === true && spec.default === undefined;
+
+/** A yes or no its item needs, as its list holds it: "true", "false", or (not answered) "". */
+const answerOf = (value: unknown): string => (value === true ? "true" : value === false ? "false" : "");
 
 /** A part of an item, as its field holds it: what's typed or picked, and the value it was saved with till it's edited. */
 interface Leaf {
@@ -78,6 +88,7 @@ function choicesOf(spec: PropSpec): Json[] | undefined {
 
 /** What a part's field shows for a value: its text, a link's address, an image's. */
 function shown(spec: PropSpec, value: unknown): string | boolean {
+  if (asked(spec)) return answerOf(value);
   if (spec.kind.editor === "toggle") return value === true;
   const choices = choicesOf(spec);
   if (choices) {
@@ -144,7 +155,7 @@ function valueOf(draft: Draft, path: string, where: string[], item = false): Val
       return saved.ok ? { ok: true, value: draft.saved as Json } : { ok: false, message: at(saved.message), path, held: draft.saved };
     }
     const choices = choicesOf(draft.spec);
-    const held = choices ? (draft.held === "" ? undefined : choices[Number(draft.held)]) : draft.held;
+    const held = asked(draft.spec) ? (draft.held === "true" ? true : draft.held === "false" ? false : undefined) : choices ? (draft.held === "" ? undefined : choices[Number(draft.held)]) : draft.held;
     const checked = checkValue(draft.spec, held);
     return checked.ok ? checked : { ok: false, message: at(checked.message), path, held };
   }
@@ -265,6 +276,10 @@ const attr = (name: string, value: string) => ` ${name}="${escape(value)}"`;
 function leafMarkup(leaf: Leaf, path: string, label: string, named: string): string {
   // One that isn't editable (an item's, in a list of them) is shown as it is, and can't be changed.
   const fixed = leaf.spec.editable === false;
+  if (asked(leaf.spec)) {
+    const answers = [["", ""], ["true", "Yes"], ["false", "No"]].map(([value, text]) => `<option value="${value}"${value === leaf.held ? " selected" : ""}>${text}</option>`);
+    return `<label style="${LABEL}">${escape(label)}</label><select${attr("data-path", path)}${attr("aria-label", named)}${fixed ? " disabled" : ""} style="${INPUT}">${answers.join("")}</select>`;
+  }
   if (leaf.spec.kind.editor === "toggle") {
     return `<label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;font-size:12px"><input type="checkbox"${attr("data-path", path)}${attr("aria-label", named)}${leaf.held === true ? " checked" : ""}${fixed ? " disabled" : ""} />${escape(label)}</label>`;
   }
@@ -274,7 +289,10 @@ function leafMarkup(leaf: Leaf, path: string, label: string, named: string): str
     const options = [`<option value=""></option>`, ...choices.map((choice, index) => `<option value="${index}"${String(index) === leaf.held ? " selected" : ""}>${escape(String(choice))}</option>`)];
     return `${head}<select${attr("data-path", path)}${attr("aria-label", named)}${fixed ? " disabled" : ""} style="${INPUT}">${options.join("")}</select>`;
   }
-  return `${head}<input type="text" spellcheck="false"${attr("data-path", path)}${attr("aria-label", named)}${attr("value", String(leaf.held))}${fixed ? ' readonly aria-readonly="true"' : ""} style="${INPUT}" />`;
+  const attributes = ` spellcheck="false"${attr("data-path", path)}${attr("aria-label", named)}${fixed ? ' readonly aria-readonly="true"' : ""}`;
+  // A text of more than one line is typed in a box of lines, which keeps its line breaks (an input drops them).
+  const text = String(leaf.held);
+  return `${head}${lines(text) ? linesBox(attributes, INPUT, text) : `<input type="text"${attributes}${attr("value", text)} style="${INPUT}" />`}`;
 }
 
 /** A draft's fields, each at its path, its parts named for a screen reader from `named` ("Questions, item 2"). */
@@ -333,8 +351,7 @@ const placeOf = (element: Element | null): Place | undefined => {
   const path = element?.getAttribute("data-path");
   if (!element || path === null || path === undefined) return undefined;
   const act = element.getAttribute("data-act");
-  const input = element as HTMLInputElement;
-  return { key: `${act ?? "part"}:${path}`, ...(input.type === "text" ? { start: input.selectionStart, end: input.selectionEnd } : {}) };
+  return { key: `${act ?? "part"}:${path}`, ...(typable(element) ? { start: element.selectionStart, end: element.selectionEnd } : {}) };
 };
 const elementAt = (node: HTMLElement, place: Place): HTMLElement | null => {
   const [act, ...rest] = place.key.split(":");
@@ -386,7 +403,7 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
     const element = place ? elementAt(node, place) : null;
     if (!element || !place) return;
     element.focus();
-    if (place.start !== undefined && element instanceof HTMLInputElement && element.type === "text") element.setSelectionRange(place.start ?? element.value.length, place.end ?? element.value.length);
+    if (place.start !== undefined && typable(element)) element.setSelectionRange(place.start ?? element.value.length, place.end ?? element.value.length);
   };
   // Says why the value isn't kept, at the part it's about, or that it is.
   const sayAt = (node: HTMLElement | null, problem: Valued | undefined) => {
@@ -471,9 +488,10 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
   };
   const listen = (node: HTMLElement) => {
     node.addEventListener("input", (event) => {
-      const target = event.target as HTMLInputElement;
+      const target = event.target;
+      if (!typable(target)) return;
       const path = target.getAttribute("data-path");
-      if (!open || path === null || target.type !== "text") return;
+      if (!open || path === null) return;
       const found = find(open.draft, path);
       if (found?.draft.t !== "leaf") return;
       found.draft.held = target.value;
@@ -485,11 +503,11 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
     });
     // Left without a change (typed, then put back as it was): what it holds is the block's again.
     node.addEventListener("focusout", (event) => {
-      const target = event.target as HTMLInputElement;
-      if (open?.held?.message === "it's being typed" && target.type === "text" && target.hasAttribute("data-path")) later();
+      const target = event.target;
+      if (open?.held?.message === "it's being typed" && typable(target) && target.hasAttribute("data-path")) later();
     });
     node.addEventListener("change", (event) => {
-      const target = event.target as HTMLInputElement | HTMLSelectElement;
+      const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const path = target.getAttribute("data-path");
       if (!open || path === null) return;
       const act = target.getAttribute("data-act");
@@ -505,8 +523,8 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
       found.draft.held = target instanceof HTMLInputElement && target.type === "checkbox" ? target.checked : target.value;
       // A box its user ticked or unticked where it was saved with none is theirs: unticked, it's false, not left out
       // (it shows unticked either way, so it's no more what it was saved with).
-      found.draft.edited = found.draft.held !== shown(found.draft.spec, found.draft.saved) || (found.draft.spec.kind.editor === "toggle" && found.draft.saved === undefined);
-      if (target instanceof HTMLInputElement && target.type === "text") later();
+      found.draft.edited = found.draft.held !== shown(found.draft.spec, found.draft.saved) || (found.draft.spec.kind.editor === "toggle" && !asked(found.draft.spec) && found.draft.saved === undefined);
+      if (typable(target)) later();
       else keep();
     });
     node.addEventListener("click", (event) => {
@@ -560,6 +578,8 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
       return inner(open.draft);
     },
     mount(node, value, update) {
+      // Drawn as another block's fields are, or anew: one that left the page holds nothing now.
+      unkeptChanged();
       if (!node) return;
       // A field drawn somewhere else (the block's fields closed and opened again, another block's with the same value):
       // what its user did in the other isn't this one's.

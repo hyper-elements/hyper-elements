@@ -12,7 +12,7 @@ import { checkValue, DECIMAL, emptyNeeded, listsEmpty } from "../primitives/prop
 import { link } from "./blocks";
 import { withoutPhones } from "./check";
 import { block, type Block, type Hiding } from "./design";
-import { checkedControl, textField, unkeptValues } from "./field";
+import { checkedControl, onUnkept, textField, unkeptValues } from "./field";
 import { composed, listField } from "./list";
 import { font, fontWeight, givenId, hidden as hiddenOn, px, sides, TEMPLATE_ID, webLink, type Sides, type Values } from "./read-values";
 import { make, obj, placed, type Context } from "./reading";
@@ -355,6 +355,12 @@ export interface Builder {
   /** For registerTools()'s own text fields, and the editors given as they're written (`editors`). */
   registerPropertyEditor(editor: { name: string; Widget: unknown }): void;
   createWidget(widget: { render(value: unknown, update: (value: unknown) => void, data?: unknown): string; mount(node: HTMLElement, value: unknown, update: (value: unknown) => void, data?: unknown): void; schema?: unknown }): unknown;
+  /**
+   * Where the builder has it: that its audit is out of date, though the design isn't. The builder keeps its audit
+   * till the design changes, and a field holding a value that isn't kept doesn't change it, so registerTools() calls
+   * this as what the fields hold changes, and the next audit lists it.
+   */
+  invalidateAudits?(): void;
 }
 
 /** What an editor of a team's own is given besides the value: its prop's label, and its options as the prop has them. */
@@ -583,6 +589,9 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
   // The root the canvas's blocks are in (a document's are drawn as a page's: drawnAs()).
   const canvas: BlockRoot = options.displayMode === "document" ? "Document" : options.displayMode === "web" ? "Page" : "Email";
   const editors = options.editors ?? {};
+  // The builder's audit lists a field holding a value that isn't kept, at its block (the validator below): where the
+  // builder can be told its audit is out of date as that changes, it's told.
+  onUnkept(typeof builder.invalidateAudits === "function" ? () => builder.invalidateAudits?.() : undefined);
   // An editor given for no prop is a name mistyped: its prop would be edited with its kind's, without a word. A name
   // of the builder's own editors is none of these: those are its kinds'.
   const asked = new Set(all.flatMap((definition) => (Object.values(definition.props) as Spec[]).flatMap((spec) => propertyOf(spec)?.name ?? [])));

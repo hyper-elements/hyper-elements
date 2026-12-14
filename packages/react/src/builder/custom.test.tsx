@@ -1678,6 +1678,73 @@ describe("a tool's fields", () => {
     expect(document.activeElement).not.toBe(later.input);
   });
 
+  it("keeps a text's line breaks as its user edits it: a text of more than one line is typed in a box of lines", () => {
+    const Note = defineElement({ type: "acme.Note", label: "Note", props: { body: prop.text({ label: "Body", default: "" }) }, render: (p) => <Text>{p.body}</Text> });
+    const { builder, editors } = fakeBuilder();
+    registerTools(builder, [Note]);
+    const widget = editors.find((editor) => editor.name === "elements_text__acme_note__body")!.Widget;
+    const kept: unknown[] = [];
+    const update = (next: unknown) => void kept.push(next);
+    const node = document.createElement("div");
+    document.body.append(node);
+    const edit = (shown: string, markup = shown) => {
+      node.innerHTML = widget.render(markup, update);
+      widget.mount(node, shown, update);
+      const box = node.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea")!;
+      expect(box.value, JSON.stringify(shown)).toBe(shown);
+      box.value = `${box.value}!`;
+      box.dispatchEvent(new Event("input"));
+      box.dispatchEvent(new Event("change"));
+      return box;
+    };
+    expect(edit("Alpha\nBeta").tagName).toBe("TEXTAREA");
+    // A first line that's empty is one too.
+    edit("\nBeta");
+    // Drawn as a line before the block had more than one: a box of lines once it has.
+    expect(edit("Alpha\nBeta", "Alpha").tagName).toBe("TEXTAREA");
+    // A text of one line is typed in a line.
+    expect(edit("Alpha").tagName).toBe("INPUT");
+    expect(kept).toEqual(["Alpha\nBeta!", "\nBeta!", "Alpha\nBeta!", "Alpha!"]);
+  });
+
+  it("tells the builder its audit is out of date as what a field holds that isn't kept changes, where the builder can be told", () => {
+    const told = vi.fn();
+    const { builder, editors, tools } = fakeBuilder();
+    registerTools({ ...builder, invalidateAudits: told }, [Code]);
+    const widget = editors.find((editor) => editor.name === "elements_text__acme_code__price")!.Widget;
+    const update = () => {};
+    const draw = (shown: unknown) => {
+      const node = document.createElement("div");
+      document.body.append(node);
+      node.innerHTML = widget.render(shown, update);
+      widget.mount(node, shown, update);
+      return { node, input: node.querySelector("input")! };
+    };
+    const { node, input } = draw("7.5");
+    expect(told).not.toHaveBeenCalled();
+    const change = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event("change"));
+    };
+    change("-5");
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(tools[0].validator({ values: { code: "ABC", price: "7.5" } })).toHaveLength(1);
+    // The same value again is no change.
+    change("-5");
+    expect(told).toHaveBeenCalledTimes(1);
+    change("-6");
+    expect(told).toHaveBeenCalledTimes(2);
+    // Let go: its block's fields closed, and another block's drawn.
+    node.remove();
+    draw("12");
+    expect(told).toHaveBeenCalledTimes(3);
+    expect(tools[0].validator({ values: { code: "ABC", price: "7.5" } })).toEqual([]);
+    // A builder that can't be told isn't.
+    registerTools(fakeBuilder().builder, [Code]);
+    draw("7.5").input.value = "-5";
+    expect(told).toHaveBeenCalledTimes(3);
+  });
+
   it("says in a block's audit what a field open for it holds that isn't kept, and in no other block's: corrected, put back or let go, it's gone", () => {
     const { input, tool, node, kept } = field("price", "7.5");
     const block = { code: "ABC", price: "7.5" };
@@ -2160,7 +2227,7 @@ describe("a list's field", () => {
     expect(tool.renderer.exporters.email({ entries: other, tags: [], parts: [] })).toContain("Other?");
   });
 
-  it("keeps a box its element needs ticked, then unticked, as false, whether its user fills the rest first or after: in a list, an object and a list of blocks", () => {
+  it("asks Yes or No for a yes or no an item needs, with no default: No is picked, not a box left unticked, whether its user fills the rest first or after: in a list, an object and a list of blocks", () => {
     vi.useFakeTimers();
     const person = () => ({ active: prop.boolean({ label: "Active", required: true }), name: prop.text({ label: "Name", required: true }) });
     const Staff = defineElement({
@@ -2185,10 +2252,14 @@ describe("a list's field", () => {
         node.innerHTML = widget.render(empty, update);
         widget.mount(node, empty, update);
         if (key !== "lead") node.querySelector<HTMLButtonElement>('[data-act="add"]')!.click();
-        const box = () => node.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-        const tick = (on: boolean) => {
-          box().checked = on;
-          box().dispatchEvent(new Event("change", { bubbles: true }));
+        const answer = () => node.querySelector<HTMLSelectElement>('select[aria-label$="Active"]')!;
+        // No box to tick: a box not ticked can't say No apart from not answered yet.
+        expect(node.querySelector('input[type="checkbox"]')).toBeNull();
+        expect([...answer().options].map((option) => option.text)).toEqual(["", "Yes", "No"]);
+        expect(answer().value).toBe("");
+        const pick = (value: string) => {
+          answer().value = value;
+          answer().dispatchEvent(new Event("change", { bubbles: true }));
         };
         const name = () => {
           const input = node.querySelector<HTMLInputElement>('input[type="text"]')!;
@@ -2197,14 +2268,39 @@ describe("a list's field", () => {
           input.dispatchEvent(new Event("change", { bubbles: true }));
           vi.advanceTimersByTime(1);
         };
-        if (nameFirst) name();
-        tick(true);
-        tick(false);
+        if (nameFirst) {
+          name();
+          // Not answered yet: it's needed, and nothing's kept.
+          expect(node.querySelector<HTMLElement>("[data-elements-field-error]")!.textContent).toContain("Active: is needed");
+        }
+        pick("false");
         if (!nameFirst) name();
-        expect(kept[kept.length - 1], `${key}, name ${nameFirst ? "first" : "last"}`).toEqual(made);
+        expect(kept, `${key}, name ${nameFirst ? "first" : "last"}`).toEqual([made]);
+        expect(answer().value).toBe("false");
         expect(node.querySelector<HTMLElement>("[data-elements-field-error]")!.style.display).toBe("none");
+        // Yes, and back to No.
+        pick("true");
+        pick("false");
+        expect(kept.slice(1).map((one) => JSON.stringify(one).includes('"active":true'))).toEqual([true, false]);
         node.remove();
       }
+    }
+  });
+
+  it("keeps a part's line breaks as its user edits it: a text of more than one line is typed in a box of lines", () => {
+    vi.useFakeTimers();
+    for (const answer of ["Alpha\nBeta", "\nBeta"]) {
+      const { node, kept, rows } = field("entries", [{ question: "Q?", answer, open: false }]);
+      const box = node.querySelector<HTMLTextAreaElement>(`textarea[data-path="${rows()[0]}/answer"]`)!;
+      expect(box.value).toBe(answer);
+      box.value = `${answer}!`;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+      vi.advanceTimersByTime(1);
+      expect(kept).toEqual([[{ question: "Q?", answer: `${answer}!`, open: false }]]);
+      // A part of one line is typed in a line.
+      expect(node.querySelector(`input[data-path="${rows()[0]}/question"]`)).not.toBeNull();
+      node.remove();
     }
   });
 

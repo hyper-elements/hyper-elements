@@ -20,6 +20,25 @@ export interface Widget {
 
 /** Text as HTML's: no markup. */
 export const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Where a field's text is typed: a line, or a box of lines for a text that has more than one. */
+export type Typable = HTMLInputElement | HTMLTextAreaElement;
+
+/**
+ * Whether a text has more than one line. An input of one line drops its line breaks (the browser takes them out of
+ * its value), so such a text is typed in a box of lines, which keeps them.
+ */
+export const lines = (text: string): boolean => /[\r\n]/.test(text);
+
+/** Whether an element is one a field's text is typed in. */
+export const typable = (element: EventTarget | Element | null): element is Typable => (element instanceof HTMLInputElement && element.type === "text") || element instanceof HTMLTextAreaElement;
+
+/**
+ * A box of lines for a text (`text`, written in as its content), as tall as its lines (ten at most; it can be drawn
+ * taller), styled as `style` styles a line. Its first line break is written twice: HTML drops one right after the tag.
+ */
+export const linesBox = (attributes: string, style: string, text = ""): string =>
+  `<textarea${attributes} rows="${Math.min(10, Math.max(2, text.split(/\r\n|\r|\n/).length))}" style="${style};height:auto;padding-top:6px;padding-bottom:6px;line-height:20px;resize:vertical">\n${escape(text)}</textarea>`;
 const ERROR = "data-elements-field-error";
 const RED = "#c5221f";
 
@@ -33,7 +52,7 @@ export function say(node: HTMLElement | null, label: string, message: string | u
     line.textContent = message === undefined ? "" : `${label}: ${message}`;
     line.style.display = message === undefined ? "none" : "block";
   }
-  const input = node?.querySelector<HTMLInputElement>("input");
+  const input = node?.querySelector<Typable>("input, textarea");
   if (input) {
     input.style.borderColor = message === undefined ? "" : RED;
     if (message === undefined) input.removeAttribute("aria-invalid");
@@ -74,7 +93,39 @@ export const sameValue = (value: unknown): string => JSON.stringify(value ?? nul
  * that value, not of what its user sees in the field: registerTools()'s exports fail while there's one. A field that
  * isn't in the page any more (its block's fields closed, another block's open) holds nothing.
  */
-const unkept = new Map<object, Unkept>();
+const held = new Map<object, Unkept>();
+
+/**
+ * Who's told when what the fields hold that isn't kept changes (registerTools(): the builder, whose audit lists it).
+ * The builder keeps its audit till the design changes, which a value that isn't kept doesn't do.
+ */
+let told: (() => void) | undefined;
+/** What the fields held, as last told. */
+let last = "";
+
+/** Tells `listener` (none: no one) each time what the fields in the page hold that isn't kept changes. */
+export function onUnkept(listener?: () => void): void {
+  told = listener;
+  last = unkeptValues().join("\n");
+}
+
+/** Tells who's listening (onUnkept()) where what the fields in the page hold that isn't kept has changed. */
+export function unkeptChanged(): void {
+  const now = unkeptValues().join("\n");
+  if (now === last) return;
+  last = now;
+  told?.();
+}
+
+const unkept = {
+  set(field: object, one: Unkept) {
+    held.set(field, one);
+    unkeptChanged();
+  },
+  delete(field: object) {
+    if (held.delete(field)) unkeptChanged();
+  },
+};
 
 /** A field (`field`, any object it's known by) as holding a value that isn't kept (`one`), or (none) as holding none. */
 export function holdUnkept(field: object, one?: Unkept): void {
@@ -90,8 +141,8 @@ const sayHeld = (one: Unkept) => `${one.where} holds ${typeof one.held === "numb
  */
 export function unkeptValues(block?: { tool: string; values: Record<string, unknown> }): string[] {
   const said: string[] = [];
-  for (const [field, one] of unkept) {
-    if (!one.node?.isConnected && !one.pending) unkept.delete(field);
+  for (const [field, one] of held) {
+    if (!one.node?.isConnected && !one.pending) held.delete(field);
     else if (!block || one.of?.(block.tool, block.values)) said.push(sayHeld(one));
   }
   return said;
@@ -102,6 +153,17 @@ export function unkeptValues(block?: { tool: string; values: Record<string, unkn
  * which it says isn't one its prop takes) its JSON.
  */
 const textOf = (value: unknown): string => (value === undefined || value === null ? "" : typeof value === "object" ? sameValue(value) : String(value));
+
+/** A line (`input`) put in the page as a box of lines (`markup`), which is returned. */
+function asLines(input: HTMLInputElement, markup: string): HTMLTextAreaElement {
+  input.insertAdjacentHTML("afterend", markup);
+  const box = input.nextElementSibling as HTMLTextAreaElement;
+  input.remove();
+  return box;
+}
+
+/** How a text field's line, or box of lines, looks. */
+const BOX_STYLE = "width:100%;box-sizing:border-box;padding:0 12px;border:1px solid #d6d9de;border-radius:4px;font:inherit;font-size:14px;color:inherit;background:#fff";
 
 /** How long a field waits, once its user stops typing, to keep a value its prop takes, and to say why it isn't one. */
 const KEEP_AFTER = 250;
@@ -134,13 +196,14 @@ interface Typed {
  * caret) is put back in the new one, focused, and they type on.
  */
 export function textField(spec: PropSpec, label: string, owner: string, store: (value: Json) => string = String, at?: FieldOf): Widget {
-  const typing = new WeakMap<HTMLInputElement, Typing>();
+  const boxAttributes = ` aria-label="${escape(label)}" spellcheck="false"`;
+  const typing = new WeakMap<Typable, Typing>();
   const check = (held: string): CheckedValue => checkValue(spec, held);
   const where = `${owner}'s ${label}`;
   // What the field holds, checked, and so whether it holds a value that isn't kept (unkeptValues()): one its prop
   // doesn't take, or one it does that's waiting to be kept, as its user may still be typing. Known as its block's by
   // the value the block has (`state.kept`, which it shows as text).
-  const holding = (input: HTMLInputElement, state: Typing): CheckedValue => {
+  const holding = (input: Typable, state: Typing): CheckedValue => {
     const checked = check(input.value);
     const of = blockOf(at, (value) => textOf(value) === state.kept);
     if (!checked.ok) unkept.set(input, { where, held: input.value, message: checked.message, node: input, of });
@@ -150,7 +213,7 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
   };
   // One block's fields are open at a time: what its user had where a value was last kept from what they typed.
   let typed: Typed | undefined;
-  const keep = (input: HTMLInputElement, state: Typing) => {
+  const keep = (input: Typable, state: Typing) => {
     const checked = check(input.value);
     if (!checked.ok) return;
     const kept = checked.value === undefined ? "" : store(checked.value);
@@ -162,16 +225,21 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
   };
   return {
     schema: spec.kind.editor === "text" ? spec.kind.jsonSchema() : { type: "string" },
-    render: () =>
+    // A text of more than one line is typed in a box of lines, which keeps its line breaks (an input drops them).
+    render: (value) =>
       `<div class="blockbuilder-widget blockbuilder-text-widget row"><div class="col-12">` +
       `<div class="blockbuilder-widget-label"><label class="blockbuilder-label-primary">${escape(label)}</label></div>` +
-      `<input type="text" aria-label="${escape(label)}" spellcheck="false" style="width:100%;box-sizing:border-box;height:36px;padding:0 12px;border:1px solid #d6d9de;border-radius:4px;font:inherit;font-size:14px;color:inherit;background:#fff" />` +
+      (lines(textOf(value)) ? linesBox(boxAttributes, BOX_STYLE) : `<input type="text"${boxAttributes} style="${BOX_STYLE};height:36px" />`) +
       errorLine +
       `</div></div>`,
     mount(node, value, update) {
-      const input = node?.querySelector<HTMLInputElement>("input");
-      if (!node || !input) return;
+      // Drawn as another block's fields are, or anew: one that left the page holds nothing now.
+      unkeptChanged();
       const shown = textOf(value);
+      const found = node?.querySelector<Typable>("input, textarea");
+      if (!node || !found) return;
+      // Drawn as a line for a text that has more than one (the builder drew it before it had them): a box of lines.
+      const input = lines(shown) && found instanceof HTMLInputElement ? asLines(found, linesBox(boxAttributes, BOX_STYLE)) : found;
       let state = typing.get(input);
       if (!state) {
         const fresh: Typing = { update, kept: shown };
@@ -303,6 +371,7 @@ export function checkedControl(
     ...(schema === undefined ? {} : { schema }),
     render: (kept, keep) => control.render(given(kept), updating(keep), options) + errorLine,
     mount(node, kept, keep) {
+      unkeptChanged();
       shown = node;
       current = kept;
       unkept.delete(field);
