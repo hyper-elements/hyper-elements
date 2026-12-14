@@ -101,7 +101,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       const box = boxed(node);
       const containerPadding = box ? around : add(padding(node), around);
       const tool = node.type === "Heading" ? "heading" : "paragraph";
-      place.sayLeftOut(tool, node, path, [...TEXT_FIELDS, "style.padding", "mobile.padding", "props.dir", "props.level", "props.type", "props.start", "style.gap", "style.indent"]);
+      place.sayLeftOut(tool, node, path, [...TEXT_FIELDS, "style.padding", "mobile.padding", "props.dir", "props.level", "props.type", "props.start", "props.marker", "style.gap", "style.indent"]);
       const values: Values = {
         ...textFields(own),
         containerPadding: cssSides(containerPadding),

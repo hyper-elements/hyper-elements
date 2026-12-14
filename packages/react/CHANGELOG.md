@@ -11,7 +11,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   takes a `dir` too: an `rtl` List has its markers on the right, in every root. An Email writes each marker as text
   (a symbol, or a number in its style), which every client draws, classic Outlook included, and puts an rtl List's
   markers on the right in a table that runs left to right, so a client that ignores a table's direction draws them
-  there too. Plain text numbers in the marker's style ("iv. ") and dashes a symbol.
+  there too. Plain text numbers in the marker's style ("iv. ") and dashes a symbol. `fromDesign()` reads a list's
+  marker style and direction into them, where it made the tool an `Html` block, and `toDesign()` writes them back.
 
 ### The builder reads designs as its editor shows them
 

@@ -189,30 +189,38 @@ export function cellJson(node: Node, lost: string[], around: Record<string, Json
 function listItem(node: Node, lost: string[]): Item {
   const numbered = node.props?.type === "number";
   const items = (node.children ?? []).filter((child): child is Node => typeof child !== "string");
-  const entry = (children: Item[], value: number): Item => ({ type: "extended-listitem", version: 1, format: "", indent: 0, direction: null, value, children: children as Json[] });
+  // Its direction, and its items' (each its own or its list's), as the editor sets them: ltr or rtl.
+  const direction = (dir: unknown) => (dir === "ltr" || dir === "rtl" ? dir : null);
+  if (node.props?.dir !== undefined && !direction(node.props.dir)) lost.push(`a list's direction "${node.props.dir}"`);
+  const entry = (children: Item[], value: number, dir: Json): Item => ({ type: "extended-listitem", version: 1, format: "", indent: 0, direction: dir, value, children: children as Json[] });
+  // Its markers, where they aren't its type's.
+  const marker = typeof node.props?.marker === "string" && node.props.marker !== (numbered ? "decimal" : "disc") ? node.props.marker : undefined;
   let value = 0;
   return {
     type: "extended-list",
     version: 1,
     format: "",
     indent: 0,
-    direction: null,
+    direction: direction(node.props?.dir),
     listType: numbered ? "number" : "bullet",
     tag: numbered ? "ol" : "ul",
     start: numbered && node.props?.start !== undefined ? Number(node.props.start) : 1,
+    ...(marker ? { listStyleType: marker } : {}),
     children: items.flatMap((item) => {
-      if (Object.keys(item.style ?? {}).length || item.props?.dir) lost.push("style or direction of a list item's own");
+      if (Object.keys(item.style ?? {}).length) lost.push("style of a list item's own");
+      if (item.props?.dir !== undefined && !direction(item.props.dir)) lost.push(`a list item's direction "${item.props.dir}"`);
+      const dir = direction(item.props?.dir ?? node.props?.dir);
       const parts: Item[] = [];
       let words: Node["children"] = [];
       const flush = () => {
-        if (words!.length) parts.push(entry(ended(runItems({ ...item, children: words }, lost)), ++value));
+        if (words!.length) parts.push(entry(ended(runItems({ ...item, children: words }, lost)), ++value, dir));
         words = [];
       };
       let nested = false;
       for (const child of item.children ?? []) {
         if (typeof child !== "string" && child.type === "List") {
           flush();
-          parts.push(entry([listItem(child, lost)], ++value));
+          parts.push(entry([listItem(child, lost)], ++value, dir));
           nested = true;
         } else {
           if (nested && (typeof child !== "string" || child.trim())) lost.push("words after a list in a list item, which are an item of their own");

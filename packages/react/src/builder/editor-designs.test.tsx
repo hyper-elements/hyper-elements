@@ -338,6 +338,47 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(important.root.children[0].children[0]).toMatchObject({ type: "Html", props: { html: expect.stringContaining("background-color: #ff0000 !important") } });
   });
 
+  it("a list's markers and direction, on the List, and written back", () => {
+    const listOf = (list: Record<string, unknown>, ...items: Record<string, unknown>[]) => ({
+      type: "extended-list",
+      version: 1,
+      format: "",
+      indent: 0,
+      direction: null,
+      ...list,
+      children: items.map((item, i) => ({ type: "extended-listitem", version: 1, format: "", indent: 0, direction: null, value: i + 1, ...item })),
+    });
+    const roman = listOf({ listType: "number", tag: "ol", start: 1, listStyleType: "lower-roman" }, { children: [words("i")] });
+    const rtl = listOf({ listType: "bullet", tag: "ul", direction: "rtl" }, { direction: "rtl", children: [words("r")] }, { children: [words("s")] });
+    const out = paragraphs({ textJson: rich(roman, rtl) });
+    expect(out.report).toEqual([]);
+    const [first, second] = out.root.children[0].children;
+    expect(first).toMatchObject({ type: "List", props: { type: "number", marker: "lower-roman" }, children: [{ type: "ListItem", children: ["i"] }] });
+    // Its items' direction is the list's: none of their own.
+    expect(second).toMatchObject({ type: "List", props: { dir: "rtl" }, children: [{ type: "ListItem", children: ["r"] }, { type: "ListItem", children: ["s"] }] });
+    expect(second.children.map((item: { props?: unknown }) => item.props)).toEqual([undefined, undefined]);
+    // A marker that's the list's own, and other markers: none, and said.
+    expect(paragraphs({ textJson: rich(listOf({ listType: "bullet", tag: "ul", listStyleType: "disc" }, { children: [words("d")] })) }).root.children[0].children[0].props).toBeUndefined();
+    const other = paragraphs({ textJson: rich(listOf({ listType: "bullet", tag: "ul", listStyleType: "armenian" }, { children: [words("a")] })) });
+    expect(other.report).toEqual([expect.stringContaining("(a list's markers armenian)")]);
+
+    // Written back as the editor holds them: the marker, and the direction on the list and each item.
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(roman, rtl);
+    const back = toDesign(fromDesign(holding(tool)).element);
+    expect(back.report).toEqual([]);
+    const lists = contents(back.design).flatMap((tool) => (JSON.parse(tool.values.textJson ?? "{}").root?.children ?? []) as Array<Record<string, any>>);
+    expect(lists[0]).toMatchObject({ type: "extended-list", listType: "number", listStyleType: "lower-roman", direction: null });
+    expect(lists[1]).toMatchObject({ type: "extended-list", listType: "bullet", direction: "rtl" });
+    expect(lists[1].listStyleType).toBeUndefined();
+    expect(lists[1].children.map((item: { direction: unknown }) => item.direction)).toEqual(["rtl", "rtl"]);
+    // And read back the same.
+    const again = read(back.design);
+    expect(again.report).toEqual([]);
+    const listsIn = (node: any): unknown[] => (node?.type === "List" ? [{ props: node.props, children: node.children }] : (node?.children ?? []).flatMap(listsIn));
+    expect(listsIn(again.root)).toEqual(listsIn(out.root));
+  });
+
   it("a link's class, data- attributes, download and rel, in its attrs", async () => {
     const link = { type: "extended-link", version: 1, url: "https://x.test/f.pdf", target: "_blank", rel: "nofollow", className: "cta", customAttrs: { "data-id": "7" }, download: "f.pdf", format: "", indent: 0, direction: null, children: [words("Get it")] };
     const tool = toolOf("paragraph");

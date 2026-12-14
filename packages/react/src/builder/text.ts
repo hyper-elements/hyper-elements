@@ -5,7 +5,7 @@
  * its own style gives it some, which are its padding. A `<ul>` or `<ol>` is a List, its padding its indent and its items' margin its gap.
  * What isn't read exactly is said in `left`, and the block is kept as its markup.
  */
-import type { Child, Json, Node } from "@hyper-elements/core";
+import { LIST_MARKERS, type Child, type Json, type Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
 import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
@@ -364,15 +364,20 @@ export function closing(html: string, tag: string, from: number): { start: numbe
  * A `<ul>` or `<ol>` as a List: its padding its indent (the browser's 40px), its items' margin above its gap, its
  * margins the browser's but where its style says otherwise; an item's direction and alignment its own. An item
  * showing no marker that holds only a list (how the builder's editor nests one) is that list, in the item before it.
- * What a List doesn't hold (other markers, a direction of its own, other attributes) is said in `left`.
+ * Its markers (CSS's list-style-type) and direction its own. What a List doesn't hold (other markers, other
+ * attributes) is said in `left`.
  */
 function readList(tag: string, attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[]): TextPart {
   const d = declarations(styleOf(attrs));
   const indent = px(d["padding-left"] ?? d.padding ?? "40px");
   if (indent === undefined) left.push(`a list's indent ${d["padding-left"]}`);
-  const marker = d["list-style-type"];
-  if (marker !== undefined && marker !== (tag === "ol" ? "decimal" : "disc")) left.push(`a list's markers ${marker}`);
-  if (Object.keys(d).some((name) => !["padding-left", "padding", "list-style-type"].includes(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "start" || tag !== "ol")) left.push("a list with attributes of its own");
+  // Its markers, where they aren't its tag's; its direction.
+  const marker = d["list-style-type"]?.toLowerCase();
+  const markers = marker !== undefined && marker !== (tag === "ol" ? "decimal" : "disc") ? marker : undefined;
+  if (markers !== undefined && !(LIST_MARKERS as readonly string[]).includes(markers)) left.push(`a list's markers ${marker}`);
+  const direction = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(attrs)?.[1].toLowerCase();
+  if (/\bdir\s*=/i.test(attrs) && !direction) left.push("a list's direction");
+  if (Object.keys(d).some((name) => !["padding-left", "padding", "list-style-type"].includes(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "dir" && (name !== "start" || tag !== "ol"))) left.push("a list with attributes of its own");
   const start = /\bstart\s*=\s*"?(\d+)/.exec(attrs)?.[1];
   const items: Node[] = [];
   let gap: number | undefined;
@@ -418,7 +423,8 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
     const space = px(li["margin-top"] ?? "0px") ?? 0;
     if (items.length) gap ??= space;
     const align = li["text-align"];
-    items.push({ type: "ListItem", ...(dir === "rtl" ? { props: { dir } } : {}), ...(align ? { style: { textAlign: align } } : {}), children });
+    // Its direction where it isn't its list's (the editor sets both).
+    items.push({ type: "ListItem", ...(dir && dir !== (direction ?? "ltr") ? { props: { dir } } : {}), ...(align ? { style: { textAlign: align } } : {}), children });
   }
   const own: Record<string, Json> = {};
   if (indent !== undefined && indent !== 24) own.indent = indent;
@@ -426,6 +432,8 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
   const props: Record<string, Json> = {};
   if (tag === "ol") props.type = "number";
   if (tag === "ol" && start && Number(start) !== 1) props.start = Number(start);
+  if (markers !== undefined && (LIST_MARKERS as readonly string[]).includes(markers)) props.marker = markers;
+  if (direction) props.dir = direction;
   const node: Node = { type: "List", ...(Object.keys(props).length ? { props } : {}), ...(Object.keys(own).length ? { style: own } : {}), children: items };
   // A list has the browser's margins (1em above and below) but where its style says otherwise.
   const margin = margins(d, fontSize, fontSize);
