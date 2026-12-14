@@ -4,7 +4,7 @@
  * canvases and shapes follow in their own steps.
  */
 import { defineComponent, prop, type ComponentDefinition, type CompositeEditor, type SupportByTarget } from "./define";
-import { attributes, asset, boolean, breakpoints, enumOf, fit, insets, length, line, link, number, text, video } from "./kinds";
+import { attributes, asset, boolean, breakpoints, enumOf, fit, insets, length, line, link, number, runFontSize, text, textShadow, video } from "./kinds";
 import type { Json } from "./model";
 import { blockOverflow, boxStyle, css, inheritedTextStyle, layoutStyle, pick, placementStyle, textStyle } from "./styles";
 import { Menu, Social } from "./composites";
@@ -243,10 +243,25 @@ export const Span = defineComponent({
   label: "Span",
   description: "Styled text inside text; raised or lowered (superscript, subscript) with verticalAlign.",
   categories: ["inline"],
-  props: {},
+  props: {
+    attrs: prop(attributes(), { support: WRITTEN, editable: false, label: "More attributes", description: "More attributes for it: a class, a `data-` attribute." }),
+  },
   style: {
     ...RUN_STYLE,
+    fontSize: {
+      ...textStyle.fontSize,
+      kind: runFontSize(),
+      description: 'In px, or in em or % of the text around it ("1.5em"), which it follows. An Email writes it in px, worked out from that text\'s size, on phones too.',
+    },
     lineHeight: { ...textStyle.lineHeight, description: "Raised or lowered, it has none of its own (it doesn't push its line apart) unless it sets one." },
+    textShadow: { kind: textShadow(), label: "Text shadow", group: "Effects", support: { email: css, web: css } },
+    whiteSpace: {
+      kind: enumOf(["normal", "pre-wrap"]),
+      label: "White space",
+      group: "Typography",
+      description: '"pre-wrap": its spaces, tabs and line breaks shown as written. An Email writes its spaces as non-breaking ones and its line breaks as <br>, which every client shows.',
+      support: { email: { level: "full", source: "writer" }, web: css },
+    },
     verticalAlign: {
       kind: enumOf(["baseline", "super", "sub"]),
       label: "Raise or lower",

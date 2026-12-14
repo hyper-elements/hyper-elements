@@ -661,3 +661,26 @@ describe("web HTML", () => {
     expect(head).toContain("align-self:flex-end!important");
   });
 });
+
+describe("a Span's run styles", () => {
+  it("writes a size in em or % as it's given, so it follows its text's phone size; and a shadow, more attributes and pre-wrap", () => {
+    const { body, head, diagnostics } = web(
+      page([
+        {
+          type: "Text",
+          style: { fontSize: 16 },
+          mobile: { fontSize: 20 },
+          children: [
+            { type: "Span", props: { attrs: { class: "brand", "data-foo": "bar" } }, style: { fontSize: "1.5em", textShadow: "1px 1px 2px #000" }, children: ["big"] },
+            { type: "Span", style: { fontSize: "150%", whiteSpace: "pre-wrap" }, mobile: { fontSize: "2em" }, children: [" a  b\nc"] },
+          ],
+        },
+      ])
+    );
+    expect(diagnostics).toEqual([]);
+    expect(body).toContain('<span class="brand" data-foo="bar" style="font-size:1.5em;text-shadow:1px 1px 2px #000">big</span>');
+    expect(body).toMatch(/<span class="(\w+)" style="font-size:150%;white-space:pre-wrap"> a {2}b\nc<\/span>/);
+    const own = /<span class="(\w+)" style="font-size:150%/.exec(body)![1];
+    expect(head).toContain(`.${own}{font-size:2em!important}`);
+  });
+});

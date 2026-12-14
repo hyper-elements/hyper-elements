@@ -396,6 +396,25 @@ describe("renderPdf", () => {
     expect(validate(<Email><Button href="https://x.test" style={{ hover: { backgroundColor: "#333333" } }}>Go</Button></Email>).diagnostics.filter((d) => d.code.startsWith("pdf/"))).toEqual([]);
   });
 
+  it("draws a run sized in em in px of its text's size and pre-wrap's words, and says a text shadow isn't drawn", async () => {
+    const template = (
+      <Document>
+        <Text style={{ fontSize: 16 }}>
+          Base <Span style={{ fontSize: "1.5em", textShadow: "1px 1px 2px #000000" }}>larger</Span> <Span style={{ whiteSpace: "pre-wrap" }}>{"spaced  out"}</Span>
+        </Text>
+      </Document>
+    );
+    const { pdf, diagnostics } = await renderPdf(template);
+    const said = [["pdf/unsupported", "root.children[0].children[1].style.textShadow", "A text shadow isn't possible in a PDF: its text shows without it"]];
+    expect(diagnostics.filter((d) => d.code.startsWith("pdf/")).map((d) => [d.code, d.path, d.message])).toEqual(said);
+    expect(validate(template).diagnostics.filter((d) => d.code.startsWith("pdf/")).map((d) => [d.code, d.path, d.message])).toEqual(said);
+    const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+    const items = (await (await document.getPage(1)).getTextContent()).items.filter((item): item is { str: string; transform: number[] } & typeof item => "str" in item && item.str.trim() !== "");
+    const size = (word: string) => items.find((item) => item.str.includes(word))!.transform[0];
+    expect(size("larger") / size("Base")).toBeCloseTo(1.5);
+    expect((await read(pdf)).pages[0].words).toMatch(/Base larger spaced\s+out/);
+  });
+
   it("says a page whose content can't fit is cut off, an estimate till text is measured (and validate() says it too)", async () => {
     const long = (
       <Document>

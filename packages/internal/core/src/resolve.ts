@@ -6,7 +6,7 @@
  */
 import type { ComponentDefinition, Target } from "./define";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
-import { assetParts, readLength, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
+import { assetParts, readLength, relativeSize, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
 import { isNode, type DisplayCondition, type ElementsDocument, type Json, type Node } from "./model";
 import { pageBox } from "./document";
 import { expandDocument, templatePathsOf, type TemplatePaths } from "./expand";
@@ -200,6 +200,9 @@ function styleOf(node: Node, definition: ComponentDefinition, props: Record<stri
 function textOf(parent: ResolvedText, style: Record<string, Json>): ResolvedText {
   const text = { ...parent } as Record<string, unknown>;
   for (const key of INHERITED) if (style[key] !== undefined) text[key] = style[key];
+  // A size relative to the text around it (a Span's "1.5em"), in px.
+  const factor = relativeSize(style.fontSize);
+  if (factor !== undefined) text.fontSize = Math.round(parent.fontSize * factor * 100) / 100;
   const out = text as unknown as ResolvedText;
   out.lineHeightPx = lineHeightPx(out.lineHeight, out.fontSize);
   return out;

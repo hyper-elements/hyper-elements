@@ -1,6 +1,6 @@
 import {
   video,
-  videoParts, asset, attributes, border, color, enumOf, flex, fontFaces, fontFamily, fontStack, fontWeight, insets, length, lineHeight, link, number, radius, text, type Kind } from "../src";
+  videoParts, asset, attributes, border, color, enumOf, flex, fontFaces, fontFamily, fontStack, fontWeight, insets, length, lineHeight, link, number, radius, relativeSize, runFontSize, text, textShadow, type Kind } from "../src";
 
 const value = (kind: Kind<any, any>, input: unknown) => {
   const parsed = kind.parse(input);
@@ -38,6 +38,25 @@ describe("length", () => {
     rejects(length(), "1em");
     rejects(length(), "calc(100% - 2px)");
     expect(value(length(["px"], { min: -100 }), -2)).toBe(-2);
+  });
+});
+
+describe("a run's font size and text shadow", () => {
+  it("takes a font size in px, or relative to the text around it in em or %", () => {
+    expect(value(runFontSize(), 12)).toBe(12);
+    expect(value(runFontSize(), "12px")).toBe(12);
+    expect(value(runFontSize(), "1.5em")).toBe("1.5em");
+    expect(value(runFontSize(), " 150% ")).toBe("150%");
+    expect([relativeSize("1.5em"), relativeSize("150%"), relativeSize(".5em"), relativeSize(12), relativeSize("12px")]).toEqual([1.5, 1.5, 0.5, undefined, undefined]);
+    for (const input of [0, "0em", "-1em", "0%", "1rem", "12pt", "large", "calc(1em + 2px)", "1.5em;color:red"]) rejects(runFontSize(), input);
+  });
+  it("takes a text shadow as CSS writes one, each length in px and its color as Elements holds one", () => {
+    expect(value(textShadow(), "1px 1px 2px #000")).toBe("1px 1px 2px #000000");
+    expect(value(textShadow(), "red 0 -1px")).toBe("0px -1px red");
+    expect(value(textShadow(), "1 1 rgba(0, 0, 0, 0.5), 2px 2px 4px #FFF")).toBe("1px 1px rgba(0, 0, 0, 0.5), 2px 2px 4px #ffffff");
+    expect(value(textShadow(), "none")).toBe("none");
+    // Not a shadow, or one CSS reads as more than its look.
+    for (const input of ["1px", "1px 1px 1px 1px #000", "1px red 1px", "1px 1px red blue", "1px 1px -2px #000", "1em 1em #000", "1px 1px url(x)", "1px 1px 2px #000; color: red", '1px 1px 2px #000"><b>', "", 3]) rejects(textShadow(), input);
   });
 });
 

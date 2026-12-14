@@ -14,7 +14,7 @@ To test an email in Outlook, Gmail and other clients, a design or any HTML: the 
 ## Before you write a design
 
 - If the project's package.json doesn't list `@hyper-elements/react`, install it: `npm install @hyper-elements/react react react-dom`, or the same with the project's package manager (`pnpm add`, `yarn add`, `bun add`).
-- Once it's installed, its own guide is `node_modules/@hyper-elements/react/GUIDE.md`, written for the version installed. `grep "hyper-elements guide" node_modules/@hyper-elements/react/GUIDE.md` gives its id; this skill's is `hyper-elements guide 8511fe09`. The same id: this skill is that guide, so read on. Another id, or none: read GUIDE.md and follow it where it differs from this skill.
+- Once it's installed, its own guide is `node_modules/@hyper-elements/react/GUIDE.md`, written for the version installed. `grep "hyper-elements guide" node_modules/@hyper-elements/react/GUIDE.md` gives its id; this skill's is `hyper-elements guide caf2e329`. The same id: this skill is that guide, so read on. Another id, or none: read GUIDE.md and follow it where it differs from this skill.
 
 ## Templates from Unlayer Elements
 
@@ -198,7 +198,7 @@ const { image, diagnostics } = await renderImage(
 ### Inline
 
 - **PageNumber**: In a Document's text: the number of the page it's on, or (total) how many pages there are. Only in a Document. Props: total (true or false).
-- **Span**: Styled text inside text; raised or lowered (superscript, subscript) with verticalAlign. Holds text, inline. Style: color, fontFamily, fontSize, fontWeight, fontStyle (normal|italic), letterSpacing, textTransform (none|uppercase|lowercase|capitalize), textDecoration (none|underline|line-through), backgroundColor, lineHeight, verticalAlign (baseline|super|sub). Phones: fontSize, letterSpacing, lineHeight.
+- **Span**: Styled text inside text; raised or lowered (superscript, subscript) with verticalAlign. Holds text, inline. Props: attrs (attributes). Style: color, fontFamily, fontSize, fontWeight, fontStyle (normal|italic), letterSpacing, textTransform (none|uppercase|lowercase|capitalize), textDecoration (none|underline|line-through), backgroundColor, lineHeight, textShadow, whiteSpace (normal|pre-wrap), verticalAlign (baseline|super|sub). Phones: fontSize, letterSpacing, lineHeight.
 - **Link**: A link: text inside text, or around an Image (or an Email's Canvas). Holds text, inline, Image, Canvas. Props: href* (link), title (text), aria-label (text), attrs (attributes). Style: color, fontFamily, fontSize, fontWeight, fontStyle (normal|italic), letterSpacing, textTransform (none|uppercase|lowercase|capitalize), textDecoration (none|underline|line-through), backgroundColor, flex. Hover: color, textDecoration, backgroundColor. Phones: fontSize, letterSpacing.
 - **LineBreak**: Starts a new line inside text.
 - **MergeTag**: A value the sending service fills in (a name, a link), written in the service's own syntax. It takes a name or a tag. Props: name (text), tag (text, no markup), label (text), sample (text).
@@ -235,8 +235,9 @@ const { image, diagnostics } = await renderImage(
 - *border*: "1px solid #ccc", { width, style, color } for all sides, or { top, right, bottom, left } with one of those each
 - *radius*: px for every corner, [topLeft, topRight, bottomRight, bottomLeft], or { topLeft, topRight, bottomRight, bottomLeft }
 - *flex*: a share of the free width (0 or more), or "none"
-- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *attributes*: attributes by name, each a text value (no on… handlers, href or style)
+- *textShadow*: a text shadow, as CSS writes one ("1px 1px 2px #000000", several separated by commas), or "none"
+- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *asset*: an image URL (http, https or a data:image URI), or { src, width, height }
 - *line*: "1px solid #ccc" or { width, style, color }
 - *video*: a YouTube or Vimeo video's https link

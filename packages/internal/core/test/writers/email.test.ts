@@ -1203,3 +1203,56 @@ describe("email HTML", () => {
     expect(body).toMatch(/<a href="" target="_top"/);
   });
 });
+
+describe("a Span's run styles: a size relative to its text's, a text shadow, more attributes and pre-wrap", () => {
+  /** The phone rules of the stylesheet, by class. */
+  const phone = (html: string) => Object.fromEntries([...(html.match(/@media \(max-width: \d+px\)\{([\s\S]*?)\}\s*(?:@media|<\/style>)/)?.[1] ?? "").matchAll(/\.(\w+)\{([^}]*)\}/g)].map((m) => [m[1], m[2]]));
+  const classOf = (body: string, words: string) => new RegExp(`class="(?:[\\w-]+ )*(\\w+)"[^>]*>${escape(words)}`).exec(body)?.[1];
+
+  it("writes a size in em or % in px, of its text's size, and on phones of its text's phone size", () => {
+    const { html, body, diagnostics } = render(
+      email([
+        {
+          type: "Text",
+          style: { fontSize: 16, lineHeight: 1.5 },
+          mobile: { fontSize: 20 },
+          children: [
+            { type: "Span", style: { fontSize: "1.5em" }, children: ["big", { type: "Span", style: { fontSize: "150%" }, children: ["bigger"] }] },
+            { type: "Span", style: { fontSize: "1.5em" }, mobile: { fontSize: "2em" }, children: ["twice"] },
+          ],
+        },
+        // Text with no phone size: the run's is its desktop one there too.
+        { type: "Text", style: { fontSize: 10 }, children: [{ type: "Span", style: { fontSize: "50%" }, children: ["small"] }] },
+      ])
+    );
+    expect(diagnostics).toEqual([]);
+    expect(body).toMatch(/<span class="\w+" style="font-size:24px;line-height:36px">big<span class="\w+" style="font-size:36px;line-height:54px">bigger<\/span>/);
+    expect(body).toMatch(/style="font-size:24px;line-height:36px">twice/);
+    expect(body).toMatch(/<span style="font-size:5px;line-height:7.5px">small<\/span>/);
+    const rules = phone(html);
+    expect(rules[classOf(body, "big")!]).toBe("font-size:30px!important;line-height:45px!important");
+    expect(rules[classOf(body, "bigger")!]).toBe("font-size:45px!important;line-height:67.5px!important");
+    // A phone size in em: of the text's phone size.
+    expect(rules[classOf(body, "twice")!]).toBe("font-size:40px!important;line-height:60px!important");
+  });
+
+  it("writes a text shadow and more attributes, and refuses what CSS or HTML would read as more", () => {
+    const { body } = render(email([{ type: "Text", children: [{ type: "Span", props: { attrs: { class: "brand", "data-foo": "bar" } }, style: { textShadow: "1px 1px 2px #000" }, children: ["shadowed"] }] }]));
+    expect(body).toContain('<span class="brand" data-foo="bar" style="text-shadow:1px 1px 2px #000">shadowed</span>');
+    const refused = validateTemplate(email([{ type: "Text", children: [{ type: "Span", props: { attrs: { onclick: "x()" } }, style: { textShadow: "1px 1px red; color: blue", fontSize: "1rem" }, children: ["x"] }] }])).diagnostics;
+    expect(refused.map((d) => [d.code, d.path])).toEqual([
+      ["prop/invalid", "root.children[0].children[0].props.attrs"],
+      ["style/invalid", "root.children[0].children[0].style.textShadow"],
+      ["style/invalid", "root.children[0].children[0].style.fontSize"],
+    ]);
+  });
+
+  it("writes pre-wrap's spaces as non-breaking ones and its line breaks as <br>, in what it holds too", () => {
+    const { body, text } = render(
+      email([{ type: "Text", children: ["a  b ", { type: "Span", style: { whiteSpace: "pre-wrap" }, children: [" c  d\n e\tf ", { type: "Span", style: { fontWeight: 700 }, children: ["g   h"] }, { type: "Span", style: { whiteSpace: "normal" }, children: ["i  j"] }] }] }])
+    );
+    // Text around it as before; a tab stays one, shown by a client that reads white-space; normal inside it, as before.
+    expect(body).toContain('>a  b <span style="white-space:pre-wrap">&nbsp;c&nbsp; d<br>&nbsp;e\tf&nbsp;<span style="font-weight:700">g&nbsp;&nbsp; h</span><span style="white-space:normal">i  j</span></span></p>');
+    expect(text).toBe("a b c d\ne f g hi j");
+  });
+});

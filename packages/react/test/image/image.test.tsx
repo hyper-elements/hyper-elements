@@ -282,6 +282,25 @@ describe("renderImage", () => {
     expect([canvas.width, canvas.height, canvas.children.length]).toEqual([600, 315, 3]);
   });
 
+  it("draws a run sized in em in px of its text's size, with its text shadow and pre-wrap; in fitted text, at the size it's fitted to", () => {
+    const { root } = prepare(
+      <Canvas width={600} height={200}>
+        <Text style={{ fontSize: 20 }}>
+          Base <Span style={{ fontSize: "1.5em", textShadow: "1px 1px 2px #000000", whiteSpace: "pre-wrap" }}>larger</Span>
+        </Text>
+      </Canvas>
+    );
+    /** The styled run's style, as drawn (the Text drawn at `fitted`, where it's given). */
+    const run = (fitted?: number) => {
+      const canvas = writeCanvas(root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src, ...(fitted ? { sizes: new Map([["root.children[0]", fitted]]) } : {}) });
+      const spans: Array<Record<string, unknown>> = [];
+      JSON.stringify(canvas, (_key, value) => (value?.kind === "span" && spans.push(value.style), value));
+      return spans[0];
+    };
+    expect(run()).toMatchObject({ fontSize: "30px", textShadow: "1px 1px 2px #000000", whiteSpace: "pre-wrap" });
+    expect(run(10)).toMatchObject({ fontSize: "15px" });
+  });
+
   describe("every block a Canvas takes", () => {
     /** A sample of each, with the words it draws. */
     const SAMPLES: Record<string, [ReactElement, string]> = {

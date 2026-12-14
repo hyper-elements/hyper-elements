@@ -90,9 +90,10 @@ describe("GUIDE.md, REFERENCE.md and the skill", () => {
     // before. Then by an Svg's groups and transforms (G, and each shape's transform): 23,640 and 26,220 before. A
     // MergeTag's label and sample and a Span's line height (53 characters in each) fit under these. Then by a List's
     // marker and dir (117 characters in each): 24,000 and 26,600 before. Then by a MergeTag's tag (48): 24,100 and
-    // 26,710 before. Then by a display condition (129): 24,150 and 26,760 before.
-    expect(read("GUIDE.md").length).toBeLessThan(24_280);
-    expect(read(SKILL).length).toBeLessThan(26_890);
+    // 26,710 before. Then by a display condition (129): 24,150 and 26,760 before. Then by a Span's run styles (182):
+    // 24,280 and 26,890 before.
+    expect(read("GUIDE.md").length).toBeLessThan(24_460);
+    expect(read(SKILL).length).toBeLessThan(27_070);
   });
 });
 

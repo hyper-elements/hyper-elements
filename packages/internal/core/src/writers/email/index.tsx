@@ -59,7 +59,8 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { mobileTextOf, phoneText, type MobileText } from "./styles";
+import { asWritten, mobileTextOf, phoneText, type MobileText } from "./styles";
+import { relativeSize } from "../../kinds";
 
 export type { EmailOptions } from "./context";
 
@@ -101,17 +102,22 @@ interface Place {
   rtl: boolean;
   /** `false`: the parent writes its display condition. */
   condition?: false;
+  /** Inside a Span with `whiteSpace: "pre-wrap"`: its text's spaces and line breaks are written to show as they are. */
+  preWrap?: boolean;
 }
 
 /** What a node's component gets. */
 function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartOptions): Props {
-  const mobileText = mobileTextOf(node, place.mobile);
+  const mobileText = mobileTextOf(node, place.mobile, place.parent.text.fontSize);
   // Inside text, CSS carries the text's phone styles down to its runs: a run writes only its own, its line
-  // height from the text's phone line height where it has one (as on desktop, the run's size times the text's).
+  // height from the text's phone line height where it has one (as on desktop, the run's size times the text's). A
+  // size relative to the text's is written in px, so it's the run's own on phones too.
   const ownText = mobileTextOf(node, {});
+  if (mobileText.fontSize !== undefined && (relativeSize(node.style.fontSize) !== undefined || relativeSize(node.mobile?.fontSize) !== undefined)) ownText.fontSize = mobileText.fontSize;
   if (ownText.fontSize !== undefined && mobileText.lineHeight !== undefined) ownText.lineHeight = mobileText.lineHeight;
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl, condition: how.condition }, options);
+  const preWrap = node.style.whiteSpace === undefined ? !!place.preWrap : node.style.whiteSpace === "pre-wrap";
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl, condition: how.condition, preWrap }, options);
   return {
     node,
     style: node.style,
@@ -120,7 +126,7 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     fill: place.fill,
     inline: place.inline,
     phoneText: phoneText(node, place.inline ? ownText : mobileText),
-    text: () => <>{node.children.map((child) => (typeof child === "string" ? child : render(child, { inline: true })))}</>,
+    text: () => <>{node.children.map((child) => (typeof child !== "string" ? render(child, { inline: true }) : preWrap ? asWritten(child) : child))}</>,
     rtl,
     render,
     options,

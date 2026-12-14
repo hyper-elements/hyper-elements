@@ -34,6 +34,13 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   its Section or Row, else on a `Section` around its blocks; a tool's on its block, else on a `Column` around its
   paragraphs), where `report` said it was shown to everyone; one holding markup is still left out, and said.
   `toDesign()` writes them back on the row and the tool, one inside another nested.
+- A `Span` takes `textShadow`, `whiteSpace` (`"normal"` or `"pre-wrap"`), more attributes in `attrs` (a class, a
+  `data-` attribute, as a `Link` does), and a `fontSize` in `em` or `%` of the text around it (`"1.5em"`, `"150%"`),
+  on phones too. A Page writes the size as it's given, so it follows its text's size on phones; an Email writes it in
+  px, worked out from its text's size and its text's phone size, which every client draws. An Email writes pre-wrap's
+  spaces as non-breaking ones and its line breaks as `<br>` (classic Outlook reads no `white-space`), and a tab as
+  itself, which a client that reads `white-space` shows. A PDF draws no text shadow and says so
+  (`pdf/unsupported`); an image draws it.
 
 ### The builder reads designs as its editor shows them
 

@@ -3,7 +3,7 @@
  * other output), text in the font a stack names that's given (else the first given), images from their bytes, an
  * Svg's shapes as a drawing. No engine is named here: an engine's adapter draws what this writes (satori.ts).
  */
-import { assetParts, fontStack, htmlText, lineHeightPx, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
+import { assetParts, fontStack, htmlText, lineHeightPx, relativeSize, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
 import type { Block, DrawnCanvas, Font, Picture, Run, Shape, Style } from "./model";
 import { counts, firstNumber, markerOf, markerText, rightToLeftLists } from "../writers/shared/markers";
 import { mergeTagText } from "../writers/shared/merge-tag";
@@ -91,7 +91,9 @@ class Writer {
 
   text(node: ResolvedNode): Style {
     const text = node.text;
-    const size = this.context.sizes?.get(node.path) ?? (this.fitting && text.fontSize === this.fitting.from ? this.fitting.to : undefined);
+    // A run in fitted text at its size, or relative to it ("1.5em"), follows it to the size it's drawn at.
+    const fitted = this.fitting && relativeSize(node.style.fontSize) !== undefined ? Math.round(((text.fontSize * this.fitting.to) / this.fitting.from) * 100) / 100 : undefined;
+    const size = this.context.sizes?.get(node.path) ?? (this.fitting && text.fontSize === this.fitting.from ? this.fitting.to : fitted);
     return {
       color: text.color,
       fontFamily: this.family(String(text.fontFamily)),
@@ -307,6 +309,8 @@ class Writer {
             const style: Style = { ...this.text(child), textAlign: undefined };
             if (child.style.textDecoration !== undefined) style.textDecoration = String(child.style.textDecoration);
             if (typeof child.style.backgroundColor === "string") style.backgroundColor = child.style.backgroundColor;
+            if (typeof child.style.textShadow === "string" && child.style.textShadow !== "none") style.textShadow = child.style.textShadow;
+            if (child.style.whiteSpace === "pre-wrap") style.whiteSpace = "pre-wrap";
             return { kind: "span", style, runs: this.runs(child) };
           }
         }

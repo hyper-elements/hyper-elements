@@ -27,8 +27,9 @@ What a property takes, where it says *kind*:
 - *border*: "1px solid #ccc", { width, style, color } for all sides, or { top, right, bottom, left } with one of those each
 - *radius*: px for every corner, [topLeft, topRight, bottomRight, bottomLeft], or { topLeft, topRight, bottomRight, bottomLeft }
 - *flex*: a share of the free width (0 or more), or "none"
-- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *attributes*: attributes by name, each a text value (no on… handlers, href or style)
+- *textShadow*: a text shadow, as CSS writes one ("1px 1px 2px #000000", several separated by commas), or "none"
+- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *asset*: an image URL (http, https or a data:image URI), or { src, width, height }
 - *line*: "1px solid #ccc" or { width, style, color }
 - *video*: a YouTube or Vimeo video's https link
@@ -633,10 +634,13 @@ Styled text inside text; raised or lowered (superscript, subscript) with vertica
 
 Holds: text; PageNumber, Span, Link, LineBreak, MergeTag.
 
+Props:
+- `attrs`: *attributes*. More attributes for it: a class, a `data-` attribute.
+
 `style`:
 - `color`: *color* (inherited, Typography)
 - `fontFamily`: *fontFamily* (inherited, Typography)
-- `fontSize`: a length (a number of px) (inherited, Typography)
+- `fontSize`: a font size: a number of px, or in em or % of the text around it ("1.5em", "150%") (inherited, Typography). In px, or in em or % of the text around it ("1.5em"), which it follows. An Email writes it in px, worked out from that text's size, on phones too.
 - `fontWeight`: *fontWeight* (inherited, Typography)
 - `fontStyle`: one of "normal", "italic" (inherited, Typography)
 - `letterSpacing`: a length (a number of px) (inherited, Typography)
@@ -644,6 +648,8 @@ Holds: text; PageNumber, Span, Link, LineBreak, MergeTag.
 - `textDecoration`: one of "none", "underline", "line-through" (Typography)
 - `backgroundColor`: *color* (Background)
 - `lineHeight`: *lineHeight* (inherited, Typography). Raised or lowered, it has none of its own (it doesn't push its line apart) unless it sets one.
+- `textShadow`: *textShadow* (Effects)
+- `whiteSpace`: one of "normal", "pre-wrap" (Typography). "pre-wrap": its spaces, tabs and line breaks shown as written. An Email writes its spaces as non-breaking ones and its line breaks as <br>, which every client shows.
 - `verticalAlign`: one of "baseline", "super", "sub" (Layout). "super": superscript (®, a footnote mark); "sub": subscript; as CSS vertical-align.
 
 `style.mobile` (on phones): `fontSize`, `letterSpacing`, `lineHeight`.
