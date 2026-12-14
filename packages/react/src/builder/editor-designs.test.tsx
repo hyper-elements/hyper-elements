@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Column, Document, Email, Heading, Html, LineBreak, Link, List, ListItem, MergeTag, render, Row, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Column, Document, Email, Heading, Html, LineBreak, Link, List, ListItem, MergeTag, render, Row, Section, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { checkTemplate } from "./check";
 import { fromDesign, toDesign } from "./index";
@@ -728,6 +728,86 @@ describe("a display condition, a row's and a tool's", () => {
     expect(read(holding(marked)).report).toEqual([expect.stringMatching(/its display condition's id isn't read: left out$/)]);
     marked.values.displayCondition = { label: "Everyone" };
     expect(read(holding(marked)).root.children[0].displayCondition).toEqual({ before: "", after: "", label: "Everyone" });
+  });
+
+  describe("on a row, and on the middle of three paragraphs: written around that much of an Email, and the same once saved and reopened", () => {
+    /** How many times `part` is in `text`. */
+    const count = (text: string, part: string) => text.split(part).length - 1;
+    /** What an Email writes between the condition's before and after. */
+    const between = (html: string) => html.slice(html.indexOf("{{#member}}") + "{{#member}}".length, html.indexOf("{{/member}}"));
+    /** The design read, rendered as an Email; saved with toDesign(), reopened, and rendered again. */
+    async function readSavedAndReopened(design: unknown) {
+      const opened = fromDesign(design);
+      expect(opened.report).toEqual([]);
+      const first = await render(opened.element as ReactElement);
+      const saved = toDesign(opened.element);
+      expect(saved.report).toEqual([]);
+      const reopened = fromDesign(saved.design);
+      expect(reopened.report).toEqual([]);
+      const again = await render(reopened.element as ReactElement);
+      return { ...first, saved: saved.design as any, again };
+    }
+
+    it("a row's wraps everything the row writes, and nothing of the rows beside it", async () => {
+      // Three rows, as the editor saves them; the condition on the second, which holds two paragraphs.
+      const design = toDesign(
+        <Email>
+          <Section><Text>Everyone sees this</Text></Section>
+          <Section><Text>Members only</Text><Text>Member price</Text></Section>
+          <Section><Text>Everyone sees this too</Text></Section>
+        </Email>
+      ).design as any;
+      design.body.rows[1].values.displayCondition = members;
+      const { html, text, saved, again } = await readSavedAndReopened(design);
+
+      expect(count(html, "{{#member}}")).toBe(1);
+      expect(count(html, "{{/member}}")).toBe(1);
+      const row = between(html);
+      // The row's whole table, opened after the before and closed before the after, Outlook's own table for it too.
+      expect(row).toMatch(/^<table [^>]*>[\s\S]*<\/table>$/);
+      for (const tag of ["table", "tr", "td"]) expect(count(row, `<${tag} `) + count(row, `<${tag}>`)).toBe(count(row, `</${tag}>`));
+      expect(count(row, "<!--[if mso]>")).toBe(2);
+      expect(row).toContain(">Members only</p>");
+      expect(row).toContain(">Member price</p>");
+      expect(row).not.toContain("Everyone sees this");
+      expect(html.indexOf(">Everyone sees this</p>")).toBeLessThan(html.indexOf("{{#member}}"));
+      expect(html.indexOf(">Everyone sees this too</p>")).toBeGreaterThan(html.indexOf("{{/member}}"));
+      expect(text).toBe("Everyone sees this\n\n{{#member}}Members only\n\nMember price{{/member}}\n\nEveryone sees this too");
+
+      // Saved, the condition is on the same row, which holds the same two paragraphs; reopened, the same Email.
+      expect(saved.body.rows.map((row: any) => row.values.displayCondition)).toEqual([null, members, null]);
+      expect(saved.body.rows[1].columns.flatMap((column: any) => column.contents.map((tool: any) => [tool.type, tool.values.displayCondition ?? null]))).toEqual([["paragraph", null], ["paragraph", null]]);
+      expect(again.html).toBe(html);
+      expect(again.text).toBe(text);
+    });
+
+    it("a paragraph's wraps that paragraph only: the one before it is before the condition, the one after it after", async () => {
+      // One row of three paragraphs, as the editor saves them; the condition on the middle one.
+      const design = toDesign(
+        <Email>
+          <Text>Everyone sees this</Text>
+          <Text>Members only</Text>
+          <Text>Everyone sees this too</Text>
+        </Email>
+      ).design as any;
+      expect(contents(design).map((tool) => tool.type)).toEqual(["paragraph", "paragraph", "paragraph"]);
+      contents(design)[1].values.displayCondition = members;
+      const { html, text, saved, again } = await readSavedAndReopened(design);
+
+      expect(count(html, "{{#member}}")).toBe(1);
+      expect(count(html, "{{/member}}")).toBe(1);
+      // The middle paragraph's whole element, and nothing else.
+      expect(between(html)).toMatch(/^<p [^>]*>Members only<\/p>$/);
+      expect(html.indexOf(">Everyone sees this</p>")).toBeLessThan(html.indexOf("{{#member}}"));
+      expect(html.indexOf(">Everyone sees this too</p>")).toBeGreaterThan(html.indexOf("{{/member}}"));
+      expect(text).toBe("Everyone sees this\n\n{{#member}}Members only{{/member}}\n\nEveryone sees this too");
+
+      // Saved, the condition is on the same tool of the same row; reopened, the same Email.
+      expect(saved.body.rows).toHaveLength(1);
+      expect(contents(saved).map((tool) => [tool.type, tool.values.displayCondition ?? null])).toEqual([["paragraph", null], ["paragraph", members], ["paragraph", null]]);
+      expect(again.html).toBe(html);
+      expect(again.text).toBe(text);
+    });
   });
 });
 
