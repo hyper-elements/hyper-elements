@@ -5,7 +5,7 @@
  */
 import { JSDOM } from "jsdom";
 import { ElementsError } from "../../src/diagnostics";
-import { finishRender, prepareTemplate, renderTemplate, validateTemplate, type PictureDrawer, type PictureSource } from "../../src/writers";
+import { drawPicture, finishRender, pictureHash, prepareTemplate, renderTemplate, validateTemplate, type EmailPicture, type PictureDrawer, type PictureSource } from "../../src/writers";
 import { stylesOfText, type ResolvedNode } from "../../src/resolve";
 import { defineCustomComponent } from "../../src";
 
@@ -62,10 +62,11 @@ describe("a Canvas in an Email", () => {
     expect(backgrounds).toEqual([undefined, undefined, undefined, "#f00", undefined]);
   });
 
-  it("takes the name a part drawn on its own gives its place (pictureNames), and its own where it gives none", () => {
+  it("takes the picture a part drawn on its own gives its place (pictureAt), and its own where it gives none", () => {
     // Three alike: the first two named by their places, each its own file; the third by what it draws.
-    const names: Record<string, string> = { "root.children[0]": "first-2x.png", "root.children[1]": "second-2x.png" };
-    const written = renderTemplate(email([card(), card(), card()]), { assets: assets(), pictureNames: (laidOut) => names[laidOut] });
+    const given = (name: string) => ({ name, hash: name.slice(0, -7), src: `https://cdn.example.com/email/${name}` });
+    const names: Record<string, ReturnType<typeof given>> = { "root.children[0]": given("first-2x.png"), "root.children[1]": given("second-2x.png") };
+    const written = renderTemplate(email([card(), card(), card()]), { assets: assets(), pictureAt: (laidOut) => names[laidOut] });
     const files = images(written.html).map((img) => img.getAttribute("src")!.replace("https://cdn.example.com/email/", ""));
     expect(files.slice(0, 2)).toEqual(["first-2x.png", "second-2x.png"]);
     expect(files[2]).toMatch(NAME);
@@ -230,12 +231,13 @@ describe("a Canvas in an Email", () => {
     })()!;
     expect(error.diagnostics.map((d) => [d.code, d.path])).toEqual([["email/canvas-assets", "root.children[1]"]]);
     expect(error.diagnostics[0]!.fix).toContain("emailImages from @hyper-elements/react/image");
+    expect(error.diagnostics[0]!.fix).toContain("assets: { url: (picture) => … }");
     expect(validateTemplate(email([card()])).valid).toBe(true);
     // An Svg on its own is a picture too: an Email with only one needs them as well.
     const moon = { type: "Svg", props: { width: 40, height: 20, title: "A moon" }, children: [{ type: "Circle", props: { cx: 20, cy: 10, r: 8 } }] };
     expect(() => renderTemplate(email([moon]))).toThrow("email/canvas-assets at root.children[0]");
     expect(validateTemplate(email([moon])).valid).toBe(true);
-    for (const bad of [{ baseUrl: "cdn/", draw: drawer() }, { baseUrl: "https://cdn.example.com/?v=2", draw: drawer() }, { baseUrl: "https://cdn.example.com/", draw: {} }]) {
+    for (const bad of [{ baseUrl: "cdn/", draw: drawer() }, { baseUrl: "https://cdn.example.com/?v=2", draw: drawer() }, { baseUrl: "https://cdn.example.com/", draw: {} }, { baseUrl: "https://cdn.example.com/" }]) {
       expect(() => renderTemplate(email([card()]), { assets: bad as never })).toThrow("assets");
     }
     // A host no browser reaches, or an IPv4 address written short (another address, read): refused before any URL is written.
@@ -472,6 +474,8 @@ describe("what a picture can't do, said where it is", () => {
   });
 });
 
+const BASE = "https://cdn.example.com/email/";
+
 /** What a render throws, or what it returns. */
 const thrown = (run: () => unknown): ElementsError => {
   try {
@@ -497,5 +501,174 @@ describe("an Email's pictures, each named", () => {
     // Drawing a written template without the assets it was written with: each named too.
     const finished = await finishRender(renderTemplate(template, { assets: assets() })).catch((e: unknown) => e as ElementsError);
     expect(finished.diagnostics.map((d) => [d.code, d.path])).toEqual(error.diagnostics.map((d) => [d.code, d.path]));
+  });
+});
+
+describe("a picture linked where a host says (assets.url)", () => {
+  const moon = { type: "Svg", props: { width: 40, height: 20, title: "A moon" }, children: [{ type: "Circle", props: { cx: 20, cy: 10, r: 8 } }] };
+  /** assets.url, keeping what it was asked. */
+  const linker = (address = (picture: EmailPicture) => `blob:https://editor.example.com/${picture.hash}`) => {
+    const asked: EmailPicture[] = [];
+    return { asked, url: (picture: EmailPicture) => (asked.push(picture), address(picture)) };
+  };
+
+  it("links each picture where url says, asking once for each, in the template's order, with its hash, size and place", () => {
+    const { asked, url } = linker();
+    const written = renderTemplate(email([{ type: "Text", children: ["Hi"] }, card({ id: "launch" }), moon, card()]), { assets: { url } });
+    // The same picture twice is asked for once: both link one address.
+    expect(asked.map((p) => [p.path, p.nodeId, p.width, p.height])).toEqual([
+      ["root.children[1]", "launch", 300, 100],
+      ["root.children[2]", undefined, 40, 20],
+    ]);
+    expect(asked.every((p) => /^[0-9a-f]{64}$/.test(p.hash) && Object.isFrozen(p))).toBe(true);
+    // What it's given is the picture alone: no file's name (that's a drawer's), and its hash is of its document.
+    expect(Object.keys(asked[1]!).sort()).toEqual(["document", "hash", "height", "path", "width"]);
+    expect(asked.map((p) => p.hash)).toEqual(asked.map((p) => pictureHash(p.document)));
+    expect(images(written.html).map((img) => img.getAttribute("src"))).toEqual([asked[0], asked[1], asked[0]].map((p) => `blob:https://editor.example.com/${p!.hash}`));
+    expect(written.diagnostics).toEqual([]);
+  });
+
+  it("gives a picture the same hash in every render, whatever draws it, and another picture another", () => {
+    const hashes = (template: unknown, draw?: PictureDrawer) => {
+      const { asked, url } = linker();
+      renderTemplate(template, { assets: draw ? { url, draw } : { url } });
+      return asked.map((p) => p.hash);
+    };
+    const one = hashes(email([card()]));
+    expect(hashes(email([card()]))).toEqual(one);
+    // Drawn or not, by one drawer or another: what draws it isn't in its hash (it is in its file's name).
+    expect(hashes(email([card()]), drawer("k"))).toEqual(one);
+    expect(hashes(email([card()]), drawer("other"))).toEqual(one);
+    // Written in another order, or with another alt: the same picture.
+    expect(hashes(email([{ ...card(), props: { alt: "Other", height: 100, width: 300 } }]))).toEqual(one);
+    expect(hashes(email([card({}, [{ type: "Text", children: ["Launch day"] }])]))).not.toEqual(one);
+    expect(hashes(email([card({ props: { width: 301, height: 100, alt: "x" } })]))).not.toEqual(one);
+    // The files baseUrl and draw give carry it too.
+    return finishRender(renderTemplate(email([card()]), { assets: assets() }), { assets: assets() }).then((result) => expect(result.files!.map((f) => f.hash)).toEqual(one));
+  });
+
+  it("without draw, returns the pictures to draw, once each, as plain data, instead of files", async () => {
+    const { asked, url } = linker();
+    const template = email([card(), moon, card(), card({}, [{ type: "Text", children: ["Doors at 8"] }])]);
+    const result = await finishRender(renderTemplate(template, { assets: { url } }), { assets: { url } });
+    expect(result.files).toBeUndefined();
+    expect(result.pictures!.map((p) => [p.hash, p.path, p.width, p.height])).toEqual(asked.map((p) => [p.hash, p.path, p.width, p.height]));
+    expect(result.pictures!.map((p) => p.path)).toEqual(["root.children[0]", "root.children[1]", "root.children[3]"]);
+    // What a Worker posts: the same after a structured clone.
+    expect(structuredClone(result.pictures)).toEqual(result.pictures);
+    expect(result.pictures!.every((p) => Object.isFrozen(p) && !("name" in p) && !("at" in p))).toBe(true);
+    // Nothing was drawn.
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("with draw, links where url says and returns the files, each with its hash", async () => {
+    const draw = drawer();
+    const { asked, url } = linker((p) => `https://images.example.com/${p.hash}.png`);
+    const result = await finishRender(renderTemplate(email([card(), moon]), { assets: { url, draw } }), { assets: { url, draw } });
+    expect(images(result.html).map((img) => img.getAttribute("src"))).toEqual(asked.map((p) => `https://images.example.com/${p.hash}.png`));
+    expect(result.files!.map((f) => [f.hash, f.width, f.height, [...f.bytes]])).toEqual([
+      [asked[0]!.hash, 300, 100, [1]],
+      [asked[1]!.hash, 40, 20, [2]],
+    ]);
+    // Each file is still named as draw names it (what baseUrl links).
+    expect(result.files!.every((f) => NAME.test(f.name))).toBe(true);
+    expect(result.pictures).toBeUndefined();
+  });
+
+  it("refuses an address that isn't an image URL Elements writes, at the picture, and writes one that is as given, escaped", () => {
+    for (const bad of [42, "", "   ", "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", " VBScript:x", "file:///etc/passwd"]) {
+      const error = thrown(() => renderTemplate(email([{ type: "Text", children: ["x"] }, card()]), { assets: { url: () => bad as never } }));
+      expect(error.diagnostics.map((d) => [d.code, d.path]), String(bad)).toEqual([["render/assets", "root.children[1]"]]);
+      expect(error.diagnostics[0]!.message).toContain("assets.url gave");
+    }
+    for (const good of ["blob:https://editor.example.com/0b7c", "/previews/card.png", "previews/card.png", "https://cdn.example.com/a.png?v=2", "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E"]) {
+      expect(images(renderTemplate(email([card()]), { assets: { url: () => good } }).html)[0]!.getAttribute("src")).toBe(good);
+    }
+    // Markup in an address adds no element or attribute: it's the src, escaped.
+    const hostile = 'https://x.example.com/a.png" onerror="alert(1)"><script>alert(1)</script>';
+    const document = new JSDOM(renderTemplate(email([card()]), { assets: { url: () => hostile } }).html).window.document;
+    expect([...document.querySelectorAll("img")].map((img) => [img.getAttribute("src"), img.getAttribute("onerror")])).toEqual([[hostile, null]]);
+    expect(document.querySelectorAll("script").length).toBe(0);
+  });
+
+  it("takes url or baseUrl, not both, url as a function, and a drawer render() can use", () => {
+    const url = () => "https://x.example.com/a.png";
+    for (const [bad, said] of [
+      [{ url, baseUrl: BASE, draw: drawer() }, "not both"],
+      [{ url: "https://x.example.com/" }, "assets.url gives each picture's address"],
+      [{ url, draw: {} }, "assets.draw draws each Canvas"],
+      [{ baseUrl: BASE }, "assets.baseUrl names each file by what draws it"],
+    ] as const) {
+      const error = thrown(() => renderTemplate(email([card()]), { assets: bad as never }));
+      expect(error.diagnostics.map((d) => d.code), said).toEqual(["render/assets"]);
+      expect(error.diagnostics.map((d) => d.message).join(" "), said).toContain(said);
+    }
+    // An Email with no picture asks nothing of url.
+    let asked = 0;
+    expect(renderTemplate(email([{ type: "Text", children: ["x"] }]), { assets: { url: () => (asked++, "a.png") } }).diagnostics).toEqual([]);
+    expect(asked).toBe(0);
+  });
+
+  it("with baseUrl and draw, writes what it wrote before url: the same HTML and files' names", async () => {
+    // What 0.5 wrote for these (origin/main at #307), byte for byte: the names are of what draws them and what's drawn.
+    const template = email(
+      [
+        { type: "Text", children: ["Hi"] },
+        card({ props: { width: 300, height: 100, alt: "Launch night" } }),
+        { type: "Svg", id: "moon", props: { width: 40, height: 20, title: "A moon" }, style: { padding: 4, backgroundColor: "#000000" }, children: [{ type: "Circle", props: { cx: 20, cy: 10, r: 8 }, style: { fill: "#ffcc00" } }] },
+        card({ props: { width: 300, height: 100, alt: "Launch night" } }),
+        card({ props: { width: 300, height: 100, alt: "Doors at 8" } }, [{ type: "Text", children: ["Doors at 8"] }]),
+      ],
+      { props: { width: 600, lang: "fr" }, style: { fontFamily: "Inter, sans-serif" } }
+    );
+    const draw = { ...drawer("k"), draw: async () => ({ bytes: Uint8Array.of(7), diagnostics: [] }) };
+    const result = await finishRender(renderTemplate(template, { assets: { baseUrl: BASE, draw } }), { assets: { baseUrl: BASE, draw } });
+    const names = ["c0e96b7ba4b9298af913db9846babe27-2x.png", "9b11318f84912439153e1fc112549df0-2x.png", "a11e234bd259a28c3efc3ba230a04c57-2x.png"];
+    expect(result.files!.map((f) => f.name)).toEqual(names);
+    expect(images(result.html).map((img) => img.getAttribute("src"))).toEqual([names[0], names[1], names[0], names[2]].map((name) => `${BASE}${name}`));
+  });
+});
+
+describe("drawPicture()", () => {
+  const two = email([{ type: "Text", children: ["x"] }, card(), { type: "Section", children: [card({}, [{ type: "Text", children: ["Doors at 8"] }])] }]);
+  const pending = async (template = two) => (await finishRender(renderTemplate(template, { assets: { url: (p) => `blob:${p.hash}` } }), { assets: { url: (p) => `blob:${p.hash}` } })).pictures!;
+
+  it("draws one of the pictures render() returned: its file named as draw names it, with its hash", async () => {
+    const [first] = await pending();
+    const draw = drawer();
+    const drawn = await drawPicture(first!, draw);
+    expect([drawn.hash, drawn.contentType, [...drawn.bytes], drawn.width, drawn.height, drawn.diagnostics]).toEqual([first!.hash, "image/png", [1], 300, 100, []]);
+    // The file baseUrl and the same drawer would have linked and returned.
+    const sent = await finishRender(renderTemplate(two, { assets: assets(drawer()) }), { assets: assets(drawer()) });
+    expect(drawn.name).toBe(sent.files![0]!.name);
+    // What it drew is the picture's document, laid out.
+    expect(draw.asked[0]!.document).toBe(first!.document);
+    expect((draw.asked[0] as PictureSource & { root: ResolvedNode }).root.type).toBe("Canvas");
+  });
+
+  it("says what drawing found where it is in the template, and at the picture for a copy of it", async () => {
+    const [, second] = await pending();
+    const finding: PictureDrawer = { ...drawer(), draw: async () => ({ bytes: Uint8Array.of(1), diagnostics: [{ code: "image/overflow", severity: "warning", message: "past its edge", path: "root.children[0]" }] }) };
+    expect((await drawPicture(second!, finding)).diagnostics.map((d) => d.path)).toEqual(["root.children[2].children[0].children[0]"]);
+    // Posted to a Worker and back: it's the same data, said at the picture.
+    expect((await drawPicture(structuredClone(second!), finding)).diagnostics.map((d) => d.path)).toEqual(["root.children[2].children[0]"]);
+    const failing: PictureDrawer = { ...drawer(), draw: async () => Promise.reject(new ElementsError([{ code: "image/font", severity: "error", message: "no font", path: "root.children[0]" }])) };
+    const error = await drawPicture(second!, failing).catch((e: unknown) => e as ElementsError);
+    expect(error.diagnostics.map((d) => [d.code, d.path])).toEqual([["image/font", "root.children[2].children[0].children[0]"]]);
+  });
+
+  it("says the drawer's notes with each picture, as a render says them once", async () => {
+    const [, second] = await pending();
+    const note = { code: "image/engine-version", severity: "warning" as const, message: "versions unknown", path: "root" };
+    const noting = { ...drawer(), notes: [note] };
+    expect((await drawPicture(second!, noting)).diagnostics).toEqual([{ ...note, path: "root.children[2].children[0]" }]);
+    const sent = await finishRender(renderTemplate(two, { assets: assets(noting) }), { assets: assets(noting) });
+    expect(sent.diagnostics.filter((d) => d.code === "image/engine-version")).toEqual([{ ...note, path: "root.children[1]" }]);
+  });
+
+  it("refuses a drawer render() wouldn't take, and what isn't a picture render() returned", async () => {
+    const [first] = await pending();
+    await expect(drawPicture(first!, {} as never)).rejects.toThrow("render/assets");
+    await expect(drawPicture({ hash: "x" } as never, drawer())).rejects.toThrow("drawPicture() draws one of the pictures render() returned");
   });
 });

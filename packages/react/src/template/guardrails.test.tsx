@@ -688,6 +688,14 @@ describe("rules", () => {
         const local = await render(<Offer title="Spring sale" />, { assets: standIn });
         expect(local.html).toMatch(/src="http:\/\/a\/[0-9a-f]+-2x\.png"/);
         expect(local.files).toHaveLength(1);
+        // Linked where assets.url says: a file on a host is held to the domains; a preview's blob: URL, a path or a
+        // data: image is on no host a reader loads it from.
+        const linked = (address: string) => ({ assets: { url: () => address } });
+        expect(await refusal(render(<Offer title="Spring sale" />, linked("https://blocked.example.org/a.png")))).toEqual([["template/image-domain", "root.children[1]"]]);
+        expect(await render(<Offer title="Spring sale" />, linked("https://blocked.example.org/a.png")).catch((e: { diagnostics: Diagnostic[] }) => e.diagnostics[0]!.message)).toContain("(assets.url)");
+        for (const address of ["https://cdn.example.com/a.png", "blob:https://blocked.example.org/0b7c", "/previews/a.png", "data:image/png;base64,iVBORw0KGgo="]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([]);
+        }
       }
       // A hosted Image beside them is checked as before.
       const Plain = offer(<Image src="https://blocked.example.org/a.png" alt="A" />);

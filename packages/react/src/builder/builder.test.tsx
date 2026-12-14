@@ -119,6 +119,38 @@ describe("toDesign", () => {
       expect(report.filter((line) => line.includes("is a picture")).map((line) => line.split(":")[0])).toEqual(["root.children[1].children[0]", "root.children[2]"]);
     });
 
+    it("link where assets.url says, with no drawer, as render() links them", async () => {
+      const url = (picture: { hash: string }) => `https://images.example.com/${picture.hash}.png`;
+      const { design, report } = toDesign(launch, { assets: { url } });
+      const { pictures, html } = await (await import("../primitives")).render(launch, { assets: { url } });
+      const images = blocks(design).filter((content) => content.type === "image");
+      expect(images.map((image) => (image.values.src as { url: string }).url)).toEqual(pictures!.map((picture) => url(picture)));
+      for (const picture of pictures!) expect(html).toContain(url(picture));
+      expect(report.filter((line) => line.includes("is a picture"))).toEqual([
+        "root.children[1].children[0]: a Canvas in an Email is a picture: it goes to the builder as an image of its file (where assets.url says), edited in code",
+        "root.children[2]: a Svg in an Email is a picture: it goes to the builder as an image of its file (where assets.url says), edited in code",
+      ]);
+    });
+
+    it("in a block drawn as HTML link where assets.url says for the template's picture there", async () => {
+      // Its text's language is the Email's, which the block drawn on its own doesn't have: drawn there, it's another
+      // picture (another hash), but it links the template's.
+      const Logo = defineElement({ type: "acme.Logo", label: "Logo", props: {}, render: () => <Canvas width={20} height={20} alt="Acme"><Text>A</Text></Canvas> });
+      const email = (
+        <Email lang="en">
+          <Logo />
+        </Email>
+      );
+      const asked: string[] = [];
+      const url = (picture: { hash: string }) => (asked.push(picture.hash), `blob:https://editor.example.com/${picture.hash}`);
+      const { pictures } = await (await import("../primitives")).render(email, { assets: { url } });
+      asked.length = 0;
+      const html = blocks(toDesign(email, { assets: { url } }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`blob:https://editor.example.com/${pictures![0]!.hash}`]);
+      // Asked once, for the template's picture: the block drawn on its own asks nothing.
+      expect(asked).toEqual([pictures![0]!.hash]);
+    });
+
     it("are sized as a share of the column the builder puts them in", () => {
       const badge = (fill: string) => (
         <Svg width={24} height={24}>
@@ -350,7 +382,7 @@ describe("toDesign", () => {
     it("in a block drawn as HTML link the template's file at each place, though drawn alike there", () => {
       // Two Canvases alike in the block drawn on its own, two files in the template's render: each links its place's.
       const canvas = { type: "Canvas", props: { width: 120, height: 40 }, children: [{ type: "Text", children: ["Previous"] }] };
-      const pictures = ["one-2x.png", "two-2x.png"].map((name, i) => ({ name, laidOut: `root.children[0].children[${i}]`, width: 120, height: 40 }));
+      const pictures = ["one-2x.png", "two-2x.png"].map((name, i) => ({ name, hash: name.slice(0, 3), src: `${assets.baseUrl}${name}`, laidOut: `root.children[0].children[${i}]`, width: 120, height: 40 }));
       const { values } = lockedHtml({ type: "Column", children: [canvas, canvas] }, 300, { type: "Email", children: [] }, undefined, ZERO, {}, { assets, at: "root.children[0]", pictures });
       expect([...String(values.html).matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`${assets.baseUrl}one-2x.png`, `${assets.baseUrl}two-2x.png`]);
     });

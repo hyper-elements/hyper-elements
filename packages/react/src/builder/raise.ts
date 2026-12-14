@@ -9,7 +9,7 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { checkAssetsOption, pageBox, phoneWidth, pictureUrl, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { checkAssetsOption, pageBox, phoneWidth, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
 import { add, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
@@ -85,7 +85,7 @@ export interface RaiseOptions {
  * writes, where the template has it: the builder's image tool takes it, or a block it's in drawn as HTML links its
  * file. Returns the places of those put in (what's in a custom element isn't in the template: its block links them).
  */
-function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; width: number; height: number }>, baseUrl: string, report: string[], nothing: WeakSet<Node>): Set<string> {
+function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; src: string; width: number; height: number }>, linkedByUrl: boolean, report: string[], nothing: WeakSet<Node>): Set<string> {
   const byPath = new Map(pictures.map((picture) => [picture.path, picture]));
   const placed = new Set<string>();
   const visit = (node: Node, path: string) => {
@@ -103,12 +103,12 @@ function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; na
       node.children![index] = {
         ...(child.id ? { id: child.id } : {}),
         type: "Image",
-        props: { src: { src: pictureUrl(baseUrl, picture.name), width: picture.width, height: picture.height }, alt: alt ?? "" },
+        props: { src: { src: picture.src, width: picture.width, height: picture.height }, alt: alt ?? "" },
         style: { width: picture.width },
         ...(child.hidden ? { hidden: child.hidden } : {}),
       };
       placed.add(at);
-      report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${picture.name}, which render() returns), edited in code`);
+      report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${linkedByUrl ? "where assets.url says" : `${picture.name}, which render() returns`}), edited in code`);
     });
   };
   visit(root, "root");
@@ -154,7 +154,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   }
   // Each picture as the Image of its file; one of no size, nothing.
   const nothing = new WeakSet<Node>();
-  const placed = root.type === "Email" ? picturesAsImages(root, prepared.pictures ?? [], options.assets?.baseUrl ?? "", report, nothing) : new Set<string>();
+  const placed = root.type === "Email" ? picturesAsImages(root, prepared.pictures ?? [], options.assets?.url !== undefined, report, nothing) : new Set<string>();
   const resolvedRoot = prepared.resolved.root;
   const resolved = new Map<string, ResolvedNode>();
   const index = (node: ResolvedNode) => {

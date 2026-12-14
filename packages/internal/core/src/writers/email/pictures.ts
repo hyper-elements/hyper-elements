@@ -12,11 +12,15 @@
  * A file is named by the SHA-256 of the Canvas as drawn (custom components expanded, styles applied) and of what draws
  * it (`assets.draw.key`: its scale, fonts and images, and the engines' versions), never by the file's bytes: the name
  * is known before anything is drawn, so the HTML is the same everywhere, and a name always means one picture.
+ *
+ * `assets.url` links each picture where a host says instead (an editor's preview, a `blob:` URL of a picture it drew),
+ * given the picture and its hash: the SHA-256 of what it draws alone, with nothing of what draws it, so a host names it
+ * the same way whether it draws it or not. Without `assets.draw`, render() returns the pictures to draw (drawPicture()).
  */
 import { reportDeclared } from "../../declared";
 import { Diagnostics, type Diagnostic } from "../../diagnostics";
 import { templatePathsOf, type TemplatePaths } from "../../expand";
-import { opaqueRgb } from "../../kinds";
+import { asset, opaqueRgb } from "../../kinds";
 import { htmlText } from "../../markup";
 import { isNode, type ElementsDocument, type Json, type Node } from "../../model";
 import type { Registry } from "../../registry";
@@ -52,18 +56,59 @@ export interface PictureDrawer {
   draw(picture: PictureToDraw): Promise<{ bytes: Uint8Array; diagnostics: Diagnostic[] }>;
 }
 
-/** `render()`'s `assets`: where the files an Email links to are hosted, and what draws them. */
-export interface EmailAssetsOption {
-  /** The URL the files go under (`https://cdn.example.com/email/`): each picture links to it and its file's name. */
-  baseUrl: string;
-  /** Draws each Canvas (and Svg) as a PNG: `emailImages({ fonts })` from `@hyper-elements/react/image`. */
-  draw: PictureDrawer;
+/**
+ * One of an Email's pictures (a Canvas in it, or an Svg on its own), as `assets.url` gets it and as `render()` returns it
+ * to draw where there's no `assets.draw`: plain data, the same after `structuredClone()` (a Worker's `postMessage()`).
+ */
+export interface EmailPicture {
+  /**
+   * The SHA-256 of what it draws (64 hex digits): the same picture has the same hash in every render, and another
+   * picture another. Nothing of what draws it is in it (no scale, fonts or engine versions, as `draw.key` has): a file
+   * named by it alone and cached for good stays the old drawing when those change.
+   */
+  hash: string;
+  /** The size it's shown at, in px. */
+  width: number;
+  height: number;
+  /** Its place in the template (the Canvas's or the Svg's), and its id where it has one. */
+  path: string;
+  nodeId?: string;
+  /** What it draws, as a Canvas template of its own: what drawPicture() lays out and draws. Its hash is of this. */
+  document: ElementsDocument;
 }
 
-/** A file `render()` wrote for the email to link to: upload it to `assets.baseUrl` before sending. */
+/**
+ * Where a picture's file is: called while the HTML is written, once for each picture (by its hash), with what it is.
+ * It returns the URL its Image links to: http or https, a `blob:` URL, a path, or a `data:image/…` URI.
+ */
+export type PictureUrl = (picture: EmailPicture) => string;
+
+/**
+ * `render()`'s `assets`: where the files an Email links to are, and what draws them. To send: `baseUrl` and `draw`, and
+ * upload the files render() returns. To link each picture yourself (an editor's preview): `url`, with `draw` or without.
+ */
+export type EmailAssetsOption =
+  | {
+      /** The URL the files go under (`https://cdn.example.com/email/`): each picture links to it and its file's name. */
+      baseUrl: string;
+      /** Draws each Canvas (and Svg) as a PNG: `emailImages({ fonts })` from `@hyper-elements/react/image`. */
+      draw: PictureDrawer;
+      url?: never;
+    }
+  | {
+      /** Each picture's address, as the host has it (a `blob:` URL of one it drew, a placeholder of its size). */
+      url: PictureUrl;
+      /** Draws each picture: render() returns the files. Without it, render() returns the pictures to draw. */
+      draw?: PictureDrawer;
+      baseUrl?: never;
+    };
+
+/** A file `render()` wrote for the email to link to: upload it to `assets.baseUrl` (or where `assets.url` gave) before sending. */
 export interface RenderedFile {
-  /** Its name under `assets.baseUrl`. */
+  /** Its name under `assets.baseUrl`: its picture's, with what draws it (`<hash>-2x.png`). */
   name: string;
+  /** Its picture's hash, as `assets.url` got it. */
+  hash: string;
   contentType: string;
   bytes: Uint8Array;
   /** The size it's shown at, in px (its pixels are twice that, at the default scale). */
@@ -71,20 +116,26 @@ export interface RenderedFile {
   height: number;
 }
 
-/** A picture cut out of an Email: its file's name, what's drawn, and where it is in the template. */
-export interface Picture extends PictureSource {
+/** A picture drawPicture() drew: its file, and what drawing it found (a font with no file, text past its edge). */
+export interface DrawnPicture extends RenderedFile {
+  diagnostics: Diagnostic[];
+}
+
+/** A picture cut out of an Email: its file's name and its URL, what's drawn, and where it is in the template. */
+export interface Picture extends EmailPicture {
+  /** Its file's name as `assets.draw` names it (with none, as validate() names it). */
   name: string;
-  /** The Canvas's (or Svg's) place in the template, and its place as laid out (as an Image now). */
-  path: string;
+  /** What its Image links to. */
+  src: string;
+  /** Its place as laid out (as an Image now). */
   laidOut: string;
-  nodeId?: string;
   /** A path in the cut-out template (a diagnostic's) as the Email template's. */
   at(path: string): string;
 }
 
-const EXAMPLE = 'render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } }), with emailImages from @hyper-elements/react/image';
+const EXAMPLE = 'render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } }), with emailImages from @hyper-elements/react/image; or assets: { url: (picture) => … } to link each picture yourself';
 
-const optionError = (message: string): Diagnostic => ({ code: "render/assets", severity: "error", message, path: "root", fix: EXAMPLE });
+const optionError = (message: string, path = "root"): Diagnostic => ({ code: "render/assets", severity: "error", message, path, fix: EXAMPLE });
 
 /**
  * A URL the files can go under: http or https, a host (a name, an IPv4 address, or an IPv6 one in brackets) and a
@@ -105,21 +156,39 @@ const goodBase = (url: string) => {
   }
 };
 
+/** Whether it's a drawer render() can use: emailImages()'s, or one of its shape. */
+const goodDrawer = (draw: unknown): draw is PictureDrawer => {
+  const d = draw as Partial<PictureDrawer> | undefined;
+  return !!d && typeof d === "object" && typeof d.draw === "function" && typeof d.key === "string" && typeof d.suffix === "string" && /^[a-z0-9]+$/i.test(d.suffix) && d.extension === "png" && d.contentType === "image/png";
+};
+
+const BAD_DRAWER = "assets.draw draws each Canvas of the Email as a PNG: emailImages({ fonts }) from @hyper-elements/react/image";
+
 /** What's wrong with `assets` as given: nothing for a well-formed option. */
 export function checkAssetsOption(assets: unknown): Diagnostic[] {
   // null is no assets, as undefined is (`assets: hasPictures ? given : null`).
   if (assets === undefined || assets === null) return [];
-  if (!assets || typeof assets !== "object" || Array.isArray(assets)) return [optionError(`assets takes { baseUrl, draw }, not ${JSON.stringify(assets) ?? typeof assets}`)];
-  const { baseUrl, draw } = assets as Record<string, unknown>;
+  if (!assets || typeof assets !== "object" || Array.isArray(assets)) return [optionError(`assets takes { baseUrl, draw } or { url, draw }, not ${JSON.stringify(assets) ?? typeof assets}`)];
+  const { baseUrl, draw, url } = assets as Record<string, unknown>;
   const out: Diagnostic[] = [];
+  if (url !== undefined) {
+    // One says where each file is: a folder they all go in, or the host for each.
+    if (baseUrl !== undefined) out.push(optionError("assets takes url or baseUrl, not both: url gives each picture's address, baseUrl the folder every file goes in"));
+    if (typeof url !== "function") out.push(optionError(`assets.url gives each picture's address, as a function of the picture: (picture) => string, not ${JSON.stringify(url) ?? typeof url}`));
+    if (draw !== undefined && !goodDrawer(draw)) out.push(optionError(BAD_DRAWER));
+    return out;
+  }
   if (typeof baseUrl !== "string" || !goodBase(baseUrl)) {
     out.push(optionError(`assets.baseUrl is the folder the files are hosted in, an http or https URL with no query or fragment, which each file's name follows: not ${JSON.stringify(baseUrl) ?? typeof baseUrl}`));
   }
-  const d = draw as Partial<PictureDrawer> | undefined;
-  if (!d || typeof d !== "object" || typeof d.draw !== "function" || typeof d.key !== "string" || typeof d.suffix !== "string" || !/^[a-z0-9]+$/i.test(d.suffix) || d.extension !== "png" || d.contentType !== "image/png") {
-    out.push(optionError("assets.draw draws each Canvas of the Email as a PNG: emailImages({ fonts }) from @hyper-elements/react/image"));
-  }
+  // A file under baseUrl is named by what draws it too, so there's no name without draw.
+  if (!goodDrawer(draw)) out.push(optionError(draw === undefined && typeof baseUrl === "string" ? "assets.baseUrl names each file by what draws it: give assets.draw too (emailImages({ fonts }) from @hyper-elements/react/image), or assets.url to link each picture yourself" : BAD_DRAWER));
   return out;
+}
+
+/** What's wrong with a drawer passed to drawPicture(): nothing for one render() takes. */
+export function checkDrawer(draw: unknown): Diagnostic[] {
+  return goodDrawer(draw) ? [] : [optionError(BAD_DRAWER.replace("assets.draw", "drawPicture()'s drawer"))];
 }
 
 /** A picture's URL: its name in the folder `baseUrl` is, written with or without its last "/". */
@@ -144,6 +213,11 @@ function canonical(value: unknown): string {
 export function pictureName(document: ElementsDocument, draw: Pick<PictureDrawer, "key" | "suffix" | "extension"> | undefined): string {
   const hash = sha256Hex(utf8Encode(`${draw?.key ?? ""}\n${canonical(document)}`)).slice(0, 32);
   return `${hash}-${draw?.suffix ?? "2x"}.${draw?.extension ?? "png"}`;
+}
+
+/** A picture's hash: the SHA-256 of what's drawn alone (`assets.url`'s, and the pictures render() returns to draw). */
+export function pictureHash(document: ElementsDocument): string {
+  return sha256Hex(utf8Encode(canonical(document)));
 }
 
 type Sides = { top: number; right: number; bottom: number; left: number };
@@ -220,17 +294,39 @@ const shows = (color: Json | undefined) => color !== undefined && color !== "tra
 /** More words than this in a Canvas in an Email is body copy, which is best as Text (it shows with images off). */
 const BODY_COPY_WORDS = 30;
 
+/** A picture as a wider template's render has it at a place: what a part drawn on its own links there (PartOptions). */
+export type PlacedPicture = Pick<Picture, "name" | "hash" | "src">;
+
 /**
  * Each Canvas in an Email, and each Svg there not in a Canvas, cut out as a picture and put back as an Image of its file
- * (under `assets.baseUrl`; a name alone where there's no `assets`, as for validate()). The document's nodes are replaced
- * where they are; `paths` gives each Image its Canvas's place in the template. What the checks say of each is in
- * `diagnostics`, at its places in the template. `named` names one by its place, as laid out, where it gives a name.
+ * (under `assets.baseUrl`, or where `assets.url` says; a name alone where there's no `assets`, as for validate()). The
+ * document's nodes are replaced where they are; `paths` gives each Image its Canvas's place in the template. What the
+ * checks say of each is in `diagnostics`, at its places in the template. `placed` gives one the wider template's
+ * picture at its place, as laid out, where it gives one.
  */
-export function cutOutPictures(document: ElementsDocument, registry: Registry, paths: TemplatePaths, assets?: EmailAssetsOption, theme?: ElementsDocument["theme"], named?: (laidOut: string) => string | undefined): { pictures: Picture[]; diagnostics: Diagnostic[] } {
+export function cutOutPictures(document: ElementsDocument, registry: Registry, paths: TemplatePaths, assets?: EmailAssetsOption, theme?: ElementsDocument["theme"], placed?: (laidOut: string) => PlacedPicture | undefined): { pictures: Picture[]; diagnostics: Diagnostic[] } {
   const pictures: Picture[] = [];
   const diagnostics: Diagnostic[] = [];
   const root = document.root;
   if (root.type !== "Email") return { pictures, diagnostics };
+  // Each picture's address, by its hash: url is asked once for each, so the same picture links one address.
+  const addresses = new Map<string, string>();
+  const address = (picture: EmailPicture & { name: string }): { src: string } | { problem: string } => {
+    if (!assets) return { src: picture.name };
+    if (assets.url === undefined) return { src: pictureUrl(assets.baseUrl, picture.name) };
+    const known = addresses.get(picture.hash);
+    if (known !== undefined) return { src: known };
+    // What it's given is a copy, frozen: what the host does with it changes nothing here.
+    const { name: _name, ...shown } = picture;
+    const given = assets.url(Object.freeze(shown));
+    const read = typeof given === "string" ? asset().parse(given) : undefined;
+    if (!read?.ok) return { problem: `assets.url gave ${JSON.stringify(given) ?? typeof given} for this picture, which isn't an image URL Elements will write: an http or https URL, a blob: URL, a path, or a data:image URI` };
+    const src = String(read.value);
+    addresses.set(picture.hash, src);
+    return { src };
+  };
+  // Each picture's Image, as the pictures are (none for one a wider template's render gave).
+  const images: Array<Node | undefined> = [];
   // Places as the document is now: a Canvas's inside is reported where it is in the template.
   const templatePath = templatePathsOf(document, paths);
   const rootFonts = Array.isArray(root.props?.fonts) ? (root.props!.fonts as Json[]) : [];
@@ -292,7 +388,10 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
 
     // Read as the template was: with its theme (what's left of it in the nodes is read against it), merged already.
     const cutOut: ElementsDocument = { root: canvas, ...(theme !== undefined ? { theme } : {}), merged: true };
-    const name = named?.(at) ?? pictureName(cutOut, assets?.draw);
+    // A part drawn on its own (the builder's HTML blocks) links the picture the wider template's render has here.
+    const given = placed?.(at);
+    const name = given?.name ?? pictureName(cutOut, assets?.draw);
+    const hash = given?.hash ?? pictureHash(cutOut);
     // The cut-out's paths: its root is the Canvas (an Svg's is the Svg, its only child).
     const ownFonts = !svg && Array.isArray(node.props?.fonts) ? (node.props!.fonts as Json[]).length : 0;
     const inside = (path: string) => {
@@ -302,7 +401,8 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       if (!svg) return path === "root" || path.startsWith("root.") || path.startsWith("root[") ? `${at}${path.slice(4)}` : at;
       return path.startsWith("root.children[0]") ? `${at}${path.slice("root.children[0]".length)}` : at;
     };
-    pictures.push({ name, document: cutOut, width, height, path: templatePath(at), laidOut: at, ...(node.id ? { nodeId: node.id } : {}), at: (path) => templatePath(inside(path)) });
+    // Its address is given after the walk, in the template's order (linkPictures).
+    pictures.push({ hash, width, height, path: templatePath(at), ...(node.id ? { nodeId: node.id } : {}), document: cutOut, name, src: given?.src ?? name, laidOut: at, at: (path) => templatePath(inside(path)) });
 
     // What a picture can't do, said where it is: its own styles' declared limits in an email (an Svg's share of a Row),
     // as the support pass says them of what's laid out (what's in it is checked as the Canvas it is).
@@ -350,7 +450,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
     const image: Node = {
       ...(node.id ? { id: node.id } : {}),
       type: "Image",
-      props: { src: { src: assets ? pictureUrl(assets.baseUrl, name) : name, width, height }, alt: alt ?? "" },
+      props: { src: { src: given?.src ?? name, width, height }, alt: alt ?? "" },
       style: {
         width,
         // A Canvas's place in a Row (an Svg's flex isn't drawn: it's as wide as its drawing, and said so).
@@ -360,6 +460,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       ...(node.hidden ? { hidden: node.hidden } : {}),
     };
     paths.set(image, paths.get(node) ?? at);
+    images.push(given ? undefined : image);
     return image;
   };
 
@@ -380,5 +481,15 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
   visit(root, "root", undefined, undefined);
   // In the template's order.
   pictures.reverse();
+  images.reverse();
+  // Each linked where `assets` says, in the template's order (one a wider template's render gave keeps its address).
+  pictures.forEach((picture, index) => {
+    const image = images[index];
+    if (!image) return;
+    const { laidOut: _laidOut, at: _at, src: _src, ...own } = picture;
+    const linked = address(own);
+    if ("problem" in linked) diagnostics.push(optionError(linked.problem, picture.path));
+    else (image.props!.src as { src: string }).src = picture.src = linked.src;
+  });
   return { pictures, diagnostics };
 }

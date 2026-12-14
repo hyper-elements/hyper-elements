@@ -111,9 +111,9 @@ export async function render(element: React.ReactElement | Snapshot, options: Re
   if (!document || diagnostics.some((d) => d.severity === "error")) throw new ElementsError(diagnostics);
   const written = renderTemplate(document, { ...options, components });
   const standIn = (options.assets as Record<symbol, unknown> | undefined)?.[STAND_IN] === true;
-  const offHost = standIn ? [] : picturesOffHost(written.pictures, options.assets?.baseUrl, imageDomains, from);
+  const offHost = standIn ? [] : picturesOffHost(written.pictures, options.assets?.url === undefined ? "assets.baseUrl" : "assets.url", imageDomains, from);
   if (offHost.length) throw new ElementsError(offHost);
-  // An Email's pictures (each Canvas, and Svg) are files it links to: drawn now, by `assets.draw`.
+  // An Email's pictures (each Canvas, and Svg) are files it links to: drawn now, by `assets.draw` (without it, returned to draw).
   const rendered = await finishRender(written, options);
   const all = withFound(diagnostics, rendered.diagnostics, fields);
   return { ...rendered, diagnostics: [...all, ...callNotes(document.root.type, all, options)], ...used(from) };
@@ -121,30 +121,38 @@ export async function render(element: React.ReactElement | Snapshot, options: Re
 
 /**
  * An Email's pictures hosted where its template's images may not load from: the template's check saw only their files'
- * names, so the host they go under (`assets.baseUrl`) is checked here, as an Image's src is there.
+ * names, so the host each links to (under `assets.baseUrl`, or where `assets.url` said) is checked here, as an Image's
+ * src is there. An address on no host (a `blob:` URL, a path or a `data:` image: an editor's preview) isn't hosted
+ * anywhere a reader loads it from.
  */
-function picturesOffHost(pictures: ReadonlyArray<{ path: string; nodeId?: string }> | undefined, baseUrl: unknown, domains: readonly string[] | undefined, from: TemplateUsed | undefined): Diagnostic[] {
-  if (!pictures?.length || !domains?.length || typeof baseUrl !== "string") return [];
-  let host: string;
-  try {
-    host = new URL(baseUrl).hostname;
-  } catch {
-    return []; // (render/assets says what's wrong with it)
-  }
-  const matches = (domain: string) => {
+function picturesOffHost(pictures: ReadonlyArray<{ path: string; nodeId?: string; src: string }> | undefined, given: string, domains: readonly string[] | undefined, from: TemplateUsed | undefined): Diagnostic[] {
+  if (!pictures?.length || !domains?.length) return [];
+  const id = from?.id ?? "its template";
+  const matches = (host: string) => (domain: string) => {
     const rule = domain.toLowerCase();
     return rule.startsWith("*.") ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule;
   };
-  if (domains.some(matches)) return [];
-  const id = from?.id ?? "its template";
-  return pictures.map((picture) => ({
-    code: "template/image-domain",
-    severity: "error" as const,
-    message: `This picture's file is hosted at ${host} (assets.baseUrl), which isn't one of ${id}'s image domains (${domains.join(", ")}) (required by ${id})`,
-    path: picture.path,
-    fix: `host the Email's files under one of ${domains.join(", ")}`,
-    ...(picture.nodeId ? { nodeId: picture.nodeId } : {}),
-  }));
+  return pictures.flatMap((picture) => {
+    let host: string;
+    try {
+      const url = new URL(picture.src);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return [];
+      host = url.hostname;
+    } catch {
+      return []; // (not a URL on a host)
+    }
+    if (domains.some(matches(host))) return [];
+    return [
+      {
+        code: "template/image-domain",
+        severity: "error" as const,
+        message: `This picture's file is hosted at ${host} (${given}), which isn't one of ${id}'s image domains (${domains.join(", ")}) (required by ${id})`,
+        path: picture.path,
+        fix: `host the Email's files under one of ${domains.join(", ")}`,
+        ...(picture.nodeId ? { nodeId: picture.nodeId } : {}),
+      },
+    ];
+  });
 }
 
 /** `validate()`'s options: `plugins`, the packages that add checks (`[await emailClients()]`). */

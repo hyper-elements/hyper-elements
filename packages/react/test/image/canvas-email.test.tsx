@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Canvas, Circle, defineElement, defineTheme, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, Video, render, validate } from "@hyper-elements/react";
+import { Canvas, Circle, defineElement, defineTheme, drawPicture, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, Video, render, validate, type EmailPicture } from "@hyper-elements/react";
 import { emailImages, renderImage, type ImageFont } from "../../src/image";
 import { pixel, pngSize } from "./png";
 
@@ -191,6 +191,56 @@ describe("an Email's Canvas through render() and emailImages()", () => {
       ["email/canvas-assets", "root.children[0].children[1]", undefined],
       ["email/canvas-assets", "root.children[1]", "moon"],
     ]);
+  });
+});
+
+describe("an Email's pictures in an editor's preview: linked where the host says (assets.url), drawn after", () => {
+  const preview = (
+    <Email>
+      {launch.props.children}
+      <Svg width={40} height={40} title="The moon">
+        <Circle cx={20} cy={20} r={16} style={{ fill: "#1e1b4b" }} />
+      </Svg>
+      {launch.props.children}
+    </Email>
+  );
+
+  it("writes the HTML at once, each picture where url says, and returns the pictures to draw instead of files", async () => {
+    const asked: EmailPicture[] = [];
+    const placeholder = (picture: EmailPicture) => `data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22${picture.width}%22%20height%3D%22${picture.height}%22%2F%3E`;
+    const result = await render(preview, { assets: { url: (picture) => (asked.push(picture), placeholder(picture)) } });
+    expect(result.files).toBeUndefined();
+    // Each once, in the template's order: the Canvas (twice in it) and the Svg.
+    expect(result.pictures!.map((p) => [p.path, p.width, p.height])).toEqual([
+      ["root.children[0].children[1]", 300, 120],
+      ["root.children[1]", 40, 40],
+    ]);
+    expect(result.pictures!.map((p) => p.hash)).toEqual(asked.map((p) => p.hash));
+    expect([...result.html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([asked[0], asked[1], asked[0]].map((p) => placeholder(p!).replace(/&/g, "&amp;")));
+    // The same picture, the same hash, in the next render.
+    const again = await render(preview, { assets: { url: placeholder } });
+    expect(again.pictures!.map((p) => p.hash)).toEqual(result.pictures!.map((p) => p.hash));
+  });
+
+  it("draws each with drawPicture() as render() draws it to send: the same PNG, the same name", async () => {
+    const { pictures } = await render(preview, { assets: { url: (picture) => `blob:https://editor.example.com/${picture.hash}` } });
+    const draw = emailImages({ fonts });
+    const drawn = await Promise.all(pictures!.map((picture) => drawPicture(picture, draw)));
+    const sent = await render(preview, { assets: { baseUrl: BASE, draw } });
+    expect(drawn.map((file) => [file.name, file.hash, file.width, file.height])).toEqual(sent.files!.map((file) => [file.name, file.hash, file.width, file.height]));
+    for (const [i, file] of drawn.entries()) expect(Buffer.from(file.bytes).equals(Buffer.from(sent.files![i]!.bytes))).toBe(true);
+    expect(drawn.map((file) => file.diagnostics)).toEqual([[], []]);
+    // A copy posted to a Worker draws the same.
+    const copy = await drawPicture(structuredClone(pictures![1]!), draw);
+    expect(Buffer.from(copy.bytes).equals(Buffer.from(drawn[1]!.bytes))).toBe(true);
+  });
+
+  it("says what drawing a picture finds where it is in the Email", async () => {
+    const { pictures } = await render(preview, { assets: { url: (picture) => `blob:${picture.hash}` } });
+    // No font for its text: an error at the text, in the Email.
+    const error = (await drawPicture(pictures![0]!, emailImages()).catch((e: unknown) => e)) as ElementsError;
+    expect(error).toBeInstanceOf(ElementsError);
+    expect(error.diagnostics.map((d) => [d.code, d.path])).toContainEqual(["image/font", "root.children[0].children[1]"]);
   });
 });
 
