@@ -25,8 +25,9 @@ type InheritedKey = keyof typeof BODY_ROLES;
 const INHERITED = Object.keys(BODY_ROLES) as InheritedKey[];
 /** The components that take `tokens`: a scope over what they hold. */
 const SCOPES = new Set(["Section", "Row", "Column", "Grid"]);
-/** An id is written into HTML ids and CSS selectors. */
-const ID = /^[A-Za-z][A-Za-z0-9_-]*$/;
+/** What an id accepts: it's written into HTML ids and CSS selectors. */
+export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const ID = ID_PATTERN;
 /** A template field's path: a name, then `[index]` into a list or `.name` into an object (`stories[1].image`). */
 export const FIELD_PATH = /^[A-Za-z_][A-Za-z0-9_]*(?:\[(?:0|[1-9][0-9]*)\]|\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 

@@ -12,16 +12,19 @@ import { boxStyle, inheritedTextStyle, layoutStyle, pick } from "./styles";
 
 const WRITTEN: SupportByTarget = { email: { level: "full", source: "writer" }, web: { level: "full", source: "writer" } };
 
-/** Paper sizes, in inches (ISO's in mm, converted): CSS's page sizes. */
-const SIZES = {
-  A3: [297 / 25.4, 420 / 25.4],
-  A4: [210 / 25.4, 297 / 25.4],
-  A5: [148 / 25.4, 210 / 25.4],
-  Letter: [8.5, 11],
-  Legal: [8.5, 14],
-  Tabloid: [11, 17],
-} as const;
-export type PageSize = keyof typeof SIZES;
+/** Each paper's physical size, portrait, in the unit it's defined in (ISO's in mm, the US's in inches): CSS's page sizes. */
+export const PAPERS = Object.freeze({
+  A3: Object.freeze({ width: 297, height: 420, unit: "mm" }),
+  A4: Object.freeze({ width: 210, height: 297, unit: "mm" }),
+  A5: Object.freeze({ width: 148, height: 210, unit: "mm" }),
+  Letter: Object.freeze({ width: 8.5, height: 11, unit: "in" }),
+  Legal: Object.freeze({ width: 8.5, height: 14, unit: "in" }),
+  Tabloid: Object.freeze({ width: 11, height: 17, unit: "in" }),
+} as const);
+export type PageSize = keyof typeof PAPERS;
+
+/** Paper sizes, in inches (ISO's in mm, converted). */
+const SIZES = Object.fromEntries(Object.entries(PAPERS).map(([name, paper]) => [name, paper.unit === "mm" ? [paper.width / 25.4, paper.height / 25.4] : [paper.width, paper.height]])) as unknown as Record<PageSize, readonly [number, number]>;
 
 /** A CSS px: 96 to the inch. */
 const PX_PER_INCH = 96;
@@ -118,6 +121,7 @@ export const PageBreak = defineComponent({
   style: {},
   children: {},
   sizing: "none",
+  nodeless: true,
   targets: { web: {} },
 });
 

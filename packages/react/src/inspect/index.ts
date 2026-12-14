@@ -5,119 +5,47 @@
  * generated guide read, so the three agree. Synchronous; it loads no engine, browser or network.
  *
  * Every result carries `version`: its shape changes only with a new version.
+ *
+ * It imports no React: describing the elements loads no renderer, and loads under React Server Components'
+ * `react-server` condition. `inspect()` of JSX reads it with the main entry's collecting render, which a design written
+ * with Elements' elements has loaded; a snapshot needs nothing more.
  */
-import React from "react";
 import {
   componentRoots,
-  describeComponent as describeOne,
-  describeComponents as describeAll,
-  describeConditions,
   Registry,
   ThemeEnvironment,
   validateTemplate,
   CONDITION_NAMES,
   CUSTOM_TYPE,
   ROOT_NAMES,
-  type ComponentDescription as Described,
   type ConditionName,
-  type CustomDefinition,
   type Diagnostic,
   type Json,
   type PropertyDescription,
   type RootName,
   type StyleGroup,
 } from "@hyper-elements/core";
+// No React: what's read of a design comes from the main entry's collecting render, registered as it loads.
+import type { ReactElement } from "react";
 import type { Snapshot } from "../primitives/snapshot";
-import { collectTemplate, snapshotData, withFound, type JsonNode } from "../primitives/collect";
+import { collector, snapshotData, withFound, type JsonNode } from "../primitives/collect-data";
 
 export type { ConditionName, Diagnostic, PropertyDescription, RootName, StyleGroup };
-
-/** An element (a built-in one, or a custom one), with its props and styles, as `describeElements()` gives it. */
-export type ElementDescription = Described;
-/** @deprecated Renamed `ElementDescription`. */
-export type ComponentDescription = Described;
-
-/** The shape of what this entry returns: a new version is a new shape. */
-export const INSPECT_VERSION = 2;
-
-/** A custom element (made with `defineElement()`), described alongside the built-in ones. */
-interface WithDefinition {
-  definition: CustomDefinition<any>;
-}
-
-export interface DescribeOptions {
-  /** Only what this root takes, with phone styles only under a root that has phones. */
-  root?: RootName;
-  /** Custom elements (made with `defineElement()`), described with the built-in ones. */
-  elements?: readonly WithDefinition[];
-  /** @deprecated Renamed `elements`. Given with it, an element in `elements` wins over one of the same type here. */
-  components?: readonly WithDefinition[];
-}
-
-export interface ConditionDescription {
-  /** "mobile", "hover": the block of `style` it's written in. */
-  name: ConditionName;
-  /** "on phones", "on hover". */
-  on: string;
-  /** The roots it may be set under. */
-  roots: RootName[];
-}
-
-export interface ElementsDescription {
-  version: typeof INSPECT_VERSION;
-  /** The root it's narrowed to, if one was given. */
-  root?: RootName;
-  /** The roots a template can have. */
-  roots: RootName[];
-  /** Each element, with its props and styles: their kinds, groups, defaults and the roots that take them. */
-  elements: ElementDescription[];
-  /** The style blocks an element may have besides its own style, and the roots that take each. */
-  conditions: ConditionDescription[];
-}
-
-/** @deprecated Renamed `ElementsDescription`, whose list is `elements`: what `describeComponents()` returns. */
-export type ComponentsDescription = Omit<ElementsDescription, "elements"> & { components: ElementDescription[] };
-
-/**
- * The core's options: the definitions of the elements given, and the root. One of a type given in `elements` is
- * taken over one of that type in `components`; two different ones of a type in the same option are refused, as before.
- */
-const coreOptions = (options: DescribeOptions) => {
-  const elements = (options.elements ?? []).map((element) => element.definition);
-  const types = new Set(elements.map((definition) => definition.type));
-  const components = (options.components ?? []).map((element) => element.definition).filter((definition) => !types.has(definition.type));
-  return { components: [...elements, ...components], ...(options.root ? { root: options.root } : {}) };
-};
-
-/**
- * Every element a template can use (the built-in ones and those given), each with its props and styles: what
- * each takes, its group, its default, and the roots that take it. With `root`, only what that root takes.
- */
-export function describeElements(options: DescribeOptions = {}): ElementsDescription {
-  const conditions = describeConditions(coreOptions(options));
-  return {
-    version: INSPECT_VERSION,
-    ...(options.root ? { root: options.root } : {}),
-    roots: options.root ? [options.root] : [...ROOT_NAMES],
-    elements: describeAll(coreOptions(options)),
-    conditions: options.root ? conditions.filter((condition) => condition.roots.includes(options.root!)).map((condition) => ({ ...condition, roots: [options.root!] })) : conditions,
-  };
-}
-
-/** One element, as `describeElements()` describes it; undefined where there's no such element, or `root` doesn't take it. */
-export function describeElement(type: string, options: DescribeOptions = {}): (ElementDescription & { version: typeof INSPECT_VERSION }) | undefined {
-  const described = describeOne(type, coreOptions(options));
-  return described && { version: INSPECT_VERSION, ...described };
-}
-
-/** @deprecated Renamed `describeElements()`, which gives the list as `elements`: this gives it as `components`, as before. */
-export function describeComponents(options: DescribeOptions = {}): ComponentsDescription {
-  // The list renamed in its place, so its keys come in the order they did.
-  return Object.fromEntries(Object.entries(describeElements(options)).map(([key, value]) => [key === "elements" ? "components" : key, value])) as unknown as ComponentsDescription;
-}
-
-/** @deprecated Renamed `describeElement()`: the same function. */
-export const describeComponent = describeElement;
+export {
+  describeComponent,
+  describeComponents,
+  describeElement,
+  describeElements,
+  INSPECT_VERSION,
+  type ComponentDescription,
+  type ComponentsDescription,
+  type ConditionDescription,
+  type DescribeOptions,
+  type ElementDescription,
+  type ElementsDescription,
+  type PaperDescription,
+} from "./describe";
+import { INSPECT_VERSION } from "./describe";
 
 export interface InspectedNode {
   /** Where it is, as diagnostics say it: "root", "root.children[2]". */
@@ -173,11 +101,16 @@ export interface Inspection {
  * What a template holds, as data: each element, what it's given, whether its root takes it, and the problems
  * found on it. It checks what `validate()` checks, without rendering.
  */
-export function inspect(element: React.ReactElement | Snapshot): Inspection {
-  if (!React.isValidElement(element) && !snapshotData(element)) {
+export function inspect(element: ReactElement | Snapshot): Inspection {
+  const snapshot = snapshotData(element);
+  if (!snapshot && !isElement(element)) {
     throw new TypeError(`[Elements] inspect() takes a design as JSX (<Email>…</Email>, <Page>…</Page>), not ${element === null ? "null" : typeof element}`);
   }
-  const { document, diagnostics: read, components, collected, fields, template } = collectTemplate(element);
+  const collect = collector();
+  if (!snapshot && !collect) {
+    throw new TypeError("[Elements] inspect() reads JSX with @hyper-elements/react's collecting render, which isn't loaded: import the design's elements from @hyper-elements/react, or pass snapshot(design)");
+  }
+  const { document, diagnostics: read, components, collected, fields, template } = snapshot ? collectedOf(snapshot) : collect!(element as object);
   const failed = read.some((d) => d.severity === "error");
   const diagnostics = document && !failed ? withFound(read, validateTemplate(document, { components }).diagnostics, fields) : read;
   const registry = new Registry(components);
@@ -205,6 +138,15 @@ export function inspect(element: React.ReactElement | Snapshot): Inspection {
   // what's listed here is every element written, at the paths diagnostics name.
   if (document && collected) visit(collected, "root");
   return { version: INSPECT_VERSION, root, theme: describeTheme(document?.theme, registry), valid: !diagnostics.some((d) => d.severity === "error"), nodes, diagnostics, ...(template ? { template } : {}) };
+}
+
+/** React's brands of an element (18's, and 19's), read with no React loaded here. */
+const ELEMENT_BRANDS = new Set([Symbol.for("react.element"), Symbol.for("react.transitional.element")]);
+const isElement = (value: unknown): boolean => typeof value === "object" && value !== null && ELEMENT_BRANDS.has((value as { $$typeof?: symbol }).$$typeof as symbol);
+
+/** A snapshot's design as collected, with what its template adds (as collectTemplate() reads one). */
+function collectedOf(snapshot: NonNullable<ReturnType<typeof snapshotData>>) {
+  return { ...snapshot.collected, ...(snapshot.template ? { template: snapshot.template } : {}) };
 }
 
 /** A theme, as `inspect()` lists it. */

@@ -169,6 +169,8 @@ export interface ComponentDefinition<P extends PropSpecs = PropSpecs, S extends 
    * content).
    */
   sizing: "stretch" | "shrink" | "none";
+  /** It draws no node of its own (a line break, a page break): its `id` is written nowhere, and it has no place in a block map. */
+  nodeless?: boolean;
   /** A root that has a phone width (Email, Page): `mobile` and `hidden` apply under it. */
   responsive?: boolean;
   /**
