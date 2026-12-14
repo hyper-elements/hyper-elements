@@ -557,6 +557,61 @@ describe("run styles the editor saves: a text shadow, data- attributes, a size i
   });
 });
 
+describe("a link drawn as a button, alone in its paragraph", () => {
+  const BUTTON = "display: inline-block; padding: 12px 24px; background-color: #0879a1; color: #ffffff; border-radius: 4px; text-decoration: none; font-weight: bold";
+  const link = (style: string, text = "Shop now") => ({ type: "extended-link", version: 1, format: "", indent: 0, direction: null, url: "https://shop.test/", target: "_blank", rel: null, style, children: [words(text)] });
+  const paragraph = (children: unknown[], format = "") => ({ type: "paragraph", version: 1, format, indent: 0, direction: null, children });
+  const tool = (...paragraphs: unknown[]) => {
+    const made = toolOf("paragraph");
+    made.values.textJson = JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: null, children: paragraphs } });
+    made.values.text = "";
+    return holding(made);
+  };
+  const shopNow = (style: Record<string, unknown> = {}) => ({
+    type: "Button",
+    props: { href: { href: "https://shop.test/", target: "_blank" } },
+    style: { fontSize: 16, lineHeight: 1.5, color: "#ffffff", backgroundColor: "#0879a1", padding: { top: 12, right: 24, bottom: 12, left: 24 }, borderRadius: 4, fontWeight: 700, ...style },
+    children: ["Shop now"],
+  });
+
+  it("is a Button, in its paragraph's alignment, its words and link the link's", async () => {
+    const out = read(tool(paragraph([link(BUTTON)], "center")));
+    expect(out.root.children).toEqual([{ id: "tx", ...shopNow({ alignSelf: "center" }) }]);
+    expect(out.report).toEqual(["rows[0].columns[0].contents[0]: its text's 1st block, a paragraph, holds only a link drawn as a button: it's a Button"]);
+    // Drawn as a button: its padding and background on its cell, which classic Outlook draws.
+    const { html } = await render(fromDesign(tool(paragraph([link(BUTTON)]))).element as ReactElement);
+    expect(html).toMatch(/<td align="center" bgcolor="#0879a1" style="background-color:#0879a1;border-radius:4px;mso-padding-alt:12px 24px"><a href="https:\/\/shop.test\/"/);
+  });
+
+  it("among other paragraphs, a Button between them; one with words beside it an Html block of its own; what a Button doesn't hold said", () => {
+    const out = read(
+      tool(
+        paragraph([words("Intro words")]),
+        paragraph([link(`${BUTTON}; box-shadow: 0 2px 4px rgba(0,0,0,.3); transition: all .2s; margin: 8px 0`)]),
+        paragraph([words("Outro, "), link(BUTTON, "inline")]),
+        paragraph([link("display:inline-block;padding:10px 20px;background:linear-gradient(90deg, #ff0080, #7928ca);color:#fff;text-decoration:none")])
+      )
+    );
+    expect(out.root.children[0].children.map((node: any) => node.type)).toEqual(["Text", "Button", "Html", "Button"]);
+    expect(out.root.children[0].children[1]).toEqual(shopNow());
+    expect(out.root.children[0].children[3]).toEqual({ ...shopNow(), style: (({ fontWeight: _, ...rest }) => rest)(shopNow({ backgroundColor: "#ff0080", padding: { top: 10, right: 20, bottom: 10, left: 20 }, borderRadius: 0 }).style) });
+    expect(out.report).toEqual([
+      "rows[0].columns[0].contents[0]: its text's 2nd block, a paragraph, holds only a link drawn as a button: it's a Button",
+      "rows[0].columns[0].contents[0]: its text's 2nd block's link has what a Button doesn't hold (box-shadow: 0 2px 4px rgba(0,0,0,.3), transition: all .2s, margin: 8px 0): left out",
+      "rows[0].columns[0].contents[0]: its text's 3rd block, a paragraph, has what a Text doesn't hold (display: inline-block, padding: 12px 24px, border-radius: 4px): that block is an Html block of its markup",
+      "rows[0].columns[0].contents[0]: its text's 4th block, a paragraph, holds only a link drawn as a button: it's a Button",
+      "rows[0].columns[0].contents[0]: its text's 4th block's link has a gradient background (linear-gradient(90deg, #ff0080, #7928ca)): its Button's is its first color, #ff0080",
+    ]);
+  });
+
+  it("isn't one where the link draws no box, or its paragraph holds what isn't its link's", () => {
+    // A link in a color of its own only: a Link in a Text, as before.
+    expect(read(tool(paragraph([link("color: #ff0000")]))).root.children[0]).toMatchObject({ type: "Text", children: [{ type: "Link" }] });
+    // A comment beside it: an Html block, as before.
+    expect(read(tool(paragraph([link(`${BUTTON}`), words("<!-- x -->")]))).root.children[0].type).toBe("Html");
+  });
+});
+
 describe("a display condition, a row's and a tool's", () => {
   // The issue's condition, as the editor saves it.
   const members = { type: "custom", label: "Members", description: "Members only", before: "{{#member}}", after: "{{/member}}" };

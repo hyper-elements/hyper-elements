@@ -43,6 +43,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   (`pdf/unsupported`); an image draws it. `fromDesign()` reads them from a run's style and from the editor's node of
   a pasted element with a class or `data-` attributes (`custom_node`), where it made the tool an `Html` block, and
   `toDesign()` writes them back as the editor saves them.
+- `fromDesign()` reads a paragraph holding only a link drawn as a button (its padding, or `display: inline-block`,
+  with its background, border and corners) as a `Button`, placed where the paragraph aligns it, where it made the
+  tool an `Html` block: a link in text can't hold a box in classic Outlook, so a `Link` takes no such styles. A
+  gradient is the `Button`'s first color, and what a `Button` doesn't hold (a shadow, a transition, a margin) is left
+  out; `report` says both. A paragraph with words beside such a link is still an `Html` block of its own.
 
 ### The builder reads designs as its editor shows them
 

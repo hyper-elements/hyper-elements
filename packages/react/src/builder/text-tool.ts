@@ -10,6 +10,7 @@ import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
 import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
+import { buttonLink } from "./button-link";
 
 /** A text or heading tool: a Text or Heading (a `<p>`, or a list, each a block of its own). */
 export function textTool(tool: "paragraph" | "heading", given: Values, context: Context, builderTool: TextToolName = tool): Node[] {
@@ -36,7 +37,21 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   // nodes it doesn't read, an email service's tag, a tag that isn't closed; nor in a box of its own, its paragraphs
   // painted. Where no block is read, the text is one Html block, as it was.)
   const unread = (part: (typeof parts)[number]) => (part.block?.left.length ?? 0) > 0;
-  const byBlock = parts.length > 1 && parts.some((part) => !unread(part)) && !boxed && !rich.markup && !serviceTag(html, true) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
+  // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
+  const links = linkStyleOf(values);
+  // A paragraph holding only a link drawn as a button is a Button, read (button-link.ts).
+  const lineHeight = (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5;
+  const buttons = parts.map((part) =>
+    unread(part) && !boxed && !rich.markup
+      ? buttonLink(
+          { ...part, node: { ...part.node, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) } },
+          { ...style, ...part.node.style, fontSize, lineHeight },
+          (part.node.style?.textAlign as string | undefined) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined)
+        )
+      : undefined
+  );
+  const byBlock =
+    parts.some((part, i) => !unread(part) || buttons[i]) && (parts.length > 1 || buttons[0] !== undefined) && !boxed && !rich.markup && !serviceTag(html, true) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
   if (rich.markup) left.push(rich.markup);
   // An email service's tag ({% if %}, <%name%>) is written as it is for the service to fill in, as today's writers do.
   if (serviceTag(html, true)) left.push("an email service's tag, kept as written");
@@ -45,8 +60,6 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const id = context.id(values);
   const props = defined({ ...(level && level !== 1 ? { level } : {}), dir: str(values.textDirection), ...hidden.props });
   const visibility = { ...hiddenOn(values), ...hidden.hidden };
-  // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
-  const links = linkStyleOf(values);
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
     if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out");
@@ -69,6 +82,13 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     const above = i === 0 ? part.margin.top : Math.max(part.margin.top, margined[i - 1].margin.bottom);
     const below = i === margined.length - 1 ? part.margin.bottom : 0;
     const unread = part.block?.left ?? [];
+    const button = buttons[i];
+    if (byBlock && button) {
+      context.say(`its text's ${ordinal(i + 1)} block, a paragraph, holds only a link drawn as a button: it's a Button`, "builder/written-otherwise");
+      if (button.gradient) context.say(`its text's ${ordinal(i + 1)} block's link has a gradient background (${button.gradient}): its Button's is its first color, ${String(button.node.style!.backgroundColor)}`, "builder/written-otherwise");
+      if (button.lost.length) context.say(`its text's ${ordinal(i + 1)} block's link has what a Button doesn't hold (${button.lost.join(", ")}): left out`, "builder/left-out");
+      return { node: several ? button.node : { ...button.node, id }, space: { top: above, bottom: below } as Partial<Sides>, html: false, box: true };
+    }
     if (byBlock && unread.length) {
       // Its markup (its indent in it), its margins around it.
       const which = part.node.type === "List" ? "list" : part.node.type === "Heading" ? "heading" : "paragraph";
@@ -98,18 +118,19 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   if (several) {
     // One block (its id, its padding, where it's hidden), as an html or table tool's: each part in it with its own
     // spacing (its margins and indent), in a Column where it's in a box of its own or an Html block.
-    const children = nodes.map(({ node, space, html: kept }, i) => {
+    const children = nodes.map(({ node, space, html: kept, box }, i) => {
       const margins = { ...ZERO, top: space.top ?? 0, bottom: space.bottom ?? 0 };
-      if (kept || inBox(i)) return placed(kept ? node : indentedIn(node, space), margins, undefined, undefined, undefined);
+      // (A Button's padding is its own: its place's spacing is a Column's around it.)
+      if (kept || box || inBox(i)) return placed(kept || box ? node : indentedIn(node, space), margins, undefined, undefined, undefined);
       return make(node.type, { ...node, style: defined({ ...node.style, padding: some({ top: space.top ?? 0, right: space.right ?? 0, bottom: space.bottom ?? 0, left: space.left ?? 0 }) }) });
     });
     return [make("Column", { id, style: defined({ padding: some(containerPadding) }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: visibility, children })];
   }
-  return nodes.map(({ node, space }, i) => {
-    if (inBox(i)) {
+  return nodes.map(({ node, space, box }, i) => {
+    if (box || inBox(i)) {
       // Its place's spacing (its margins and its block's padding) is a Column's around it.
       const around = { ...containerPadding, top: containerPadding.top + (space.top ?? 0), bottom: containerPadding.bottom + (space.bottom ?? 0) };
-      return placed(indentedIn(node, space), around, undefined, phonePadding, visibility);
+      return placed(box ? node : indentedIn(node, space), around, undefined, phonePadding, visibility);
     }
     const padding = some({ top: containerPadding.top + (space.top ?? 0), right: containerPadding.right + (space.right ?? 0), bottom: containerPadding.bottom + (space.bottom ?? 0), left: containerPadding.left + (space.left ?? 0) });
     return make(node.type, { ...node, style: defined({ ...node.style, padding }), mobile: defined({ ...node.mobile, padding: phonePadding }), hidden: visibility });
