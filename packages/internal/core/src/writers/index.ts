@@ -217,20 +217,7 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
   if (badAssets.length) throw new ElementsError(badAssets);
   const { resolved, target, diagnostics, plugins, pictures } = prepareTemplate(input, options);
   if (!resolved) throw new ElementsError(diagnostics);
-  const first = pictures?.[0];
-  if (first && !options.assets) {
-    throw new ElementsError([
-      ...diagnostics,
-      {
-        code: "email/canvas-assets",
-        severity: "error",
-        message: "A Canvas (or an Svg) in an Email is a picture, a PNG file the email links to: say where the files are hosted, and what draws them, with render()'s assets option",
-        fix: 'render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } }), with emailImages from @hyper-elements/react/image; then upload each of result.files to baseUrl',
-        path: first.path,
-        ...(first.nodeId ? { nodeId: first.nodeId } : {}),
-      },
-    ]);
-  }
+  if (pictures?.length && !options.assets) throw new ElementsError([...diagnostics, ...needAssets(pictures)]);
   const text = renderText(resolved, options);
   const written = target === "email" ? renderEmail(resolved, options) : { ...renderPage(resolved, options), stylesheet: "", diagnostics: [] };
   // The plugins' checks on the written output, compact (what `pretty` would change isn't what an email client receives).
@@ -272,6 +259,18 @@ function once(diagnostics: Diagnostic[]): Diagnostic[] {
   });
 }
 
+/** `email/canvas-assets`: an Email's pictures, each said where it is, and nothing that says where their files are. */
+function needAssets(pictures: ReadonlyArray<Pick<Picture, "path" | "nodeId">>): Diagnostic[] {
+  return pictures.map((picture) => ({
+    code: "email/canvas-assets",
+    severity: "error",
+    message: "A Canvas (or an Svg) in an Email is a picture, a PNG file the email links to: say where the files are hosted, and what draws them, with render()'s assets option",
+    fix: 'render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } }), with emailImages from @hyper-elements/react/image; then upload each of result.files to baseUrl',
+    path: picture.path,
+    ...(picture.nodeId ? { nodeId: picture.nodeId } : {}),
+  }));
+}
+
 /**
  * A written template's pictures drawn, by `assets.draw`, once each: what render() returns. One that can't be drawn
  * rejects it, so no HTML is returned that links to a file that isn't there.
@@ -280,7 +279,7 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
   const { pictures, ...result } = written;
   if (!pictures?.length) return result;
   // HTML that links files nothing draws isn't returned.
-  if (!options.assets) throw new ElementsError([{ code: "email/canvas-assets", severity: "error", message: "This Email's pictures are drawn by the assets it was written with: pass them to finishRender() too", path: pictures[0]!.path }]);
+  if (!options.assets) throw new ElementsError(needAssets(pictures).map((d) => ({ ...d, message: "This Email's pictures are drawn by the assets it was written with: pass them to finishRender() too" })));
   const { draw } = options.assets;
   const unique = new Map<string, Picture>();
   for (const picture of pictures) if (!unique.has(picture.name)) unique.set(picture.name, picture);

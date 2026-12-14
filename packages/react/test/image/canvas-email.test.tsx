@@ -176,6 +176,22 @@ describe("an Email's Canvas through render() and emailImages()", () => {
     expect((error as ElementsError).diagnostics.map((d) => [d.code, d.path])).toEqual([["email/canvas-assets", "root.children[0].children[1]"]]);
     expect((error as ElementsError).diagnostics[0]!.fix).toContain("emailImages from @hyper-elements/react/image");
   });
+
+  it("names every picture of an Email with no assets, each where it is", async () => {
+    const two = (
+      <Email>
+        {launch.props.children}
+        <Svg id="moon" width={40} height={40}>
+          <Circle cx={20} cy={20} r={16} />
+        </Svg>
+      </Email>
+    );
+    const error = (await render(two).catch((e: unknown) => e)) as ElementsError;
+    expect(error.diagnostics.map((d) => [d.code, d.path, d.nodeId])).toEqual([
+      ["email/canvas-assets", "root.children[0].children[1]", undefined],
+      ["email/canvas-assets", "root.children[1]", "moon"],
+    ]);
+  });
 });
 
 describe("an Email's Svg on its own", () => {

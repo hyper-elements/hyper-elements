@@ -471,3 +471,31 @@ describe("what a picture can't do, said where it is", () => {
     expect(codes([tall]).map(([code, , path]) => [code, path])).toEqual([["canvas/overflow", "root.children[0]"]]);
   });
 });
+
+/** What a render throws, or what it returns. */
+const thrown = (run: () => unknown): ElementsError => {
+  try {
+    run();
+  } catch (e) {
+    return e as ElementsError;
+  }
+  throw new Error("it didn't throw");
+};
+
+describe("an Email's pictures, each named", () => {
+  it("says every picture where there are no assets, each at its place, not only the first", async () => {
+    const moon = { type: "Svg", id: "moon", props: { width: 40, height: 20, title: "A moon" }, children: [{ type: "Circle", props: { cx: 20, cy: 10, r: 8 } }] };
+    const template = email([{ type: "Text", children: ["x"] }, card(), { type: "Section", children: [moon] }, card({ id: "doors" }, [{ type: "Text", children: ["Doors at 8"] }]), card()]);
+    const error = thrown(() => renderTemplate(template));
+    expect(error.diagnostics.map((d) => [d.code, d.path, d.nodeId])).toEqual([
+      ["email/canvas-assets", "root.children[1]", undefined],
+      ["email/canvas-assets", "root.children[2].children[0]", "moon"],
+      ["email/canvas-assets", "root.children[3]", "doors"],
+      // The same picture again is another place to say.
+      ["email/canvas-assets", "root.children[4]", undefined],
+    ]);
+    // Drawing a written template without the assets it was written with: each named too.
+    const finished = await finishRender(renderTemplate(template, { assets: assets() })).catch((e: unknown) => e as ElementsError);
+    expect(finished.diagnostics.map((d) => [d.code, d.path])).toEqual(error.diagnostics.map((d) => [d.code, d.path]));
+  });
+});
