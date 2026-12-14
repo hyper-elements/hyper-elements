@@ -85,47 +85,56 @@ export function renderText(resolved: ResolvedDocument, options: TextOptions = {}
     return alt ? `[${upper ? capitals(alt) : alt}]` : "";
   };
 
+  // An Email's display conditions, around a block's text as around its HTML: the sending service fills in both.
+  const conditions = resolved.root.type === "Email";
   const blocks = (node: ResolvedNode): string[] =>
     node.children.flatMap((child): string[] => {
       if (typeof child === "string" || !shownAnywhere(child)) return [];
-      switch (child.type) {
-        case "Heading":
-          return [tidy(inline(child, Number(child.props.level) <= 2))];
-        case "Text":
-          return [tidy(inline(child))];
-        case "Button":
-          return [withHref(child)];
-        case "Link":
-          return [withHref(child)];
-        case "Image":
-          return [image(child)];
-        case "Divider":
-          return ["---"];
-        case "List":
-          return [list(child, "")];
-        case "Table":
-          return [table(child)];
-        case "Video":
-          return [`${tidy(String(child.props.title))} (${child.props.src})`];
-        case "Svg":
-          return child.props.title ? [`[${tidy(String(child.props.title))}]`] : [];
-        case "Row": {
-          // A Row that wraps its children as words wrap (a Menu's links and separators) is a line of them.
-          const parts = blocks(child);
-          return child.style.flexWrap === "wrap" && parts.every((part) => !part.includes("\n")) ? [parts.filter(Boolean).join(" ")] : parts;
-        }
-        // A Document's header and footer are on every page: its text is its pages' content, once.
-        case "PageHeader":
-        case "PageFooter":
-          return [];
-        case "Html": {
-          const words = htmlText(child);
-          return words ? [words] : [];
-        }
-        default:
-          return blocks(child);
-      }
+      const text = block(child);
+      const condition = conditions ? child.displayCondition : undefined;
+      const words = text.filter((part) => part.length > 0);
+      return condition && words.length ? [`${condition.before}${words.join("\n\n")}${condition.after}`] : text;
     });
+
+  const block = (child: ResolvedNode): string[] => {
+    switch (child.type) {
+      case "Heading":
+        return [tidy(inline(child, Number(child.props.level) <= 2))];
+      case "Text":
+        return [tidy(inline(child))];
+      case "Button":
+        return [withHref(child)];
+      case "Link":
+        return [withHref(child)];
+      case "Image":
+        return [image(child)];
+      case "Divider":
+        return ["---"];
+      case "List":
+        return [list(child, "")];
+      case "Table":
+        return [table(child)];
+      case "Video":
+        return [`${tidy(String(child.props.title))} (${child.props.src})`];
+      case "Svg":
+        return child.props.title ? [`[${tidy(String(child.props.title))}]`] : [];
+      case "Row": {
+        // A Row that wraps its children as words wrap (a Menu's links and separators) is a line of them.
+        const parts = blocks(child);
+        return child.style.flexWrap === "wrap" && parts.every((part) => !part.includes("\n")) ? [parts.filter(Boolean).join(" ")] : parts;
+      }
+      // A Document's header and footer are on every page: its text is its pages' content, once.
+      case "PageHeader":
+      case "PageFooter":
+        return [];
+      case "Html": {
+        const words = htmlText(child);
+        return words ? [words] : [];
+      }
+      default:
+        return blocks(child);
+    }
+  };
 
   const shown = (node: ResolvedNode) => shownAnywhere(node);
 

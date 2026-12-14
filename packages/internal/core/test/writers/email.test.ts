@@ -10,6 +10,7 @@ const OUTLOOK_WIDTH_END = "<!--[if mso]></td></tr></table><![endif]-->";
 
 /** What's inside Outlook's conditional comments, and the HTML everyone else reads. */
 const outlookOnly = (html: string) => [...html.matchAll(/<!--\[if mso\]>([\s\S]*?)<!\[endif\]-->/g)].map((m) => m[1]).join("");
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const notOutlook = (html: string) => html.replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, "");
 
 describe("email HTML", () => {
@@ -452,6 +453,90 @@ describe("email HTML", () => {
       for (const tag of TAGS) expect(problems({ tag }), tag).toEqual([]);
       expect(problems({})).toEqual([["prop/required", "root.children[0].children[0].props.name", 'A MergeTag needs "name" or "tag"']]);
       expect(problems({ name: "a", tag: "*|A|*" })).toEqual([["prop/invalid", "root.children[0].children[0].props.tag", 'A MergeTag takes "name" or "tag", not both']]);
+    });
+  });
+
+  describe("a display condition", () => {
+    /** A condition each, `{{#cN}}` and `{{/cN}}`, around words of its own. */
+    const tags = (n: number) => ({ before: `{{#c${n}}}`, after: `{{/c${n}}}`, label: `Condition ${n}`, description: "Not written", type: "custom" });
+    const words = (n: number, extra: Record<string, unknown> = {}) => ({ type: "Text", displayCondition: tags(n), ...extra, children: [`c${n} words`] });
+    const column = (n: number, extra: Record<string, unknown> = {}) => ({ type: "Column", displayCondition: tags(n), ...extra, children: [{ type: "Text", children: [`c${n} words`] }] });
+    const design = email([
+      words(1),
+      { type: "Section", displayCondition: tags(2), style: { padding: 24, backgroundColor: "#eeeeee", border: { width: 1, style: "solid", color: "#000000" } }, children: [{ type: "Text", children: ["c2 words"] }] },
+      { type: "Section", displayCondition: tags(3), hidden: { desktop: true }, children: [{ type: "Text", children: ["c3 words"] }] },
+      // Fluid hybrid (stacked on phones), and cells side by side on phones too.
+      { type: "Row", displayCondition: tags(4), style: { gap: 16 }, children: [column(5), column(6, { hidden: { desktop: true } }), { type: "Column", children: [{ type: "Text", children: ["c4 words"] }] }] },
+      { type: "Row", props: { stackOnMobile: false }, children: [column(7), { type: "Column", children: [words(8), { type: "Button", displayCondition: tags(9), props: { href: "https://example.com" }, children: ["c9 words"] }] }] },
+      { type: "Grid", displayCondition: tags(10), props: { columns: 2 }, children: [{ type: "Text", children: ["c10 words"] }, { type: "Text", children: ["more"] }] },
+      { type: "Menu", displayCondition: tags(11), props: { items: [{ text: "c11 words", href: "https://example.com" }] } },
+      { type: "Layer", style: { height: 200 }, children: [{ type: "Image", props: { src: { src: "https://example.com/a.png", width: 600, height: 200 }, alt: "" }, style: { width: "100%" } }, words(12)] },
+    ]);
+
+    it("writes its tags as they are around everything the Email writes for it, where a browser keeps them", () => {
+      const { html, diagnostics } = render(design);
+      expect(diagnostics.filter((d) => d.code.startsWith("displayCondition"))).toEqual([]);
+      const dom = new JSDOM(html).window.document;
+      const texts: Text[] = [];
+      const walker = dom.createTreeWalker(dom.body, 0x4 /* text */);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as Text);
+      for (let n = 1; n <= 12; n++) {
+        const { before, after } = tags(n);
+        // Nothing between the tags and what they're around: the block's first and last markup.
+        expect(html, `c${n}`).toMatch(new RegExp(`${escape(before)}<[^]*?>${escape(after)}`));
+        // The parser keeps each tag where it's written (a table moves text it can't hold out of it): the two side by
+        // side under one element, around the condition's words (a tag beside another is in one text node with it).
+        const open = texts.filter((t) => t.data.includes(before));
+        const close = texts.filter((t) => t.data.includes(after));
+        expect([open.length, close.length], `c${n}`).toEqual([1, 1]);
+        expect(open[0].parentNode, `c${n}`).toBe(close[0].parentNode);
+        const between: string[] = [];
+        for (let node = open[0].nextSibling; node && node !== close[0]; node = node.nextSibling) between.push(node.textContent ?? "");
+        expect(between.join(""), `c${n}`).toContain(`c${n} words`);
+        expect(dom.body.textContent!.split(`c${n} words`).length - 1, `c${n}`).toBe(1);
+      }
+      // A Row's fluid columns: around Outlook's cell, and the gap before them.
+      expect(html).toMatch(/\{\{#c6\}\}<!--\[if !mso\]><!--><div/);
+      expect(html).toMatch(/\{\{#c5\}\}<!--\[if mso\]><td /);
+      expect(html).toMatch(/<!--\[if mso\]><\/td><!\[endif\]-->\{\{\/c5\}\}/);
+      // Never in a comment, or an attribute.
+      const comments = dom.createTreeWalker(dom, 0x80);
+      for (let node = comments.nextNode(); node; node = comments.nextNode()) expect(node.nodeValue).not.toMatch(/\{\{[#/]c/);
+      for (const el of dom.querySelectorAll("*")) for (const attr of el.attributes) expect(attr.value).not.toMatch(/\{\{[#/]c|Condition|Not written/);
+      expect(html).not.toMatch(/Condition \d|Not written|custom/);
+    });
+
+    it("writes them in plain text, around the block's text", () => {
+      const { text } = render(email([words(1), { type: "Text", children: ["Always"] }, column(2), { type: "Image", displayCondition: tags(3), props: { src: "https://example.com/a.png", alt: "" } }]));
+      expect(text).toBe("{{#c1}}c1 words{{/c1}}\n\nAlways\n\n{{#c2}}c2 words{{/c2}}");
+    });
+
+    it("refuses markup in its tags, and goes only where a block does", () => {
+      const problems = (children: unknown[], root = "Email") => validateTemplate({ root: { type: root, ...(root === "Email" ? { props: { width: 600 } } : {}), children } }).diagnostics.map((d) => [d.code, d.path]);
+      for (const before of ["<b>", "</td>", "<!--", "<?x", "x<", "a\u0000b"]) {
+        expect(problems([{ type: "Text", displayCondition: { before, after: "{% endif %}" }, children: ["a"] }]), JSON.stringify(before)).toEqual([["displayCondition/invalid", "root.children[0].displayCondition"]]);
+      }
+      for (const before of ["{% if x < 5 %}", "-->", "]]>", "&lt;b&gt;", "<%= x %>", "", " {{#a}} "]) {
+        expect(problems([{ type: "Text", displayCondition: { before, after: "x" }, children: ["a"] }]), JSON.stringify(before)).toEqual([]);
+      }
+      expect(problems([{ type: "Text", displayCondition: { before: "{{#a}}" }, children: ["a"] }])).toEqual([["displayCondition/invalid", "root.children[0].displayCondition"]]);
+      expect(problems([{ type: "Text", displayCondition: { before: "a", after: "b", when: "x" }, children: ["a"] }])).toEqual([["displayCondition/invalid", "root.children[0].displayCondition"]]);
+      expect(problems([{ type: "Text", children: [{ type: "Span", displayCondition: tags(1), children: ["a"] }] }])).toEqual([["displayCondition/not-here", "root.children[0].children[0].displayCondition"]]);
+      expect(problems([{ type: "List", children: [{ type: "ListItem", displayCondition: tags(1), children: ["a"] }] }])).toEqual([["displayCondition/not-here", "root.children[0].children[0].displayCondition"]]);
+      expect(validateTemplate(email([], { displayCondition: tags(1) })).diagnostics.map((d) => d.code)).toEqual(["displayCondition/not-here"]);
+    });
+
+    it("is left out of a Page, a Document and a Canvas, which say so", () => {
+      for (const root of ["Page", "Document", "Canvas"]) {
+        const input = { root: { type: root, ...(root === "Canvas" ? { props: { width: 600, height: 200 } } : {}), children: [root === "Canvas" ? { type: "Text", displayCondition: tags(1), children: ["c1 words"] } : words(1)] } };
+        expect(validateTemplate(input).diagnostics.map((d) => [d.code, d.severity, d.path]), root).toEqual([["displayCondition/not-written", "warning", "root.children[0].displayCondition"]]);
+        if (root === "Page") expect(render(input).html).not.toContain("{{#c1}}");
+      }
+    });
+
+    it("says a Layer's Image can't have one: it's the Layer's background", () => {
+      const layer = { type: "Layer", style: { height: 200 }, children: [{ type: "Image", displayCondition: tags(1), props: { src: { src: "https://example.com/a.png", width: 600, height: 200 }, alt: "" }, style: { width: "100%" } }, { type: "Text", children: ["a"] }] };
+      expect(validateTemplate(email([layer])).diagnostics.map((d) => [d.code, d.path])).toEqual([["email/unsupported", "root.children[0].children[0].displayCondition"]]);
     });
   });
 

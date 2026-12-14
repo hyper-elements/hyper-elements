@@ -22,6 +22,15 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   tag in another syntax, or with a fallback or filters, and a `{{ … }}` with them typed as text, into a `tag`, where it
   read the first as its text and made the tool an `Html` block for the second (`report` said "an email service's tag,
   kept as written"). `toDesign()` writes a tag back as the editor's merge tag.
+- A block, a `Row` and a `Section` take a `displayCondition`, `{ before, after, label?, description?, type? }`: in an
+  Email, the sending service's tags around it (`{% if vip %}` and `{% endif %}`), written as they are around
+  everything the Email writes for it, in its HTML and its plain text, and never read. A Section's go around a table
+  of its own and a Row's columns' around Outlook's cell, so a browser keeps them where they're written. They can't
+  hold markup (`displayCondition/invalid`, as a `MergeTag`'s tag can't). `label`, `description` and `type` are an
+  editor's, never written. A Page, a Document and a Canvas leave it out, with a `displayCondition/not-written`
+  warning; in text, on a list item or on a root it's `displayCondition/not-here`. A custom element takes one, around
+  what it renders and that one's own. `outline()` shows an Email's by its label, else its tag, and a `MergeTag`'s tag
+  as it's written.
 
 ### The builder reads designs as its editor shows them
 

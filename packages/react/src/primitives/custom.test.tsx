@@ -236,6 +236,25 @@ describe("component()", () => {
     expect(twice.diagnostics[0].message).toMatch(/call it once, at the top of a module/);
   });
 
+  it("writes its display condition around what it renders, and that one's own inside it", async () => {
+    const Members = defineElement({
+      type: "acme.Members",
+      label: "Members",
+      props: { title: prop.text({ label: "Title", required: true }) },
+      render: ({ title }) => <Text displayCondition={{ before: "{{#member}}", after: "{{/member}}" }}>{title}</Text>,
+    });
+    const { html, text } = await render(
+      <Email>
+        <Members title="Hi" displayCondition={{ before: "{% if vip %}", after: "{% endif %}", label: "VIP" }} />
+        <Members title="Bye" />
+      </Email>
+    );
+    expect(html).toMatch(/\{% if vip %\}\{\{#member\}\}<p [^>]*>Hi<\/p>\{\{\/member\}\}\{% endif %\}/);
+    expect(html).toMatch(/\{\{#member\}\}<p [^>]*>Bye<\/p>\{\{\/member\}\}/);
+    expect(text).toBe("{% if vip %}{{#member}}Hi{{/member}}{% endif %}\n\n{{#member}}Bye{{/member}}");
+    expect(validate(<Email><Members title="Hi" displayCondition={{ before: "<b>", after: "" }} /></Email>).diagnostics.map((d) => d.code)).toEqual(["displayCondition/invalid"]);
+  });
+
   it("says how to use it when rendered on its own", () => {
     expect(() => renderToStaticMarkup(<ProductCard name="a" photo="https://example.com/a.png" href="#" />)).toThrow(/render\(\)/);
   });

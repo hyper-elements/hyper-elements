@@ -36,7 +36,7 @@ import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
 import { attrs, css, escapeText, styleAttr } from "../shared/css";
 import { fontFaces } from "../shared/fonts";
-import { emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
+import { displayCondition, emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
 import { Button } from "./Button";
 import { Column } from "./Column";
@@ -99,6 +99,8 @@ interface Place {
   inline: boolean;
   /** The parent's text runs right to left. */
   rtl: boolean;
+  /** `false`: the parent writes its display condition. */
+  condition?: false;
 }
 
 /** What a node's component gets. */
@@ -109,7 +111,7 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
   const ownText = mobileTextOf(node, {});
   if (ownText.fontSize !== undefined && mobileText.lineHeight !== undefined) ownText.lineHeight = mobileText.lineHeight;
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl }, options);
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl, condition: how.condition }, options);
   return {
     node,
     style: node.style,
@@ -138,7 +140,9 @@ function write(node: ResolvedNode, place: Place, options: EmailOptions & PartOpt
   }
   const component = BLOCKS[node.type];
   if (!component) throw new Error(`[Elements] The email exporter can't render a ${node.type} here (in a ${place.parent.type})`);
-  return markBlock(component(propsOf(node, place, options)), node);
+  const html = markBlock(component(propsOf(node, place, options)), node);
+  // A Section writes its own, around the row of the body table it is (text can't go between rows).
+  return place.condition === false || node.type === "Section" ? html : displayCondition(node, html);
 }
 
 export interface EmailHtml {

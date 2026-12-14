@@ -7,7 +7,7 @@
 import type { ComponentDefinition, Target } from "./define";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { assetParts, readLength, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
-import { isNode, type ElementsDocument, type Json, type Node } from "./model";
+import { isNode, type DisplayCondition, type ElementsDocument, type Json, type Node } from "./model";
 import { pageBox } from "./document";
 import { expandDocument, templatePathsOf, type TemplatePaths } from "./expand";
 import { propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
@@ -46,6 +46,8 @@ export interface ResolvedNode {
   hover?: Record<string, Json>;
   mobile?: Record<string, Json>;
   hidden?: { mobile?: boolean; desktop?: boolean };
+  /** What an Email's sending service shows it on: its tags, written around it. */
+  displayCondition?: DisplayCondition;
   /** On a Page, the theme's tokens its element carries as CSS custom properties (a root's every one, a scope's that differ). */
   customProperties?: Record<string, string>;
   text: ResolvedText;
@@ -225,6 +227,7 @@ function resolveNode(node: Node, path: string, parentText: ResolvedText, availab
     ...(node.hover ? { hover: node.hover } : {}),
     ...(node.mobile ? { mobile: node.mobile } : {}),
     ...(node.hidden ? { hidden: node.hidden } : {}),
+    ...(node.displayCondition ? { displayCondition: node.displayCondition } : {}),
     ...(node.customProperties ? { customProperties: node.customProperties } : {}),
     text: directed(textOf(parentText, style), props.dir, node.style?.textAlign),
     available,

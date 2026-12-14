@@ -132,6 +132,52 @@ describe("text written as it's given: a MergeTag's tag", () => {
   });
 });
 
+/**
+ * A display condition's tags, which an Email writes as they are around a block, a Row and a Section: what a MergeTag's
+ * tag refuses, they refuse; the rest adds no element or attribute, around each kind of place the Email writer puts them.
+ */
+describe("text written as it's given: a display condition's tags", () => {
+  const shape = (html: string) => Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("*"), (el) => `${el.tagName}[${Array.from(el.attributes, (a) => a.name)}]`).join(" ");
+  const design = (before?: string, after?: string) => {
+    const at = before === undefined ? undefined : { before, after: after ?? before };
+    return (
+      <Email>
+        <Text displayCondition={at}>Hi</Text>
+        <Section displayCondition={at}>
+          <Text>Hi</Text>
+        </Section>
+        <Row displayCondition={at}>
+          <Column displayCondition={at}>
+            <Button href="https://example.com" displayCondition={at}>Go</Button>
+          </Column>
+          <Column>
+            <Text>Hi</Text>
+          </Column>
+        </Row>
+        <Row stackOnMobile={false}>
+          <Column displayCondition={at}>
+            <Text>Hi</Text>
+          </Column>
+        </Row>
+      </Email>
+    );
+  };
+
+  it("refuses markup, and adds nothing with the rest", async () => {
+    for (const tag of REFUSED) {
+      await expect(render(design(tag, "x")), JSON.stringify(tag)).rejects.toThrow(/displayCondition\/invalid/);
+      await expect(render(design("x", tag)), JSON.stringify(tag)).rejects.toThrow(/displayCondition\/invalid/);
+    }
+    // A Section with a condition is in a table of its own: what's compared is the same design with a plain one.
+    const base = shape((await render(design("x"))).html);
+    for (const tag of ALLOWED) {
+      const { html } = await render(design(tag));
+      expect(shape(html), tag).toBe(base);
+      expect(injected(html), tag).toEqual([]);
+    }
+  });
+});
+
 describe("a template's values", () => {
   const roots = { Email, Page, Document } as const;
   it.each(Object.keys(roots))("in a %s, no text field can add markup, as a design's root or through design()", async (rootName) => {

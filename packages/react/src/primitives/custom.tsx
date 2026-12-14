@@ -23,6 +23,7 @@ import {
   prop as defineProp,
   text,
   type CustomDefinition,
+  type DisplayCondition,
   type ExpandProps,
   type InputOf,
   type Json,
@@ -145,11 +146,12 @@ export const prop = {
 /** A prop's value in JSX: a color's, a length's or a font's may be a theme's token, its value where the instance is. */
 type WithTokens<T, P> = { [K in keyof T]: K extends keyof P ? (P[K] extends TakesToken ? T[K] | Token : T[K]) : T[K] };
 
-/** What a custom element takes in JSX: its props, and its place in a Row and its visibility. */
+/** What a custom element takes in JSX: its props, and its place in a Row, its visibility and its display condition. */
 export type CustomProps<P extends PropSpecs> = WithTokens<PropsInput<P>, P> & {
   id?: string;
   style?: { flex?: number | "none" };
   hidden?: { mobile?: boolean; desktop?: boolean };
+  displayCondition?: DisplayCondition;
 };
 
 /** An element of your own, made with `defineElement()`: in JSX, `<PriceBand price={24} />`. */

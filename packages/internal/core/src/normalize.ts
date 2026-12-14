@@ -6,7 +6,8 @@
 import { CONDITION_NAMES, CONDITIONS, shownAnywhere } from "./conditions";
 import { rootInside, type ComponentDefinition, type RootName, type StyleSpecs } from "./define";
 import { Diagnostics, ElementsError, type Diagnostic } from "./diagnostics";
-import { type Child, type ElementsDocument, type Json, type Node } from "./model";
+import { type Child, type DisplayCondition, type ElementsDocument, type Json, type Node } from "./model";
+import { object, text } from "./kinds";
 import { CUSTOM_TYPE, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
 import { a, nearest, show } from "./nearest";
 import { COMPONENTS } from "./components";
@@ -18,7 +19,7 @@ export interface CheckResult {
   diagnostics: Diagnostic[];
 }
 
-const NODE_KEYS = ["id", "type", "field", "props", "style", "mobile", "hover", "hidden", "children", "variant", "tokens", "theme"];
+const NODE_KEYS = ["id", "type", "field", "props", "style", "mobile", "hover", "hidden", "displayCondition", "children", "variant", "tokens", "theme"];
 /** The body text styles a box passes down, each with the role a theme sets it with. */
 const BODY_ROLES = { color: ["color", "colors.foreground"], fontFamily: ["font", "fonts.body"], fontSize: ["size", "fontSizes.body"], lineHeight: ["line height", "lineHeights.body"] } as const;
 type InheritedKey = keyof typeof BODY_ROLES;
@@ -467,6 +468,10 @@ function readNode(input: unknown, path: string, parent: ComponentDefinition | nu
     const hidden = readHidden(input.hidden, `${path}.hidden`, id, context);
     if (hidden) node.hidden = hidden;
   }
+  if (input.displayCondition !== undefined) {
+    const condition = readDisplayCondition(input.displayCondition, `${path}.displayCondition`, id, parent, context);
+    if (condition) node.displayCondition = condition;
+  }
 
   // What's in a root inside another (a Canvas in an Email) is read under its rules (rootInside).
   const outer = context.root;
@@ -614,6 +619,37 @@ function readHidden(input: unknown, path: string, id: string | undefined, contex
   if (input.desktop === true) out.desktop = true;
   if (!shownAnywhere({ hidden: out })) d.warning("hidden/everywhere", "Hidden on phones and on desktops, it never shows", path, id);
   return Object.keys(out).length ? out : undefined;
+}
+
+/** A display condition's tags, written as they are, and an editor's data about it. */
+const DISPLAY_CONDITION = object({
+  before: { kind: text({ maxLength: 2000, markup: false }), required: true },
+  after: { kind: text({ maxLength: 2000, markup: false }), required: true },
+  label: { kind: text({ maxLength: 500 }) },
+  description: { kind: text({ maxLength: 2000 }) },
+  type: { kind: text({ maxLength: 100 }) },
+});
+
+/**
+ * A display condition, on what an Email writes as a block: a child of what holds blocks (a root, a Section, a Row, a
+ * Column, a Grid, a Layer). Anywhere else there's no place for its tags around it alone. Kept in every root, for an
+ * editor; only an Email writes it, and other roots say so.
+ */
+function readDisplayCondition(input: unknown, path: string, id: string | undefined, parent: ComponentDefinition | null, context: Context): DisplayCondition | undefined {
+  const { d } = context;
+  if (!parent?.children.categories?.includes("block")) {
+    d.error("displayCondition/not-here", `A display condition goes on a block, a Row or a Section, ${parent ? `not on what a ${parent.type} holds` : "not on the root"}`, path, id);
+    return undefined;
+  }
+  const parsed = DISPLAY_CONDITION.parse(input);
+  if (!parsed.ok) {
+    d.error("displayCondition/invalid", `displayCondition is { before, after, label?, description?, type? }: ${parsed.message}`, path, id);
+    return undefined;
+  }
+  if (context.root && context.root.type !== "Email") {
+    d.warning("displayCondition/not-written", `A display condition is for an Email's sending service: ${a(context.root.type)} leaves it out, and shows this to everyone`, path, id);
+  }
+  return parsed.value as unknown as DisplayCondition;
 }
 
 function readChildren(input: unknown, definition: ComponentDefinition, path: string, id: string | undefined, context: Context): Child[] {

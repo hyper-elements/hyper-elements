@@ -12,7 +12,7 @@
  * they're a space of the text's font apart, on lines at least as tall as its.
  */
 import { close, Fragment, h, Merged, NotOutlook, open, Outlook, rule, type Html } from "../jsx";
-import { isNode, shown, type Props, type Component } from "./context";
+import { displayCondition, isNode, shown, type Props, type Component } from "./context";
 import { boxWidth, gapOf, phoneGapOf, phoneShares, phoneWidth, sharing, toNumber, valignOf } from "./layout";
 import { bgcolor, ownBorders, Table, TABLE } from "./markup";
 import { gapCell, spacer } from "./spacers";
@@ -91,7 +91,7 @@ function fluidHybrid(props: Props, stacks: boolean, words: boolean): Html {
         const own = phoneWidthInRow(child, node);
         const column = (
           <div class={hidden.class} phone={[phoneSize, phoneWidth(own)]} style={[{ display: "inline-block", verticalAlign: valign, width: width !== undefined ? "100%" : undefined, maxWidth: width, fontSize: node.text.fontSize }, hidden.style]}>
-            {render(filling(child, own), { fill: width !== undefined })}
+            {render(filling(child, own), { fill: width !== undefined, condition: false })}
           </div>
         );
         // What's hidden on desktop isn't in Outlook's table.
@@ -99,15 +99,21 @@ function fluidHybrid(props: Props, stacks: boolean, words: boolean): Html {
         return (
           <>
             {words && index > 0 && " "}
-            {spacer(gapShown(gaps[index], gap, phoneGap), gap, phoneGap, stacks)}
-            {inOutlook ? (
+            {/* Its display condition around the gap before it, its div and Outlook's cell, which go with it. */}
+            {displayCondition(
+              child,
               <>
-                <Outlook>{open(<td width={width} valign={valign} style={{ width }} />)}</Outlook>
-                {column}
-                <Outlook>{close("td")}</Outlook>
+                {spacer(gapShown(gaps[index], gap, phoneGap), gap, phoneGap, stacks)}
+                {inOutlook ? (
+                  <>
+                    <Outlook>{open(<td width={width} valign={valign} style={{ width }} />)}</Outlook>
+                    {column}
+                    <Outlook>{close("td")}</Outlook>
+                  </>
+                ) : (
+                  <NotOutlook>{column}</NotOutlook>
+                )}
               </>
-            ) : (
-              <NotOutlook>{column}</NotOutlook>
             )}
           </>
         );
