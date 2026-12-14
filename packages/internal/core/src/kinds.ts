@@ -393,19 +393,44 @@ export function enumOf<const V extends readonly (string | number)[]>(given: V): 
 }
 
 /** Text, at most `maxLength` long; with a `pattern`, text it finds something in (`mismatch` says what's missing). */
-export function text(given: { maxLength?: number; pattern?: RegExp; mismatch?: string } = {}): Kind<string, string> {
+/**
+ * What a value an Email writes as it's given (a MergeTag's tag, a display condition's) can't hold: a `<` that starts a
+ * tag (a letter, `/`, `!` or `?` after it), a `<` last (the start of a tag with what's written after it), or a NUL
+ * (which some readers drop, joining what's around it). A `<` before anything else is text (`{% if x < 5 %}`, `x<5`).
+ */
+export function markupIn(value: string): string | undefined {
+  if (value.includes("\u0000")) return "holds a NUL character";
+  const tag = /<[A-Za-z/!?]/.exec(value);
+  if (tag) return `holds markup: "${tag[0]}" starts a tag`;
+  if (value.endsWith("<")) return 'ends with "<", which starts a tag with what\'s written after it';
+  return undefined;
+}
+/** markupIn() as a JSON Schema pattern: no `<` that starts a tag, none last, no NUL. */
+const NO_MARKUP = String.raw`^(?![\s\S]*<[A-Za-z/!?])(?![\s\S]*<$)[^\u0000]*$`;
+
+/**
+ * Text. `markup: false`: text an Email writes as it's given, which can't hold markup (markupIn()); every other output
+ * escapes it.
+ */
+export function text(given: { maxLength?: number; pattern?: RegExp; mismatch?: string; markup?: false } = {}): Kind<string, string> {
   const options = Object.freeze({ ...given });
   return kind({
     name: "text",
     editor: "text",
-    accepts: "text",
+    accepts: options.markup === false ? "text, no markup" : "text",
     parse(input) {
       if (typeof input !== "string") return fail(`expected text, not ${show(input)}`);
       if (options.maxLength !== undefined && input.length > options.maxLength) return fail(`is longer than ${options.maxLength} characters`);
       if (options.pattern && !options.pattern.test(input)) return fail(options.mismatch ?? `doesn't match ${options.pattern.source}`);
+      const markup = options.markup === false ? markupIn(input) : undefined;
+      if (markup) return fail(`${markup}: it's written as it is, so it can't hold markup`);
       return ok(input);
     },
-    jsonSchema: () => ({ type: "string", ...(options.maxLength !== undefined ? { maxLength: options.maxLength } : {}), ...(options.pattern ? { pattern: options.pattern.source } : {}) }),
+    jsonSchema: () => ({
+      type: "string",
+      ...(options.maxLength !== undefined ? { maxLength: options.maxLength } : {}),
+      ...(options.pattern ? { pattern: options.pattern.source } : options.markup === false ? { pattern: NO_MARKUP } : {}),
+    }),
   });
 }
 

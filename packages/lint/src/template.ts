@@ -80,7 +80,8 @@ export function checkTree(tree: Tree, on: (id: string, html?: boolean) => boolea
   }
   if (on("unsubscribe")) {
     const has = tree.nodes.some(({ node }) => {
-      if (node.type === "MergeTag") return UNSUBSCRIBE.test(String(node.props.name ?? ""));
+      // Its name, or its tag in the service's syntax ([unsubscribe], *|UNSUB|*).
+      if (node.type === "MergeTag") return UNSUBSCRIBE.test(String(node.props.name ?? node.props.tag ?? ""));
       if (node.type !== "Link" && node.type !== "Button") return false;
       return UNSUBSCRIBE.test(nameOf(node)) || UNSUBSCRIBE.test(hrefOf(node) ?? "");
     });

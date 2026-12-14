@@ -403,10 +403,15 @@ export const LineBreak = defineComponent({
 export const MergeTag = defineComponent({
   type: "MergeTag",
   label: "Merge tag",
-  description: "A value the sending service fills in (a name, a link), written in the service's own syntax.",
+  description: "A value the sending service fills in (a name, a link), written in the service's own syntax. It takes a name or a tag.",
   categories: ["inline"],
   props: {
-    name: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Name", required: true }),
+    name: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Name", description: "The value's name, written in the render's mergeTag syntax ({{name}} where it isn't set)." }),
+    tag: prop(text({ maxLength: 1000, markup: false }), {
+      support: WRITTEN,
+      label: "Tag",
+      description: 'The tag in the sending service\'s own syntax, with its fallback or filters ({{ name | default: "friend" }}, *|FNAME|*, %%name%%): an Email writes it as it is, so it can\'t hold markup; other outputs write it as text.',
+    }),
     // Data for editors, never written (each output shows them as asked: not at all).
     label: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Label", description: "What an editor shows in its place (\"First name\"). Never written: the tag is." }),
     sample: prop(text({ maxLength: 1000 }), { support: WRITTEN, label: "Sample", description: "An example of its value (\"Ana\"), for an editor or a preview to show. Never written: the tag is." }),
@@ -415,6 +420,7 @@ export const MergeTag = defineComponent({
   children: {},
   sizing: "none",
   targets: { email: {}, web: {} },
+  oneOf: ["name", "tag"],
 });
 
 /** The markers a List takes: three symbols, then six counters, as CSS's `list-style-type` names them. */

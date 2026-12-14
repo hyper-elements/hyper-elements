@@ -13,6 +13,12 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   markers on the right in a table that runs left to right, so a client that ignores a table's direction draws them
   there too. Plain text numbers in the marker's style ("iv. ") and dashes a symbol. `fromDesign()` reads a list's
   marker style and direction into them, where it made the tool an `Html` block, and `toDesign()` writes them back.
+- A `MergeTag` takes a `tag`, in place of a `name`: the tag in the sending service's own syntax, with its fallback or
+  filters (`{{ name | default: "friend" }}`, `*|FNAME|*`, `%%name%%`, `[unsubscribe]`). An Email writes it as it is,
+  whatever the render's `mergeTag` syntax, and so does its plain text; a Page, a Document and an image write it as
+  text. A tag can't hold markup: a `<` that starts a tag (`<b`, `</`, `<!`, `<?`), a `<` last, or a NUL character is
+  `prop/invalid`, so a design can't add an element through one (`{% if x < 5 %}` and `x<5` are fine). A `MergeTag`
+  takes a `name` or a `tag`: neither is `prop/required`, both `prop/invalid`.
 
 ### The builder reads designs as its editor shows them
 

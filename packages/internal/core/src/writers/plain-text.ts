@@ -62,7 +62,7 @@ export function renderText(resolved: ResolvedDocument, options: TextOptions = {}
           case "LineBreak":
             return "\n";
           case "MergeTag":
-            return tag(child.props.name as string);
+            return typeof child.props.tag === "string" ? child.props.tag : tag(child.props.name as string);
           case "Link":
             return withHref(child, upper);
           case "Image":

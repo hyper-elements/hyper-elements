@@ -514,6 +514,12 @@ function readProps(input: unknown, definition: ComponentDefinition, path: string
       d.error("prop/required", `A ${definition.type} needs "${key}" (${spec.kind.accepts})`, `${path}.${key}`, id);
     }
   }
+  if (definition.oneOf) {
+    const given = definition.oneOf.filter((key) => key in out || (isObject(input) && input[key] !== undefined));
+    const names = definition.oneOf.map((key) => `"${key}"`).join(" or ");
+    if (!given.length) d.error("prop/required", `A ${definition.type} needs ${names}`, `${path}.${definition.oneOf[0]}`, id);
+    else if (given.length > 1) d.error("prop/invalid", `A ${definition.type} takes ${names}, not both`, `${path}.${given[1]}`, id);
+  }
   return Object.keys(out).length ? out : undefined;
 }
 

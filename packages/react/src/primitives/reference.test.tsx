@@ -89,9 +89,10 @@ describe("GUIDE.md, REFERENCE.md and the skill", () => {
     // PNG, render()'s assets: a Canvas's alt, a Link around one, an Image's background where it doesn't load): 23,520
     // before. Then by an Svg's groups and transforms (G, and each shape's transform): 23,640 and 26,220 before. A
     // MergeTag's label and sample and a Span's line height (53 characters in each) fit under these. Then by a List's
-    // marker and dir (117 characters in each): 24,000 and 26,600 before.
-    expect(read("GUIDE.md").length).toBeLessThan(24_100);
-    expect(read(SKILL).length).toBeLessThan(26_710);
+    // marker and dir (117 characters in each): 24,000 and 26,600 before. Then by a MergeTag's tag (48): 24,100 and
+    // 26,710 before.
+    expect(read("GUIDE.md").length).toBeLessThan(24_150);
+    expect(read(SKILL).length).toBeLessThan(26_760);
   });
 });
 

@@ -164,7 +164,8 @@ function nodeOf(type: string, style: Record<string, Json>, props: Record<string,
     case "TableRow":
       return node({ children: cells("a", "b") });
     case "MergeTag":
-      return node({ props: { name: "first_name" } });
+      // A name, or the tag tried in its place (it takes one of them).
+      return node({ props: "tag" in props ? {} : { name: "first_name" } });
     case "Divider":
     case "LineBreak":
       return node({});

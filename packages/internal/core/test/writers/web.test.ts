@@ -273,6 +273,12 @@ describe("web HTML", () => {
     expect(body).toContain('<ol start="5" style="margin:0;padding:4px 4px 4px 34px;list-style-type:decimal;box-sizing:border-box"><li style="margin:0">c</li><li style="margin:0;margin-top:6px">d</li></ol>');
   });
 
+  it("writes a MergeTag's tag as text: a page isn't sent", () => {
+    const { body, text } = web(page([{ type: "Text", children: ["Hi ", { type: "MergeTag", props: { tag: '{{ name | default: "a & b" }}' } }, " ", { type: "MergeTag", props: { tag: "x<5" } }] }]), { mergeTag: (name: string) => `<%= ${name} %>` });
+    expect(body).toContain('>Hi {{ name | default: "a &amp; b" }} x&lt;5</p>');
+    expect(text).toBe('Hi {{ name | default: "a & b" }} x<5');
+  });
+
   it("writes a list's marker as its list-style-type and its direction as dir", () => {
     const { body } = web(
       page([

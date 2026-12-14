@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { renderTemplate } from "../../src/writers";
+import { renderTemplate, validateTemplate } from "../../src/writers";
 
 const email = (children: unknown[], extra: Record<string, unknown> = {}) => ({ root: { type: "Email", props: { width: 600 }, children, ...extra } });
 const render = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
@@ -393,6 +393,66 @@ describe("email HTML", () => {
     // A name in an attribute's value stays inside it.
     const quoted = email([{ type: "Text", children: [{ type: "MergeTag", props: { name: 'a" onmouseover="x' } }] }]);
     expect(render(quoted, { mergeTag: (name: string) => `<span data-name="${name}">tag</span>` }).body).toContain('<span data-name="a&quot; onmouseover=&quot;x">tag</span>');
+  });
+
+  describe("a MergeTag's tag", () => {
+    const TAGS = ['{{ name | default: "you & yours" }}', "*|FNAME|*", "%%name%%", "[unsubscribe]", "{% if x < 5 %}", "x<5", "a > b", "-->", "]]>", "&lt;b&gt;", "<%= name %>"];
+    const tagged = (...tags: string[]) => email([{ type: "Text", children: ["Hi ", ...tags.flatMap((tag) => [{ type: "MergeTag", props: { tag } }, " "]), "!"] }]);
+
+    it("is written as it is, whatever the render's syntax, and in plain text", () => {
+      for (const tag of TAGS) {
+        for (const options of [{}, { mergeTag: (name: string) => `<%= ${name} %>` }]) {
+          const { body, text } = render(tagged(tag), options);
+          expect(body, tag).toContain(`>Hi ${tag} !</p>`);
+          expect(text, tag).toBe(`Hi ${tag} !`);
+        }
+      }
+    });
+
+    it("adds no element or attribute, and is only ever text in the body, never in a comment, a stylesheet or an attribute", () => {
+      const shape = (html: string) => {
+        const dom = new JSDOM(html).window.document;
+        return [...dom.querySelectorAll("*")].map((el) => `${el.tagName}[${[...el.attributes].map((a) => a.name).join(",")}]`).join(" ");
+      };
+      const plain = render(email([{ type: "Text", children: ["Hi ", "x", " !"] }])).html;
+      for (const tag of TAGS) {
+        // Two tags side by side, in a Text hidden on desktop (inside Outlook's [if !mso]), and a Button's label.
+        const { html } = render(
+          email([
+            { type: "Text", children: ["Hi ", { type: "MergeTag", props: { tag } }, { type: "MergeTag", props: { tag } }, " !"] },
+            { type: "Text", hidden: { desktop: true }, children: [{ type: "MergeTag", props: { tag } }] },
+            { type: "Button", props: { href: "https://example.com" }, children: [{ type: "MergeTag", props: { tag } }] },
+          ])
+        );
+        const base = render(
+          email([
+            { type: "Text", children: ["Hi ", "x", " !"] },
+            { type: "Text", hidden: { desktop: true }, children: ["x"] },
+            { type: "Button", props: { href: "https://example.com" }, children: ["x"] },
+          ])
+        ).html;
+        expect(shape(html), tag).toBe(shape(base));
+        const dom = new JSDOM(html).window.document;
+        // The tag as text (an entity in it is a character).
+        const read = JSDOM.fragment(tag).textContent!;
+        const walker = dom.createTreeWalker(dom, 0x80 /* comments */);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) expect(node.nodeValue, tag).not.toContain(read);
+        for (const el of dom.querySelectorAll("*")) for (const attr of el.attributes) expect(attr.value, tag).not.toContain(read);
+        expect([...dom.querySelectorAll("style, title")].map((el) => el.textContent).join(""), tag).not.toContain(read);
+        expect(dom.body.textContent, tag).toContain(`Hi ${read}${read} !`);
+      }
+      expect(shape(plain)).not.toMatch(/svg|math/i);
+    });
+
+    it("refuses markup, a < last and a NUL; takes a name or a tag, not both", () => {
+      const problems = (props: Record<string, unknown>) => validateTemplate(email([{ type: "Text", children: [{ type: "MergeTag", props }] }])).diagnostics.map((d) => [d.code, d.path, d.message]);
+      for (const tag of ["<b>", "</p>", "<!--", "<?x", "a <img src=x onerror=1>", "x<", "a\u0000b"]) {
+        expect(problems({ tag }), JSON.stringify(tag)).toEqual([["prop/invalid", "root.children[0].children[0].props.tag", expect.stringMatching(/^tag: .*it's written as it is, so it can't hold markup$/)]]);
+      }
+      for (const tag of TAGS) expect(problems({ tag }), tag).toEqual([]);
+      expect(problems({})).toEqual([["prop/required", "root.children[0].children[0].props.name", 'A MergeTag needs "name" or "tag"']]);
+      expect(problems({ name: "a", tag: "*|A|*" })).toEqual([["prop/invalid", "root.children[0].children[0].props.tag", 'A MergeTag takes "name" or "tag", not both']]);
+    });
   });
 
   it("raises and lowers text as <sup> and <sub>, without pushing its line apart", () => {

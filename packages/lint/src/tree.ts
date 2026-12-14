@@ -147,7 +147,7 @@ const INLINE = new Set(["Span", "Link", "LineBreak", "MergeTag", "Image"]);
 
 /**
  * A node's words: its string children and its inline children's words, in order; a LineBreak is a space; a MergeTag its
- * name (or nothing, with `mergeTags: false`). Whitespace collapsed and trimmed.
+ * name or its tag (or nothing, with `mergeTags: false`). Whitespace collapsed and trimmed.
  */
 export function wordsOf(node: PluginNode, { mergeTags = true } = {}): string {
   const parts: string[] = [];
@@ -155,7 +155,7 @@ export function wordsOf(node: PluginNode, { mergeTags = true } = {}): string {
     for (const child of n.children) {
       if (!isNode(child)) parts.push(child);
       else if (child.type === "LineBreak") parts.push(" ");
-      else if (child.type === "MergeTag") parts.push(mergeTags ? ` ${String(child.props.name ?? "")} ` : " ");
+      else if (child.type === "MergeTag") parts.push(mergeTags ? ` ${String(child.props.name ?? child.props.tag ?? "")} ` : " ");
       else if (INLINE.has(child.type)) walk(child);
     }
   };

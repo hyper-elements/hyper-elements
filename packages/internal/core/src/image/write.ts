@@ -6,6 +6,7 @@
 import { assetParts, fontStack, htmlText, lineHeightPx, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
 import type { Block, DrawnCanvas, Font, Picture, Run, Shape, Style } from "./model";
 import { counts, firstNumber, markerOf, markerText, rightToLeftLists } from "../writers/shared/markers";
+import { mergeTagText } from "../writers/shared/merge-tag";
 
 export interface WriteContext {
   /** The font families given, lowercased, and the first (what a stack without one of them is drawn in). */
@@ -296,7 +297,7 @@ class Writer {
           case "LineBreak":
             return "\n";
           case "MergeTag":
-            return `{{${child.props.name}}}`;
+            return mergeTagText(child.props);
           case "Image": {
             // An inline Image is a block of its own in the line: keyed, so its box is read.
             const picture = this.image(child, {});

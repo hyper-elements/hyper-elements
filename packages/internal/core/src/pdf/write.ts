@@ -8,6 +8,7 @@ import { assetParts, documentPages, htmlText, linkParts, pageBox, videoParts, ty
 import type { Block, DrawnDocument, Font, Page, Picture, Run, Shape, Style } from "./model";
 import { alignSelf, borderStyle, boxStyle, flex, pt, runStyle, textStyle } from "./styles";
 import { counts, firstNumber, markerOf, markerText, rightToLeftLists } from "../writers/shared/markers";
+import { mergeTagText } from "../writers/shared/merge-tag";
 
 export interface WriteContext {
   /** The families whose files are given, lowercased (what a stack's text is drawn in where it names one). */
@@ -146,7 +147,7 @@ class Writer {
           case "LineBreak":
             return "\n";
           case "MergeTag":
-            return `{{${child.props.name}}}`;
+            return mergeTagText(child.props);
           case "PageNumber":
             return String(child.props.total ? this.page.total : this.page.number);
           case "Link":

@@ -190,6 +190,8 @@ export interface ComponentDefinition<P extends PropSpecs = PropSpecs, S extends 
    */
   roots?: readonly RootName[];
   notAllowed?: { code: string; message: (root: string) => string };
+  /** Props of which it takes exactly one (a MergeTag's name or tag): none is `prop/required`, both `prop/invalid`. */
+  oneOf?: readonly (keyof P & string)[];
   editor?: { groups: readonly EditorGroup[] };
 }
 
