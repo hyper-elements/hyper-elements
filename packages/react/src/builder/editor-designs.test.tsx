@@ -93,6 +93,26 @@ describe("links the editor fills in from their values", () => {
     expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { target: "_blank" } }).report.join("\n")).toContain("its link is empty");
   });
 
+  it("a link type of the embedder's own keeps its URL, a merge tag the email service fills in; a built-in type's empty field is still no link", () => {
+    const unsubscribe = { name: "unsubscribe", attrs: { href: "{{unsubscribe_url}}", target: "_blank" }, values: {} };
+    const out = button(unsubscribe);
+    expect(hrefOf(out)).toBe("{{unsubscribe_url}}");
+    expect(out.report).toEqual([]);
+    // And once saved and reopened.
+    const saved = toDesign(fromDesign(holding({ ...toolOf("button"), values: { ...toolOf("button").values, href: unsubscribe } })).element);
+    expect(saved.report).toEqual([]);
+    const again = read(saved.design);
+    expect(hrefOf(again)).toBe("{{unsubscribe_url}}");
+    expect(again.report).toEqual([]);
+    // A built-in web link or anchor with no value in its field is still none.
+    for (const empty of [
+      { name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: {} },
+      { name: "anchor", attrs: { href: "#{{href}}", target: "_self" }, values: {} },
+    ]) {
+      expect(button(empty).report.join("\n"), empty.name).toContain("its link is empty");
+    }
+  });
+
   it("a web link reads as before, and an anchor with no name is no link", () => {
     expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "https://example.com/a?b=1&c=2", target: "_blank" } }).root.children[0].props.href).toEqual({ href: "https://example.com/a?b=1&c=2", target: "_blank" });
     expect(hrefOf(button({ name: "web", values: { href: "https://example.com", target: "_self" } }))).toBe("https://example.com");
