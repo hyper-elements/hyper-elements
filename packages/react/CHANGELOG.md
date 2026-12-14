@@ -198,10 +198,12 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   field keeps only a value its prop takes: one it doesn't (a price below its `min`) stays in the field with why under
   it, and the block keeps the value it had. A text, and a number or a length the builder keeps as text, is edited in a
   text field of `registerTools()`'s own, which gives a tool the text as it's typed whether the builder's `safeHtml` is
-  on or off, and keeps what an input method composes once its user is done. A list, an object or a list of blocks
+  on or off, and keeps what an input method composes once its user is done. A text of more than one line is typed in
+  a box of lines, which keeps its line breaks. A list, an object or a list of blocks
   (`prop.list()`, `prop.object()`, `prop.blocks()`) is edited in a field of `registerTools()`'s own: a box for each item,
   with a field for each of its parts, to move, remove or add, its value given to the block once its user leaves a text
-  and kept only where its prop takes it. Each field `registerTools()` draws itself, and a team's control where the
+  and kept only where its prop takes it. A yes or no an item needs, with no default, is answered Yes or No, picked
+  from a list that starts with neither, so No is told apart from not answered. Each field `registerTools()` draws itself, and a team's control where the
   builder keeps the prop's value or its text, gives the builder's AI the schema of what's kept. A color that can't be see-through gives the builder's picker `allowTransparent: false`. The
   tools are a document builder's too: there, the canvas and the export draw an element as a Page's markup, which the
   builder prints with its own page size and margins (`displayMode: "document"`). A block saved with a value its prop doesn't take, or with none for a prop its element needs, says what's
@@ -216,8 +218,11 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   root doesn't take has no field there, one its element can go without starts unset where its empty value isn't one
   it takes (a list of at least one item), and one it needs that has no field (`editable: false`) starts with its
   `default`. `registerTools()` refuses a `default` its prop doesn't take (`min: 1, default: 0`), and a prop its
-  element needs with no field and no `default`. A field holding a value that isn't kept is an error in its block's
-  audit too, and a team's control gives each change with `{ typing: true }` as its user types, which holds it
+  element needs with no field and no `default`. An image or a link saved with something in it in another shape than
+  the builder's (an image's `{ src }`, a link's `{ values: { url } }`) is a value its prop doesn't take, not one
+  emptied. A field holding a value that isn't kept is an error in its block's audit too: a builder that can be told
+  its audit is out of date (`unlayer.invalidateAudits()`) is told as that changes, as it keeps its audit till the
+  design changes. A team's control gives each change with `{ typing: true }` as its user types, which holds it
   without a word until they're done. A block's text runs the way the design's does (right to left, where it's set so).
 - **`checkValue()`: a field checked as its prop checks it.** `checkValue(spec, held)` checks what a field holds against
   the prop it edits (an element's `definition.props.price`): `{ ok: true, value }`, or `{ ok: false, message }` with why
