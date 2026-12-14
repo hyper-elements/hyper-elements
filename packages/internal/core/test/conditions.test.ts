@@ -46,10 +46,10 @@ describe("support for conditions", () => {
     expect(diagnostics.filter((d) => d.path.includes("hover"))).toEqual([]);
   });
 
-  it("says nothing about a page's hover, nor a document's print HTML", () => {
+  it("says nothing about a page's hover, nor a document's print HTML (its PDF's is said)", () => {
     for (const root of ["Page", "Document"]) {
       const { diagnostics } = prepareTemplate({ root: { type: root, children: [button({ hover: { backgroundColor: "#000000" } })] } });
-      expect(diagnostics.filter((d) => d.path.includes("hover")), root).toEqual([]);
+      expect(diagnostics.filter((d) => d.path.includes("hover")).map((d) => d.code), root).toEqual(root === "Document" ? ["pdf/unsupported"] : []);
     }
   });
 

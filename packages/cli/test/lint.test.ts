@@ -119,8 +119,16 @@ describe("lint in check", () => {
     expect(codes(lines(ran)[0]).filter((code) => /lint/.test(code))).toEqual([]);
   });
 
-  it("says nothing of lint's copy on a template with errors (core runs no plugin then)", async () => {
+  it("lints what's left of a template with errors, and says which copy did", async () => {
+    // Core leaves the Text with an error out and runs the plugins on the rest.
     const dir = project({ "emails/broken.tsx": `import { Email, Text } from "@hyper-elements/react";\n// @ts-expect-error\nexport default () => <Email><Text color="red">x</Text></Email>;\n` });
+    const ran = await cli(dir, ["check", "emails", "--json"]);
+    expect(ran.code).toBe(1);
+    expect(codes(lines(ran)[0])).toEqual(["prop/unknown", "email/lint-lang", "email/lint-preview-text", "cli/lint-copy"]);
+  });
+
+  it("says nothing of lint's copy where core ran no plugin: an error on the root", async () => {
+    const dir = project({ "emails/broken.tsx": `import { Email, Text } from "@hyper-elements/react";\n// @ts-expect-error\nexport default () => <Email color="red"><Text>x</Text></Email>;\n` });
     const ran = await cli(dir, ["check", "emails", "--json"]);
     expect(ran.code).toBe(1);
     expect(codes(lines(ran)[0])).toEqual(["prop/unknown"]);

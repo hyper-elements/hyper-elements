@@ -1,0 +1,192 @@
+/**
+ * A design with errors: validate() goes on past each one, finding what every stage finds, and render() returns every
+ * diagnostic validate() gives. With `errors: "omit"`, render() writes the design without each element that has an
+ * error, and says what it left out.
+ */
+import React, { type ReactElement } from "react";
+import { describe, expect, it } from "vitest";
+import { Column, defineElement, Document, Email, Heading, Html, Image, Layer, Page, render, Row, Section, snapshot, Text, validate, type Diagnostic } from "./index";
+import { gallery } from "./examples/gallery";
+import { stress } from "./examples/stress";
+
+const Broken = defineElement({
+  type: "acme.Broken",
+  label: "Broken",
+  props: {},
+  render: () => {
+    throw new Error("boom");
+  },
+});
+
+const unknownProp = { nope: 1 } as object;
+
+/** A Page with an error in each of three stages: reading (a prop), expanding (a render that throws), and layout (a warning). */
+const design = (
+  <Page>
+    <Section>
+      <Text {...unknownProp}>Left out</Text>
+      <Text>Kept</Text>
+      <Broken />
+      <Row>
+        <Column>
+          <Image src="https://example.com/a.png" alt="" style={{ width: 9999 }} />
+        </Column>
+      </Row>
+    </Section>
+  </Page>
+);
+
+/** The same Page as its author would write it without what has errors: what render() leaves out writes this. */
+const without = (
+  <Page>
+    <Section>
+      <Text>Kept</Text>
+      <Row>
+        <Column>
+          <Image src="https://example.com/a.png" alt="" style={{ width: 9999 }} />
+        </Column>
+      </Row>
+    </Section>
+  </Page>
+);
+
+const brief = (list: Diagnostic[]) => list.map((d) => [d.severity, d.code, d.path]);
+const thrown = async (promise: Promise<unknown>): Promise<Diagnostic[]> => {
+  try {
+    await promise;
+  } catch (error) {
+    return (error as { diagnostics: Diagnostic[] }).diagnostics;
+  }
+  throw new Error("expected it to reject");
+};
+
+describe("a design with errors", () => {
+  it("validate() goes on past each error, finding what every stage finds", () => {
+    expect(brief(validate(design).diagnostics)).toEqual([
+      ["error", "prop/unknown", "root.children[0].children[0].props.nope"],
+      ["error", "custom/render", "root.children[0].children[2]"],
+      ["warning", "layout/overflow", "root.children[0].children[3].children[0].children[0]"],
+    ]);
+  });
+
+  it("render() refuses it, with every problem validate() finds", async () => {
+    expect(await thrown(render(design))).toEqual(validate(design).diagnostics);
+  });
+
+  it("render() with errors: \"omit\" writes it without each element that has an error, and lists them", async () => {
+    const result = await render(design, { errors: "omit" });
+    expect(result.omitted).toEqual([
+      { path: "root.children[0].children[0]", type: "Text", cause: { code: "prop/unknown", path: "root.children[0].children[0].props.nope" } },
+      { path: "root.children[0].children[2]", type: "acme.Broken", cause: { code: "custom/render", path: "root.children[0].children[2]" } },
+    ]);
+    expect(result.html).toContain("Kept");
+    expect(result.html).not.toContain("Left out");
+    // What it wrote is the design without them: the same HTML.
+    expect(result.html).toBe((await render(without)).html);
+    expect(result.text).toBe((await render(without)).text);
+    // Every problem is said, at the paths the design has: leaving an element out moves no other's.
+    expect(result.diagnostics).toEqual(expect.arrayContaining(validate(design).diagnostics));
+    expect(brief(result.diagnostics)).toContainEqual(["warning", "layout/overflow", "root.children[0].children[3].children[0].children[0]"]);
+  });
+
+  it("omits an element's id with it", async () => {
+    const result = await render(
+      <Email>
+        <Text id="gone" {...unknownProp}>
+          A
+        </Text>
+        <Text id="here">B</Text>
+      </Email>,
+      { errors: "omit" }
+    );
+    expect(result.omitted).toEqual([{ path: "root.children[0]", type: "Text", id: "gone", cause: { code: "prop/unknown", path: "root.children[0].props.nope" } }]);
+    expect(result.html).toContain('id="here"');
+    expect(result.html).not.toContain('id="gone"');
+  });
+
+  it("leaves out only a value on the root (as reading it does): the root is never left out", async () => {
+    const root = (
+      <Email style={{ ...({ nope: 1 } as object) }}>
+        <Text>Hello</Text>
+      </Email>
+    );
+    expect(brief(validate(root).diagnostics).filter(([severity]) => severity === "error")).toEqual([["error", "style/unknown", "root.style.nope"]]);
+    const result = await render(root, { errors: "omit" });
+    expect(result.omitted).toEqual([]);
+    expect(result.html).toContain("Hello");
+    expect(brief(result.diagnostics)).toContainEqual(["error", "style/unknown", "root.style.nope"]);
+    await expect(render(root)).rejects.toThrow(/style\/unknown/);
+  });
+
+  it("says what follows from leaving an element out, with the error that did", async () => {
+    // An email Layer's Image is as wide as the Layer: this one isn't, so it's left out, and the Layer has a Column alone.
+    const layered = (
+      <Email>
+        <Layer>
+          <Image src={{ src: "https://example.com/hero.jpg", width: 600, height: 300 }} alt="" style={{ width: 200 }} />
+          <Column>
+            <Heading>Over it</Heading>
+          </Column>
+        </Layer>
+      </Email>
+    );
+    const { diagnostics } = validate(layered);
+    const caused = diagnostics.filter((d) => d.cause);
+    expect(caused.length).toBeGreaterThan(0);
+    // Each cause is in the same list.
+    for (const d of caused) expect(diagnostics.some((other) => other.code === d.cause!.code && other.path === d.cause!.path && !other.cause)).toBe(true);
+    expect(caused[0]).toMatchObject({ code: "email/layer", path: "root.children[0]", cause: { code: "email/layer", path: "root.children[0].children[0].style.width" } });
+    const result = await render(layered, { errors: "omit" });
+    expect(result.omitted.map((o) => o.path)).toEqual(["root.children[0].children[0]", "root.children[0]"]);
+    expect(result.omitted[1].cause).toEqual(caused[0].cause && { code: caused[0].code, path: caused[0].path });
+    expect(result.html).not.toContain("Over it");
+  });
+
+  it("takes errors: \"throw\" or \"omit\", and nothing else", async () => {
+    await expect(render(without, { errors: "throw" })).resolves.toMatchObject({ html: expect.any(String) });
+    await expect(render(without, { errors: "skip" as never })).rejects.toThrow(/render\/errors/);
+  });
+
+  it("still throws where nothing can be written: no root", async () => {
+    await expect(render(<>{null}</>, { errors: "omit" })).rejects.toThrow(/jsx\/root/);
+  });
+
+  it("reads a snapshot the same way", async () => {
+    const captured = snapshot(design);
+    expect(validate(captured).diagnostics).toEqual(validate(design).diagnostics);
+    expect((await render(captured, { errors: "omit" })).html).toBe((await render(design, { errors: "omit" })).html);
+  });
+});
+
+describe("one call for output and every diagnostic", () => {
+  it("render() returns what validate() finds, a Document's PDF problems too", async () => {
+    const doc = (
+      <Document>
+        <Document.Page>
+          <Html html="<p>hi</p>" />
+        </Document.Page>
+      </Document>
+    );
+    expect(brief(validate(doc).diagnostics)).toEqual([["warning", "pdf/unsupported", "root.children[0].children[0]"]]);
+    expect((await render(doc)).diagnostics).toEqual(expect.arrayContaining(validate(doc).diagnostics));
+  });
+
+  const corpus: Array<[string, ReactElement]> = [
+    ...Object.entries(gallery).map(([name, template]): [string, ReactElement] => [`gallery ${name}`, template]),
+    ...Object.entries(stress).flatMap(([name, entry]): Array<[string, ReactElement]> =>
+      entry.roots === "screen"
+        ? [
+            [`stress ${name} as an Email`, entry.template(Email)],
+            [`stress ${name} as a Page`, entry.template(Page)],
+          ]
+        : [[`stress ${name}`, entry.template]]
+    ),
+  ];
+
+  it.each(corpus)("%s: render() gives every diagnostic validate() gives, in its order", async (_, template) => {
+    const validated = validate(template).diagnostics;
+    const rendered = (await render(template)).diagnostics;
+    // validate()'s, then what only the written output shows.
+    expect(rendered.slice(0, validated.length)).toEqual(validated);
+  });
+});

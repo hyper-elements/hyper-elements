@@ -1,6 +1,7 @@
 import { checkDocument } from "../normalize";
 import { checkTargetExpanded, LAYOUT_VERSION, resolveExpanded, type ResolvedDocument, type ResolvedNode } from "../resolve";
-import { ElementsError, type Diagnostic } from "../diagnostics";
+import { ElementsError, type Diagnostic, type DiagnosticCause } from "../diagnostics";
+import { givenIndex, keepGivenIndex } from "../given";
 import { acceptPlugins, pluginChecks, pluginOutputChecks, type ElementsPlugin, type PluginsOption } from "../plugins";
 import { expandDocument } from "../expand";
 import { registryOf, type ComponentsOption } from "../registry";
@@ -51,6 +52,23 @@ export interface RenderOptions extends PageOptions, EmailOptions, PluginsOption 
    * with `emailImages` from `@hyper-elements/react/image`.
    */
   assets?: EmailAssetsOption;
+  /**
+   * What a design with errors gives: `"throw"` (the default), an `ElementsError` listing every problem; `"omit"`, the
+   * design written without each element that has an error (with what's inside it), `omitted` listing them, and every
+   * problem in `diagnostics`. An error on the root's own values leaves out only the value, as reading it does. It
+   * still throws where nothing can be written (no root, or a template's own errors).
+   */
+  errors?: "throw" | "omit";
+}
+
+/** An element a render left out for an error on it, with what's inside it (`errors: "omit"`). */
+export interface OmittedElement {
+  /** Where it is in the template, as diagnostics say it (`root.children[2]`). */
+  path: string;
+  type: string;
+  id?: string;
+  /** The error it was left out for, as it is in `diagnostics`. */
+  cause: DiagnosticCause;
 }
 
 export interface RenderResult {
@@ -62,8 +80,10 @@ export interface RenderResult {
   head: string;
   body: string;
   bodyStyle: string;
-  /** Warnings and notes (errors are thrown). */
+  /** Everything `validate()` finds, then what only writing finds: warnings and notes (errors are thrown, but with `errors: "omit"`). */
   diagnostics: Diagnostic[];
+  /** With `errors: "omit"`: each element left out for an error, with what's inside it. */
+  omitted?: OmittedElement[];
   /** With `blockMap`: where each block is in `html`. */
   blocks?: BlockMap;
   /**
@@ -99,65 +119,247 @@ export interface Prepared {
   pictures?: Picture[];
 }
 
+type PrepareOptions = ComponentsOption & PluginsOption & PartOptions & { assets?: EmailAssetsOption };
+
 /**
  * What both validating and rendering do, once: the template checked, its
  * custom components expanded (each rendered once), checked against the output
  * its root says, laid out, and what that output can't do as asked found; then
  * what the plugins find on the laid-out tree (their `check`). What needs the
- * written output is left to rendering (their `checkOutput`).
+ * written output is left to rendering (their `checkOutput`). A Document's
+ * problems are its PDF's too, and a Canvas's its image's. It stops at the first
+ * stage with errors (`checkTemplate()` goes on past them).
  */
-export function prepareTemplate(input: unknown, options: ComponentsOption & PluginsOption & PartOptions & { assets?: EmailAssetsOption } = {}): Prepared {
+export function prepareTemplate(input: unknown, options: PrepareOptions = {}): Prepared {
+  return runStages(input, options, false).prepared;
+}
+
+// The stages, in order: a diagnostic found again at a stage that had run on the whole design follows from what was left out.
+const READ = 0;
+const EXPAND = 1;
+const PICTURES = 2;
+const TARGET = 3;
+const LAYOUT = 4;
+const PLUGINS = 5;
+
+interface StagesRun {
+  prepared: Prepared;
+  /** Each diagnostic, in `prepared.diagnostics`'s order, with the stage that found it. */
+  found: Array<[Diagnostic, number]>;
+  /** The last stage that ran on the whole design. */
+  reached: number;
+  /** Where it stopped for errors on elements (`leaveOut`), those errors. */
+  stopped?: Diagnostic[];
+}
+
+/**
+ * The stages, each on the whole design. Without `goOn`, it stops at the first stage with errors. With it, it stops at
+ * the first with errors on elements (to leave them out and run again), and goes past those on the root's own values,
+ * which reading leaves out.
+ */
+function runStages(input: unknown, options: PrepareOptions, goOn: boolean): StagesRun {
   const accepted = acceptPlugins(options.plugins);
   const registry = registryOf(options);
-  const checked = checkDocument(input, registry);
-  const diagnostics = [...checked.diagnostics];
-  const failed = () => diagnostics.some((d) => d.severity === "error");
-  if (!checked.document || failed()) return { resolved: null, target: null, diagnostics: [...diagnostics, ...accepted.diagnostics], plugins: accepted.plugins };
-  const root = checked.document.root.type;
-  /** What it found, then what core said about the plugins passed (their `check` runs only on a template laid out without errors). */
+  const found: Array<[Diagnostic, number]> = [];
+  let stage = READ;
+  let reached = -1;
+  const add = (list: Diagnostic[]) => {
+    for (const diagnostic of list) found.push([diagnostic, stage]);
+  };
+  const failed = () => found.some(([d]) => d.severity === "error");
   let pictures: Picture[] = [];
-  const done = (resolved: ResolvedDocument | null, target: Target | null, checks: Diagnostic[] = []): Prepared => ({
-    resolved,
-    target,
-    diagnostics: [...diagnostics, ...accepted.diagnostics, ...checks],
-    plugins: accepted.plugins,
-    ...(pictures.length ? { pictures } : {}),
-  });
+  /** What it found, then what core said about the plugins passed, then what the plugins and the paged outputs found. */
+  const done = (resolved: ResolvedDocument | null, target: Target | null, after: Array<[Diagnostic, number]> = [], stopped?: Diagnostic[]): StagesRun => {
+    const all: Array<[Diagnostic, number]> = [...found, ...accepted.diagnostics.map((d): [Diagnostic, number] => [d, READ]), ...after];
+    return {
+      prepared: { resolved, target, diagnostics: all.map(([d]) => d), plugins: accepted.plugins, ...(pictures.length ? { pictures } : {}) },
+      found: all,
+      reached,
+      ...(stopped ? { stopped } : {}),
+    };
+  };
+  /** Whether to stop after this stage: for its errors, or (going on) for its errors on elements, which are left out. */
+  const stop = (): Diagnostic[] | null => {
+    // This stage has run on the whole design, whether it stops here or not.
+    reached = stage;
+    const errors = found.filter(([d, at]) => at === stage && d.severity === "error").map(([d]) => d);
+    if (!errors.length) return null;
+    if (!goOn) return errors;
+    const onElements = errors.filter((d) => elementOf(d.path) !== undefined);
+    return onElements.length ? onElements : null;
+  };
+  const checked = checkDocument(input, registry);
+  add(checked.diagnostics);
+  if (!checked.document) return done(null, null);
+  let stopped = stop();
+  if (stopped) return done(null, null, [], stopped);
+  const root = checked.document.root.type;
   const output = OUTPUTS[root];
   if (!output?.ready) {
-    diagnostics.push({ code: "output/unavailable", severity: "error", message: output?.later ?? `A ${root} can't be rendered yet`, path: "root" });
+    add([{ code: "output/unavailable", severity: "error", message: output?.later ?? `A ${root} can't be rendered yet`, path: "root" }]);
     return done(null, null);
   }
+  stage = EXPAND;
   const expanded = expandDocument(checked.document, registry, output.target);
-  diagnostics.push(...expanded.diagnostics);
-  if (failed()) return done(null, output.target);
+  add(expanded.diagnostics);
+  if ((stopped = stop())) return done(null, output.target, [], stopped);
   if (root === "Email") {
+    stage = PICTURES;
     // Each Canvas (and Svg) is a picture: cut out, checked as the Canvas it is, an Image of its file in its place.
     const cut = cutOutPictures(expanded.document, registry, expanded.paths, options.assets, checked.document.theme, options.pictureNames);
     pictures = cut.pictures;
-    diagnostics.push(...cut.diagnostics);
+    add(cut.diagnostics);
     // (What a page says of fit is its preview's: the picture measures it.)
     const measured = (d: Diagnostic) => d.code === "web/degraded" && /\.props\.fit$/.test(d.path);
-    for (const picture of pictures) diagnostics.push(...validateTemplate(picture.document).diagnostics.filter((d) => !measured(d)).map((d) => ({ ...d, path: picture.at(d.path) })));
-    if (failed()) return done(null, output.target);
+    for (const picture of pictures) add(runStages(picture.document, {}, false).prepared.diagnostics.filter((d) => !measured(d)).map((d) => ({ ...d, path: picture.at(d.path) })));
+    if ((stopped = stop())) return done(null, output.target, [], stopped);
   }
   // A part drawn as a Row's cell (the builder's HTML blocks): what's there fills it, as a Row's child does, once expanded
   // (its pictures cut out already, at their places).
+  stage = TARGET;
   const laidOut = options.cell ? drawnInCell(expanded.document, expanded.paths, options.cell) : expanded.document;
-  diagnostics.push(...checkTargetExpanded(laidOut, output.target, registry, expanded.paths));
-  if (failed()) return done(null, output.target);
+  add(checkTargetExpanded(laidOut, output.target, registry, expanded.paths));
+  if ((stopped = stop())) return done(null, output.target, [], stopped);
+  stage = LAYOUT;
   const resolved = resolveExpanded(laidOut, registry, expanded.paths);
   // A picture wider than its column is said once, as one (widePictures), not as the Image it's written as.
   const picturePaths = new Set(pictures.map((picture) => picture.path));
-  diagnostics.push(...resolved.diagnostics.filter((d) => !(d.code === "layout/overflow" && picturePaths.has(d.path))));
-  const found = output.target === "email" ? emailSupport(resolved.root) : support(resolved.root, output.target);
+  add(resolved.diagnostics.filter((d) => !(d.code === "layout/overflow" && picturePaths.has(d.path))));
+  const supported = output.target === "email" ? emailSupport(resolved.root) : support(resolved.root, output.target);
   // A Document's page and a Canvas are a fixed size: content that can't fit is cut off.
-  if (root === "Document" || root === "Canvas") found.push(...overflow(resolved.root));
-  found.push(...pageBreakpoints(resolved.root));
-  diagnostics.push(...inTemplate(resolved, found));
-  diagnostics.push(...widePictures(resolved, pictures));
-  if (failed()) return done(null, output.target);
-  return done(resolved, output.target, pluginChecks(accepted.plugins, resolved));
+  if (root === "Document" || root === "Canvas") supported.push(...overflow(resolved.root));
+  supported.push(...pageBreakpoints(resolved.root));
+  add(inTemplate(resolved, supported));
+  add(widePictures(resolved, pictures));
+  if ((stopped = stop())) return done(null, output.target, [], stopped);
+  // What a PDF (a Document's) or an image (a Canvas's) can't show that its HTML can: warnings, said last.
+  const paged = root === "Document" ? pagedSupport(resolved.root, "pdf") : root === "Canvas" ? pagedSupport(resolved.root, "image") : [];
+  const last = inTemplate(resolved, paged).map((d): [Diagnostic, number] => [d, LAYOUT]);
+  // The plugins' `check` runs only on a template laid out without errors.
+  if (failed()) return done(goOn ? resolved : null, output.target, last);
+  reached = PLUGINS;
+  // (A plugin's diagnostics are warnings and notes: core takes no errors from one.)
+  const checks = pluginChecks(accepted.plugins, resolved).map((d): [Diagnostic, number] => [d, PLUGINS]);
+  return done(resolved, output.target, [...checks, ...last]);
+}
+
+/**
+ * The element a diagnostic is on, as a path ("root.children[2]"), where it's on one the template holds and not on the
+ * root: what's inside a custom element's render is the custom element's. Undefined for the root and for what isn't in
+ * the tree ("theme", "jsx").
+ */
+export function elementOf(path: string): string | undefined {
+  const at = /^root(?:\.children\[\d+\])*/.exec(path)?.[0];
+  if (!at || at === "root") return undefined;
+  const rest = path.slice(at.length);
+  return rest === "" || rest[0] === "." || rest[0] === "(" ? at : undefined;
+}
+
+/** A template's problems in every stage, and what was left out to find them. */
+export interface TemplateCheck {
+  /** Everything found, in every stage: what's found only once an element was left out has a `cause`. */
+  diagnostics: Diagnostic[];
+  /** Each element left out for an error on it, with what's inside it, in the order they were. */
+  omitted: OmittedElement[];
+  /** The template without them, laid out: null where nothing could be (no root, no writer). */
+  prepared: Prepared;
+}
+
+/** How many times the stages run, at most: each run leaves out one element or more. */
+const MAX_RUNS = 256;
+const keyOf = (d: Diagnostic) => `${d.severity}\n${d.code}\n${d.path}\n${d.message}`;
+
+/**
+ * A template checked in every stage: where a stage finds errors on elements, each is left out with what's inside it
+ * (in the template as given, so no other element's path moves), and the stages run again, until none does. A template
+ * without errors runs once, as `prepareTemplate()` does. Validating says what it found; rendering with
+ * `errors: "omit"` writes what's left. What's found only once an element was left out, at a stage that had already
+ * run on the whole template, follows from leaving it out: its `cause` is the error that did.
+ */
+export function checkTemplate(input: unknown, options: PrepareOptions = {}): TemplateCheck {
+  const diagnostics: Diagnostic[] = [];
+  const seen = new Set<string>();
+  const omitted: OmittedElement[] = [];
+  let reached = -1;
+  let current = input;
+  for (let run = 0; ; run++) {
+    const stages = runStages(current, options, true);
+    const keys: string[] = [];
+    for (const [diagnostic, stage] of stages.found) {
+      const key = keyOf(diagnostic);
+      if (seen.has(key)) continue;
+      keys.push(key);
+      const cause = run > 0 && stage <= reached ? causeOf(diagnostic, omitted) : undefined;
+      diagnostics.push(cause && !diagnostic.cause ? { ...diagnostic, cause } : diagnostic);
+    }
+    for (const key of keys) seen.add(key);
+    reached = Math.max(reached, stages.reached);
+    if (!stages.stopped || run + 1 >= MAX_RUNS) return { diagnostics, omitted, prepared: stages.prepared };
+    let next = current;
+    // The outermost first: what's inside an element left out goes with it.
+    const at = [...new Map(stages.stopped.map((d) => [elementOf(d.path)!, d])).entries()].sort(([a], [b]) => a.length - b.length);
+    const left: string[] = [];
+    for (const [path, diagnostic] of at) {
+      if (left.some((outer) => path.startsWith(`${outer}.`))) continue;
+      const out = leaveOut(next, path);
+      if (!out) continue;
+      next = out.input;
+      left.push(path);
+      omitted.push({ path, type: out.type, ...(out.id ? { id: out.id } : {}), cause: { code: diagnostic.code, path: diagnostic.path } });
+    }
+    // Nothing could be left out (an error on what isn't in the template as given): it stops where it is.
+    if (next === current) return { diagnostics, omitted, prepared: stages.prepared };
+    current = next;
+  }
+}
+
+/**
+ * What a diagnostic found once an element was left out follows from: the error that left out the element nearest it
+ * (sharing the longest part of its path), the last such where several are as near.
+ */
+function causeOf(diagnostic: Diagnostic, omitted: OmittedElement[]): DiagnosticCause | undefined {
+  let best: OmittedElement | undefined;
+  let length = -1;
+  for (const element of omitted) {
+    let shared = 0;
+    const a = diagnostic.path;
+    const b = element.path;
+    while (shared < a.length && shared < b.length && a[shared] === b[shared]) shared++;
+    if (shared >= length) [best, length] = [element, shared];
+  }
+  return best?.cause;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * A template as given with the element at `path` left out, with what's inside it: in its place an empty text, which
+ * reading drops, so every other child keeps its index as given. Undefined where there's no element there.
+ */
+function leaveOut(input: unknown, path: string): { input: unknown; type: string; id?: string } | undefined {
+  if (!isRecord(input) || !isRecord(input.root)) return undefined;
+  const indexes = [...path.slice(4).matchAll(/\.children\[(\d+)\]/g)].map((match) => Number(match[1]));
+  let found: { type: string; id?: string } | undefined;
+  const into = (node: Record<string, unknown>, depth: number): Record<string, unknown> | undefined => {
+    const children = node.children;
+    if (!Array.isArray(children)) return undefined;
+    const position = children.findIndex((child, index) => givenIndex(child, index) === indexes[depth]);
+    const child: unknown = children[position];
+    if (!isRecord(child)) return undefined;
+    let replaced: unknown;
+    if (depth === indexes.length - 1) {
+      replaced = "";
+      found = { type: typeof child.type === "string" ? child.type : "", ...(typeof child.id === "string" ? { id: child.id } : {}) };
+    } else {
+      replaced = into(child, depth + 1);
+      if (replaced === undefined) return undefined;
+    }
+    const copy = { ...node, children: children.map((other, index) => (index === position ? replaced : other)) };
+    keepGivenIndex(node, copy);
+    return copy;
+  };
+  const root = into(input.root, 0);
+  return root && found ? { input: { ...input, root }, ...found } : undefined;
 }
 
 /**
@@ -194,28 +396,48 @@ export function inTemplate(resolved: ResolvedDocument, diagnostics: Diagnostic[]
 }
 
 /**
- * A template's problems, without writing it: errors make it invalid, warnings and notes don't. A Document's are its
- * PDF's too, and a Canvas's its image's (what they can't show that its HTML can).
+ * A template's problems, without writing it: errors make it invalid, warnings and notes don't. It goes on past errors
+ * (`checkTemplate()`), so it finds what every stage finds. A Document's are its PDF's too, and a Canvas's its image's
+ * (what they can't show that its HTML can).
  */
 export function validateTemplate(input: unknown, options: ComponentsOption & PluginsOption = {}): { valid: boolean; diagnostics: Diagnostic[] } {
-  const { diagnostics, resolved } = prepareTemplate(input, options);
-  const root = resolved?.root;
-  const paged = root?.type === "Document" ? pagedSupport(root, "pdf") : root?.type === "Canvas" ? pagedSupport(root, "image") : [];
-  const all = [...diagnostics, ...(resolved ? inTemplate(resolved, paged) : paged)];
-  return { valid: !all.some((d) => d.severity === "error"), diagnostics: all };
+  const { diagnostics } = checkTemplate(input, options);
+  return { valid: !diagnostics.some((d) => d.severity === "error"), diagnostics };
 }
 
 /**
  * A template (Elements' internal tree, with the custom components it uses)
- * rendered to the output its root says: prepared (`prepareTemplate`), then
- * written. Throws an `ElementsError` listing the errors if there are any.
+ * rendered to the output its root says: checked (`checkTemplate`), then
+ * written. Throws an `ElementsError` listing every problem if it has errors,
+ * but with `errors: "omit"`, where it writes it without the elements that have
+ * them.
  */
 export function renderTemplate(input: unknown, options: RenderOptions & ComponentsOption & PartOptions = {}): WrittenTemplate {
+  checkRenderOptions(options);
+  const checked = checkTemplate(input, options);
+  if (options.errors !== "omit" && checked.diagnostics.some((d) => d.severity === "error")) throw new ElementsError(checked.diagnostics);
+  return writeTemplate(checked, options);
+}
+
+/** render()'s options that are wrong whatever the template: thrown before anything is read. */
+export function checkRenderOptions(options: RenderOptions): void {
   // Indenting rewrites the HTML after it's written, which would move every offset.
   if (options.blockMap && options.pretty) throw new ElementsError([{ code: "render/block-map-pretty", severity: "error", message: "blockMap gives offsets in the compact HTML; leave pretty off", path: "root" }]);
   const badAssets = checkAssetsOption(options.assets);
   if (badAssets.length) throw new ElementsError(badAssets);
-  const { resolved, target, diagnostics, plugins, pictures } = prepareTemplate(input, options);
+  if (options.errors !== undefined && options.errors !== "throw" && options.errors !== "omit") {
+    throw new ElementsError([{ code: "render/errors", severity: "error", message: `errors is "throw" or "omit", not ${JSON.stringify(options.errors) ?? String(options.errors)}`, path: "root" }]);
+  }
+}
+
+/**
+ * A checked template written: what's left of it where elements were left out (`errors: "omit"`), with every problem
+ * found and what writing finds. Throws an `ElementsError` where nothing could be laid out (no root, no writer).
+ */
+export function writeTemplate(checked: TemplateCheck, options: RenderOptions & ComponentsOption & PartOptions = {}): WrittenTemplate {
+  const { resolved, target, plugins, pictures } = checked.prepared;
+  const { diagnostics } = checked;
+  const omitted = options.errors === "omit" ? { omitted: checked.omitted } : {};
   if (!resolved) throw new ElementsError(diagnostics);
   const first = pictures?.[0];
   if (first && !options.assets) {
@@ -244,6 +466,7 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
     bodyStyle: written.bodyStyle,
     text,
     diagnostics: [...diagnostics, ...inTemplate(resolved, written.diagnostics), ...outputChecks],
+    ...omitted,
     ...(blocks ? { blocks } : {}),
     ...(pictures?.length ? { pictures } : {}),
   };

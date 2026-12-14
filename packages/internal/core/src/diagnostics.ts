@@ -22,6 +22,17 @@ export interface Diagnostic {
   fix?: string;
   /** Where to see more about it (an https URL). */
   see?: string;
+  /**
+   * The diagnostic this one follows from, in the same list: found only once what that one is on was left out (a
+   * render with `errors: "omit"`, and `validate()`, which goes on past each error the same way).
+   */
+  cause?: DiagnosticCause;
+}
+
+/** Which diagnostic another follows from: its code and path, as it is in the same list. */
+export interface DiagnosticCause {
+  code: string;
+  path: string;
 }
 
 /** What a diagnostic may add: the email clients it's about, what to change, where to see more. */
