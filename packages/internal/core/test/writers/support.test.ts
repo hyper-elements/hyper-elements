@@ -205,7 +205,8 @@ function inEffect(root: string, type: string, where: "style" | "props", key: str
   const node = find(resolved.root);
   // Expanded away (a component made of primitives): CSS's own values are still in effect.
   if (!node) return where === "style" ? INITIAL[key] : undefined;
-  if (where === "props") return node.props[key];
+  // A List's marker is its type's where it isn't set.
+  if (where === "props") return node.props[key] ?? (type === "List" && key === "marker" ? (node.props.type === "number" ? "decimal" : "disc") : undefined);
   if (key in node.text) return (node.text as unknown as Record<string, Json>)[key];
   if (key === "width" && node.width !== null && !(key in node.style)) return node.width;
   // A run of text sits on the baseline; a table cell's content at its top.

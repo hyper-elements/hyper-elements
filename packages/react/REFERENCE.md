@@ -490,6 +490,8 @@ Holds: ListItem.
 Props:
 - `type`: one of "bullet", "number" (default `"bullet"`)
 - `start`: an integer from 0 (default `1`). The first item's number, in a numbered list.
+- `marker`: one of "disc", "circle", "square", "decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman", "lower-greek". What marks each item, as CSS's list-style-type: a disc, circle or square, or a number in decimal, letters (lower-alpha, upper-alpha), roman numerals (lower-roman, upper-roman) or Greek letters (lower-greek). Its type's where it's not set: a bullet list's disc, a numbered list's decimal.
+- `dir`: one of "ltr", "rtl", "auto". Its items' direction, where it differs from the design's: rtl puts its markers on the right.
 
 `style`:
 - `color`: *color* (inherited, Typography)

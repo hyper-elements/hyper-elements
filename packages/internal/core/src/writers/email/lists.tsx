@@ -18,17 +18,20 @@ export function numbersOf(items: readonly ResolvedNode[], start: number): Array<
   });
 }
 
-/** An item's number, or where desktop and phones count it differently, each one where it shows (desktop's in Outlook). */
-export function numberOf(item: ResolvedNode, at: { desktop: number; phone: number }): Html | string {
-  if (item.hidden?.desktop) return `${at.phone}.`;
-  if (item.hidden?.mobile || at.desktop === at.phone) return `${at.desktop}.`;
+/**
+ * An item's number as its marker (`written`: "4.", "iv."), or where desktop and phones count it differently, each one
+ * where it shows (desktop's in Outlook).
+ */
+export function numberOf(item: ResolvedNode, at: { desktop: number; phone: number }, written: (n: number) => string = (n) => `${n}.`): Html | string {
+  if (item.hidden?.desktop) return written(at.phone);
+  if (item.hidden?.mobile || at.desktop === at.phone) return written(at.desktop);
   const [desktop, phone] = [hiding({ hidden: { mobile: true } }, "inline"), hiding({ hidden: { desktop: true } }, "inline")];
   return (
     <>
-      <span class={desktop.class}>{at.desktop}.</span>
+      <span class={desktop.class}>{written(at.desktop)}</span>
       <NotOutlook>
         <span class={phone.class} style={phone.style}>
-          {at.phone}.
+          {written(at.phone)}
         </span>
       </NotOutlook>
     </>

@@ -11,6 +11,7 @@ import { shownAnywhere } from "../conditions";
 import { htmlText } from "../markup";
 import { linkParts, type LinkValue } from "../kinds";
 import type { ResolvedDocument, ResolvedNode } from "../resolve";
+import { counts, firstNumber, markerOf, markerText } from "./shared/markers";
 
 export interface TextOptions {
   /** How a merge tag is written (default `{{name}}`). */
@@ -132,7 +133,9 @@ export function renderText(resolved: ResolvedDocument, options: TextOptions = {}
     node.children
       .filter((child): child is ResolvedNode => typeof child !== "string" && shown(child))
       .map((item, index) => {
-        const marker = node.props.type === "number" ? `${Number(node.props.start) + index}. ` : "- ";
+        // A number in its style ("iv. "), or a dash for a symbol.
+        const kind = markerOf(node.props);
+        const marker = counts(kind) ? `${markerText(kind, firstNumber(node.props) + index)} ` : "- ";
         // The item's text and the Lists in it, in their order: text after a List goes under it, lined up with the first.
         const lines: string[] = [];
         let run: ResolvedNode["children"] = [];

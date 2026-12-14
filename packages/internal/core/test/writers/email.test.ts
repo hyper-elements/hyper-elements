@@ -585,6 +585,42 @@ describe("email HTML", () => {
     expect(desktopHidden.head).toContain(`.${shows}{display:block!important}`);
   });
 
+  it("writes a list's marker as text in its style, and an rtl list's markers on the right, Outlook included", () => {
+    const items = ["a", "b", "c", "d"].map((t) => ({ type: "ListItem", children: [t] }));
+    const markers = (marker: string, extra: Record<string, unknown> = {}) => {
+      const { body } = render(email([{ type: "List", props: { type: "number", marker, ...extra }, children: items }]));
+      return [...body.matchAll(/<td aria-hidden="true"[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]);
+    };
+    expect(markers("lower-roman", { start: 2 })).toEqual(["ii.", "iii.", "iv.", "v."]);
+    expect(markers("upper-roman")).toEqual(["I.", "II.", "III.", "IV."]);
+    expect(markers("lower-alpha", { start: 25 })).toEqual(["y.", "z.", "aa.", "ab."]);
+    expect(markers("upper-alpha")).toEqual(["A.", "B.", "C.", "D."]);
+    expect(markers("lower-greek")).toEqual(["α.", "β.", "γ.", "δ."]);
+    expect(markers("circle")).toEqual(["◦", "◦", "◦", "◦"]);
+    expect(markers("square")).toEqual(["▪", "▪", "▪", "▪"]);
+    // A bullet list with a counting marker counts, from 1.
+    const { body: counted } = render(email([{ type: "List", props: { marker: "decimal" }, children: items.slice(0, 2) }]));
+    expect(counted).toMatch(/>1\.<\/td>[\s\S]*>2\.<\/td>/);
+    // Plain text numbers the same way, and dashes a symbol.
+    expect(render(email([{ type: "List", props: { type: "number", marker: "upper-roman", start: 3 }, children: items.slice(0, 2) }])).text).toBe("III. a\nIV. b");
+    expect(render(email([{ type: "List", props: { marker: "square" }, children: items.slice(0, 1) }])).text).toBe("- a");
+
+    // Right to left: the item's cell, then the marker's, in a table read left to right; set on the List or above it.
+    for (const design of [
+      email([{ type: "List", props: { dir: "rtl" }, children: items.slice(0, 1) }]),
+      email([{ type: "List", children: items.slice(0, 1) }], { props: { width: 600, dir: "rtl" } }),
+    ]) {
+      const { body } = render(design);
+      expect(body).toContain('<table role="list" cellpadding="0" cellspacing="0" border="0" width="100%" dir="ltr"><tr role="listitem"><td valign="top" dir="rtl">');
+      expect(body).toMatch(/<\/td><td aria-hidden="true" width="24" valign="top" dir="rtl" style="[^"]*text-align:left;width:24px;box-sizing:border-box;padding-left:8px">•<\/td><\/tr>/);
+      const cells = new JSDOM(body).window.document.querySelector('tr[role="listitem"]')!.children;
+      expect([...cells].map((cell) => cell.textContent)).toEqual(["a", "•"]);
+    }
+    // An ltr List in an rtl Email keeps its markers on the left.
+    const { body: ltr } = render(email([{ type: "List", props: { dir: "ltr" }, children: items.slice(0, 1) }], { props: { width: 600, dir: "rtl" } }));
+    expect(ltr).toMatch(/<table role="list"[^>]* dir="ltr"><tr role="listitem"><td aria-hidden="true"[^>]*>•<\/td><td valign="top" dir="ltr">/);
+  });
+
   it("keeps an item's id and its nested List's apart when the item starts with the List", () => {
     const { body } = render(email([{ type: "List", children: [{ type: "ListItem", id: "item", children: [{ type: "List", id: "inner", children: [{ type: "ListItem", children: ["x"] }] }] }] }]));
     const dom = new JSDOM(body).window.document;

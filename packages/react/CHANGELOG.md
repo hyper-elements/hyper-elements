@@ -4,6 +4,15 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### More of a builder design, in Elements
+
+- A `List` takes a `marker`, as CSS's `list-style-type`: `disc`, `circle`, `square`, `decimal`, `lower-alpha`,
+  `upper-alpha`, `lower-roman`, `upper-roman` or `lower-greek` (its type's, disc or decimal, where it isn't set). It
+  takes a `dir` too: an `rtl` List has its markers on the right, in every root. An Email writes each marker as text
+  (a symbol, or a number in its style), which every client draws, classic Outlook included, and puts an rtl List's
+  markers on the right in a table that runs left to right, so a client that ignores a table's direction draws them
+  there too. Plain text numbers in the marker's style ("iv. ") and dashes a symbol.
+
 ### The builder reads designs as its editor shows them
 
 - `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the

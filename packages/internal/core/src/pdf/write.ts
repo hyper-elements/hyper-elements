@@ -7,6 +7,7 @@
 import { assetParts, documentPages, htmlText, linkParts, pageBox, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
 import type { Block, DrawnDocument, Font, Page, Picture, Run, Shape, Style } from "./model";
 import { alignSelf, borderStyle, boxStyle, flex, pt, runStyle, textStyle } from "./styles";
+import { counts, firstNumber, markerOf, markerText, rightToLeftLists } from "../writers/shared/markers";
 
 export interface WriteContext {
   /** The families whose files are given, lowercased (what a stack's text is drawn in where it names one). */
@@ -31,7 +32,7 @@ export function writeDocument(root: ResolvedNode, context: WriteContext): DrawnD
   const box = pageBox(root.props);
   const { pages, header, footer } = documentPages(root);
   const total = pages.length;
-  const write = new Writer(context);
+  const write = new Writer(context, rightToLeftLists(root));
   return {
     title: root.props.title as string | undefined,
     lang: root.props.lang as string | undefined,
@@ -66,7 +67,11 @@ const gap = (node: ResolvedNode): Style => (typeof node.style.gap === "number" ?
 class Writer {
   page = { number: 1, total: 1 };
 
-  constructor(private readonly context: WriteContext) {}
+  /** `rtl`: the Lists whose markers are on the right. */
+  constructor(
+    private readonly context: WriteContext,
+    private readonly rtl: ReadonlySet<ResolvedNode> = new Set(),
+  ) {}
 
   /** A block in a stack (or a Row, `row`), at the width the resolver gave it. */
   block(node: ResolvedNode, parent: ResolvedNode, row = false): Block | undefined {
@@ -192,15 +197,18 @@ class Writer {
 
   list(node: ResolvedNode, placed: Style): Block {
     const indent = typeof node.style.indent === "number" ? node.style.indent : 24;
-    const start = Number(node.props.start ?? 1);
+    const start = firstNumber(node.props);
+    const marker = markerOf(node.props);
+    // Right to left, the marker is on the right, at the item's side of its column.
+    const rtl = this.rtl.has(node);
     return {
       kind: "box",
       style: { ...boxStyle(node), ...placed, flexDirection: "column", ...gap(node) },
       children: nodes(node).map((item, i): Block => ({
         kind: "box",
-        style: { flexDirection: "row" },
+        style: { flexDirection: rtl ? "row-reverse" : "row" },
         children: [
-          { kind: "text", style: { ...textStyle(item, this.context.families), width: pt(indent), textAlign: "left" }, runs: [node.props.type === "number" ? `${start + i}.` : "•"] },
+          { kind: "text", style: { ...textStyle(item, this.context.families), width: pt(indent), textAlign: rtl ? "right" : "left" }, runs: [markerText(marker, counts(marker) ? start + i : 0)] },
           { kind: "box", style: { flexGrow: 1, flexShrink: 1, flexDirection: "column" }, children: this.itemParts(item) },
         ],
       })),

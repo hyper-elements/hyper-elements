@@ -5,6 +5,7 @@
  */
 import { assetParts, fontStack, htmlText, lineHeightPx, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
 import type { Block, DrawnCanvas, Font, Picture, Run, Shape, Style } from "./model";
+import { counts, firstNumber, markerOf, markerText, rightToLeftLists } from "../writers/shared/markers";
 
 export interface WriteContext {
   /** The font families given, lowercased, and the first (what a stack without one of them is drawn in). */
@@ -47,7 +48,7 @@ export function drawnText(node: ResolvedNode): string[] {
 }
 
 export function writeCanvas(root: ResolvedNode, context: WriteContext): DrawnCanvas {
-  const write = new Writer(context);
+  const write = new Writer(context, rightToLeftLists(root));
   return {
     width: Number(root.props.width),
     height: Number(root.props.height),
@@ -73,7 +74,11 @@ const gap = (node: ResolvedNode): Style => (typeof node.style.gap === "number" ?
 const keyed = <B extends Block>(block: B, key: string): B => ((block.key = key), block);
 
 class Writer {
-  constructor(private readonly context: WriteContext) {}
+  /** `rtl`: the Lists whose markers are on the right. */
+  constructor(
+    private readonly context: WriteContext,
+    private readonly rtl: ReadonlySet<ResolvedNode> = new Set(),
+  ) {}
 
   /** While a fitted node's text is written: its size as resolved, and the size it's drawn at (its runs follow it). */
   private fitting?: { from: number; to: number };
@@ -192,19 +197,22 @@ class Writer {
     }
   }
 
-  /** A List: each item a marker (its number, or a bullet) beside its text, a List in it under the text. */
+  /** A List: each item a marker (its number in its style, or its symbol) beside its text, a List in it under the text. */
   list(node: ResolvedNode, placed: Style): Block {
     const indent = typeof node.style.indent === "number" ? node.style.indent : 24;
-    const start = Number(node.props.start ?? 1);
+    const start = firstNumber(node.props);
+    const marker = markerOf(node.props);
+    // Right to left, the marker is on the right, at the item's side of its column.
+    const rtl = this.rtl.has(node);
     return {
       kind: "box",
       style: { display: "flex", flexDirection: "column", ...this.box(node), ...placed, ...gap(node) },
       children: nodes(node).map((item, i): Block => ({
         kind: "box",
         key: item.path,
-        style: { display: "flex", flexDirection: "row" },
+        style: { display: "flex", flexDirection: rtl ? "row-reverse" : "row" },
         children: [
-          { kind: "text", key: `${item.path}/marker`, style: { display: "flex", ...this.text(item), width: px(indent), flexShrink: 0, textAlign: "left" }, runs: [node.props.type === "number" ? `${start + i}.` : "•"] },
+          { kind: "text", key: `${item.path}/marker`, style: { display: "flex", ...this.text(item), width: px(indent), flexShrink: 0, textAlign: rtl ? "right" : "left" }, runs: [markerText(marker, counts(marker) ? start + i : 0)] },
           { kind: "box", key: `${item.path}/content`, style: { display: "flex", flexDirection: "column", flexGrow: 1, flexShrink: 1 }, children: this.itemParts(item) },
         ],
       })),

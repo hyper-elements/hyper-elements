@@ -357,6 +357,25 @@ describe("renderImage", () => {
       // The Table's header row's background.
       expect(svg).toContain('fill="#ff0000"');
     });
+
+    it("draws a List's marker in its style, and an rtl List's on the right", () => {
+      const write = (sample: ReactNode) => writeCanvas(prepare(canvas(sample)).root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src });
+      const greek = (
+        <List type="number" marker="lower-greek" dir="rtl">
+          <ListItem>a</ListItem>
+          <ListItem>b</ListItem>
+        </List>
+      );
+      expect(words(write(greek))).toBe("α.aβ.b");
+      expect(JSON.stringify(write(greek))).toContain('"flexDirection":"row-reverse"');
+      const circle = (
+        <List marker="circle">
+          <ListItem>a</ListItem>
+        </List>
+      );
+      expect(words(write(circle))).toBe("◦a");
+      expect(JSON.stringify(write(circle))).not.toContain("row-reverse");
+    });
   });
 
   it("aligns a line of text that doesn't wrap as one that does: centered, right or at the left, set on it or inherited", async () => {

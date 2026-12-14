@@ -417,6 +417,9 @@ export const MergeTag = defineComponent({
   targets: { email: {}, web: {} },
 });
 
+/** The markers a List takes: three symbols, then six counters, as CSS's `list-style-type` names them. */
+export const LIST_MARKERS = ["disc", "circle", "square", "decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman", "lower-greek"] as const;
+
 export const List = defineComponent({
   type: "List",
   label: "List",
@@ -425,6 +428,12 @@ export const List = defineComponent({
   props: {
     type: prop(enumOf(["bullet", "number"]), { support: WRITTEN, label: "Type", default: "bullet" }),
     start: prop(number({ min: 0, integer: true }), { support: WRITTEN, label: "Starts at", description: "The first item's number, in a numbered list.", default: 1 }),
+    marker: prop(enumOf(LIST_MARKERS), {
+      support: WRITTEN,
+      label: "Marker",
+      description: 'What marks each item, as CSS\'s list-style-type: a disc, circle or square, or a number in decimal, letters (lower-alpha, upper-alpha), roman numerals (lower-roman, upper-roman) or Greek letters (lower-greek). Its type\'s where it\'s not set: a bullet list\'s disc, a numbered list\'s decimal.',
+    }),
+    dir: prop(enumOf(["ltr", "rtl", "auto"]), { support: WRITTEN, label: "Text direction", description: "Its items' direction, where it differs from the design's: rtl puts its markers on the right." }),
   },
   style: {
     ...inheritedTextStyle,
@@ -437,7 +446,7 @@ export const List = defineComponent({
   children: { types: ["ListItem"] },
   sizing: "stretch",
   targets: { email: {}, web: {} },
-  editor: { groups: [{ title: "List", paths: ["props.type", "props.start", "style.gap", "style.indent"] }, TEXT_EDITOR, SPACING_EDITOR] },
+  editor: { groups: [{ title: "List", paths: ["props.type", "props.marker", "props.start", "style.gap", "style.indent"] }, TEXT_EDITOR, SPACING_EDITOR] },
 });
 
 export const ListItem = defineComponent({

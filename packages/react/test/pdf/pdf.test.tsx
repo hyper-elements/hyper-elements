@@ -682,6 +682,29 @@ describe("renderPdf", () => {
       const fills = fnArray.flatMap((fn, i) => (fn === OPS.setFillRGBColor ? [String(argsArray[i])] : []));
       expect(fills).toContain("#ff0000");
     });
+
+    it("draws a List's marker in its style, and an rtl List's on the right", () => {
+      const write = (sample: ReactElement) => {
+        const { root, diagnostics } = prepare(<Document>{sample}</Document>);
+        expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+        return writeDocument(root!, { families: new Set(), fonts: [], image: (src) => src, date: new Date(0) });
+      };
+      const roman = (
+        <List type="number" marker="upper-roman" start={3} dir="rtl">
+          <ListItem>a</ListItem>
+          <ListItem>b</ListItem>
+        </List>
+      );
+      expect(words(write(roman))).toBe("III.aIV.b");
+      expect(JSON.stringify(write(roman))).toContain('"flexDirection":"row-reverse"');
+      const square = (
+        <List marker="square">
+          <ListItem>a</ListItem>
+        </List>
+      );
+      expect(words(write(square))).toBe("▪a");
+      expect(JSON.stringify(write(square))).not.toContain("row-reverse");
+    });
   });
 
   it("writes a Document only", async () => {

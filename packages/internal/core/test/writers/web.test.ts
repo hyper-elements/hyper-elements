@@ -273,6 +273,17 @@ describe("web HTML", () => {
     expect(body).toContain('<ol start="5" style="margin:0;padding:4px 4px 4px 34px;list-style-type:decimal;box-sizing:border-box"><li style="margin:0">c</li><li style="margin:0;margin-top:6px">d</li></ol>');
   });
 
+  it("writes a list's marker as its list-style-type and its direction as dir", () => {
+    const { body } = web(
+      page([
+        { type: "List", props: { type: "number", marker: "lower-roman", dir: "rtl" }, children: [{ type: "ListItem", children: ["a"] }] },
+        { type: "List", props: { marker: "square" }, children: [{ type: "ListItem", children: ["b"] }] },
+      ])
+    );
+    expect(body).toContain('<ol dir="rtl" style="margin:0;padding:0 24px 0 0;list-style-type:lower-roman;');
+    expect(body).toContain('<ul style="margin:0;padding:0 0 0 24px;list-style-type:square;');
+  });
+
   it("puts a list's gap above an item only where an item before it shows, the phone gap on phones", () => {
     const { head, body } = web(page([{ type: "List", style: { gap: 12 }, children: [{ type: "ListItem", hidden: { desktop: true }, children: ["one"] }, { type: "ListItem", children: ["two"] }] }]));
     // Desktop doesn't show "one", so "two" is first there; phones show both.
