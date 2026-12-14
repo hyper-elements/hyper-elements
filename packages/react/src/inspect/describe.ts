@@ -21,6 +21,8 @@ import {
   type RootName,
 } from "@hyper-elements/core";
 import { FRAGMENT_LIMITS } from "../primitives/limits";
+// The JSX tags that aren't their type, as a capture from data reads them too.
+import { TAGS, TYPES_OF_TAGS } from "../primitives/collect-data";
 
 /** An element (a built-in one, or a custom one), with its props and styles, as `describeElements()` gives it. */
 export type ElementDescription = Described & {
@@ -104,9 +106,6 @@ export interface ElementsDescription {
 /** @deprecated Renamed `ElementsDescription`, whose list is `elements`: what `describeComponents()` returns. */
 export type ComponentsDescription = Omit<ElementsDescription, "elements"> & { components: ElementDescription[] };
 
-/** The built-in types whose JSX tag isn't their type. */
-const TAGS: Readonly<Record<string, string>> = Object.freeze({ DocumentPage: "Document.Page" });
-
 /** A built-in's JSX tag (its type, or a member of another element's: `Document.Page`); none for a custom element. */
 const tagOf = (type: string): string | undefined => (CUSTOM_TYPE.test(type) ? undefined : (TAGS[type] ?? type));
 
@@ -156,9 +155,6 @@ export function describeElements(options: DescribeOptions = {}): ElementsDescrip
     phones: { emailMargin: EMAIL_PHONE_MARGIN, pageBreakpoint: PAGE_PHONE_WIDTH, pageMinimum: MIN_PHONE_WIDTH },
   };
 }
-
-/** The type a built-in's JSX tag writes, where it isn't the tag: `Document.Page`'s. */
-const TYPES_OF_TAGS: Readonly<Record<string, string>> = Object.freeze(Object.fromEntries(Object.entries(TAGS).map(([type, tag]) => [tag, type])));
 
 /**
  * One element, as `describeElements()` describes it, by its type or a built-in's JSX tag (`Document.Page`); undefined

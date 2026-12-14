@@ -13,7 +13,7 @@ import { checkDocument, CUSTOM_TYPE, Registry, type CheckResult, type CustomDefi
 import { isAsyncComponent, nonce, within } from "../utils/collect";
 import { renderToString } from "../utils/server-renderer";
 import { withRenderScope } from "../utils/render-scope";
-import { registerCollector, type JsonNode, type PendingRule } from "./collect-data";
+import { BUILT_IN_KEYS, OWN_KEYS, registerCollector, type JsonNode, type PendingRule } from "./collect-data";
 
 export { boundFields, snapshotData, SNAPSHOT, withFields, withFound, type JsonNode, type PendingRule, type SnapshotData } from "./collect-data";
 import { boundFields, snapshotData, withFields } from "./collect-data";
@@ -141,16 +141,8 @@ function withoutAsync(children: React.ReactNode, collection: PrimitiveCollection
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
 const unescape = (text: string) => text.replace(/&amp;|&lt;|&gt;|&quot;|&#x27;/g, (entity) => ENTITIES[entity]);
 
-/**
- * Where a node's own keys go: the rest of its JSX props are its semantic props. Phone and hover styles are blocks of its
- * style; a mobile={…} or hover={…} prop is an unknown prop, whose message says so.
- */
-const NODE_KEYS = new Set(["id", "style", "hidden"]);
-/**
- * A built-in's theme props (its variants, a scope's tokens, a root's theme) and the template field it shows. A
- * custom element keeps props of these names: a `field` it declares is its own.
- */
-const THEME_KEYS = new Set(["variant", "tokens", "theme", "field"]);
+const NODE_KEYS = OWN_KEYS;
+const THEME_KEYS = BUILT_IN_KEYS;
 
 function toJsonNode({ type, props }: Recorded, diagnostics: Diagnostic[]): JsonNode {
   const node: JsonNode = { type, children: [] };

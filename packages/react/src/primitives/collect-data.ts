@@ -32,6 +32,22 @@ export function snapshotData(value: unknown): SnapshotData | undefined {
   return data && typeof data === "object" && "collected" in data ? (data as SnapshotData) : undefined;
 }
 
+/** The JSX tags that aren't their element's type: `<Document.Page>` is a DocumentPage. */
+export const TAGS: Readonly<Record<string, string>> = Object.freeze({ DocumentPage: "Document.Page" });
+/** Each such tag's type. */
+export const TYPES_OF_TAGS: Readonly<Record<string, string>> = Object.freeze(Object.fromEntries(Object.entries(TAGS).map(([type, tag]) => [tag, type])));
+
+/**
+ * Where a node's own keys go: the rest of its JSX props are its semantic props. Phone and hover styles are blocks of its
+ * style; a mobile={…} or hover={…} prop is an unknown prop, whose message says so.
+ */
+export const OWN_KEYS: ReadonlySet<string> = new Set(["id", "style", "hidden"]);
+/**
+ * A built-in's theme props (its variants, a scope's tokens, a root's theme) and the template field it shows. A
+ * custom element keeps props of these names: a `field` it declares is its own.
+ */
+export const BUILT_IN_KEYS: ReadonlySet<string> = new Set(["variant", "tokens", "theme", "field"]);
+
 export interface JsonNode {
   type: string;
   [key: string]: unknown;

@@ -107,7 +107,7 @@ export {
 export { component, type ComponentSpec, type CustomComponent } from "./custom";
 export { defineTheme, extendTheme, token } from "./theme";
 export type { Alias, ComponentTheme, ElementTheme, Register, StyleName, Theme, ThemeInput, ThemeStyle, Token, TokenPath, TokenPaths, TokenRefs, Tokenized, VariantName, VariantProp } from "./theme";
-export { captureFragment, readFragment, slotMark, snapshot, type CapturedNode, type FragmentCapture, type Snapshot, type SnapshotOptions } from "./snapshot";
+export { captureFragment, readFragment, slotMark, snapshot, type CapturedNode, type FragmentCapture, type FragmentChild, type FragmentData, type Snapshot, type SnapshotOptions } from "./snapshot";
 export { outline, prepare, render, validate, type OmittedElement, type RenderOptions, type RenderResult, type ResolvedNode, type TemplateUsed, type ValidateOptions, type ValidationResult } from "./render";
 export { BLOCK_MAP_VERSION, ElementsError, formatDiagnostics, PLUGIN_API } from "@hyper-elements/core";
 export type { BlockMap, BlockMapEntry, Diagnostic, DiagnosticCause, ElementsPlugin, PluginDiagnostic, PluginInput, PluginNode, PluginOutput, PluginsOption, Severity } from "@hyper-elements/core";

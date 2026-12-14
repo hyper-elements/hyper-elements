@@ -16,6 +16,7 @@ export * from "./describe";
 export * from "./resolve";
 export * from "./registry";
 export * from "./expand";
+export * from "./given";
 export * from "./markup";
 export * from "./writers";
 export * from "./theme";

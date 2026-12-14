@@ -13,6 +13,7 @@ export function givenIndex(child: unknown, at: number): number {
 /** A node read from a child given at `given`, now at `at`. */
 export function setGivenIndex(node: object, given: number, at: number): void {
   if (given !== at) GIVEN.set(node, given);
+  else GIVEN.delete(node);
 }
 
 /** A copy of a node keeps its place as given. */

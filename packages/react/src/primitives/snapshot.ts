@@ -8,10 +8,11 @@
  * a getter can't give one value to a check and another to a writer, and nothing the agent wrote runs after it.
  */
 import React from "react";
-import { checkDocument, ElementsError, Registry, type CustomDefinition, type Diagnostic, type Json } from "@hyper-elements/core";
+import { checkDocument, CUSTOM_TYPE, ElementsError, givenIndex, Registry, setGivenIndex, type CustomDefinition, type Diagnostic, type Json } from "@hyper-elements/core";
 import { boundFields, collectNodes, SLOT_MARK, SNAPSHOT, withFields, type CollectedTemplate, type JsonNode, type SnapshotData } from "./collect";
 import { collectingPrimitives, recordPrimitive } from "./collect";
 import { FRAGMENT_LIMITS } from "./limits";
+import { BUILT_IN_KEYS, OWN_KEYS, TYPES_OF_TAGS } from "./collect-data";
 
 // ─── Captures ───────────────────────────────────────────────────────────────
 
@@ -40,7 +41,26 @@ export interface FragmentCapture {
   diagnostics: Diagnostic[];
   /** Nothing was collected, for a reason its diagnostics give. */
   aborted: boolean;
+  /**
+   * Captured from data: each node's index among its parent's children as given, by its path in the capture
+   * ("fragment[0].children[2]"), where joining text and dropping blanks moved it. Diagnostics count children as given.
+   */
+  given?: { [path: string]: number };
 }
+
+/**
+ * A node as data, as an editor holds one: its type (an element's, or its JSX tag: "Text", "Document.Page",
+ * "acme.Card"), its props as JSX gives them (`id`, `style` and `hidden` are its own keys, and on a built-in `variant`,
+ * `tokens`, `theme` and `field`), and its children: nodes and text, where numbers are text and `null`, `undefined`,
+ * booleans and "" are nothing, as in JSX.
+ */
+export interface FragmentData {
+  type: string;
+  props?: { [key: string]: unknown };
+  children?: FragmentChild | readonly FragmentChild[];
+}
+
+export type FragmentChild = FragmentData | string | number | boolean | null | undefined | readonly FragmentChild[];
 
 /** The custom components a capture made in this process registered, held off its JSON, for a check by identity. */
 const DEFINITIONS = Symbol.for("hyper-elements.fragment.definitions");
@@ -108,9 +128,17 @@ function captureNode(node: JsonNode, at: string, problems: Diagnostic[]): Captur
 /**
  * An element collected on its own and captured as plain data: a slot's content, ready to splice into a design, or
  * to store and send (it's JSON). Its top-level whitespace is kept. A template inside it is `template/not-root`.
+ *
+ * It takes the same content as data (`{ type, props, children }`, or a list of nodes and text), with the same result
+ * as from JSX: text joined, blanks dropped, own keys out of props, an Html block's text as its markup, `Document.Page`
+ * a DocumentPage. A type Elements doesn't know is kept, for reading it to say so (`node/unknown-type`) where it's
+ * used, and each child's index as given is kept (`given`), which diagnostics count by.
  */
-export function captureFragment(element: React.ReactElement): FragmentCapture {
-  if (!React.isValidElement(element)) throw new TypeError(`[Elements] captureFragment() takes JSX, not ${element === null ? "null" : typeof element}`);
+export function captureFragment(element: React.ReactElement | FragmentData | readonly FragmentChild[]): FragmentCapture {
+  if (!React.isValidElement(element)) {
+    if (Array.isArray(element) || (isPlainObject(element) && typeof element.type === "string")) return captureData(element as FragmentData | readonly FragmentChild[]);
+    throw new TypeError(`[Elements] captureFragment() takes JSX or data ({ type, props, children }), not ${element === null ? "null" : Array.isArray(element) ? "a list" : typeof element}`);
+  }
   const { nodes, components, diagnostics, aborted, templates } = collectNodes(element, { whitespace: true });
   const problems = [...diagnostics];
   if (templates.length) problems.push({ code: "template/not-root", severity: "error", message: "A template is a whole design: content captured on its own (a slot's) can't hold one", path: "jsx" });
@@ -118,6 +146,78 @@ export function captureFragment(element: React.ReactElement): FragmentCapture {
   Object.defineProperty(capture, DEFINITIONS, { value: Object.freeze([...components]) });
   produced.add(capture);
   return capture;
+}
+
+/** Text as React writes it into HTML: what an Html block's text children are as its markup. */
+const escapeText = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" })[c]!);
+
+/** Content given as data captured as JSX's would be (see captureFragment()). */
+function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCapture {
+  const problems: Diagnostic[] = [];
+  const given: Record<string, number> = {};
+  /** Children as given, flattened, with each one's index as given: blanks dropped, numbers as text, adjacent text joined. */
+  const childrenOf = (list: FragmentChild | readonly FragmentChild[] | undefined): Array<{ child: FragmentData | string; at: number }> => {
+    const flat: FragmentChild[] = [];
+    const spread = (item: FragmentChild | readonly FragmentChild[] | undefined) => (Array.isArray(item) ? (item as readonly FragmentChild[]).forEach(spread) : flat.push(item as FragmentChild));
+    spread(list);
+    const out: Array<{ child: FragmentData | string; at: number }> = [];
+    flat.forEach((item, at) => {
+      if (item === null || item === undefined || typeof item === "boolean" || item === "") return;
+      const text = typeof item === "number" ? String(item) : item;
+      const last = out[out.length - 1];
+      if (typeof text === "string" && typeof last?.child === "string") last.child += text;
+      else out.push({ child: text as FragmentData | string, at });
+    });
+    return out;
+  };
+  const nodeOf = (item: FragmentData, path: string): JsonNode => {
+    const type = typeof item.type === "string" && Object.prototype.hasOwnProperty.call(TYPES_OF_TAGS, item.type) ? TYPES_OF_TAGS[item.type]! : String(item.type);
+    const node: JsonNode = { type, children: [] };
+    const semantic: Record<string, unknown> = {};
+    const props = isPlainObject(item.props) ? item.props : {};
+    for (const [key, value] of Object.entries(props)) {
+      if (value === undefined || key === "children") continue;
+      if (key === "compat") problems.push({ code: "jsx/compat", severity: "warning", message: `A <${type}>'s compat isn't a prop of a template: it's left out`, path: "jsx" });
+      else if (OWN_KEYS.has(key) || (BUILT_IN_KEYS.has(key) && !CUSTOM_TYPE.test(type))) node[key] = value;
+      else semantic[key] = value;
+    }
+    // Its children: the node's own, or its props' (as React.createElement takes them).
+    const children = childrenOf(item.children !== undefined ? item.children : (props.children as FragmentChild | undefined));
+    if (type === "Html") {
+      // An Html block's text is its markup, as React writes it.
+      for (const { child } of children) if (typeof child === "string") semantic.html = `${typeof semantic.html === "string" ? semantic.html : ""}${escapeText(child)}`;
+    }
+    if (Object.keys(semantic).length) node.props = semantic;
+    const kept = type === "Html" ? children.filter(({ child }) => typeof child !== "string") : children;
+    node.children = kept.map(({ child, at }, index) => {
+      const childPath = `${path}.children[${index}]`;
+      if (at !== index) given[childPath] = at;
+      return typeof child === "string" ? child : nodeOf(child, childPath);
+    });
+    return node;
+  };
+  const top = childrenOf(Array.isArray(data) ? (data as readonly FragmentChild[]) : (data as FragmentData));
+  const nodes = top.map(({ child, at }, index) => {
+    if (at !== index) given[`fragment[${index}]`] = at;
+    return typeof child === "string" ? child : (nodeOf(child, `fragment[${index}]`) as JsonNode | string);
+  });
+  const captured = captureNodes(nodes, "fragment", problems);
+  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captured, diagnostics: problems, aborted: false, ...(Object.keys(given).length ? { given } : {}) };
+  givenOn(capture.nodes, capture.given);
+  Object.defineProperty(capture, DEFINITIONS, { value: Object.freeze([]) });
+  produced.add(capture);
+  return capture;
+}
+
+/** The nodes of a capture told where each was given, where it was moved: what reading them counts by. */
+function givenOn(nodes: Array<CapturedNode | string>, given: FragmentCapture["given"], at = "fragment", offset = 0): void {
+  nodes.forEach((node, index) => {
+    if (typeof node === "string") return;
+    const path = at === "fragment" ? `fragment[${index}]` : `${at}.children[${index}]`;
+    const was = given?.[path];
+    setGivenIndex(node, (was ?? index) + offset, index + offset);
+    givenOn(node.children, given, path);
+  });
 }
 
 /** Captures this copy made or read, so a snapshot takes them as they are (with their definitions); others are read again. */
@@ -178,7 +278,19 @@ export function readFragment(json: unknown): FragmentCapture {
     if (!isPlainObject(copy) || typeof copy.code !== "string" || typeof copy.message !== "string" || !["error", "warning", "info"].includes(copy.severity as string)) fragmentError("A fragment's diagnostics each have a code, a severity and a message");
     return { ...copy, path: typeof copy.path === "string" ? copy.path : "jsx" };
   });
-  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted: input.aborted as boolean };
+  let given: FragmentCapture["given"];
+  if (input.given !== undefined) {
+    if (!isPlainObject(input.given)) fragmentError("A fragment's given is an object: each node's path to its index as given");
+    given = {};
+    for (const [path, index] of Object.entries(input.given as Record<string, unknown>)) {
+      if (!/^fragment\[\d+\](?:\.children\[\d+\])*$/.test(path) || typeof index !== "number" || !Number.isInteger(index) || index < 0) {
+        fragmentError(`A fragment's given maps a node's path to its index as given, not ${JSON.stringify(path)} to ${JSON.stringify(index)}`);
+      }
+      given[path] = index as number;
+    }
+  }
+  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted: input.aborted as boolean, ...(given && Object.keys(given).length ? { given } : {}) };
+  givenOn(capture.nodes, capture.given);
   // Read: a snapshot takes it as it is, as it takes a capture made here.
   produced.add(capture);
   return capture;
@@ -231,13 +343,16 @@ function findMarks(node: CapturedNode, path: string, out: Map<string, Array<{ pa
   });
 }
 
-/** Adjacent strings joined, as reading the tree would: paths assigned after this are the ones diagnostics give. */
+/** Adjacent strings joined, as reading the tree would; each node keeps its index as given, which diagnostics count by. */
 function joinText(children: Array<CapturedNode | string>): Array<CapturedNode | string> {
   const out: Array<CapturedNode | string> = [];
-  for (const child of children) {
+  children.forEach((child, index) => {
     if (typeof child === "string" && typeof out[out.length - 1] === "string") out[out.length - 1] += child;
-    else out.push(child);
-  }
+    else {
+      if (typeof child !== "string") setGivenIndex(child, givenIndex(child, index), out.length);
+      out.push(child);
+    }
+  });
   return out;
 }
 
@@ -275,8 +390,11 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
   for (const [slot, at] of marks) if (fragments.has(slot)) for (const { parent, index } of at) byParent.set(parent, [...(byParent.get(parent) ?? []), { slot, index }]);
   for (const [parent, list] of byParent) {
     for (const { slot, index } of list.sort((a, b) => b.index - a.index)) {
-      const nodes = fragments.get(slot)!.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
+      const fragment = fragments.get(slot)!;
+      const nodes = fragment.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
       parent.children.splice(index, 1, ...nodes);
+      // Its nodes counted as given in it, from the mark's place.
+      givenOn(nodes, fragment.given, "fragment", index);
     }
   }
   const joinAll = (node: CapturedNode) => {
