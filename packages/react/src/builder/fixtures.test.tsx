@@ -331,10 +331,13 @@ describe("what the builder draws around a design's rows", () => {
     }
   });
 
-  it("says a cell's paragraphs, which are its lines, lose their own spacing and alignment", () => {
+  it("reads a cell's paragraphs as blocks, each in its own alignment, the space between them its gap", () => {
     const { code, report } = fromDesign(oneTable({ enableHeader: false, table: { headers: [], rows: [{ cells: [{ text: '<p style="text-align:left">Left</p><p style="text-align:right;margin-top:20px">Right</p>', width: 100 }], height: 30 }], footers: [] } }), { displayMode: "document" });
-    expect(code).toContain("Left<LineBreak />Right");
-    expect(report).toEqual(["rows[0].columns[0].contents[0]: a table cell's paragraphs are lines of the cell: their own spacing, indent, alignment and line height are left out"]);
+    expect(code).toContain(`<TableCell style={{ gap: 20, verticalAlign: "middle", border: "1px solid #cccccc" }}>
+              <Text style={{ textAlign: "left" }}>Left</Text>
+              <Text style={{ textAlign: "right" }}>Right</Text>
+            </TableCell>`);
+    expect(report).toEqual([]);
   });
 
   it("says a cell's paragraph font size in other units than px, which it doesn't read, and keeps its words", () => {

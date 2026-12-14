@@ -206,6 +206,33 @@ export function cellJson(node: Node, lost: string[], around: Record<string, Json
   return richText([{ type: "extended-paragraph", version: 1, format: "", indent: 0, direction, textFormat: 0, textStyle: "", isInlineTool: false, style, children: children as Json[] }]);
 }
 
+/**
+ * A table cell's blocks as its rich text (`textJson`): a paragraph for each Text, a heading for each Heading and a list
+ * for each List, in their order. A Text's `align` is its paragraph's format, `style` its paragraph's (its font size,
+ * line height and background); a Heading's `style` holds its size, weight, line height, alignment and color, as the
+ * builder's heading in text does. `around` is the text styles of the words in it that the cell's fields don't hold.
+ */
+export interface CellBlock {
+  node: Node;
+  align?: string;
+  dir?: string;
+  style?: string;
+  around: Record<string, Json>;
+}
+
+export function cellBlocksJson(blocks: CellBlock[], lost: string[]): string {
+  return richText(
+    blocks.map(({ node, align, dir, style, around }): Item => {
+      const direction = dir === "ltr" || dir === "rtl" ? dir : null;
+      if (dir !== undefined && !direction) lost.push(`direction "${dir}" in a cell`);
+      if (node.type === "List") return listItem(node.props?.dir === undefined && direction ? { ...node, props: { ...node.props, dir: direction } } : node, lost);
+      const children = ended(runItems(node, lost, runCss(around, unescaped))) as Json[];
+      if (node.type === "Heading") return { type: "extended-heading", version: 1, tag: `h${node.props?.level ?? 1}`, format: "", indent: 0, direction, style, children };
+      return { type: "extended-paragraph", version: 1, format: align ?? "", indent: 0, direction, textFormat: 0, textStyle: "", isInlineTool: false, style, children };
+    }),
+  );
+}
+
 /** A list's rich text: an item for its words, and one for each list in it, as the builder's editor nests a list. */
 function listItem(node: Node, lost: string[]): Item {
   const numbered = node.props?.type === "number";

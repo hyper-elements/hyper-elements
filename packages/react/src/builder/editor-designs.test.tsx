@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Column, Email, Heading, Html, LineBreak, Link, MergeTag, render, Row, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Column, Document, Email, Heading, Html, LineBreak, Link, List, ListItem, MergeTag, render, Row, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { checkTemplate } from "./check";
 import { fromDesign, toDesign } from "./index";
@@ -1082,5 +1082,144 @@ describe("the report as data", () => {
         }
       }
     }
+  });
+});
+
+describe("a table cell's paragraphs, lists and headings, as blocks", () => {
+  const T = (text: string) => ({ ...words(text), type: "extended-text" });
+  const P = (children: unknown[], format = "") => ({ type: "extended-paragraph", version: 1, format, indent: 0, direction: "ltr", textFormat: 0, textStyle: "", isInlineTool: false, children });
+  const json = (...children: unknown[]) => JSON.stringify({ root: { type: "root", version: 1, format: "", indent: 0, direction: "ltr", children } });
+  const cells = (...textJsons: string[]) => {
+    const tool = toolOf("table");
+    tool.values.table.rows = [{ ...tool.values.table.rows[0], cells: textJsons.map((textJson) => ({ ...tool.values.table.rows[0].cells[0], textJson, text: undefined })) }];
+    return read(holding(tool));
+  };
+
+  it("reads the builder's paragraphs and lists in a cell as Text and List blocks, each in its own alignment", () => {
+    const list = { type: "extended-list", version: 1, format: "", indent: 0, direction: "ltr", listType: "bullet", tag: "ul", start: 1, children: [{ type: "extended-listitem", version: 1, format: "", indent: 0, direction: "ltr", value: 1, children: [T("cell item")] }] };
+    const link = { type: "extended-link", version: 1, format: "", indent: 0, direction: "ltr", url: "https://x.test", target: "_blank", rel: null, children: [T("cl")] };
+    const { code, report } = cells(json(P([T("P1")]), P([T("P2")], "center")), json(list, P([link])));
+    expect(code).toContain(`<TableCell dir="ltr">
+            <Text>P1</Text>
+            <Text style={{ textAlign: "center" }}>P2</Text>
+          </TableCell>`);
+    // The space the builder draws around its list (1em above and below) is between its blocks, and above the first its padding.
+    expect(code).toContain(`<TableCell style={{ gap: 16, padding: [16, 0, 0, 0] }}>
+            <List style={{ indent: 40 }}>
+              <ListItem>cell item</ListItem>
+            </List>
+            <Text dir="ltr"><Link href={{ href: "https://x.test", target: "_blank" }}>cl</Link></Text>
+          </TableCell>`);
+    expect(report).toEqual([]);
+  });
+
+  it("reads paragraphs alike as lines of the cell's words, as before", () => {
+    const { code, report } = cells(json(P([T("One")]), P([T("Two")])));
+    expect(code).toContain(`<TableCell dir="ltr">One<LineBreak />Two</TableCell>`);
+    expect(report).toEqual([]);
+  });
+
+  it("says where the space between a cell's blocks isn't the same each time, and its paragraphs' indent", () => {
+    const html = '<p>A</p><p style="margin-top:10px">B</p><p style="margin-top:20px;padding-inline-start:40px">C</p>';
+    const tool = toolOf("table");
+    tool.values.table.rows = [{ ...tool.values.table.rows[0], cells: [{ ...tool.values.table.rows[0].cells[0], text: html, textJson: undefined }] }];
+    const { code, report } = read(holding(tool));
+    expect(code).toContain("<TableCell style={{ gap: 10 }}>");
+    expect(report).toEqual([
+      "rows[0].columns[0].contents[0]: a table cell's blocks are spaced apart differently (10px, 20px): each by the first's space, its gap",
+      "rows[0].columns[0].contents[0]: a table cell's paragraphs' indent: left out",
+    ]);
+  });
+
+  it("writes a cell's blocks as the builder's paragraphs, headings and lists, and reads them back as they were", async () => {
+    const design = (
+      <Document margin={96}>
+        <Table>
+          <TableRow header>
+            <TableCell>Name</TableCell>
+            <TableCell>Notes</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>Words</TableCell>
+            <TableCell dir="rtl" style={{ gap: 8, color: "#334155" }}>
+              <Heading level={3}>A heading</Heading>
+              <Text style={{ textAlign: "center", fontSize: 18, color: "#b91c1c" }}>
+                Centered <Span style={{ fontWeight: 700 }}>words</Span>
+              </Text>
+              <List>
+                <ListItem>One</ListItem>
+                <ListItem>Two</ListItem>
+              </List>
+              <Text dir="ltr">Last</Text>
+            </TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    const written = toDesign(design);
+    expect(written.report).toEqual([]);
+    const cell = contents(written.design as any).find((tool) => tool.type === "table")!.values.table.rows[0].cells[1];
+    expect(cell.gap).toBe("8px");
+    const nodes = JSON.parse(cell.textJson).root.children;
+    expect(nodes.map((node: any) => [node.type, node.direction, node.format])).toEqual([
+      ["extended-heading", "rtl", ""],
+      ["extended-paragraph", "rtl", "center"],
+      ["extended-list", "rtl", ""],
+      // (Its words start at the left, where the cell's start at the right.)
+      ["extended-paragraph", "ltr", "left"],
+    ]);
+    const back = fromDesign(written.design, { displayMode: "document" });
+    expect(back.report).toEqual([]);
+    // Its direction the first block's, each block's styles its own; drawn the same.
+    expect(back.code).toContain(`<TableCell dir="rtl" style={{ color: "#334155", textAlign: "right", gap: 8 }}>
+            <Heading level={3} style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>A heading</Heading>
+            <Text style={{ lineHeight: 1.5, fontSize: 18, color: "#b91c1c", textAlign: "center" }}>{"Centered "}<Span style={{ fontWeight: 700 }}>words</Span></Text>
+            <List>
+              <ListItem>One</ListItem>
+              <ListItem>Two</ListItem>
+            </List>
+            <Text dir="ltr" style={{ textAlign: "left" }}>Last</Text>
+          </TableCell>`);
+    expect(await render(back.element)).toEqual(await render(design));
+  });
+
+  it("keeps a cell of blocks a table cell in an Email, where the builder's table draws it as it is: with no gap", () => {
+    const cell = (gap?: number) =>
+      toDesign(
+        <Email>
+          <Table>
+            <TableRow>
+              <TableCell style={{ gap }}>
+                <Text>One</Text>
+                <Text style={{ textAlign: "right" }}>Two</Text>
+              </TableCell>
+            </TableRow>
+          </Table>
+        </Email>
+      );
+    expect(contents(cell().design as any).map((tool) => tool.type)).toEqual(["table"]);
+    expect(cell().report).toEqual([]);
+    expect(contents(cell(8).design as any).map((tool) => tool.type)).toEqual(["html"]);
+    expect(cell(8).report).toEqual([expect.stringContaining("a cell's gap between its blocks")]);
+  });
+
+  it("says what of a block in a cell its rich text can't hold", () => {
+    const { report } = toDesign(
+      <Email>
+        <Table>
+          <TableRow>
+            <TableCell style={{ fontWeight: 700 }}>
+              <Text style={{ padding: 4 }}>Padded</Text>
+              <List style={{ indent: 32 }}>
+                <ListItem>One</ListItem>
+              </List>
+            </TableCell>
+          </TableRow>
+        </Table>
+      </Email>
+    );
+    expect(report.join("\n")).toMatch(/a Text's padding in a table cell/);
+    expect(report.join("\n")).toMatch(/a List's indent in a table cell/);
+    expect(report.join("\n")).toMatch(/the text styles of a list in a table cell/);
   });
 });

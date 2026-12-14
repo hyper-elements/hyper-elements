@@ -226,10 +226,12 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
 
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
- * one: its line height without a unit the multiple CSS makes it, and its font size (px) its own. `images` reads an image
+ * one: its line height without a unit the multiple CSS makes it, and its font size (px) and color its own. `images` reads an image
  * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name.
+ * `listIndent` is a list's indent where its style gives none: the browser's 40px, or a List's own 24px in a table cell
+ * toDesign() wrote, whose rich text can't say it.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels> } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = 40 } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
@@ -273,7 +275,7 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     const markup = html.slice(match.index!, end.end);
     if (tag === "p") read(markup, () => readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell));
     else if (tag[0] === "h") read(markup, () => readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
-    else read(markup, () => readList(tag, match[3], inner, runs, fontSize, left));
+    else read(markup, () => readList(tag, match[3], inner, runs, fontSize, left, listIndent));
     at = end.end;
   }
   inline += html.slice(at);
@@ -338,6 +340,11 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
     if (size !== undefined && size > 0) own.fontSize = size;
     else left.push(`a paragraph's font size ${d["font-size"]}`);
   }
+  if (cell && d.color !== undefined) {
+    const value = color(d.color);
+    if (value) own.color = value;
+    else left.push(`a paragraph's color ${d.color}`);
+  }
   if (d["text-align"] !== undefined) own.textAlign = d["text-align"];
   // Its background, which its editor draws behind its words and indent (its margins and its block's padding outside).
   // (None, or a transparent one, is no background.)
@@ -348,7 +355,7 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   const margin = margins(d, 0, fontSize);
   if (!margin) left.push("a paragraph's margins");
   const dir = /\bdir\s*=\s*"?(ltr|rtl|auto)\b/i.exec(attrs)?.[1].toLowerCase();
-  const other = Object.keys(d).filter((name) => !P_STYLES.has(name) && !name.startsWith("margin") && !(cell && name === "font-size"));
+  const other = Object.keys(d).filter((name) => !P_STYLES.has(name) && !name.startsWith("margin") && !(cell && (name === "font-size" || name === "color")));
   if (other.length || attributeNames(attrs).some((name) => name !== "dir") || (/\bdir\s*=/.test(attrs) && !dir)) left.push("a paragraph with attributes of its own");
   const children = runs(inner);
   // An empty paragraph is nothing; one with only a line break, a line of its height.
@@ -376,9 +383,9 @@ export function closing(html: string, tag: string, from: number): { start: numbe
  * Its markers (CSS's list-style-type) and direction its own. What a List doesn't hold (other markers, other
  * attributes) is said in `left`.
  */
-function readList(tag: string, attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[]): TextPart {
+function readList(tag: string, attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], given = 40): TextPart {
   const d = declarations(styleOf(attrs));
-  const indent = px(d["padding-left"] ?? d.padding ?? "40px");
+  const indent = px(d["padding-left"] ?? d.padding ?? `${given}px`);
   if (indent === undefined) left.push(`a list's indent ${d["padding-left"]}`);
   // Its markers, where they aren't its tag's; its direction.
   const marker = d["list-style-type"]?.toLowerCase();
@@ -415,7 +422,7 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
         rest = "";
         break;
       }
-      children.push(readList(tag, nested[2], rest.slice(nested.index + nested[0].length, close.start), runs, fontSize, left).node);
+      children.push(readList(tag, nested[2], rest.slice(nested.index + nested[0].length, close.start), runs, fontSize, left, given).node);
       rest = rest.slice(close.end);
     }
     if (rest) children.push(...runs(rest));

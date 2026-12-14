@@ -62,6 +62,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `children/not-allowed`, saying to put its text in a `Text`. An `Image` goes beside either, and a `gap` on a cell of
   text is `style/ignored`. Plain text writes a cell's blocks on its line, with a space between them.
   `describeElements()` lists them in each description's `children.blocks`, so `INSPECT_VERSION` is 3.
+  `fromDesign()` reads a table cell's paragraphs, lists and headings into them, where it read them as lines of the
+  cell and left out their alignment, spacing and direction; paragraphs alike, with no spacing of their own, are still
+  its lines. The space the builder draws above a cell's first list and below its last is the cell's padding.
+  `toDesign()` writes them back as the editor's paragraphs, headings and lists, and the gap as a hidden property. In
+  an Email or a Page, a gap above 0 makes the table an `Html` block, as the builder's table doesn't draw it.
 
 ### The builder reads designs as its editor shows them
 
