@@ -8,6 +8,7 @@ import { rootInside, type ComponentDefinition, type SupportByTarget, type Target
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { isNode, type ElementsDocument, type Json, type Node } from "./model";
 import { checkFragment } from "./normalize";
+import { givenIndex } from "./given";
 import { reportDeclared } from "./declared";
 import { CUSTOM_TYPE, isCustom, propsWithDefaults, registryOf, type ComponentsOption, type CustomDefinition, type Registry } from "./registry";
 import { ThemeEnvironment } from "./theme";
@@ -95,7 +96,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     if (!arrange) return walk(given, path, self, depth, under, environment, undefined, own);
     // Its own children keep their places in the template, wherever it puts them.
     const origins = new Map<Node, string>();
-    given.children?.forEach((child, index) => isNode(child) && origins.set(child, `${path}.children[${index}]`));
+    given.children?.forEach((child, index) => isNode(child) && origins.set(child, `${path}.children[${givenIndex(child, index)}]`));
     return walk(arrange(given, { responsive: !!(under ?? rootDefinition)?.responsive }), path, self, depth, under, environment, origins, own);
   };
 
@@ -105,7 +106,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     const inside = rootInside(definition, under, node !== document.root);
     const children = node.children?.map((child, index) => {
       if (!isNode(child)) return child;
-      const at = origins ? (origins.get(child) ?? self) : `${path}.children[${index}]`;
+      const at = origins ? (origins.get(child) ?? self) : `${path}.children[${givenIndex(child, index)}]`;
       const childDefinition = registry.get(child.type);
       if (childDefinition && isCustom(childDefinition)) return expandOne(child, childDefinition, definition, at, depth, inside, at, environment) ?? null;
       if (origins && !origins.has(child)) return walk(child, self, self, depth, inside, environment, origins);

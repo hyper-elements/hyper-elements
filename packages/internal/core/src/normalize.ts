@@ -10,6 +10,7 @@ import { type Child, type ElementsDocument, type Json, type Node } from "./model
 import { CUSTOM_TYPE, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
 import { a, nearest, show } from "./nearest";
 import { COMPONENTS } from "./components";
+import { givenIndex, setGivenIndex } from "./given";
 import { aliasHint, holdsToken, readScope, readTheme, resolveValue, scopePaths, themedStyle, themeNames, ThemeEnvironment, type Problem, type ThemeData } from "./theme";
 
 export interface CheckResult {
@@ -620,7 +621,9 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
   }
   const out: Child[] = [];
   input.forEach((child, index) => {
-    const at = `${path}[${index}]`;
+    // Counted as given: a child read again (a document read already) keeps the index it was first given at.
+    const given = givenIndex(child, index);
+    const at = `${path}[${given}]`;
     if (typeof child === "string") {
       if (!child) return;
       if (definition.children.text) {
@@ -639,6 +642,7 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
       d.error("children/one-only", `A Document has one ${node.type}, drawn on every page: this is a second (put what both hold in one)`, at, node.id);
     }
     out.push(node);
+    setGivenIndex(node, given, out.length - 1);
   });
   return out;
 }
