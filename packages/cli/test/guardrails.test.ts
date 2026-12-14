@@ -4,10 +4,11 @@
  * what was captured. Whatever the slot module does in its process (throws, forges messages, replies twice, sends too
  * much, exits) fails that values file as `cli/slot-module`, and nothing is written for it.
  */
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { cli, lines, newsTemplate, project, slotModule, valuesFile } from "./helpers";
+import { cli, lines, newsTemplate, project, slotModule, valuesFile, write } from "./helpers";
 
 /** The errors' codes (a template loaded with no trusted list also has its warning, cli/template-untrusted). */
 const codes = (line: { diagnostics: Array<{ code: string; severity: string }> }) => line.diagnostics.filter((d) => d.severity === "error").map((d) => d.code);
@@ -66,6 +67,35 @@ describe("slots stored as their modules", () => {
     const checked = await cli(dir, ["check", "designs/june.values.json", "--json"]);
     expect(checked.code).toBe(0);
     expect(lines(checked)[0].diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: "template/asset-changed", field: "body", severity: "warning" })]));
+  });
+
+  it("a slot module outside the values file's project is hashed too: editing it is template/asset-changed", async () => {
+    // The designs in a project of their own; the slot module they use is beside it, outside it.
+    const dir = newsProject({ "designs/package.json": JSON.stringify({ name: "designs", private: true }), "shared/body.tsx": slotModule(`<Column><Text>Shared body</Text></Column>`) });
+    const set = await cli(dir, ["design", "set", "designs/june.values.json", "body=@shared/body.tsx", "--json"]);
+    expect(set.code, set.stdout + set.stderr).toBe(0);
+    expect(json(dir, "designs/june.values.json").values.body).toEqual({ module: "../shared/body.tsx" });
+
+    writeFileSync(join(dir, "shared/body.tsx"), slotModule(`<Column><Text>Edited after it was recorded</Text></Column>`));
+    const checked = await cli(dir, ["check", "designs/june.values.json", "--json"]);
+    expect(checked.code, checked.stdout + checked.stderr).toBe(0);
+    expect(lines(checked)[0].diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: "template/asset-changed", field: "body", severity: "warning" })]));
+  });
+
+  it("only a slot's module, by a path relative to the values file, is hashed as one: not an image's src on its value, nor another path", async () => {
+    // The designs in a project of their own; a file outside it whose hash is recorded as the body's.
+    const dir = newsProject({ "designs/package.json": JSON.stringify({ name: "designs", private: true }), "outside/secret.txt": "Not a design's file.\n" });
+    const hash = createHash("sha256").update(BODY).digest("hex");
+    const stored = (body: Record<string, unknown>) => valuesFile("../templates/news.tsx", { subject: "June", body }, { id: "acme.News", formats: null, extra: { assets: { body: { sha256: hash } } } });
+    write(dir, {
+      "designs/as-image.values.json": stored({ module: "./june.body.tsx", src: "../outside/secret.txt", width: 1, height: 1 }),
+      "designs/absolute.values.json": stored({ module: join(dir, "outside/secret.tsx") }),
+    });
+    writeFileSync(join(dir, "outside/secret.tsx"), "export default null;\n");
+    for (const name of ["as-image", "absolute"]) {
+      const checked = await cli(dir, ["check", `designs/${name}.values.json`, "--json"]);
+      expect(lines(checked)[0].diagnostics, name).not.toContainEqual(expect.objectContaining({ code: "template/asset-changed" }));
+    }
   });
 
   it("a slot module that throws, or isn't there, is cli/slot-module (exit 1)", async () => {

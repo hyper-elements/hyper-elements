@@ -8,10 +8,13 @@ import type { CustomDefinition, Diagnostic, PropSpecs, ResolvedNode, RootName } 
 import { prepare, readFragment, slotMark, snapshot, validate, type FragmentCapture, type Snapshot } from "@hyper-elements/react";
 import React from "react";
 import { fieldAt, imagePaths, type ImageRules } from "./fields";
-import { decideRules, pluginsOf, type RuleResult, type TemplateRules } from "./rules";
+import { decideRules, pluginsOf, type PictureTree, type RuleResult, type TemplateRules } from "./rules";
 import { isSlot, isStoredSlot, preflight, type BrandMap, type ResolvedSlot } from "./slots";
 
 export const TEMPLATE_RECORD = Symbol.for("hyper-elements.template");
+/** Asked of prepare(): an Email's pictures, each laid out as the Canvas it's drawn as, with where it is. */
+const PLACES = Symbol.for("hyper-elements.email-picture-places");
+
 
 /** A format: a Canvas's size (and its pixels per px), or a Document's page. */
 export interface Format {
@@ -42,6 +45,8 @@ export interface Built {
   own: Diagnostic[];
   /** It laid out, for what reads its boxes (describe()'s regions). */
   root?: ResolvedNode | null;
+  /** An Email's pictures, each laid out: what's in them is the template's too. */
+  pictures?: readonly PictureTree[];
   /** Each required rule's result. */
   rules: RuleResult[];
 }
@@ -104,14 +109,16 @@ export function build(definition: Definition, values: Record<string, unknown>, f
   const checked = validate(snap, { plugins: pluginsOf(context.rules) });
   const own: Diagnostic[] = [];
   if (!checked.valid) return { snapshot: snap, design: checked.diagnostics, own, rules: [] };
-  const { root } = prepare(snap);
+  const prepared = prepare(snap, { [PLACES]: true } as never) as ReturnType<typeof prepare> & { [PLACES]?: PictureTree[] };
+  const { root } = prepared;
   if (!root) return { snapshot: snap, design: checked.diagnostics, own, rules: [] };
+  const pictures = prepared[PLACES] ?? [];
   if (root.type !== definition.root) own.push(error("template/root", `${definition.id} is a ${definition.root}: its render returned a ${root.type}`, "root"));
   if (format !== undefined) own.push(...formatProblems(definition, format, root));
-  own.push(...bindingProblems(definition, values, root, new Set(context.slots.map((slot) => slot.path))));
-  const decided = decideRules(context.rules, { id: definition.id, root: definition.root, ...(format !== undefined ? { format } : {}), validated: checked.diagnostics, laidOut: root });
+  own.push(...bindingProblems(definition, values, [{ root, at: (path) => path }, ...pictures], new Set(context.slots.map((slot) => slot.path))));
+  const decided = decideRules(context.rules, { id: definition.id, root: definition.root, ...(format !== undefined ? { format } : {}), validated: checked.diagnostics, laidOut: root, pictures });
   own.push(...decided.diagnostics);
-  return { snapshot: snap, design: checked.diagnostics.filter((d) => !decided.raised.has(d)), own, root, rules: decided.results };
+  return { snapshot: snap, design: checked.diagnostics.filter((d) => !decided.raised.has(d)), own, root, ...(pictures.length ? { pictures } : {}), rules: decided.results };
 }
 
 const SNAPSHOT = Symbol.for("hyper-elements.snapshot");
@@ -120,11 +127,13 @@ const SNAPSHOT = Symbol.for("hyper-elements.snapshot");
  * A snapshot with its template and the required rules it couldn't decide (measured ones): a writer given it refuses
  * it until one that can decide them does (Decision 31).
  */
-export function withTemplate(snap: Snapshot, template: { id: string; version: string }, rules: readonly RuleResult[]): Snapshot {
+export function withTemplate(snap: Snapshot, template: { id: string; version: string }, rules: readonly RuleResult[], imageDomains?: readonly string[]): Snapshot {
   const data = (snap as unknown as Record<symbol, Record<string, unknown>>)[SNAPSHOT];
   const pending = rules.filter((rule) => rule.status === "not-run" && rule.source === "core").map((rule) => ({ rule: rule.rule, ...(rule.format ? { format: rule.format } : {}), decidedBy: "@hyper-elements/react/image's renderImage()" }));
   const out = { kind: "hyper-elements.snapshot" as const };
-  Object.defineProperty(out, SNAPSHOT, { value: Object.freeze({ ...data, template, ...(pending.length ? { pending: Object.freeze(pending) } : {}) }) });
+  // Its image domains, for an Email's pictures: render() checks the host it puts their files under.
+  const domains = imageDomains?.length ? { imageDomains: Object.freeze([...imageDomains]) } : {};
+  Object.defineProperty(out, SNAPSHOT, { value: Object.freeze({ ...data, template, ...(pending.length ? { pending: Object.freeze(pending) } : {}), ...domains }) });
   return Object.freeze(out);
 }
 
@@ -182,31 +191,35 @@ function walkOwn(root: ResolvedNode, slots: ReadonlySet<string>, visit: (node: R
   });
 }
 
-function bindingProblems(definition: Definition, values: Record<string, unknown>, root: ResolvedNode, slots: ReadonlySet<string>): Diagnostic[] {
+/** A laid-out tree the template wrote: its design, or a picture in it (whose paths `at` says as the Email's). */
+type Tree = { root: ResolvedNode; at(path: string): string };
+
+function bindingProblems(definition: Definition, values: Record<string, unknown>, trees: readonly Tree[], slots: ReadonlySet<string>): Diagnostic[] {
   const out: Diagnostic[] = [];
-  const bound = new Map<string, Array<{ node: ResolvedNode; parent?: ResolvedNode }>>();
-  walkOwn(root, slots, (node, parent) => {
-    if (!node.field) return;
-    if (!fieldAt(definition.fields, values, node.field)) {
-      out.push(error("template/unknown-binding", `field="${node.field}" names no field of ${definition.id} with a value here`, `${node.path}.field`, { field: node.field }));
-      return;
-    }
-    bound.set(node.field, [...(bound.get(node.field) ?? []), { node, parent }]);
-  });
+  const bound = new Map<string, Array<{ node: ResolvedNode; parent?: ResolvedNode; at: string }>>();
+  for (const tree of trees) {
+    walkOwn(tree.root, slots, (node, parent) => {
+      if (!node.field) return;
+      if (!fieldAt(definition.fields, values, node.field)) {
+        out.push(error("template/unknown-binding", `field="${node.field}" names no field of ${definition.id} with a value here`, tree.at(`${node.path}.field`), { field: node.field }));
+        return;
+      }
+      bound.set(node.field, [...(bound.get(node.field) ?? []), { node, parent, at: tree.at(node.path) }]);
+    });
+  }
   for (const { path, rules, value } of imagePaths(definition.fields, values)) {
     const shown = bound.get(path) ?? [];
     if (!shown.length) {
       out.push({ code: "template/unbound", severity: "warning", message: `The image field ${path} has rules, but no node shows it with field="${path}": how it's shown can't be checked`, path: `values.${path}`, field: path });
       continue;
     }
-    for (const { node, parent } of shown) if (node.type === "Image") out.push(...imageProblems(path, rules, value as { width: number; height: number }, node, parent));
+    for (const { node, parent, at } of shown) if (node.type === "Image") out.push(...imageProblems(path, rules, value as { width: number; height: number }, node, parent, at));
   }
   return out;
 }
 
-function imageProblems(path: string, rules: ImageRules, file: { width: number; height: number }, node: ResolvedNode, parent: ResolvedNode | undefined): Diagnostic[] {
+function imageProblems(path: string, rules: ImageRules, file: { width: number; height: number }, node: ResolvedNode, parent: ResolvedNode | undefined, at: string): Diagnostic[] {
   const { box, base } = shownBox(node, parent, file);
-  const at = node.path;
   if (rules.fit === "contain") {
     if (base) return [error("template/asset-cropped", `${path} is shown whole (fit: "contain"), but it's its Layer's base, which is drawn to cover the Layer: it's cropped`, at, { field: path, fix: "Put it over the Layer's base, sized with fitInside()" })];
     if (box) {

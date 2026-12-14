@@ -12,7 +12,7 @@ import { connect, type AddressInfo } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { alive, childrenOf, cli, devUntil, email, type Dev, leftovers, link, MODULES, project, startDev, until, wait, WINDOWS, write } from "./helpers";
+import { alive, childrenOf, cli, devUntil, email, type Dev, HOSTED_TEMPLATE, leftovers, link, MODULES, PICTURE, pictureEmail, pngSize, project, startDev, until, wait, WINDOWS, WITH_ENGINES, withFixtures, write } from "./helpers";
 
 /**
  * How soon after the last change the page must show it. What that times is process starts and module loading, which
@@ -366,6 +366,36 @@ export default function P() { return <Page><Text>A page</Text></Page>; }
     expect(policy).toMatch(/script-src 'sha256-[^']+'(;|$)/);
     expect(policy).toContain("frame-ancestors 'none'");
     expect(policy).not.toContain("unsafe");
+  });
+
+  it("serves an Email's pictures, which its HTML links where it serves them", async () => {
+    const dir = withFixtures(project({ "emails/launch.tsx": pictureEmail() }, { modules: WITH_ENGINES }));
+    const dev = await startDev(dir, ["emails"]);
+    const [mail] = (await dev.state()).templates;
+    expect(mail).toMatchObject({ root: "Email", status: "ok" });
+    const html = await dev.text(mail.files.html);
+    const url = /src="([^"]+)"/.exec(html)?.[1];
+    const folder = `${dev.base}pictures/`;
+    expect(url?.startsWith(folder)).toBe(true);
+    expect(url!.slice(folder.length)).toMatch(PICTURE);
+    const response = await fetch(url!);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(pngSize(Buffer.from(await response.arrayBuffer()))).toEqual({ width: 400, height: 160 });
+  });
+
+  it("serves the pictures of a template with image domains: its own server is no host the files go under", async () => {
+    const design = `import Hosted from "../templates/hosted";\nexport default function Launch() {\n  return <Hosted title="Launch night" />;\n}\n`;
+    // With email-clients, whose previews draw them too.
+    const dir = withFixtures(project({ "templates/hosted.tsx": HOSTED_TEMPLATE, "emails/launch.tsx": design }, { modules: { ...WITH_ENGINES, "@hyper-elements/email-clients": "@hyper-elements/email-clients" } }));
+    const dev = await startDev(dir, ["emails"]);
+    const [mail] = (await dev.state()).templates;
+    expect(mail, JSON.stringify(mail)).toMatchObject({ root: "Email", status: "ok" });
+    const url = /src="([^"]+)"/.exec(await dev.text(mail.files.html))?.[1];
+    expect(url?.startsWith(`${dev.base}pictures/`)).toBe(true);
+    expect((await fetch(url!)).status).toBe(200);
+    const gmail = mail.previews.find((p: { id: string }) => p.id === "gmail");
+    expect(await dev.text(gmail.url)).toContain(url);
   });
 });
 
