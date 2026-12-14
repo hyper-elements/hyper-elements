@@ -1,7 +1,12 @@
-/** A TableCell: `<th>` in a header row, else `<td>`; its padding and border inside its width; its weight and alignment always written (a header cell's own are bold and centered). */
+/**
+ * A TableCell: `<th>` in a header row, else `<td>`; its padding and border inside its width; its weight and alignment
+ * always written (a header cell's own are bold and centered); its blocks, where it holds them, in a column.
+ */
 import { h } from "../jsx";
 import { textDeclarations } from "../shared/css";
+import { holdsBlocks } from "../../resolve";
 import type { Component } from "./context";
+import { stackOf } from "./layout";
 
 export const TableCell: Component = ({ node, style, parent: row, classes, children }) => {
   const Cell = row.props.header ? "th" : "td";
@@ -20,7 +25,8 @@ export const TableCell: Component = ({ node, style, parent: row, classes, childr
         { textDecoration: style.textDecoration },
       ]}
     >
-      {children()}
+      {/* Its blocks in a column with its gap (a cell can't be a flex box: it would no longer be the table's). */}
+      {holdsBlocks(node) ? <div style={stackOf(node)}>{children()}</div> : children()}
     </Cell>
   );
 };

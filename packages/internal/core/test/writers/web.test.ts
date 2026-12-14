@@ -684,3 +684,14 @@ describe("a Span's run styles", () => {
     expect(head).toContain(`.${own}{font-size:2em!important}`);
   });
 });
+
+describe("a TableCell holding Text, Heading and List blocks", () => {
+  it("writes them in a column with its gap inside the cell, the cell's text styles carried down to them", () => {
+    const cell = { type: "TableCell", style: { gap: 8, fontSize: 14 }, children: [{ type: "Heading", props: { level: 3 }, children: ["Head"] }, { type: "Text", style: { textAlign: "center" }, children: ["P2"] }] };
+    for (const root of ["Page", "Document"]) {
+      const { body, diagnostics } = web({ root: { type: root, children: [{ type: "Table", children: [{ type: "TableRow", children: [cell, { type: "TableCell", children: ["Words"] }] }] }] } });
+      expect(diagnostics.filter((d) => d.severity !== "info")).toEqual([]);
+      expect(body).toMatch(/<td style="box-sizing:border-box;padding:0;vertical-align:top;font-size:14px"><div style="display:flex;flex-direction:column;gap:8px"><h3 [^>]*>Head<\/h3><p style="margin:0;text-align:center">P2<\/p><\/div><\/td><td [^>]*>Words<\/td>/);
+    }
+  });
+});

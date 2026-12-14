@@ -567,11 +567,22 @@ function resolveTable(source: Node, path: string, table: ResolvedNode, context: 
       column += span(resolved);
       resolved.available = width;
       setWidth(resolved, width);
-      resolved.children = resolveChildren(cell, at, resolved, resolved.contentWidth, "text", context);
+      // Its blocks stacked, or its text.
+      const stacked = (cell.children ?? []).some((child) => isNode(child) && !!resolved.definition.children.blocks?.includes(child.type));
+      resolved.children = resolveChildren(cell, at, resolved, resolved.contentWidth, stacked ? "stack" : "text", context);
+      if (!stacked && resolved.style.gap !== undefined) {
+        context.d.warning("style/ignored", `A ${cell.type}'s gap is the space between its blocks: this one holds text, which a gap doesn't space`, `${at}.style.gap`, cell.id);
+      }
     }
     row.children = cells.map(({ resolved }) => resolved);
   }
   return rows.map(({ row }) => row);
+}
+
+/** Whether a node holds blocks in place of text (a TableCell's Text, Heading and List blocks), stacked with its gap. */
+export function holdsBlocks(node: ResolvedNode): boolean {
+  const blocks = node.definition.children.blocks;
+  return !!blocks?.length && node.children.some((child) => typeof child !== "string" && blocks.includes(child.type));
 }
 
 /** Errors for each component the target doesn't render (custom components: for what they're made of). */

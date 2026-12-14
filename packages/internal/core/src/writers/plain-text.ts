@@ -10,7 +10,7 @@
 import { shownAnywhere } from "../conditions";
 import { htmlText } from "../markup";
 import { linkParts, type LinkValue } from "../kinds";
-import type { ResolvedDocument, ResolvedNode } from "../resolve";
+import { holdsBlocks, type ResolvedDocument, type ResolvedNode } from "../resolve";
 import { counts, firstNumber, markerOf, markerText } from "./shared/markers";
 
 export interface TextOptions {
@@ -173,7 +173,8 @@ export function renderText(resolved: ResolvedDocument, options: TextOptions = {}
       .map((row) =>
         row.children
           .filter((cell): cell is ResolvedNode => typeof cell !== "string" && shown(cell))
-          .map((cell) => tidy(inline(cell)))
+          // A cell's blocks on its row's line, a space apart (a list's items too).
+          .map((cell) => (holdsBlocks(cell) ? tidy(blocks(cell).join(" ").replace(/\n+/g, " ")) : tidy(inline(cell))))
           .join(" | ")
       )
       .join("\n");

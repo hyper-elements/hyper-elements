@@ -1,19 +1,24 @@
 /**
  * A TableCell: `<th>` in a header row, else `<td>`; its width in px for Word
  * and as a share of the row elsewhere (padding and border inside it), all of
- * its text styles on it (Outlook doesn't carry styles down through tables).
+ * its text styles on it (Outlook doesn't carry styles down through tables); its
+ * blocks, where it holds them, stacked down a table of its own.
  */
 import { close, Fragment, h, NotOutlook, open, Outlook } from "../jsx";
 import { share } from "../shared/css";
-import type { ResolvedNode } from "../../resolve";
+import { holdsBlocks, type ResolvedNode } from "../../resolve";
 import { isNode, type Component } from "./context";
 import { bgcolor } from "./markup";
+import { Stack } from "./layout";
 import { fullText } from "./styles";
 
 /** Each Table's first row, as its writer marks it: the row whose cells size a fixed-layout table's columns. */
 export const FIRST_ROWS = new WeakSet<ResolvedNode>();
 
-export const TableCell: Component = ({ node, style, mobile, parent: row, phoneText, text }) => {
+export const TableCell: Component = ({ node, style, mobile, parent: row, phoneText, text, rtl, render }) => {
+  // Its words, or its blocks stacked down a table with its gap (each block writes its text styles: Outlook doesn't carry
+  // the cell's down through tables).
+  const content = () => (holdsBlocks(node) ? <Stack node={node} rtl={rtl} render={render} /> : text());
   const Cell = row.props.header ? "th" : "td";
   const span = Number(node.props.colSpan);
   // Beside a column that keeps its own px, a free one takes what's left: `width: auto` on its cell in the first row
@@ -52,12 +57,12 @@ export const TableCell: Component = ({ node, style, mobile, parent: row, phoneTe
       {children as never}
     </Cell>
   );
-  if (!free) return cell(width, text());
+  if (!free) return cell(width, content());
   return (
     <>
       <Outlook>{open(cell(undefined))}</Outlook>
       <NotOutlook>{open(cell("auto"))}</NotOutlook>
-      {text()}
+      {content()}
       {close(Cell)}
     </>
   );

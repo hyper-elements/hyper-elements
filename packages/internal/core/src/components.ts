@@ -523,7 +523,7 @@ export const TableRow = defineComponent({
 export const TableCell = defineComponent({
   type: "TableCell",
   label: "Table cell",
-  description: "A cell of a TableRow: text, and images. Its width sets its column's.",
+  description: "A cell of a TableRow: its text, or its blocks stacked with its gap. Its width sets its column's.",
   categories: [],
   props: {
     colSpan: prop(number({ min: 1, integer: true }), { support: WRITTEN, label: "Columns", description: "How many columns it spans.", default: 1 }),
@@ -534,12 +534,14 @@ export const TableCell = defineComponent({
     ...pick(boxStyle, "padding", "backgroundColor", "border"),
     width: { kind: length(["px", "%"]), label: "Width", description: "Its column's width (of a cell spanning one column).", support: { email: { level: "full", source: "writer" }, web: css } },
     verticalAlign: { kind: enumOf(["top", "middle", "bottom"]), label: "Vertical alignment", support: { email: { level: "full", source: "writer" }, web: css } },
+    // Desktop only: a page's phone styles are the cell's own, where a gap would do nothing.
+    gap: { kind: length(["px"]), label: "Gap", description: "Space between its blocks, where it holds Text, Heading and List blocks.", support: { email: { level: "full", source: "writer" }, web: css } },
   },
-  children: { text: true, categories: ["inline"], types: ["Image"] },
+  children: { text: true, categories: ["inline"], types: ["Image"], blocks: ["Text", "Heading", "List"] },
   sizing: "none",
   conditionSupport: { mobile: { border: { email: { level: "none", shows: "its desktop border", source: "writer" } } } },
   targets: { email: {}, web: {} },
-  editor: { groups: [{ title: "Cell", paths: ["props.colSpan", "style.width", "style.verticalAlign"] }, TEXT_EDITOR, { title: "Box", paths: ["style.padding", "style.backgroundColor", "style.border"] }] },
+  editor: { groups: [{ title: "Cell", paths: ["props.colSpan", "style.width", "style.verticalAlign", "style.gap"] }, TEXT_EDITOR, { title: "Box", paths: ["style.padding", "style.backgroundColor", "style.border"] }] },
 });
 
 export const Video = defineComponent({

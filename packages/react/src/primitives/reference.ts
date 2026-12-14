@@ -102,7 +102,8 @@ function component(c: ComponentDescription, all: ComponentDescription[], named: 
     return other ? placed(other) : [name(type)];
   };
   const holds = [...new Set([...c.children.categories.flatMap(inCategory), ...c.children.types.flatMap(typed)])];
-  const children = [c.children.text ? "text" : "", holds.join(", ")].filter(Boolean).join("; ");
+  const blocks = c.children.blocks.length ? `or ${c.children.blocks.map(typed).flat().join(", ")} blocks, stacked with its gap (never beside text or inline elements)` : "";
+  const children = [c.children.text ? "text" : "", holds.join(", "), blocks].filter(Boolean).join("; ");
   const props = c.properties.filter((p) => p.path.startsWith("props."));
   const style = c.properties.filter((p) => p.path.startsWith("style."));
   const hover = c.properties.filter((p) => p.path.startsWith("hover.")).map((p) => `\`${p.path.slice(6)}\``);
@@ -218,6 +219,7 @@ function line(c: ComponentDescription, named: Map<string, string>): string {
   const hover = of("hover.").map((p) => p.path.slice(6));
   const phone = hasPhones(c) ? of("style.").filter((p) => p.mobile).map((p) => p.path.slice(6)) : [];
   const holds = [c.children.text ? "text" : "", ...c.children.categories.map((category) => CATEGORY[category] ?? category), ...c.children.types.map(name)].filter(Boolean);
+  if (c.children.blocks.length) holds.push(`or ${c.children.blocks.map(name).join(", ")} blocks`);
   const parts = [
     `${c.description.replace(/\.$/, "")}.`,
     guideRootsNote(c),

@@ -3,7 +3,7 @@
  * other output), text in the font a stack names that's given (else the first given), images from their bytes, an
  * Svg's shapes as a drawing. No engine is named here: an engine's adapter draws what this writes (satori.ts).
  */
-import { assetParts, fontStack, htmlText, lineHeightPx, relativeSize, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
+import { assetParts, fontStack, holdsBlocks, htmlText, lineHeightPx, relativeSize, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
 import type { Block, DrawnCanvas, Font, Picture, Run, Shape, Style } from "./model";
 import { counts, firstNumber, markerOf, markerText, rightToLeftLists } from "../writers/shared/markers";
 import { mergeTagText } from "../writers/shared/merge-tag";
@@ -264,8 +264,9 @@ class Writer {
             return {
               kind: "box",
               key: cell.path,
-              style: { display: "flex", flexDirection: "column", padding, ...this.box(cell), width: width !== undefined ? px(width) : undefined, flexGrow: width === undefined ? 1 : 0, flexShrink: 0 },
-              children: [keyed(this.paragraph(cell, row.props.header ? { fontWeight: 700 } : {}), `${cell.path}/cell`)],
+              style: { display: "flex", flexDirection: "column", padding, ...this.box(cell), width: width !== undefined ? px(width) : undefined, flexGrow: width === undefined ? 1 : 0, flexShrink: 0, ...(holdsBlocks(cell) ? gap(cell) : {}) },
+              // Its blocks, each in its text styles, the cell's where it sets none; or its words.
+              children: holdsBlocks(cell) ? present(nodes(cell).map((child) => this.block(child, cell))) : [keyed(this.paragraph(cell, row.props.header ? { fontWeight: 700 } : {}), `${cell.path}/cell`)],
             };
           }),
         };

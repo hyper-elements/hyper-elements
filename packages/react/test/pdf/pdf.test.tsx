@@ -415,6 +415,30 @@ describe("renderPdf", () => {
     expect((await read(pdf)).pages[0].words).toMatch(/Base larger spaced\s+out/);
   });
 
+  it("draws a TableCell's blocks stacked with its gap, each in its own alignment", async () => {
+    const template = (
+      <Document>
+        <Table>
+          <TableRow>
+            <TableCell style={{ gap: 8 }}>
+              <Text>First</Text>
+              <Text style={{ textAlign: "right" }}>Second</Text>
+            </TableCell>
+            <TableCell>Words</TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    const { pdf } = await renderPdf(template);
+    const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+    const items = (await (await document.getPage(1)).getTextContent()).items.filter((item): item is { str: string; transform: number[] } & typeof item => "str" in item && item.str.trim() !== "");
+    const at = (word: string) => items.find((item) => item.str.includes(word))!.transform;
+    // A line of 24px and the gap, 8px, in points; the second at the cell's right, the first at its left.
+    expect(at("First")[5] - at("Second")[5]).toBeCloseTo(24, 0);
+    expect(at("Second")[4]).toBeGreaterThan(at("First")[4] + 100);
+    expect(at("Words")[5]).toBeCloseTo(at("First")[5], 0);
+  });
+
   it("says a page whose content can't fit is cut off, an estimate till text is measured (and validate() says it too)", async () => {
     const long = (
       <Document>

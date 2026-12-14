@@ -160,8 +160,11 @@ function sharesOutput(definition: ComponentDefinition, root: ComponentDefinition
 
 function allowedIn(parent: ComponentDefinition, child: ComponentDefinition): boolean {
   const rule = parent.children;
-  return !!rule.types?.includes(child.type) || child.categories.some((category) => rule.categories?.includes(category));
+  return !!rule.types?.includes(child.type) || !!rule.blocks?.includes(child.type) || child.categories.some((category) => rule.categories?.includes(category));
 }
+
+/** "Text, Heading and List": a list of types, as a sentence says it. */
+const listed = (types: readonly string[]) => (types.length > 1 ? `${types.slice(0, -1).join(", ")} and ${types[types.length - 1]}` : types.join(""));
 
 /** Where each component's props and styles are listed: the guide the package ships. */
 const GUIDE = "@hyper-elements/react/GUIDE.md";
@@ -232,7 +235,8 @@ function placementMessage(parent: ComponentDefinition, child: ComponentDefinitio
   if (child.categories.includes("section")) return `A ${child.type} goes directly in an Email or Page, not in a ${parent.type}`;
   if (child.categories.includes("root")) return `A ${child.type} is a root: it can't be inside a ${parent.type}`;
   const takes = [...(parent.children.text ? ["text"] : []), ...(parent.children.categories ?? []).map((c) => `${c} elements`), ...(parent.children.types ?? [])];
-  return takes.length ? seeing(`A ${parent.type} takes ${takes.join(", ")}; a ${child.type} can't go in it`, parent.type) : `A ${parent.type} has no children`;
+  const blocks = parent.children.blocks?.length ? `, or ${listed(parent.children.blocks)} blocks` : "";
+  return takes.length ? seeing(`A ${parent.type} takes ${takes.join(", ")}${blocks}; a ${child.type} can't go in it`, parent.type) : `A ${parent.type} has no children`;
 }
 
 function readNode(input: unknown, path: string, parent: ComponentDefinition | null, context: Context): Node | null {
@@ -663,6 +667,8 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
     return [];
   }
   const out: Child[] = [];
+  // Where each child read is (text run together: where its first part is).
+  const places: string[] = [];
   input.forEach((child, index) => {
     const at = `${path}[${index}]`;
     if (typeof child === "string") {
@@ -670,7 +676,10 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
       if (definition.children.text) {
         const last = out[out.length - 1];
         if (typeof last === "string") out[out.length - 1] = last + child;
-        else out.push(child);
+        else {
+          out.push(child);
+          places.push(at);
+        }
       } else if (child.trim()) {
         d.error("children/text-not-allowed", `Text can't go straight in a ${definition.type}: put it in a Text or Heading`, at, id);
       }
@@ -683,6 +692,33 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
       d.error("children/one-only", `A Document has one ${node.type}, drawn on every page: this is a second (put what both hold in one)`, at, node.id);
     }
     out.push(node);
+    places.push(at);
   });
-  return out;
+  return withBlocks(out, places, definition, id, d);
+}
+
+/**
+ * What a node holding blocks in place of text (a TableCell's Text, Heading and List) holds: its blocks, and what goes
+ * beside them (an Image), the spaces between them (JSX's) left out. Text or an inline element beside them is an error.
+ */
+function withBlocks(children: Child[], places: string[], definition: ComponentDefinition, id: string | undefined, d: Diagnostics): Child[] {
+  const { blocks, types = [] } = definition.children;
+  const isBlock = (child: Child) => typeof child !== "string" && !!blocks?.includes(child.type);
+  if (!blocks?.length || !children.some(isBlock)) return children;
+  const kept: Child[] = [];
+  children.forEach((child, index) => {
+    if (typeof child === "string" && !child.trim()) return;
+    if (typeof child === "string" || (!isBlock(child) && !types.includes(child.type))) {
+      const what = typeof child === "string" ? "this text" : `this ${child.type}`;
+      d.error(
+        "children/not-allowed",
+        seeing(`A ${definition.type} holds text and inline elements, or ${listed(blocks)} blocks, not both: put ${what} in a Text, beside its other blocks`, definition.type),
+        places[index],
+        typeof child === "string" ? id : child.id
+      );
+      return;
+    }
+    kept.push(child);
+  });
+  return kept;
 }

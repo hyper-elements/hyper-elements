@@ -301,6 +301,29 @@ describe("renderImage", () => {
     expect(run(10)).toMatchObject({ fontSize: "15px" });
   });
 
+  it("draws a TableCell's blocks in a column with its gap, each in the cell's text styles where it sets none", () => {
+    const { root } = prepare(
+      <Canvas width={600} height={200}>
+        <Table>
+          <TableRow>
+            <TableCell style={{ gap: 8, fontSize: 14 }}>
+              <Text>First</Text>
+              <Text style={{ textAlign: "right" }}>Second</Text>
+            </TableCell>
+          </TableRow>
+        </Table>
+      </Canvas>
+    );
+    const canvas = writeCanvas(root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src });
+    const cells: Array<{ style: Record<string, unknown>; children: Array<{ kind: string; style: Record<string, unknown> }> }> = [];
+    JSON.stringify(canvas, (_key, value) => (value?.kind === "box" && value.key === "root.children[0].children[0].children[0]" && cells.push(value), value));
+    expect(cells[0].style).toMatchObject({ display: "flex", flexDirection: "column", gap: "8px" });
+    expect(cells[0].children.map((child) => [child.kind, child.style.fontSize, child.style.textAlign])).toEqual([
+      ["text", "14px", "left"],
+      ["text", "14px", "right"],
+    ]);
+  });
+
   describe("every block a Canvas takes", () => {
     /** A sample of each, with the words it draws. */
     const SAMPLES: Record<string, [ReactElement, string]> = {

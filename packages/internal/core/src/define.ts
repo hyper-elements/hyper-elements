@@ -107,6 +107,11 @@ export interface ChildrenRule {
   categories?: readonly Category[];
   /** These types may be children, whatever their category. */
   types?: readonly string[];
+  /**
+   * Blocks it may hold in place of text and inline elements (a TableCell's Text, Heading and List), stacked with its
+   * gap; never beside text or an inline element. One of `types` (an Image) goes beside either.
+   */
+  blocks?: readonly string[];
 }
 
 export interface TargetSupport {

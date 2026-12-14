@@ -56,6 +56,12 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - A custom element takes `data-version`, the version an editor saved it at, and leaves it out: what it renders isn't
   given it, and a saved design renders as it is. A built-in element with it is still `prop/unknown`.
   `defineElement()` throws on a prop named `data-version`, or `displayCondition`, which is every block's own.
+- A `TableCell` holds `Text`, `Heading` and `List` blocks in place of its text, stacked with its `gap` (a new style),
+  each in its own alignment, size and direction, in every root: an Email stacks them in a table in the cell, which
+  classic Outlook draws. A cell holds text and inline elements, or blocks, never both: one that mixes them is
+  `children/not-allowed`, saying to put its text in a `Text`. An `Image` goes beside either, and a `gap` on a cell of
+  text is `style/ignored`. Plain text writes a cell's blocks on its line, with a space between them.
+  `describeElements()` lists them in each description's `children.blocks`, so `INSPECT_VERSION` is 3.
 
 ### The builder reads designs as its editor shows them
 

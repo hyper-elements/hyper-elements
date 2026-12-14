@@ -91,9 +91,9 @@ describe("GUIDE.md, REFERENCE.md and the skill", () => {
     // MergeTag's label and sample and a Span's line height (53 characters in each) fit under these. Then by a List's
     // marker and dir (117 characters in each): 24,000 and 26,600 before. Then by a MergeTag's tag (48): 24,100 and
     // 26,710 before. Then by a display condition (129): 24,150 and 26,760 before. Then by a Span's run styles (182):
-    // 24,280 and 26,890 before.
-    expect(read("GUIDE.md").length).toBeLessThan(24_460);
-    expect(read(SKILL).length).toBeLessThan(27_070);
+    // 24,280 and 26,890 before. Then by a TableCell's blocks (51): 24,460 and 27,070 before.
+    expect(read("GUIDE.md").length).toBeLessThan(24_520);
+    expect(read(SKILL).length).toBeLessThan(27_130);
   });
 });
 

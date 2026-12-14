@@ -1256,3 +1256,46 @@ describe("a Span's run styles: a size relative to its text's, a text shadow, mor
     expect(text).toBe("a b c d\ne f g hi j");
   });
 });
+
+describe("a TableCell holding Text, Heading and List blocks", () => {
+  const cellOf = (children: unknown[], style: Record<string, unknown> = {}) => ({ type: "TableCell", style, children });
+  const table = (...rows: unknown[][]) => email([{ type: "Table", children: rows.map((cells, i) => ({ type: "TableRow", props: { header: i === 0 && rows.length > 1 }, children: cells })) }]);
+
+  it("stacks them down a table of its own with its gap, each in its text styles, a header cell's bold", () => {
+    const { body, text, diagnostics } = render(
+      table(
+        [cellOf([{ type: "Heading", props: { level: 3 }, children: ["Head"] }]), cellOf(["Words"])],
+        [cellOf([{ type: "Text", children: ["P1"] }, " ", { type: "Text", style: { textAlign: "center" }, children: ["P2"] }], { gap: 8, fontSize: 14 }), cellOf([{ type: "List", children: [{ type: "ListItem", children: ["item"] }] }, { type: "Text", children: ["after"] }])]
+      )
+    );
+    expect(diagnostics).toEqual([]);
+    // The cell's size is its blocks' (Outlook doesn't carry it down through their table); the gap below each but the last.
+    expect(body).toContain(
+      '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="padding-bottom:8px"><p style="margin:0;color:#000;font-family:Arial, Helvetica, sans-serif;font-size:14px;line-height:21px;mso-line-height-rule:exactly;text-align:left">P1</p></td></tr><tr><td><p style="margin:0;color:#000;font-family:Arial, Helvetica, sans-serif;font-size:14px;line-height:21px;mso-line-height-rule:exactly;text-align:center">P2</p></td></tr></table></td>'
+    );
+    expect(body).toMatch(/<th [^>]*><table role="presentation"[^>]*><tr><td><h3 style="[^"]*font-weight:700[^"]*">Head<\/h3>/);
+    expect(body).toContain('<table role="list"');
+    // Plain text: a cell's blocks on its row's line.
+    expect(text).toBe("Head | Words\nP1 P2 | - item after");
+  });
+
+  it("keeps a free column's width and its blocks' table beside a column of its own px", () => {
+    const { body } = render(table([cellOf([{ type: "Text", children: ["Fixed"] }], { width: 200 }), cellOf([{ type: "Text", children: ["Free"] }])]));
+    // Its opening tag for every client but classic Outlook (which reads the width attribute), then its blocks' table.
+    expect(body).toMatch(/<td width="400" valign="top" style="[^"]*width:auto;box-sizing:border-box"><!--<!\[endif\]--><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td><p [^>]*>Free<\/p>/);
+  });
+
+  it("refuses text or an inline element beside them, saying to put it in a Text; takes an Image; says a gap a cell of words doesn't use", () => {
+    const mixed = validateTemplate(table([cellOf(["Words ", { type: "Span", children: ["run"] }, { type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));
+    expect(mixed.diagnostics).toEqual([
+      expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[0]", message: expect.stringContaining("A TableCell holds text and inline elements, or Text, Heading and List blocks, not both: put this text in a Text") }),
+      expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[1]", message: expect.stringContaining("put this Span in a Text") }),
+    ]);
+    const image = render(table([cellOf([{ type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));
+    expect(image.diagnostics).toEqual([]);
+    expect(image.body).toMatch(/<td><p [^>]*>Block<\/p><\/td><\/tr><tr><td[^>]*><img /);
+    expect(render(table([cellOf(["Words"], { gap: 8 })])).diagnostics).toEqual([
+      expect.objectContaining({ code: "style/ignored", severity: "warning", path: "root.children[0].children[0].children[0].style.gap" }),
+    ]);
+  });
+});
