@@ -8,7 +8,7 @@ import { rootInside, type ComponentDefinition, type RootName, type StyleSpecs } 
 import { Diagnostics, ElementsError, type Diagnostic } from "./diagnostics";
 import { type Child, type DisplayCondition, type ElementsDocument, type Json, type Node } from "./model";
 import { object, text } from "./kinds";
-import { CUSTOM_TYPE, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
+import { CUSTOM_TYPE, CUSTOM_VERSION, isCustom, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
 import { a, nearest, show } from "./nearest";
 import { COMPONENTS } from "./components";
 import { aliasHint, holdsToken, readScope, readTheme, resolveValue, scopePaths, themedStyle, themeNames, ThemeEnvironment, type Problem, type ThemeData } from "./theme";
@@ -492,6 +492,9 @@ function readProps(input: unknown, definition: ComponentDefinition, path: string
   }
   for (const [key, value] of Object.entries((input as Record<string, unknown> | undefined) ?? {})) {
     if (value === undefined) continue;
+    // The version of a custom element an editor saved it at (the builder's), which is the editor's: no prop of the
+    // element's (defineElement() refuses one by that name), and nothing the design draws.
+    if (key === CUSTOM_VERSION && isCustom(definition)) continue;
     const spec = Object.prototype.hasOwnProperty.call(definition.props, key) ? definition.props[key] : undefined;
     if (!spec) {
       d.error("prop/unknown", unknownProp(definition, key, context?.environment), `${path}.${key}`, id);

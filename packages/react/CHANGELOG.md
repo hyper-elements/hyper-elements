@@ -48,6 +48,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   tool an `Html` block: a link in text can't hold a box in classic Outlook, so a `Link` takes no such styles. A
   gradient is the `Button`'s first color, and what a `Button` doesn't hold (a shadow, a transition, a margin) is left
   out; `report` says both. A paragraph with words beside such a link is still an `Html` block of its own.
+- A custom element takes `data-version`, the version an editor saved it at, and leaves it out: what it renders isn't
+  given it, and a saved design renders as it is. A built-in element with it is still `prop/unknown`.
+  `defineElement()` throws on a prop named `data-version`, or `displayCondition`, which is every block's own.
 
 ### The builder reads designs as its editor shows them
 
