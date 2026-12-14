@@ -158,7 +158,7 @@ Each takes `label`, and optionally a `description`, `required: true` or a `defau
 
 ### On each instance
 
-Beside its own props, an instance takes `id`, `hidden`, and `style={{ flex }}` for its share of a Row. Its `flex` and `hidden` go onto the element it renders. It takes no `variant` or named styles: apply those in what it renders.
+Beside its own props, an instance takes `id`, `hidden`, and `style={{ flex }}` for its share of a Row. Its `id`, `flex` and `hidden` go onto the element it renders: `<ProductCard id="first" />` writes `id="first"` on the card's outer box, and its render gets the id as `context.id`. An id the render gives that box itself is left out, with an `id/dropped` note. It takes no `variant` or named styles: apply those in what it renders.
 
 An `id` inside a custom element is written after its instance's: an `id="photo"` in the card is `first-photo` in `<ProductCard id="first" />`. Without an instance `id`, ids inside are left out (with an `id/dropped` note), so two instances never share an id.
 

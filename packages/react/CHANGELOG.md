@@ -4,6 +4,53 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### For editors: every problem in one call, where each one is, and an id on every box
+
+- `validate()` checks every stage and returns everything wrong. Before, it stopped at the first stage with an error,
+  so a design with a wrong prop had its layout unchecked. An element with an error is left out of the later stages,
+  with what's inside it, and a problem that comes only from leaving it out says so in its new `cause`
+  (`{ code, path }`, the error it follows from). Plugins' checks (lint's, the email clients') run on what's left, where
+  before they didn't run on a design with errors; an error on the root still stops them.
+- `render()` returns every diagnostic `validate()` gives, in the same order, so one call is enough. A Document's and
+  a Canvas's `pdf/unsupported` and `image/unsupported`, which only `validate()` gave, are in `render()`'s too.
+- `render(design, { errors: "omit" })` draws a design that has errors: each element with an error is left out, with
+  what's inside it, and `omitted` lists them (`path`, `type`, `id`, and the error that left it out as `cause`). The
+  errors are in `diagnostics`. A value on the root that has an error is left out as reading it does; the root never
+  is. Without the option (`errors: "throw"`), `render()` still rejects a design with errors.
+- Each diagnostic has a `location` beside `path`: the element's `indexes`, counting children as the design gives
+  them, the custom elements' renders it's in (`within`), and the `key` and `property` it's about (a style key with a
+  dot in it, `"a.b"`, is one step). Paths count children as given in every stage, as reading did: a blank or a `null`
+  before an element no longer moves the paths of its layout's or its output's diagnostics.
+- A diagnostic is at the entry its author wrote. A token a root's format sets that doesn't resolve is at
+  `root.theme.formats.page.colors.muted`, not `root.theme.colors.muted`, and a style that uses it has a `cause`
+  pointing there; so does a token that refers to it. An attribute a `Link` can't write is at its own key,
+  `props.attrs.href`.
+- `captureFragment()` also takes data, `{ type, props, children }` or a list of them, as an editor holds a design,
+  and gives the capture JSX gives: text joined, blanks dropped, `id`, `style` and `hidden` out of props, an `Html`
+  block's text as its markup, `Document.Page` as a `DocumentPage`. Where joining or dropping moved a node, the capture
+  keeps where it was given (`given`), so diagnostics count children as the data gave them.
+- A fragment deeper than 64 levels is `fragment/too-deep` and one over 8 MiB is `fragment/too-large`, where both
+  were `jsx/fragment`. The depth's message names the fragment, not the whole path to the limit.
+- Every element that draws a box writes its `id` there. The root's goes on its own box, not on `<body>`, which some
+  email clients drop: an Email's on the article that holds it, a Page's, a Document's and a Canvas's on their
+  `<main>`. A `MergeTag` and a `PageNumber` with an id are in a span that has it (without one they're written as
+  before), and an email `Layer`'s `Image` has its id on the cell it's the background of. A custom element's render
+  gets its `id` (`context.id`), which goes on the outer box of what it renders; before, it was left out. An id the
+  render gives that box is left out, with an `id/dropped` note.
+- `render()`'s `blockMap` has an entry for each of those, at the element its id is on: the root, merge tags and page
+  numbers with ids, an `Svg`'s shapes and groups, and an email `Layer`'s `Image`. An Email `Section`'s entry is at its
+  cell, which has its id, rather than its row.
+- `toDesign()` writes the root's id as the builder body's, and `fromDesign()` reads it back. Before, `report` said the
+  body's id was left out.
+- `describeElements()` says more of what the library does, as data: `limits` (a fragment's depth and size, each with
+  its code), `names` (what an `id` and a custom element's type accept), `tags` and `rootTags` (`Document.Page` is a
+  `DocumentPage`, and which tag is which root), `papers` (each size's physical size and its pixels), `phones` (an
+  Email's phone styles end at its width plus 20, a Page's breakpoint is 480), and each length property's `units` and
+  what a bare number is (`bare`). Each element says whether it draws a `box`: a `LineBreak` and a `PageBreak` don't.
+- `describeElements()` and the `/inspect` entry load without React, and under the `react-server` condition: a bundle
+  that imports only `describeElements()` holds no React. `inspect()` of JSX uses the main entry's collecting render,
+  where the main entry is loaded; a snapshot needs nothing else.
+
 ### The builder reads designs as its editor shows them
 
 - `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the
@@ -49,7 +96,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   unchanged. Where nothing written holds an id or an anchor (an empty paragraph's), `report` says links to it go
   nowhere. A block's id is on the box its padding is in (a `Column`
   around an `Image` or a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on
-  the block, inside that padding. `report` says the body's own id is left out: a root has no id.
+  the block, inside that padding. The body's own id is the root's, which every output now writes (see below).
 - `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
   refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
   Before, a block it numbered could have the id of one further on, and a link to it went to the first.

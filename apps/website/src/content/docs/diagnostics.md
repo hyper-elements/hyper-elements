@@ -21,6 +21,8 @@ const { valid, diagnostics } = validate(
 
 Props and styles are typed from each element's definition, so in TypeScript a margin like this one is a type error before it's a diagnostic. `validate()` catches it at runtime too, with the path and the fix, for JavaScript, generated designs and agents.
 
+`validate()` goes on past an error: it lays the design out without each element that has one and checks the rest, so one call finds everything. A problem that comes only from leaving an element out has a `cause`, the error it follows from. `render()` gives the same diagnostics, in the same order.
+
 ## A diagnostic
 
 ```ts
@@ -30,6 +32,13 @@ interface Diagnostic {
   message: string;                           // what's wrong, and what to do instead
   path: string;                              // where: "root.children[1].style.padding"
   nodeId?: string;                           // the node's id, where it has one
+  location?: {                               // the path as data, where it's in the design
+    indexes: number[];                       // each child's index, as the design gives it
+    within?: { type: string; indexes: number[] }[];   // the custom elements' renders it's in
+    key?: string;                            // "style", "props", "mobile"…
+    property?: (string | number)[];          // ["padding", "top"]; a key with a dot in it is one step
+  };
+  cause?: { code: string; path: string };    // the diagnostic this one follows from
   clients?: readonly string[];               // the email clients it's about (from email-clients' checks)
   fix?: string;                              // what to change
   see?: string;                              // where to see more about it (an https URL)
@@ -179,7 +188,7 @@ try {
 | `email/layer-phone` | info | On phones, an email keeps a Layer's height and cuts its image at the sides |
 | `hidden/everywhere` | warning | Hidden on phones and on desktop, so it never shows |
 | `theme/inherited` | warning | A theme's default for an element (`elements.Text.color`) replaces the body text's color, font, size or line height a box sets for what it holds. Set them with the roles `colors.foreground`, `fonts.body`, `fontSizes.body` and `lineHeights.body` |
-| `id/dropped` | info | An `id` inside one of your own elements used without one of its own is left out |
+| `id/dropped` | info | An `id` inside one of your own elements used without one of its own is left out, or one its render gives the box that has the element's own |
 | `mobile/not-shown` | warning | Your own element's `mobile` style that nothing it renders has a phone version of |
 | `jsx/compat` | warning | A `compat` prop on a root, which is left out |
 | `document/overflow` | warning | A page's content looks taller than the page (an estimate) |

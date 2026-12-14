@@ -302,7 +302,9 @@ An [annotated template](/docs/templates/slots#annotated-templates)'s markers hav
 | Code | What triggers it |
 |------|------------------|
 | `jsx/value` | A value that isn't plain data: a function, a class instance |
-| `jsx/fragment` | A capture that isn't one: its kind, its version, a node's keys, more than 64 levels deep or 8 MB |
+| `jsx/fragment` | A capture that isn't one: its kind, its version, a node's keys |
+| `fragment/too-deep` | A capture more than 64 levels deep |
+| `fragment/too-large` | A capture of more than 8 MiB of JSON |
 | `jsx/slot-mark` | `slotMark()` used outside a snapshot |
 | `builder/snapshot`, `builder/template` | `toDesign()` given a snapshot or a template design: it takes a design's element (`design(values)`) |
 
