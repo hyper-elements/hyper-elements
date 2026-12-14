@@ -48,6 +48,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   tool an `Html` block: a link in text can't hold a box in classic Outlook, so a `Link` takes no such styles. A
   gradient is the `Button`'s first color, and what a `Button` doesn't hold (a shadow, a transition, a margin) is left
   out; `report` says both. A paragraph with words beside such a link is still an `Html` block of its own.
+- `fromDesign(design, { language: "fr" })` reads the design in one of its languages: each tool's text in that
+  language (the builder keeps it in the tool's `_languages`), and whatever else the tool translates. A tool with words
+  and none in that language keeps the design's own, and `report` says so. A language none of its tools has text in
+  throws a `TypeError` naming those it has. A template is one language, so each language is a template of its own.
+  Without `language`, nothing changes: the design's own text is read, and `report` says a tool's translations aren't.
 - A custom element takes `data-version`, the version an editor saved it at, and leaves it out: what it renders isn't
   given it, and a saved design renders as it is. A built-in element with it is still `prop/unknown`.
   `defineElement()` throws on a prop named `data-version`, or `displayCondition`, which is every block's own.

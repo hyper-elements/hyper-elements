@@ -612,6 +612,51 @@ describe("a link drawn as a button, alone in its paragraph", () => {
   });
 });
 
+describe("a design in one of its languages", () => {
+  /** A design toDesign() wrote, its paragraph and button in French and its heading in no other language. */
+  const translated = () => {
+    const design = written();
+    const [, button, paragraph] = contents(design);
+    paragraph.values._languages = { fr: { text: "<p>Bonjour</p>", textJson: lexical([words("Bonjour")]) }, "pt-BR": { textJson: lexical([words("Olá")]) } };
+    button.values._languages = { fr: { text: "Cliquez" } };
+    return design;
+  };
+
+  it("reads each tool's text in the language given, and the design's own where a tool has none in it, which it says", () => {
+    const design = translated();
+    const before = JSON.stringify(design);
+    const out = fromDesign(design, { language: "fr" });
+    const blocks = (collectTemplate(out.element).document!.root as any).children;
+    expect(blocks.slice(0, 3).map((block: any) => [block.type, block.children])).toEqual([
+      ["Heading", ["Heading words"]],
+      ["Button", ["Cliquez"]],
+      ["Text", ["Bonjour"]],
+    ]);
+    expect(out.issues.filter((issue) => issue.message.includes("language") || issue.message.includes("translations"))).toEqual([
+      { code: "builder/written-otherwise", path: "rows[0].columns[0].contents[0]", id: "hd", message: `its text isn't in "fr": it's in the design's own language` },
+      { code: "builder/written-otherwise", path: "rows[0].columns[0].contents[3]", id: expect.any(String), message: `its text isn't in "fr": it's in the design's own language` },
+    ]);
+    // A language with its text alone: its own rich text isn't the other language's.
+    const portuguese = fromDesign(design, { language: "pt-BR" });
+    expect((collectTemplate(portuguese.element).document!.root as any).children[2].children).toEqual(["Olá"]);
+    expect(JSON.stringify(design)).toBe(before);
+  });
+
+  it("without one reads the design's own text, and says each tool's translations aren't read", () => {
+    const out = fromDesign(translated());
+    expect((collectTemplate(out.element).document!.root as any).children[2].children).toEqual(["Text words"]);
+    expect(out.report.filter((line) => line.includes("translations"))).toEqual([
+      "rows[0].columns[0].contents[1]: its translations (fr) aren't read: only its own text is",
+      "rows[0].columns[0].contents[2]: its translations (fr, pt-BR) aren't read: only its own text is",
+    ]);
+  });
+
+  it("throws for a language the design has no text in, naming those it has", () => {
+    expect(() => fromDesign(translated(), { language: "de" })).toThrow(new TypeError(`fromDesign()'s language "de" isn't one the design has text in: it has "fr", "pt-BR"`));
+    expect(() => fromDesign(written(), { language: "fr" })).toThrow(new TypeError(`fromDesign()'s language "fr" isn't one the design has text in: it has no translations`));
+  });
+});
+
 describe("a display condition, a row's and a tool's", () => {
   // The issue's condition, as the editor saves it.
   const members = { type: "custom", label: "Members", description: "Members only", before: "{{#member}}", after: "{{/member}}" };
