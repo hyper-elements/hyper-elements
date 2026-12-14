@@ -7,7 +7,7 @@ import type { Settings } from "./options";
 import { quote } from "./quote";
 import { ruleById, rules, type LintRoot, type Rule } from "./rules";
 import { readHtml } from "./tokenize";
-import { hrefOf, imagesIn, nameOf, ownsText, readTree, WIDTHS, wordsOf, type Info, type Tree, type Width } from "./tree";
+import { holdsBlocks, hrefOf, imagesIn, nameOf, ownsText, readTree, WIDTHS, wordsOf, type Info, type Tree, type Width } from "./tree";
 
 /** Right-to-left languages, by their primary subtag. */
 const RTL = new Set(["ar", "fa", "he", "ur", "yi", "ps", "sd", "ug", "dv", "ckb"]);
@@ -17,6 +17,8 @@ const UNSUBSCRIBE = /unsubscribe|opt[ -]out|manage preferences/i;
 const BODY = new Set(["Text", "ListItem", "TableCell"]);
 /** The components that hold their children as text. */
 const HOLDS_TEXT = new Set(["Text", "Heading", "Span", "Link", "Button", "TableCell", "ListItem"]);
+/** Whether a node holds text, as runs: a TableCell holding blocks holds its blocks' text, not its own. */
+const holdsText = (node: PluginNode) => HOLDS_TEXT.has(node.type) && !holdsBlocks(node);
 const MIN_SIZE = 14;
 const ORDER = new Map(rules.map((r, i) => [r.id, i]));
 
@@ -54,7 +56,7 @@ export function checkTree(tree: Tree, on: (id: string, html?: boolean) => boolea
     found.push({ id, node, at: index.get(node) ?? 0, message, ...(under ? { under } : {}) });
   };
   const addRun = (info: Info, id: string, message: string) => {
-    const parent = info.parent && HOLDS_TEXT.has(info.node.type) && HOLDS_TEXT.has(info.parent.node.type) ? ofRun.get(info.parent.node) : undefined;
+    const parent = info.parent && HOLDS_TEXT.has(info.node.type) && holdsText(info.parent.node) ? ofRun.get(info.parent.node) : undefined;
     let own = ofRun.get(info.node);
     if (!own) ofRun.set(info.node, (own = new Set()));
     own.add(`${id}\u0000${message}`);
@@ -152,7 +154,7 @@ export function checkTree(tree: Tree, on: (id: string, html?: boolean) => boolea
         break;
     }
     // Merge syntax typed into text: on the block that holds it, once.
-    if (HOLDS_TEXT.has(node.type) && !(info.parent && HOLDS_TEXT.has(info.parent.node.type))) {
+    if (holdsText(node) && !(info.parent && holdsText(info.parent.node))) {
       const syntax = mergeSyntaxIn(wordsOf(node, { mergeTags: false }));
       if (syntax) add("merge-syntax", node, `The text holds ${quote(syntax)}, typed by hand: a MergeTag writes the sending service's syntax`);
     }

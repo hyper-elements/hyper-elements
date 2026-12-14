@@ -1,6 +1,6 @@
 /** Each template rule fires on one template and not on a near miss, at each width where it applies. */
 import type { ReactElement } from "react";
-import { Button, Canvas, Column, Document, Email, Heading, Image, Link, MergeTag, Page, Section, Span, Text, Video, validate } from "@hyper-elements/react";
+import { Button, Canvas, Column, Document, Email, Heading, Image, Link, MergeTag, Page, Section, Span, Table, TableCell, TableRow, Text, Video, validate } from "@hyper-elements/react";
 import { lint, rules, version } from "../src/index";
 import { layers } from "./cases";
 import { codes, linted, rendered } from "./helpers";
@@ -304,6 +304,18 @@ describe("merge syntax and videos", () => {
     expect(only("merge-syntax", email(<Text>Hi <Span>{"{{first_name}}"}</Span></Text>)).map((d) => d.path)).toEqual(["root.children[0]"]);
     expect(only("merge-syntax", email(<Text>Hi <MergeTag name="first_name" /></Text>))).toEqual([]);
     expect(only("merge-syntax", email(<Text>100% off, 50% today</Text>))).toEqual([]);
+    // In a TableCell's blocks: on the block, as anywhere else.
+    const cell = (
+      <Table>
+        <TableRow>
+          <TableCell>
+            <Text>Plain</Text>
+            <Text>Hi {"{{first_name}}"}</Text>
+          </TableCell>
+        </TableRow>
+      </Table>
+    );
+    expect(only("merge-syntax", email(cell)).map((d) => d.path)).toEqual(["root.children[0].children[0].children[0].children[1]"]);
     // Props take text only: service syntax is how a placeholder goes there.
     expect(only("merge-syntax", email(<Image src={IMG} alt="{{brand}} logo" />, { previewText: "Hello {{first_name}}, your order has shipped" }))).toEqual([]);
   });

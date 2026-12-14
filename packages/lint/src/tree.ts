@@ -45,6 +45,10 @@ const isNode = (child: PluginNode | string): child is PluginNode => typeof child
 
 /** The Email components that write their children inside text (`text()` in the email writer). */
 const WRITES_TEXT = new Set(["Text", "Heading", "Span", "Link", "Button", "TableCell"]);
+/** The blocks a TableCell holds in place of text. */
+const CELL_BLOCKS = new Set(["Text", "Heading", "List"]);
+/** Whether a node is a TableCell holding blocks in place of text: it holds no words of its own. */
+export const holdsBlocks = (node: PluginNode) => node.type === "TableCell" && node.children.some((c) => isNode(c) && CELL_BLOCKS.has(c.type));
 /** Sizes Elements writes even where they're inherited: a Page heading's (the browser has its own). */
 const ALWAYS_SIZE = new Set(["Heading"]);
 /** `smaller`, for a `<sup>` or `<sub>`: the factor browsers use. */
@@ -63,6 +67,8 @@ export function insideText(node: PluginNode, parent: PluginNode | null, rootType
   if (rootType !== "Email" || !parent) return false;
   if (parent.type === "ListItem") return node.type !== "List";
   if (!WRITES_TEXT.has(parent.type)) return false;
+  // A TableCell holding Text, Heading or List blocks stacks them (an Image beside them too): it writes no text.
+  if (holdsBlocks(parent)) return false;
   // A block Link holding only images writes them as blocks.
   if (parent.type === "Link" && parent.children.every((c) => isNode(c) && c.type === "Image")) return false;
   return true;

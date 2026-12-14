@@ -173,6 +173,43 @@ export const cases: Case[] = [
     runs: { "A hidden cell": [16, 16], "A cell": [16, 16] },
   },
   {
+    name: "a TableCell's blocks, beside a cell of words, under the root's phone size (Email)",
+    template: (
+      <Email width={600} lang="en" style={{ mobile: { fontSize: 13 } }}>
+        <Table>
+          <TableRow>
+            <TableCell style={{ gap: 8 }}>
+              <Text>A block in a cell</Text>
+              <Text style={{ fontSize: 14, mobile: { fontSize: 20 } }}>Its second block</Text>
+              <List>
+                <ListItem>A listed block</ListItem>
+              </List>
+            </TableCell>
+            <TableCell style={{ fontSize: 18 }}>Words in a cell</TableCell>
+          </TableRow>
+        </Table>
+      </Email>
+    ),
+    runs: { "A block in a cell": [16, 13], "Its second block": [14, 20], "A listed block": [16, 13], "Words in a cell": [18, 18] },
+  },
+  {
+    name: "a TableCell's blocks, beside a cell of words (Page)",
+    template: (
+      <Page lang="en">
+        <Table>
+          <TableRow>
+            <TableCell style={{ fontSize: 18, gap: 8 }}>
+              <Text>A block in a cell</Text>
+              <Text style={{ fontSize: 14, mobile: { fontSize: 20 } }}>Its second block</Text>
+            </TableCell>
+            <TableCell>Words in a cell</TableCell>
+          </TableRow>
+        </Table>
+      </Page>
+    ),
+    runs: { "A block in a cell": [18, 18], "Its second block": [14, 20], "Words in a cell": [16, 16] },
+  },
+  {
     name: "a list item's text and its nested list",
     template: (
       <Email width={600} lang="en">

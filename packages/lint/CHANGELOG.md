@@ -10,6 +10,8 @@
   as it counts one whose name is, and a tag's words are its text where a rule reads a block's words.
 - `text-size` reads a `Span` sized in `em` or `%` of its text's size at that text's size on phones too, as Elements
   writes it there, and a phone size in `em` or `%` of the text's phone size.
+- A `TableCell`'s `Text`, `Heading` and `List` blocks are read as blocks of their own, each at its own size and
+  color, not as runs of the cell's text, and `merge-syntax` checks their words.
 - Works with `@hyper-elements/react` 0.4 and 0.5.
 
 ## 0.1.0
