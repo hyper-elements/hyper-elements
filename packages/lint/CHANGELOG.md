@@ -8,6 +8,8 @@
   only where it's enabled. Findings, codes and options are unchanged.
 - `unsubscribe` counts a `MergeTag` whose `tag` is the service's link to unsubscribe (`[unsubscribe]`, `*|UNSUB|*`),
   as it counts one whose name is, and a tag's words are its text where a rule reads a block's words.
+- `text-size` reads a `Span` sized in `em` or `%` of its text's size at that text's size on phones too, as Elements
+  writes it there, and a phone size in `em` or `%` of the text's phone size.
 - Works with `@hyper-elements/react` 0.4 and 0.5.
 
 ## 0.1.0

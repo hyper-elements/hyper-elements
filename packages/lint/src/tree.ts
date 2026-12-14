@@ -51,6 +51,11 @@ const ALWAYS_SIZE = new Set(["Heading"]);
 const SMALLER = 1.2;
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+/** A size relative to the text around it's factor ("1.5em" and "150%" are 1.5). */
+const relative = (v: unknown): number | undefined => {
+  const match = typeof v === "string" ? /^(-?(?:\d+(?:\.\d*)?|\.\d+))(em|%)$/.exec(v.trim()) : null;
+  return match ? Number(match[1]) / (match[2] === "%" ? 100 : 1) : undefined;
+};
 const raised = (node: PluginNode) => node.type === "Span" && (node.style.verticalAlign === "super" || node.style.verticalAlign === "sub");
 
 /** An Email writes a node inside text where its parent writes its children through `text()`, or a ListItem's text part. */
@@ -124,8 +129,13 @@ export function readTree(root: PluginNode): Tree | undefined {
       const written = own !== parent.node.text.fontSize || (rootType === "Page" && ALWAYS_SIZE.has(node.type));
       const inherited = (width: Width) => (raised(node) ? parent.size[width] / SMALLER : parent.size[width]);
       // A MergeTag writes no element: its text is its parent's.
+      // A size relative to its text's (a Span's "1.5em") follows that text's phone size: as written on a Page, and in
+      // px of it in an Email; so does a phone size relative to it.
+      const ownFactor = relative(node.style.fontSize);
+      const phoneFactor = relative(node.mobile?.fontSize);
+      const mobile = phoneFactor !== undefined ? parent.size.mobile * phoneFactor : (ownPhone ?? (ownFactor !== undefined ? parent.size.mobile * ownFactor : written ? own : inherited("mobile")));
       if (node.type === "MergeTag") size = { ...parent.size };
-      else size = { desktop: written ? own : inherited("desktop"), mobile: ownPhone ?? (written ? own : inherited("mobile")) };
+      else size = { desktop: written ? own : inherited("desktop"), mobile: Math.round(mobile * 100) / 100 };
     }
     const under = {} as Info["under"];
     for (const width of WIDTHS) {
