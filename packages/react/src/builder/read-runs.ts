@@ -6,8 +6,11 @@
  * comment, an entity it doesn't know, a `<p>` with the browser's margins, white space between paragraphs, a link's
  * target or an attribute a run doesn't take) is said in `left`, and the block keeps its legacy HTML.
  */
-import type { Json } from "@hyper-elements/core";
+import { relativeSize, runFontSize, textShadow, type Json } from "@hyper-elements/core";
 import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
+
+const SHADOW = textShadow();
+const RUN_SIZE = runFontSize();
 
 /** A run that isn't words: a Span, a Link or a LineBreak, as the new engine's node. */
 export interface RunNode {
@@ -97,7 +100,7 @@ function opened(frame: Frame): Frame[] {
 
 /**
  * A `style` attribute as a run's style: the properties a Span or a Link takes (and, read for the builder, a Span's line
- * height, where `span`); the others are said in `left`.
+ * height, text shadow, white space and size in em or %, where `span`); the others are said in `left`.
  */
 function runStyle(css: string | undefined, left: string[], fonts = false, span = false): Record<string, Json> {
   const out: Record<string, Json> = {};
@@ -125,6 +128,11 @@ function runStyle(css: string | undefined, left: string[], fonts = false, span =
     else if (name === "font-family" && fonts && !/[!;<>]/.test(value)) out.fontFamily = value.replace(/'/g, '"');
     // (A line height is more than 0: a run's of 0 is left.)
     else if (name === "line-height" && span && (value === "normal" || (lineHeight(value) !== undefined && parseFloat(value) > 0))) out.lineHeight = value === "normal" ? value : lineHeight(value)!;
+    // A size relative to the text around it, as it's given; a shadow as CSS writes one; spaces and line breaks shown
+    // as written, or not.
+    else if (name === "font-size" && span && relativeSize(value) !== undefined && RUN_SIZE.parse(value).ok) out.fontSize = value;
+    else if (name === "text-shadow" && span && SHADOW.parse(value).ok) out.textShadow = (SHADOW.parse(value) as { value: string }).value;
+    else if (name === "white-space" && span && (value === "pre-wrap" || value === "normal")) out.whiteSpace = value;
     else left.push(`${name}: ${value}`);
   }
   return out;
@@ -270,13 +278,17 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       continue;
     }
     const own = tagStyle(tag, weightHere, builder);
-    if (!own || Object.keys(attrs).some((name) => name !== "style")) {
+    // Read for the builder, its class and `data-` attributes (a node of the editor's own, as it saves a pasted
+    // element with them) are a Span's more attributes (`attrs`), written as they are.
+    const more = builder ? Object.fromEntries(Object.entries(attrs).filter(([name]) => name === "class" || /^data-[\w.:-]+$/.test(name))) : {};
+    if (!own || Object.keys(attrs).some((name) => name !== "style" && !(name in more))) {
       left.push(`<${tag}>`);
       stack.push({ tag, node: null, children: [], weight: weightHere });
       continue;
     }
     const style = { ...own, ...runStyle(attrs.style, left, builder, builder) };
-    stack.push(...opened({ tag, node: Object.keys(style).length ? { type: "Span", style } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
+    const props = Object.keys(more).length ? { props: { attrs: more } } : {};
+    stack.push(...opened({ tag, node: Object.keys(style).length || props.props ? { type: "Span", ...props, ...(Object.keys(style).length ? { style } : {}) } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
   }
   text(html.slice(last), false);
   while (stack.length > 1) {
@@ -309,7 +321,8 @@ function tidy(children: Run[]): Run[] {
     const inner = child.children ? tidy(child.children) : undefined;
     // (Not where both set one property, as an underline around a strike: the browser draws both.)
     const overlap = (a: Record<string, Json> = {}, b: Record<string, Json> = {}) => Object.keys(a).some((key) => key in b);
-    if (child.type === "Span" && inner?.length === 1 && typeof inner[0] !== "string" && inner[0].type === "Span" && !overlap(child.style, inner[0].style)) {
+    // (Not where either has more attributes: they're its element's.)
+    if (child.type === "Span" && inner?.length === 1 && typeof inner[0] !== "string" && inner[0].type === "Span" && !overlap(child.style, inner[0].style) && !child.props?.attrs && !inner[0].props?.attrs) {
       out.push({ ...inner[0], style: { ...child.style, ...inner[0].style } });
     } else if (child.type === "Span" && inner && !inner.length) continue;
     else out.push(inner ? { ...child, children: inner } : child);

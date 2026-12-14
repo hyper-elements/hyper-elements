@@ -508,6 +508,55 @@ describe("what the editor draws that Elements holds, read so (where its text was
   });
 });
 
+describe("run styles the editor saves: a text shadow, data- attributes, a size in em or %, pre-wrap", () => {
+  /** The issue's run: its words in a style. */
+  const T = (text: string, format: number, style: string) => ({ ...words(text), format, style });
+  /** The run as toDesign() writes it: the editor's own text node. */
+  const W = (text: string, style: string) => ({ ...T(text, 0, style), type: "extended-text" });
+  /** A paragraph tool holding the runs given, read; and what toDesign() writes of what it's read as. */
+  const runs = (...children: unknown[]) => {
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical(children);
+    tool.values.text = "";
+    const out = read(holding(tool));
+    const again = toDesign(fromDesign(holding(tool)).element);
+    const json = contents(again.design)[0].values.textJson;
+    return { ...out, again: { report: again.report, runs: json && JSON.parse(json).root.children[0].children } };
+  };
+
+  it("reads each into a Span, and writes it back as the editor saved it", async () => {
+    const shadow = runs(T("sh", 0, "text-shadow: 1px 1px 2px #000;"));
+    expect([shadow.report, shadow.root.children[0].children]).toEqual([[], [{ type: "Span", style: { textShadow: "1px 1px 2px #000000" }, children: ["sh"] }]]);
+    expect(shadow.again).toEqual({ report: [], runs: [W("sh", "text-shadow:1px 1px 2px #000000")] });
+    // A node of the editor's own, as it saves a pasted element with data- attributes.
+    const pasted = { type: "custom_node", version: 1, text: "cn", tagName: "span", style: "color: red", attributes: { "data-foo": "bar", class: "brand" } };
+    const custom = runs(pasted);
+    expect([custom.report, custom.root.children[0].children]).toEqual([[], [{ type: "Span", props: { attrs: { "data-foo": "bar", class: "brand" } }, style: { color: "red" }, children: ["cn"] }]]);
+    expect(custom.again).toEqual({ report: [], runs: [{ ...pasted, style: "color:red" }] });
+    for (const size of ["1.5em", "150%"]) {
+      const sized = runs(T("fs", 0, `font-size: ${size};`));
+      expect([sized.report, sized.root.children[0].children]).toEqual([[], [{ type: "Span", style: { fontSize: size }, children: ["fs"] }]]);
+      expect(sized.again).toEqual({ report: [], runs: [W("fs", `font-size:${size}`)] });
+    }
+    const tabbed = runs(T("a\tb  c", 0, "white-space: pre-wrap;"));
+    expect([tabbed.report, tabbed.root.children[0].children]).toEqual([[], [{ type: "Span", style: { whiteSpace: "pre-wrap" }, children: ["a\tb  c"] }]]);
+    expect(tabbed.again).toEqual({ report: [], runs: [W("a\tb  c", "white-space:pre-wrap")] });
+    // Drawn so in an Email: the size in px of the text's (16px), the spaces as they are.
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical([T("fs", 0, "font-size: 1.5em;"), T(" a  b", 0, "white-space: pre-wrap;")]);
+    const { html } = await render(fromDesign(holding(tool)).element as ReactElement);
+    expect(html).toContain('<span style="font-size:24px;line-height:36px">fs</span><span style="white-space:pre-wrap">&nbsp;a&nbsp; b</span>');
+  });
+
+  it("keeps the text an Html block where a run's value is none of those (a shadow in em, a size in rem, white-space: nowrap)", () => {
+    for (const style of ["text-shadow: 1em 1em #000", "font-size: 1.5rem", "white-space: nowrap"]) {
+      const out = runs(T("x", 0, style));
+      expect(out.root.children[0].type).toBe("Html");
+      expect(out.report).toEqual([expect.stringContaining(`(${style}): it's an Html block of its markup`)]);
+    }
+  });
+});
+
 describe("a display condition, a row's and a tool's", () => {
   // The issue's condition, as the editor saves it.
   const members = { type: "custom", label: "Members", description: "Members only", before: "{{#member}}", after: "{{/member}}" };
@@ -873,7 +922,7 @@ describe("the report as data", () => {
     const [heading, button, paragraph] = contents(design);
     heading.values._meta.htmlID = "title";
     button.values.href = { name: "web", values: { href: "" } };
-    paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "text-shadow: 1px 1px 2px #000;" }]);
+    paragraph.values.textJson = lexical([{ ...words("Spaced"), style: "margin-top: 4px;" }]);
     design.body.rows[0].columns[0].contents.push({ type: "survey", values: { _meta: { htmlID: "u_content_survey_1" } } } as never);
     const out = fromDesign(design);
     expect(out.issues.map(line)).toEqual(out.report);
@@ -882,7 +931,7 @@ describe("the report as data", () => {
     expect(at(1)).toEqual([expect.objectContaining({ code: "builder/link-unset", id: button.values._meta.htmlID })]);
     expect(at(2)).toEqual([expect.objectContaining({ code: "builder/markup", id: paragraph.values._meta.htmlID })]);
     expect(at(4)).toEqual([expect.objectContaining({ code: "builder/block-left-out", id: "u_content_survey_1" })]);
-    expect(out.issues.find((issue) => issue.message.includes("text-shadow"))).toBeDefined();
+    expect(out.issues.find((issue) => issue.message.includes("margin-top"))).toBeDefined();
   });
 
   it("each line with the code it's given: an image with no URL, a page break beside a column, a link a Button can't write, a name", () => {

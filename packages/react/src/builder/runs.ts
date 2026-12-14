@@ -33,13 +33,16 @@ const CSS: Record<string, string> = {
   letterSpacing: "letter-spacing",
   fontFamily: "font-family",
   lineHeight: "line-height",
+  textShadow: "text-shadow",
+  whiteSpace: "white-space",
 };
 
 function runCss(style: Record<string, Json> | undefined, escaped: (value: string) => string = escapeHtml): string {
   const out: string[] = [];
   for (const [key, value] of Object.entries(style ?? {})) {
     if (value === undefined || value === null || !CSS[key]) continue;
-    const written = key === "fontSize" || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : key === "lineHeight" ? cssLineHeight(value) : String(value);
+    // (A Span's size in em or %, as it's given.)
+    const written = (key === "fontSize" && typeof value === "number") || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : key === "lineHeight" ? cssLineHeight(value) : String(value);
     out.push(`${CSS[key]}:${escaped(written)}`);
   }
   return out.join(";");
@@ -77,7 +80,9 @@ export function runsHtml(node: Node, lost: string[] = []): string {
           return `<a ${attributes.join(" ")}${style}>${runsHtml(child, lost)}</a>`;
         }
         default: {
-          const inner = `<span${style}>${runsHtml(child, lost)}</span>`;
+          const attributes = Object.entries((child.props?.attrs ?? {}) as Record<string, string>).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join("");
+          const inner = `<span${attributes}${style}>${runsHtml(child, lost)}</span>`;
+          if (attributes && (child.style?.verticalAlign === "super" || child.style?.verticalAlign === "sub")) lost.push("other attributes on a superscript or a subscript");
           const raised = child.style?.verticalAlign;
           const { verticalAlign: _, ...rest } = child.style ?? {};
           const plain = runCss(rest);
@@ -155,8 +160,18 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
           },
         ];
       }
-      default:
-        return runItems(child, lost, own, format | (RAISED[String(verticalAlign)] ?? 0));
+      default: {
+        const attrs = child.props?.attrs as Record<string, string> | undefined;
+        if (!attrs) return runItems(child, lost, own, format | (RAISED[String(verticalAlign)] ?? 0));
+        // With more attributes, the editor's node of an element of its own: its words, in its style. It holds no other
+        // run, and isn't raised or lowered.
+        const words = (child.children ?? []).every((run) => typeof run === "string");
+        if (!words || verticalAlign !== undefined || format & RAISED_FORMATS) {
+          lost.push("other attributes on text that's styled inside, raised or lowered");
+          return runItems(child, lost, own, format | (RAISED[String(verticalAlign)] ?? 0));
+        }
+        return [{ type: "custom_node", version: 1, text: (child.children as string[]).join(""), tagName: "span", style: own || undefined, attributes: attrs }];
+      }
     }
   });
 }

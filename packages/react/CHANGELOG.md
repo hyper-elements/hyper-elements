@@ -40,7 +40,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   px, worked out from its text's size and its text's phone size, which every client draws. An Email writes pre-wrap's
   spaces as non-breaking ones and its line breaks as `<br>` (classic Outlook reads no `white-space`), and a tab as
   itself, which a client that reads `white-space` shows. A PDF draws no text shadow and says so
-  (`pdf/unsupported`); an image draws it.
+  (`pdf/unsupported`); an image draws it. `fromDesign()` reads them from a run's style and from the editor's node of
+  a pasted element with a class or `data-` attributes (`custom_node`), where it made the tool an `Html` block, and
+  `toDesign()` writes them back as the editor saves them.
 
 ### The builder reads designs as its editor shows them
 
