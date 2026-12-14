@@ -154,6 +154,30 @@ describe("text the editor shows, where a tool's rich text holds other words", ()
     expect(out).not.toContain("example.com/old");
   });
 
+  it("a heading's and a table cell's text, where the same link is on other words", async () => {
+    const linked = { type: "link", version: 1, format: "", indent: 0, direction: null, url: "https://example.org/accept", target: "_blank", rel: null, title: null, children: [words("Decline")] };
+    const text = '<a href="https://example.org/accept">Accept</a> or Decline';
+    const richText = lexical([words("Accept or "), linked]);
+    const linkedWords = async (design: unknown) => {
+      const back = fromDesign(design);
+      const anchors = [...new JSDOM((await render(back.element)).html).window.document.querySelectorAll("a")];
+      return anchors.map((a) => [a.textContent, a.getAttribute("href")]);
+    };
+    const heading = toolOf("heading");
+    heading.values.text = text;
+    heading.values.textJson = richText;
+    expect(await linkedWords(holding(heading))).toEqual([["Accept", "https://example.org/accept"]]);
+    const table = toolOf("table");
+    const cell = table.values.table.rows[0].cells[0];
+    cell.text = `<p>${text}</p>`;
+    cell.textJson = richText;
+    expect(await linkedWords(holding(table))).toEqual([["Accept", "https://example.org/accept"]]);
+    // Where the link is on the same words, a space at its edge inside it or not, its rich text (its italic read), as before.
+    heading.values.textJson = lexical([{ ...linked, children: [words("Accept")] }, { ...words(" or Decline"), format: 2 }]);
+    heading.values.text = '<a href="https://example.org/accept">Accept </a>or Decline';
+    expect(shown(read(holding(heading)))).toContain('"fontStyle":"italic"');
+  });
+
   it("a heading's rich text, where its text holds the same words", () => {
     const tool = toolOf("heading");
     tool.values.text = "<span>Same   words&nbsp;</span>";

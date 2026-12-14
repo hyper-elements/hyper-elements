@@ -149,13 +149,21 @@ export function richText(values: Record<string, unknown>, tool: TextToolName, di
   return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept, ...labeled };
 }
 
+/** Where a link starts and ends among shownOf()'s words: characters no text holds. */
+const LINK_START = "\uE000";
+const LINK_END = "\uE001";
+
 /**
  * What the editor's export of rich text and Elements' own share, though their markup differs: markup's words, without
- * its tags or entities, one space where white space, a line break or a block is between them; and where its links go.
- * (The editor compares its own export with `text` whole.)
+ * its tags or entities, one space where white space, a line break or a block is between them, each link's start and
+ * end marked among them (a space at a link's edge counted outside it); and where its links go. (The editor compares
+ * its own export with `text` whole.)
  */
 export const shownOf = (html: string) => {
-  const words = decode(html.replace(/<\s*(?:br|\/?(?:p|div|h[1-6]|ul|ol|li))\b[^>]*>/gi, " ").replace(/<[^>]*>/g, ""), []);
+  const marked = html.replace(/<\s*(?:br|\/?(?:p|div|h[1-6]|ul|ol|li))\b[^>]*>/gi, " ").replace(/<a\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, LINK_START).replace(/<\/a\s*>/gi, LINK_END);
+  const words = decode(marked.replace(/<[^>]*>/g, ""), [])
+    .replace(new RegExp(`${LINK_START}(\\s+)`, "g"), `$1${LINK_START}`)
+    .replace(new RegExp(`(\\s+)${LINK_END}`, "g"), `${LINK_END}$1`);
   const links = [...html.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)].map((tag) => {
     const href = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag[1]);
     return href ? decode(href.slice(1).find((value) => value !== undefined)!, []) : "";
