@@ -113,7 +113,8 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
         return { type: "extended-text", text: MARK(custom.length - 1) };
       }
       // Its own nodes the generator writes otherwise, or not; what they add, kept for their tags.
-      const linked = (type === "link" || type === "extended-link" || type === "autolink") && item.isUnlinked !== true;
+      const link = type === "link" || type === "extended-link" || type === "autolink";
+      const linked = link && item.isUnlinked !== true;
       if (linked) added.a.push(attributes([["title", item.title], ["style", item.style], ["class", item.className], ["onclick", item.onClick], ["download", item.download], ...own(item.customAttrs)]));
       const listed = type === "list" || type === "extended-list";
       if (listed) {
@@ -130,6 +131,8 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       }
       if (type === "extended-heading" || type === "heading") added.h.push(attribute("style", item.style));
       const children = Array.isArray(item.children) ? item.children.map(walk) : [];
+      // The editor displays a link's child runs. A label saved only on the link would disappear on the next save.
+      if (link && !children.length && text(item.text)) lost.add("a link's text without child runs");
       // A line break last in a block (a paragraph, a heading, a list item), after its words, is drawn as an empty line:
       // the editor's export writes it twice. (A block of line breaks only is read as it is, as toDesign() writes it.)
       const broken = (child: unknown) => (child as Item | undefined)?.type === "linebreak";

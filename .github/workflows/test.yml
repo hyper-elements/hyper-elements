@@ -243,12 +243,13 @@ jobs:
       # and the rest from 592,800 bytes on, and the pictures and each web font's `weights` from 591,700 bytes on.
       # 628,700 bytes (628,666 measured) for an embedder's own link type keeping its URL's merge tag, and a heading's or
       # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
+      # 628,800 bytes (628,794 measured) to report a link's saved text when it has no child runs.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=628700
+          MAX_SIZE=628800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

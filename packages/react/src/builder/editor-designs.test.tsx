@@ -323,6 +323,28 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     expect(out.root.children[0].children.map((child: { props?: unknown }) => child.props ?? child)).toEqual([{ name: "first_name", label: "First Name" }, " ", { name: "first_name", label: "First Name" }]);
   });
 
+  it.each(["link", "extended-link", "autolink"])("reports a %s label saved without child runs and keeps it out of the email", async (type) => {
+    const link = { type, url: "/read", text: "Hidden label", ...(type === "link" ? {} : { children: [] }) };
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical([words("Before "), link, words(" After")]);
+    const back = fromDesign(holding(tool));
+    expect(back.issues).toMatchObject([{ code: "builder/left-out", path: "rows[0].columns[0].contents[0]", id: "tx" }]);
+    expect(back.report).toEqual([expect.stringContaining("a link's text without child runs: left out")]);
+    const { html, text } = await render(back.element);
+    expect(html).toContain('href="/read"');
+    expect(text).toContain("Before /read After");
+    expect([back.code, ...back.report, html, text].join(" ")).not.toContain(link.text);
+  });
+
+  it("keeps the visible words of a rich link and leaves an intentionally empty link alone", async () => {
+    const tool = toolOf("paragraph");
+    const link = { type: "link", url: "/read" };
+    tool.values.textJson = lexical([{ ...link, children: [words("Read")] }, words(" or "), { ...link, children: [] }]);
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    expect((await render(back.element)).text).toContain("Read (/read) or /read");
+  });
+
   it("says a checklist's checked items are left out: it's read as a List", () => {
     const tool = toolOf("paragraph");
     const item = (text: string, checked: boolean) => ({ type: "extended-listitem", version: 1, value: 1, checked, format: "", indent: 0, direction: null, children: [words(text)] });
