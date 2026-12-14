@@ -45,7 +45,7 @@ describe("Node environment (no jsdom)", () => {
 });
 
 describe("each entry's types, for every moduleResolution", () => {
-  it("resolves the main entry, /builder, /inspect, /pdf, /image and /template to their declarations, under node (node10) too", () => {
+  it("resolves the main entry, /builder, /inspect, /pdf, /image, /image/browser and /template to their declarations, under node (node10) too", () => {
     // A project's node_modules with this package in it, as an install has it.
     const dir = resolve(__dirname, "..");
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -55,12 +55,14 @@ describe("each entry's types, for every moduleResolution", () => {
     symlinkSync(dir, installed, "dir");
     // The declarations each entry names, which a build writes: there for the resolver whether built or not. An import
     // gets the ES module's (`.d.ts`, the package being "type": "module"), a require the CommonJS one's (`.d.cts`):
-    // TypeScript reads a `.d.ts` here as an ES module, which a CommonJS file can't require (TS1479).
-    type Entry = { import: { types: string }; require: { types: string } };
+    // TypeScript reads a `.d.ts` here as an ES module, which a CommonJS file can't require (TS1479). /image/browser
+    // is an ES module only, for a browser's bundle: a require finds nothing there, as Node's would.
+    type Entry = { import: { types: string }; require?: { types: string } };
     const entries = Object.entries(pkg.exports as Record<string, Entry | string>).filter((pair): pair is [string, Entry] => typeof pair[1] === "object");
-    expect(entries.map(([subpath]) => subpath)).toEqual([".", "./builder", "./inspect", "./pdf", "./image", "./template"]);
-    for (const [, entry] of entries) expect(entry.require.types).toBe(entry.import.types.replace(/\.d\.ts$/, ".d.cts"));
-    const declared = new Set(entries.flatMap(([, entry]) => [join(dir, entry.import.types), join(dir, entry.require.types)]));
+    expect(entries.map(([subpath]) => subpath)).toEqual([".", "./builder", "./inspect", "./pdf", "./image", "./image/browser", "./template"]);
+    expect(entries.filter(([, entry]) => !entry.require).map(([subpath]) => subpath)).toEqual(["./image/browser"]);
+    for (const [, entry] of entries) if (entry.require) expect(entry.require.types).toBe(entry.import.types.replace(/\.d\.ts$/, ".d.cts"));
+    const declared = new Set(entries.flatMap(([, entry]) => [entry.import.types, ...(entry.require ? [entry.require.types] : [])].map((types) => join(dir, types))));
     const inPackage = (file: string) => (file.startsWith(installed) ? join(dir, file.slice(installed.length)) : file);
     const host: ts.ModuleResolutionHost = { ...ts.sys, fileExists: (file) => declared.has(inPackage(file)) || ts.sys.fileExists(file) };
     // Each setting, the file importing (its extension makes it an ES module or CommonJS under node16) and the
@@ -80,7 +82,8 @@ describe("each entry's types, for every moduleResolution", () => {
         const mode = file.endsWith(".mts") ? ts.ModuleKind.ESNext : file.endsWith(".cts") ? ts.ModuleKind.CommonJS : undefined;
         const resolved = ts.resolveModuleName(name, join(project, file), options, host, undefined, undefined, mode).resolvedModule?.resolvedFileName;
         found[`${setting} ${name}`] = resolved ? inPackage(resolved) : "(not found)";
-        want[`${setting} ${name}`] = join(dir, entry[condition].types);
+        const types = entry[condition]?.types;
+        want[`${setting} ${name}`] = types ? join(dir, types) : "(not found)";
       }
     }
     expect(found).toEqual(want);

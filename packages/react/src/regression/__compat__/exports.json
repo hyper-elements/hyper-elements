@@ -73,6 +73,13 @@
   "renderImage",
   "templateAssets"
  ],
+ "./image/browser": [
+  "emailImages",
+  "layoutImage",
+  "loadResvg",
+  "renderImage",
+  "templateAssets"
+ ],
  "./template": [
   "CORE_RULES",
   "DESCRIBE_VERSION",

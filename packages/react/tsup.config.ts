@@ -51,6 +51,21 @@ export default defineConfig([
       options.chunkNames = 'image.chunk-[hash]';
     },
   },
+  // The image entry for a browser (src/image/browser): the same code, drawn by resvg's WebAssembly build. Every import
+  // of @resvg/resvg-js (the core's adapter's) takes src/image/browser/resvg.ts, and Node's Buffer is its base64 stand-in
+  // (src/image/browser/buffer.ts), so the builds above don't change. A module only: bundlers take it.
+  {
+    ...output('image', ['satori', '@resvg/resvg-wasm']),
+    entry: { 'image.browser': 'src/image/browser/index.ts' },
+    format: ['esm'],
+    // (A peer, so external unless named here: the alias below gives it its stand-in.)
+    noExternal: [...(shared.noExternal as string[]), '@resvg/resvg-js'],
+    esbuildOptions(options, context) {
+      shared.esbuildOptions?.(options, context);
+      options.alias = { ...options.alias, '@resvg/resvg-js': './src/image/browser/resvg.ts' };
+      options.inject = [...(options.inject ?? []), './src/image/browser/buffer.ts'];
+    },
+  },
   // Templates: reusable designs with guardrails. No engine; the main entry is external, as for /pdf and /image.
   output('template', ['@hyper-elements/react/inspect']),
 ]);
