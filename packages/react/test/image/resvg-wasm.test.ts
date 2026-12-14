@@ -2,7 +2,8 @@
  * resvg for a browser (src/image/browser/resvg.ts, which /image/browser draws with), here in Node: drawing before
  * loadResvg() is an `image/engine` error that says what to call; a load that fails can be tried again; one the app made
  * itself with resvg's own initWasm() counts; and system fonts, which the WebAssembly build has no option for, are left
- * out. test/image/browser/browser-entry.test.ts draws with it in Chromium.
+ * out. resvg-wasm-load.test.ts loads it with loadResvg() alone, in a module of its own (resvg's module loads once).
+ * test/image/browser/browser-entry.test.ts draws with it in Chromium.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
