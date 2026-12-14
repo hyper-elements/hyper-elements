@@ -503,13 +503,13 @@ function readProps(input: unknown, definition: ComponentDefinition, path: string
     if (context?.mode === "authored" && holdsToken(value)) {
       const problems: Problem[] = [];
       given = resolveValue(value, context.environment, spec.kind.name, false, problems);
-      for (const problem of problems) d.error(problem.code, problem.message, `${path}.${key}${problem.at}`, id);
+      for (const problem of problems) d.error(problem.code, problem.message, `${path}.${key}${problem.at}`, id, problem.cause ? { cause: problem.cause } : undefined);
       if (problems.length) continue;
     }
     const parsed = spec.kind.parse(given);
     if (parsed.ok) {
       if (!spec.kind.empty?.(parsed.value)) out[key] = parsed.value;
-    } else d.error("prop/invalid", `${key}: ${parsed.message}${aliasHint(value)}`, `${path}.${key}`, id);
+    } else d.error("prop/invalid", `${key}: ${parsed.message}${aliasHint(value)}`, `${path}.${key}${parsed.at ?? ""}`, id);
   }
   for (const [key, spec] of Object.entries(definition.props)) {
     if (spec.required && !(key in out) && !(isObject(input) && input[key] !== undefined)) {
@@ -590,7 +590,7 @@ function readStyles(
     }
     const parsed = spec.kind.parse(value);
     if (parsed.ok) out[key] = parsed.value;
-    else d.error(`${what}/invalid`, `${key}: ${parsed.message}${aliasHint(value)}`, at(key), id);
+    else d.error(`${what}/invalid`, `${key}: ${parsed.message}${aliasHint(value)}`, `${at(key)}${parsed.at ?? ""}`, id);
   }
   return Object.keys(out).length ? out : undefined;
 }

@@ -12,6 +12,7 @@
  */
 import {
   componentRoots,
+  located,
   Registry,
   ThemeEnvironment,
   validateTemplate,
@@ -112,7 +113,7 @@ export function inspect(element: ReactElement | Snapshot): Inspection {
   }
   const { document, diagnostics: read, components, collected, fields, template } = snapshot ? collectedOf(snapshot) : collect!(element as object);
   // As validate() checks it: read as collected, going on past each error.
-  const diagnostics = document && collected ? withFound(read, validateTemplate({ root: collected }, { components }).diagnostics, fields) : read;
+  const diagnostics = located(document && collected ? withFound(read, validateTemplate({ root: collected }, { components }).diagnostics, fields) : read, collected ?? undefined);
   const registry = new Registry(components);
   const rootType = document?.root.type;
   const root = rootType && (ROOT_NAMES as readonly string[]).includes(rootType) ? (rootType as RootName) : null;

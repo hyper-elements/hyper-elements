@@ -28,7 +28,8 @@ export type EditorKind =
   | "number"
   | "toggle";
 
-export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
+/** A value read, or why it isn't one: `at`, where in the value the problem is, after its own path (".href", "[1]"). */
+export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string; at?: string };
 
 export interface Kind<In = unknown, Out extends Json = Json> {
   readonly name: string;
@@ -73,7 +74,7 @@ export function deepFrozen<T>(value: T): T {
   }
   return value;
 }
-const fail = (message: string): Parsed<never> => ({ ok: false, message });
+const fail = (message: string, at?: string): Parsed<never> => (at ? { ok: false, message, at } : { ok: false, message });
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A kind, frozen: no code that runs after a component uses it can swap its parse(). */
@@ -1096,7 +1097,8 @@ export function attributes(): Kind<Record<string, string>, Record<string, string
     parse(input) {
       if (!isObject(input)) return fail(`expected ${accepts}, not ${show(input)}`);
       for (const [name, value] of Object.entries(input)) {
-        if (!/^[a-zA-Z_:][\w:.-]*$/.test(name) || /^(on|href$|style$)/i.test(name) || typeof value !== "string") return fail(`${show(name)} isn't an attribute Elements will write, with ${show(value)}`);
+        // Said at the attribute: the key the author wrote.
+        if (!/^[a-zA-Z_:][\w:.-]*$/.test(name) || /^(on|href$|style$)/i.test(name) || typeof value !== "string") return fail(`${show(name)} isn't an attribute Elements will write, with ${show(value)}`, `.${name}`);
       }
       return ok(input as Record<string, string>);
     },

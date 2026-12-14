@@ -92,6 +92,7 @@ describe("lint in check", () => {
       path: "root.props.lang",
       fix: 'give the root a lang ("en", "fr")',
       see: "https://www.hyperelements.dev/docs/lint#lang",
+      location: { indexes: [], key: "props", property: ["lang"] },
     });
     expect(codes(welcome)).toContain("cli/lint-copy");
     expect(summary).toMatchObject({ summary: { templates: 2, errors: 0, warnings: 1 }, exitCode: 0 });

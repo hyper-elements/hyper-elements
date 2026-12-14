@@ -157,9 +157,18 @@ interface TokenEntry {
   reference?: string;
   /** Where it's written, for messages. */
   at: string;
+  /** Its path among the tokens ("colors.muted"). */
+  token: string;
 }
 
-type Resolved = { ok: true; value: Json; group: TokenGroup } | { ok: false; code: string; message: string };
+/**
+ * A token resolved, or why not: `broken`, where the reference it follows breaks, where that's another token than the
+ * one asked for (an alias to a token that isn't there): what the problem follows from.
+ */
+type Resolved = { ok: true; value: Json; group: TokenGroup } | { ok: false; code: string; message: string; broken?: TokenEntry };
+
+/** Where each token of a theme read is written ("root.theme.formats.page.colors.muted" where its root's format sets it). */
+const WRITTEN_AT = new WeakMap<object, (path: string) => string>();
 
 /**
  * The tokens a place in a template sees: the theme's, with every enclosing scope's over them. References are kept
@@ -177,6 +186,9 @@ export class ThemeEnvironment {
   static of(theme: ThemeData, at: string): ThemeEnvironment {
     const tokens = new Map<string, TokenEntry>();
     for (const group of TOKEN_GROUPS) flatten(group, theme[group], group, `${at}.${group}`, tokens, true);
+    // A token its root's format sets is written there.
+    const written = WRITTEN_AT.get(theme);
+    if (written) for (const [path, entry] of tokens) entry.at = written(path);
     return new ThemeEnvironment(theme, tokens, at);
   }
 
@@ -209,8 +221,10 @@ export class ThemeEnvironment {
     if (entry.reference === undefined) return { ok: true, value: entry.value, group: entry.group };
     if (seen.includes(path)) return { ok: false, code: "theme/cycle", message: `The tokens ${[...seen, path].join(" → ")} refer to each other in a loop` };
     const target = this.resolve(entry.reference, [...seen, path]);
-    if (!target.ok) return target;
-    if (!sameKind(target.group, entry.group)) return { ok: false, code: "theme/value", message: `"${path}" is in ${entry.group} but refers to "${entry.reference}", in ${target.group}` };
+    // Where it breaks: the last token on the way whose own reference doesn't resolve.
+    // (A loop is every token's in it: none follows from another.)
+    if (!target.ok) return target.code === "theme/cycle" ? target : { ...target, broken: target.broken ?? entry };
+    if (!sameKind(target.group, entry.group)) return { ok: false, code: "theme/value", message: `"${path}" is in ${entry.group} but refers to "${entry.reference}", in ${target.group}`, broken: entry };
     return { ok: true, value: target.value, group: entry.group };
   }
 
@@ -250,7 +264,7 @@ function flatten(group: TokenGroup, tree: Json | undefined, path: string, at: st
   if (tree === undefined) return;
   if (isToken(group, tree, aliases)) {
     const reference = referenceOf(tree, aliases);
-    into.set(path, reference !== undefined ? { group, value: null, reference, at } : { group, value: tree, at });
+    into.set(path, reference !== undefined ? { group, value: null, reference, at, token: path } : { group, value: tree, at, token: path });
     return;
   }
   if (!isObject(tree)) return;
@@ -286,6 +300,15 @@ export interface Problem {
   message: string;
   /** Where, after the value's own path ("", ".color", "[1]"). */
   at: string;
+  /** What it follows from: a theme's token that doesn't resolve, said where it's written. */
+  cause?: { code: string; path: string };
+}
+
+/** A problem with a theme's token that another follows from: said where the token is written, where it's the theme's. */
+function brokenAt(resolved: { code: string; broken?: TokenEntry }): { cause?: { code: string; path: string } } {
+  const entry = resolved.broken;
+  // (A scope's own tokens are read where they're given, and say their problems there.)
+  return entry && /^(root\.)?theme\./.test(entry.at) ? { cause: { code: resolved.code, path: entry.at } } : {};
 }
 
 /**
@@ -302,7 +325,7 @@ export function resolveValue(value: unknown, environment: ThemeEnvironment | und
     }
     const resolved = environment.resolve(reference);
     if (!resolved.ok) {
-      problems.push({ code: resolved.code, message: resolved.message, at });
+      problems.push({ code: resolved.code, message: resolved.message, at, ...brokenAt(resolved) });
       return undefined;
     }
     const groups = groupsAt(kind, keyPath);
@@ -353,14 +376,19 @@ export function readTheme(input: unknown, at: string, rootType: string, context:
   const theme = merged as ThemeData;
   // References between tokens: each resolves, with no loop, to a token of its kind; under this root, and under every
   // other root its formats are for (a shared theme is checked wherever it's read).
+  // Each token said where it's written: a format's own, where the root's format sets it.
+  const written = (path: string) => (isObject(format) && holds(format as Record<string, Json>, path) ? `${at}.formats.${family}.${path}` : `${at}.${path}`);
+  WRITTEN_AT.set(theme, written);
   const check = (data: ThemeData, where: (path: string) => string) => {
     const environment = ThemeEnvironment.of(data, at);
     for (const path of environment.paths()) {
       const resolved = environment.resolve(path);
-      if (!resolved.ok) d.error(resolved.code, resolved.message, where(path));
+      // A token that refers to one that doesn't resolve follows from that one, said at its own place.
+      const cause = resolved.ok || !resolved.broken || resolved.broken.token === path ? undefined : { code: resolved.code, path: where(resolved.broken.token) };
+      if (!resolved.ok) d.error(resolved.code, resolved.message, where(path), undefined, cause ? { cause } : undefined);
     }
   };
-  check(theme, (path) => `${at}.${path}`);
+  check(theme, written);
   for (const [other, overrides] of Object.entries(formats ?? {})) {
     if (other === family || !isObject(overrides)) continue;
     check(mergeTheme(rest as Json, overrides) as ThemeData, (path) => (holds(overrides, path) ? `${at}.formats.${other}.${path}` : `${at}.${path}`));
@@ -789,7 +817,7 @@ function resolveOwn(value: unknown, key: string, at: string, context: ThemeNodeC
   if (!spec || !holdsToken(value)) return value;
   const problems: Problem[] = [];
   const resolved = resolveValue(value, context.environment, spec.kind.name, false, problems);
-  for (const problem of problems) context.d.error(problem.code, problem.message, at + problem.at, context.id);
+  for (const problem of problems) context.d.error(problem.code, problem.message, at + problem.at, context.id, problem.cause ? { cause: problem.cause } : undefined);
   return problems.length ? undefined : resolved;
 }
 
@@ -848,7 +876,7 @@ function themeSource(block: ReturnType<typeof expandApply>, kind: Source["kind"]
     if (!spec) return value;
     const problems: Problem[] = [];
     const resolved = resolveValue(value, environment, spec.kind.name, true, problems);
-    for (const problem of problems) context.d.error(problem.code, problem.message, origin + problem.at);
+    for (const problem of problems) context.d.error(problem.code, problem.message, origin + problem.at, undefined, problem.cause ? { cause: problem.cause } : undefined);
     return problems.length ? undefined : resolved;
   };
   for (const [key, value] of Object.entries(block.base)) {
