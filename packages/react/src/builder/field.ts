@@ -102,16 +102,35 @@ const held = new Map<object, Unkept>();
 let told: (() => void) | undefined;
 /** What the fields held, as last told. */
 let last = "";
+/** Watches the page while there's someone to tell and a field holds something, for that field leaving it. */
+let watcher: MutationObserver | undefined;
 
 /** Tells `listener` (none: no one) each time what the fields in the page hold that isn't kept changes. */
 export function onUnkept(listener?: () => void): void {
   told = listener;
   last = unkeptValues().join("\n");
+  watch();
+}
+
+/**
+ * The builder tells a field nothing as it closes, and draws no field of registerTools()'s where the next block has only
+ * its own. So the page is watched for it, only while a field holds something that's to be told of.
+ */
+function watch(): void {
+  const page = told && [...held.values()].find((one) => one.node)?.node?.ownerDocument;
+  if (!page) {
+    watcher?.disconnect();
+    watcher = undefined;
+  } else if (!watcher) {
+    watcher = new MutationObserver(unkeptChanged);
+    watcher.observe(page, { childList: true, subtree: true });
+  }
 }
 
 /** Tells who's listening (onUnkept()) where what the fields in the page hold that isn't kept has changed. */
 export function unkeptChanged(): void {
   const now = unkeptValues().join("\n");
+  watch();
   if (now === last) return;
   last = now;
   told?.();

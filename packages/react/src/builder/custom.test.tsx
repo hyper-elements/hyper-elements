@@ -1900,6 +1900,40 @@ describe("a tool's fields", () => {
     expect(told).toHaveBeenCalledTimes(3);
   });
 
+  it("tells the builder its audit is out of date as a field holding a value that isn't kept closes, whatever opens next: a text's, a list's, a team's control's", async () => {
+    const money = defineProperty({ name: "acme.money", base: prop.number });
+    const Sale = defineElement({ type: "acme.Sale", label: "Sale", props: { name: prop.text({ label: "Name", maxLength: 3, default: "ABC" }), sizes: prop.list(prop.number({ label: "Size", min: 0 }), { label: "Sizes" }), price: money({ label: "Price", min: 0, default: 7.5 }) }, render: () => <Text>Sale</Text> });
+    const told = vi.fn();
+    const { builder, editors, tools } = fakeBuilder();
+    registerTools({ ...builder, invalidateAudits: told }, [Sale], { editors: { [money.name]: { render: () => `<input type="text">`, mount: (node, _value, update) => void (node.querySelector("input")!.oninput = (event) => update(Number((event.target as HTMLInputElement).value), { typing: true })) } } });
+    const values = { name: "ABC", sizes: [1], price: "7.5" };
+    for (const [name, value] of [["elements_text__acme_sale__name", "ABC"], ["elements_list__acme_sale__sizes", [1]], ["acme_money__acme_sale__price", "7.5"]] as const) {
+      const widget = editors.find((editor) => editor.name === name)!.Widget;
+      // The block's fields, in the builder's panel.
+      const panel = document.createElement("div");
+      panel.innerHTML = "<div></div>";
+      document.body.append(panel);
+      const node = panel.firstElementChild as HTMLElement;
+      node.innerHTML = widget.render(value, () => {});
+      widget.mount(node, value, () => {});
+      const input = node.querySelector("input")!;
+      told.mockClear();
+      input.value = "-5 no";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(told, name).toHaveBeenCalledTimes(1);
+      expect(tools[0].validator({ values }), name).toEqual([expect.objectContaining({ id: "HYPER_ELEMENTS_FIELD_VALUE" })]);
+      // Closed, with none of registerTools()'s own fields opened after it.
+      panel.remove();
+      await new Promise((done) => setTimeout(done));
+      expect(told, name).toHaveBeenCalledTimes(2);
+      expect(tools[0].validator({ values }), name).toEqual([]);
+      // Nothing's held: what else the page does is no one's to tell.
+      document.body.append(document.createElement("p"));
+      await new Promise((done) => setTimeout(done));
+      expect(told, name).toHaveBeenCalledTimes(2);
+    }
+  });
+
   it("says in a block's audit what a field open for it holds that isn't kept, and in no other block's: corrected, put back or let go, it's gone", () => {
     const { input, tool, node, kept } = field("price", "7.5");
     const block = { code: "ABC", price: "7.5" };
