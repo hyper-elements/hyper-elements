@@ -12,7 +12,8 @@ import type { Child, Node } from "@hyper-elements/core";
  * - `builder/left-out`: a value or setting of a block the template doesn't hold is left out; the block is read.
  * - `builder/block-left-out`: a whole block is left out: a row, column or tool with no element in Elements, or one that's
  *   empty in the builder (an image with no URL).
- * - `builder/link-unset`: a link that's empty in the builder, or isn't one Elements writes, is "#" until one is set.
+ * - `builder/link-unset`: a button's or a menu item's link is empty in the builder, or one of those or a social icon's
+ *   isn't one Elements writes: it's "#" until one is set.
  * - `builder/written-otherwise`: kept, but written another way, as the message says (a table's header printed on every
  *   page, columns that share a row equally, a service's tag escaped).
  * - `builder/markup`: a tool's text holds what Elements' text doesn't, so it's an Html block of its markup: its words
