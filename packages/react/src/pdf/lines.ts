@@ -48,11 +48,13 @@ export type NodeTexts = (path: string, page: number, whole?: boolean) => { text:
 
 /**
  * A text's runs with the numbers a page draws in it (`page`: its number, of how many), and where each offset of its
- * text as written is in theirs: a number's characters at its start, as far as it goes.
+ * text as written is in theirs: a number's characters at its start, as far as it goes. Undefined where it was written
+ * with those numbers (or has none).
  */
 function renumbered(runs: Run[], page: { number: number; total: number }): { runs: Run[]; at: (offset: number) => number } | undefined {
   const numbers: Array<{ from: number; written: number; drawn: number }> = [];
   let offset = 0;
+  let changed = false;
   const visit = (list: Run[]): Run[] =>
     list.map((run): Run => {
       if (typeof run === "string") {
@@ -65,15 +67,16 @@ function renumbered(runs: Run[], page: { number: number; total: number }): { run
       }
       if (run.kind === "span" && run.page) {
         const text = String(run.page === "total" ? page.total : page.number);
-        const written = runsText(run.runs, {})?.length ?? 0;
-        numbers.push({ from: offset, written, drawn: text.length });
-        offset += written;
+        const was = runsText(run.runs, {}) ?? "";
+        numbers.push({ from: offset, written: was.length, drawn: text.length });
+        offset += was.length;
+        changed ||= text !== was;
         return { ...run, runs: [text] };
       }
       return { ...run, runs: visit(run.runs) };
     });
   const out = visit(runs);
-  if (numbers.every(({ written, drawn }) => written === drawn)) return undefined;
+  if (!changed) return undefined;
   return {
     runs: out,
     at: (at) => {

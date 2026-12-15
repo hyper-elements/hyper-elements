@@ -430,6 +430,25 @@ describe("a paginator's layout with its lines", () => {
     }
   });
 
+  it("has each page's numbers in a text that goes on where they take as many digits as those it was measured with", async () => {
+    // Measured on page 1, drawn on 1 and 2: every offset the same, the number not.
+    const layout = await laidOut(
+      <Document size="A5" margin={{ top: 300, bottom: 300, left: 48, right: 48 }}>
+        <Text>
+          {Array.from({ length: 14 }, (_, i) => (
+            <Span key={i}>
+              Row {i + 1} on <PageNumber /> end{i < 13 ? "\n" : ""}
+            </Span>
+          ))}
+        </Text>
+      </Document>
+    );
+    const parts = lined(layout);
+    expect(parts.map((node) => node.page)).toEqual([1, 2]);
+    const rows = parts.flatMap((node) => node.lineBoxes.map((line) => node.text.slice(line.start, line.end)));
+    expect(rows).toEqual(Array.from({ length: 14 }, (_, i) => `Row ${i + 1} on ${i < parts[0].lineBoxes.length ? 1 : 2} end`));
+  });
+
   it("lays out and draws the pages a view asks for only, each as it is in the whole layout, and says which pages changed", async () => {
     const report = (typed: string) => (
       <Document>
