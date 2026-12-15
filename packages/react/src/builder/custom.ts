@@ -6,14 +6,14 @@
  * tool's block, its props the block's values (`customTools`); fromDesign() reads the block back as the element
  * (`elements`); registerTools() gives a builder the tools, each drawn by Elements itself.
  */
-import { checkDocument, ElementsError, expandDocument, propertyOf, registryOf, renderTemplate, type CustomDefinition, type Json, type LinkValue, type Node, type RootName } from "@hyper-elements/core";
+import { checkDocument, ElementsError, expandDocument, propertyOf, registryOf, renderTemplate, type CustomDefinition, type Json, type LinkValue, type Node, type PropSpec, type RootName } from "@hyper-elements/core";
 import type { PropertyDefinition } from "../primitives/properties";
 import { checkValue, DECIMAL, emptyNeeded, listsEmpty } from "../primitives/properties/check";
 import { link } from "./blocks";
 import { withoutPhones } from "./check";
 import { block, type Block, type Hiding } from "./design";
 import { checkedControl, onUnkept, textField, unkeptValues } from "./field";
-import { composed, listField } from "./list";
+import { composed, listField, type Composed } from "./list";
 import { font, fontWeight, givenId, hidden as hiddenOn, px, sides, TEMPLATE_ID, webLink, type Sides, type Values } from "./read-values";
 import { make, obj, placed, type Context } from "./reading";
 import { sayUnread } from "./unread";
@@ -78,6 +78,27 @@ function sameText(spec: Spec): [Json, Json] | undefined {
   return undefined;
 }
 
+/** What a name every object has (`toString`, `valueOf`) is, as a prop's. */
+const EVERY_OBJECTS = "is a name every object has, so a block's value by it isn't read back";
+
+/**
+ * Where a prop (`spec`, by its name), or a part of it (a field of an object, of a list's item or of a block), has a name
+ * every object has: read from a block without it, it'd be what every object has by that name, and a design whose value
+ * has a `toString` or a `valueOf` of its own isn't read at all. None where no name is one.
+ */
+function everyObjects(name: string, spec: PropSpec): string | undefined {
+  if (name in Object.prototype) return name;
+  const { item, fields, blocks } = spec as Composed;
+  if (item) return everyObjects(name, item);
+  for (const part of blocks ? Object.values(blocks) : fields ? [{ fields }] : []) {
+    for (const [key, field] of Object.entries((part as Composed).fields ?? {})) {
+      const found = everyObjects(key, field);
+      if (found !== undefined) return `${name}.${found}`;
+    }
+  }
+  return undefined;
+}
+
 /** A prop a block can't keep, with what it is (`is`) and what to do (`fix`). */
 export interface NotKept {
   key: string;
@@ -87,13 +108,16 @@ export interface NotKept {
 
 /**
  * A prop a tool's block can't keep: one named as one of the builder's own values for a block, or as what React or
- * Elements take from an element's JSX; a choice with two values the builder's dropdown keeps as one text, which it
- * couldn't tell apart (it'd read a block's back as the first). None where it keeps them all.
+ * Elements take from an element's JSX, or (one of its parts too) as what every object has; a choice with two values the
+ * builder's dropdown keeps as one text, which it couldn't tell apart (it'd read a block's back as the first). None
+ * where it keeps them all.
  */
 export function unkept(definition: CustomDefinition<any>): NotKept | undefined {
   for (const [key, spec] of Object.entries(definition.props) as Array<[string, Spec]>) {
     if (builders(key)) return { key, is: "is the builder's own in a block", fix: "as a tool, it takes another name" };
     if (JSX_NAMES.includes(key)) return { key, is: "is what React or Elements take from an element written in JSX, not a prop (what a block holds wouldn't come back as it)", fix: "as a tool, it takes another name" };
+    const every = everyObjects(key, spec);
+    if (every !== undefined) return { key: every, is: EVERY_OBJECTS, fix: "as a tool, it takes another name" };
     const same = sameText(spec);
     if (same) return { key, is: `has choices the builder's dropdown keeps as one text (${same.map((one) => JSON.stringify(one)).join(" and ")}), so it couldn't tell which a block has`, fix: "give each choice a text of its own" };
   }
@@ -620,6 +644,7 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
     const { properties: own = {}, ...settings } = options.tools?.[definition.type] ?? {};
     for (const key of Object.keys(own)) {
       if (Object.hasOwn(definition.props, key)) throw new Error(`[Elements] registerTools: ${definition.type} has a prop named ${key}: a property of the tool's own takes another name`);
+      if (key in Object.prototype) throw new Error(`[Elements] registerTools: tools gives ${definition.type} a property named ${key}, which ${EVERY_OBJECTS}: it takes another name`);
     }
     const given = GIVEN.find((key) => Object.hasOwn(settings, key));
     if (given) throw new Error(`[Elements] registerTools: tools sets ${given} for ${definition.type}, which its element gives the tool: its label and props are the element's, a block starts with each prop's default, and its icon is in icons`);

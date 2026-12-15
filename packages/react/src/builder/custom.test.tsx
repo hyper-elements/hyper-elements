@@ -1445,6 +1445,33 @@ describe("registerTools", () => {
     expect((await render(fromDesign(sku.design, { elements: [Sku] }).element)).html).toContain("NEW");
   });
 
+  it("refuses an element with a prop, or a part of one, named as what every object has, whose value wouldn't come back from a block", () => {
+    const text = () => prop.text({ label: "Other", default: "OLD" });
+    for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+      const named = <T,>(value: T) => Object.defineProperty({}, name, { value, enumerable: true }) as Record<string, T>;
+      const own = name.startsWith("_") ? "is the builder's own in a block" : "is a name every object has";
+      for (const [at, spec, saved, is] of [
+        [name, undefined, "NEW", own],
+        [`info.${name}`, prop.object(named(text()), { label: "Info" }), named("NEW"), "is a name every object has"],
+        [`info.${name}`, prop.list(prop.object(named(text()), { label: "Row" }), { label: "Info" }), [named("NEW")], "is a name every object has"],
+        [`info.${name}`, prop.blocks({ note: prop.object(named(text()), { label: "Note" }) }, { label: "Info" }), [Object.assign(named("NEW"), { type: "note" })], "is a name every object has"],
+      ] as const) {
+        const Named = defineElement({ type: "acme.Named", label: "Named", props: (spec ? { info: spec } : named(text())) as Record<string, ReturnType<typeof text>>, render: () => <Text>Named</Text> });
+        expect(() => registerTools(fakeBuilder().builder, [Named]), at).toThrow(`acme.Named has a prop named ${at}, which ${is}`);
+        // A block of one, registered before, is left out and said, not read back with the edit lost.
+        const values = spec ? { info: saved } : named(saved);
+        const back = fromDesign({ body: { rows: [{ cells: [1], columns: [{ contents: [{ type: "custom", slug: "acme_named", values }], values: {} }], values: {} }], values: {} } }, { elements: [Named] });
+        expect(back.report.join("\n"), at).toContain(`whose prop ${at} ${is}`);
+        expect(back.code).not.toContain("<Named");
+      }
+    }
+    // A type of block by such a name is a value, not a name: it's one. So is any other name.
+    const Parts = defineElement({ type: "acme.Parts", label: "Parts", props: { parts: prop.blocks({ valueOf: prop.object({ text: text() }, { label: "Value" }) }, { label: "Parts" }) }, render: () => <Text>Parts</Text> });
+    expect(registerTools(fakeBuilder().builder, [Parts])).toEqual(["acme_parts"]);
+    // A property of the tool's own, which its block has beside its props.
+    expect(() => registerTools(fakeBuilder().builder, [ProductCard], { tools: { "acme.ProductCard": { properties: { valueOf: { label: "Pick", widget: "text" } } } } })).toThrow("tools gives acme.ProductCard a property named valueOf, which is a name every object has");
+  });
+
   it("refuses a choice with two values the builder's dropdown keeps as one text, which toDesign() keeps an HTML block and fromDesign() leaves out", () => {
     const Pick = defineElement({ type: "acme.Pick", label: "Pick", props: { size: prop.choice([1, "1", 2], { label: "Size", default: 1 }) }, render: (p) => <Text>{`${typeof p.size} ${p.size}`}</Text> });
     expect(() => registerTools(fakeBuilder().builder, [Pick])).toThrow(`acme.Pick has a prop named size, which has choices the builder's dropdown keeps as one text (1 and "1"), so it couldn't tell which a block has: give each choice a text of its own`);
