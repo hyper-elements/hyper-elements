@@ -14,7 +14,7 @@ import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
-import { LONG_TAG } from "./text-json";
+import { LONG_TAG, TAG_START } from "./text-json";
 import { textTool } from "./text-tool";
 import { sayUnread } from "./unread";
 import { conditioned, readCondition } from "./condition";
@@ -77,7 +77,7 @@ function button(values: Values, context: Context): Node[] {
   if (tag) context.say(tag.startsWith(LONG_TAG) ? `its label has ${LONG_TAG}: it's written as its text, escaped` : `its label ${ESCAPED}`, "builder/written-otherwise");
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
-  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags, rich.marked !== undefined) });
+  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags, labelHtml.includes(TAG_START)) });
   return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 

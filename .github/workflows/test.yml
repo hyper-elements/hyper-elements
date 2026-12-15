@@ -252,12 +252,15 @@ jobs:
       # and a tool's display condition (8,690), a run's text shadow, attributes, relative size and pre-wrap (7,451), a
       # paragraph holding only a link drawn as a button read as a Button (4,879), data-version (103), a design read in
       # one of its languages (3,050), and a table cell's paragraphs, lists and headings as blocks (8,460).
+      # 674,500 bytes (674,481 measured, 5,546 more) for what those lost: a Column's display condition on its blocks,
+      # which merge tags are the editor's and which are kept as written, a list's and an item's ltr and alignment, a
+      # relative size inside another, and what a table cell or a list item can't hold, said.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=669000
+          MAX_SIZE=674500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

@@ -435,6 +435,14 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
       expect(nodes.map((node: { type: string; text: string }) => [node.type, node.text])).toEqual([["extended-text", "Type [unsubscribe], or "], ["merge_tag", "[unsubscribe]"]]);
     });
 
+    it("a toSafeHtml that leaves out characters it doesn't know, the marks on the editor's merge tags with them, leaves each a merge tag", () => {
+      const toSafeHtml = (html: string) => html.replace(/[^\x00-\x7f]/gu, "");
+      for (const type of ["paragraph", "button"]) {
+        const { element } = fromDesign(textIn(type, [words("Leave: "), smart("[unsubscribe]", "Unsubscribe")]), { toSafeHtml });
+        expect((collectTemplate(element).document!.root as any).children[0].children).toEqual(["Leave: ", { type: "MergeTag", props: { tag: "[unsubscribe]", label: "Unsubscribe" } }]);
+      }
+    });
+
     it("a {{name}} typed beside the editor's merge tag of that name has none of its label", async () => {
       const out = await readSavedAndReopened(textIn("paragraph", [words("{{first_name}} is "), mergeTag({ name: "First Name", value: "{{first_name}}", sample: "Ana" })]));
       expect(out.report).toEqual([]);

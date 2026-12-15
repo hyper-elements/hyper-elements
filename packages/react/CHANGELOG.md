@@ -12,7 +12,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   (a symbol, or a number in its style), which every client draws, classic Outlook included, and puts an rtl List's
   markers on the right in a table that runs left to right, so a client that ignores a table's direction draws them
   there too. Plain text numbers in the marker's style ("iv. ") and dashes a symbol. `fromDesign()` reads a list's
-  marker style and direction into them, where it made the tool an `Html` block, and `toDesign()` writes them back.
+  marker style and direction into them, where it made the tool an `Html` block, and `toDesign()` writes them back. A
+  list or an item that's `ltr` inside `rtl` text keeps its direction, and each item its alignment, which `toDesign()`
+  left out. It says an item's `id` and phone styles, and a nested list's, are left out, where `report` said nothing.
 - A `MergeTag` takes a `tag`, in place of a `name`: the tag in the sending service's own syntax, with its fallback or
   filters (`{{ name | default: "friend" }}`, `*|FNAME|*`, `%%name%%`, `[unsubscribe]`). An Email writes it as it is,
   whatever the render's `mergeTag` syntax, and so does its plain text; a Page, a Document and an image write it as
@@ -21,7 +23,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   takes a `name` or a `tag`: neither is `prop/required`, both `prop/invalid`. `fromDesign()` reads the editor's merge
   tag in another syntax, or with a fallback or filters, and a `{{ … }}` with them typed as text, into a `tag`, where it
   read the first as its text and made the tool an `Html` block for the second (`report` said "an email service's tag,
-  kept as written"). `toDesign()` writes a tag back as the editor's merge tag.
+  kept as written"). `toDesign()` writes a tag back as the editor's merge tag. Only a tag in a text's words is read
+  so: a text with one with quotes in a link's URL, or one longer than a `MergeTag` takes, is still an `Html` block that
+  keeps it as written, and the same characters typed beside an editor's merge tag are text. `report` says where a
+  button's, an image's, a menu item's or a table cell's link has a tag Elements writes escaped.
 - A block, a `Row` and a `Section` take a `displayCondition`, `{ before, after, label?, description?, type? }`: in an
   Email, the sending service's tags around it (`{% if vip %}` and `{% endif %}`), written as they are around
   everything the Email writes for it, in its HTML and its plain text, and never read. A Section's go around a table
@@ -33,11 +38,13 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   as it's written. `fromDesign()` reads a row's and a tool's display condition onto what it reads them as (a row's on
   its Section or Row, else on a `Section` around its blocks; a tool's on its block, else on a `Column` around its
   paragraphs), where `report` said it was shown to everyone; one holding markup is still left out, and said.
-  `toDesign()` writes them back on the row and the tool, one inside another nested.
+  `toDesign()` writes them back on the row and the tool, one inside another nested. The builder has none on a column, so
+  a `Column`'s goes on each of its blocks, and `report` says where its box is still shown.
 - A `Span` takes `textShadow`, `whiteSpace` (`"normal"` or `"pre-wrap"`), more attributes in `attrs` (a class, a
   `data-` attribute, as a `Link` does), and a `fontSize` in `em` or `%` of the text around it (`"1.5em"`, `"150%"`),
   on phones too. A Page writes the size as it's given, so it follows its text's size on phones; an Email writes it in
-  px, worked out from its text's size and its text's phone size, which every client draws. An Email writes pre-wrap's
+  px, worked out from its text's size and its text's phone size, which every client draws. `toDesign()` writes one
+  inside another as the two multiplied, as the editor has no run in a run. An Email writes pre-wrap's
   spaces as non-breaking ones and its line breaks as `<br>` (classic Outlook reads no `white-space`), and a tab as
   itself, which a client that reads `white-space` shows. A PDF draws no text shadow and says so
   (`pdf/unsupported`); an image draws it. `fromDesign()` reads them from a run's style and from the editor's node of
@@ -47,9 +54,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   with its background, border and corners) as a `Button`, placed where the paragraph aligns it, where it made the
   tool an `Html` block: a link in text can't hold a box in classic Outlook, so a `Link` takes no such styles. A
   gradient is the `Button`'s first color, and what a `Button` doesn't hold (a shadow, a transition, a margin) is left
-  out; `report` says both. A paragraph with words beside such a link is still an `Html` block of its own.
+  out; `report` says both. A paragraph with words beside such a link, or with one that shows no words, is still an `Html`
+  block of its own.
 - `fromDesign(design, { language: "fr" })` reads the design in one of its languages: each tool's text in that
-  language (the builder keeps it in the tool's `_languages`), and whatever else the tool translates. A tool with words
+  language (the builder keeps it in the tool's `_languages`, as text, rich text or both), and whatever else the tool
+  translates. A tool with words
   and none in that language keeps the design's own, and `report` says so. A language none of its tools has text in
   throws a `TypeError` naming those it has. A template is one language, so each language is a template of its own.
   Without `language`, nothing changes: the design's own text is read, and `report` says a tool's translations aren't.
@@ -64,9 +73,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `describeElements()` lists them in each description's `children.blocks`, so `INSPECT_VERSION` is 3.
   `fromDesign()` reads a table cell's paragraphs, lists and headings into them, where it read them as lines of the
   cell and left out their alignment, spacing and direction; paragraphs alike, with no spacing of their own, are still
-  its lines. The space the builder draws above a cell's first list and below its last is the cell's padding.
+  its lines, and a color they share is the cell's, where it was left out with nothing in `report`. A paragraph with a
+  background is a `Text`. The space the builder draws above a cell's first list and below its last is the cell's padding.
   `toDesign()` writes them back as the editor's paragraphs, headings and lists, and the gap as a hidden property. In
-  an Email or a Page, a gap above 0 makes the table an `Html` block, as the builder's table doesn't draw it.
+  an Email or a Page, a gap above 0 makes the table an `Html` block, as the builder's table doesn't draw it, and so do
+  an `id` and phone styles on a block in a cell, which its text doesn't hold.
 
 ### The builder reads designs as its editor shows them
 
