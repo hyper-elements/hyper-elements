@@ -459,6 +459,9 @@ describe("fromDesign with elements", () => {
     expect((await render(back.element)).text).toContain("Probe: pack of 24, size large");
   });
 
+  // A button with a link of its own to fall back to, where it's given none.
+  const VisitButton = defineElement({ type: "acme.VisitButton", label: "Visit", props: { href: prop.link({ label: "Link" }) }, render: (p) => <Button href={p.href ?? "https://example.com/fallback"}>Visit</Button> });
+
   // A Product's button link as the builder saves one of each of its types: its URL's template, and the values it's filled in from.
   const LINKS = {
     web: [{ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "https://shop.example/mug", target: "_blank" } }, 'href="https://shop.example/mug"'],
@@ -626,6 +629,54 @@ describe("fromDesign with elements", () => {
     const none = <Email><ProductCard name="Mug" href={{ href: "" }} /></Email>;
     expect((await render(fromDesign(toDesign(none, { customTools: true }).design, { elements: [ProductCard] }).element)).html).toBe((await render(none)).html);
     expect((await render(none)).html).not.toContain("https://example.com");
+  });
+
+  it("keeps a link emptied on purpose a link to nothing where its prop has no default too, in every root: only one left out is what its element falls back to", async () => {
+    const opened = (html: string) => (html.match(/<a [^>]*>/g) ?? []).map((tag) => [/ href="([^"]*)"/.exec(tag)?.[1], / target="(_blank)"/.exec(tag)?.[1]]);
+    for (const [Root, output, displayMode] of [[Email, "email", "email"], [Page, "web", "web"], [Document, "document", "document"]] as const) {
+      const { builder, tools } = fakeBuilder();
+      registerTools(builder, [VisitButton], { displayMode });
+      const [tool] = tools;
+      for (const [href, drawn] of [
+        [{ href: "" }, ["", undefined]],
+        [{ href: "", target: "_self" }, ["", undefined]],
+        [{ href: "", target: "_blank" }, ["", "_blank"]],
+        [undefined, ["https://example.com/fallback", undefined]],
+      ] as const) {
+        const said = `${output} ${JSON.stringify(href)}`;
+        const template = <Root><VisitButton href={href} /></Root>;
+        expect(opened((await render(template)).html), said).toEqual([drawn]);
+        const { design } = toDesign(template, { customTools: true });
+        const { values } = blocks(design)[0];
+        expect(opened(tool.renderer.Viewer.render(values)), said).toEqual([drawn]);
+        expect(opened(tool.renderer.exporters[output](values)), said).toEqual([drawn]);
+        const back = fromDesign(design, { elements: [VisitButton] });
+        expect(back.report, said).toEqual([]);
+        expect(opened((await render(back.element)).html), said).toEqual([drawn]);
+      }
+      // What the builder's own link editor gives a canvas and an export, which isn't what the design holds: for one its
+      // user emptied, no URL; for a block dragged in, which has no link yet, an empty one.
+      const given = { onClick: undefined, target: "_blank", class: undefined, customAttrs: {} };
+      for (const [href, drawn] of [
+        [{ url: undefined, ...given }, ["", "_blank"]],
+        [{ url: "", ...given }, ["https://example.com/fallback", undefined]],
+      ] as const) {
+        expect(opened(tool.renderer.Viewer.render({ href })), output).toEqual([drawn]);
+        expect(opened(tool.renderer.exporters[output]({ href })), output).toEqual([drawn]);
+      }
+      // That block starts with none, and is saved with none.
+      expect(tool.options.acme_visit_button.options.href).not.toHaveProperty("defaultValue");
+      expect(tool.values).toEqual({});
+    }
+  });
+
+  it("still asks for a link its element needs, emptied: it isn't drawn as a link to nothing", () => {
+    const Buy = defineElement({ type: "acme.Buy", label: "Buy", props: { href: prop.link({ label: "Link", required: true }) }, render: (p) => <Button href={p.href}>Buy</Button> });
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [Buy]);
+    const values = { href: { name: "web", values: { href: "", target: "_blank" } } };
+    expect(tools[0].validator({ values })).toEqual([expect.objectContaining({ description: "it has no href, which it needs" })]);
+    expect(() => tools[0].renderer.exporters.email(values)).toThrow('A acme.Buy needs "href"');
   });
 
   it("reads what each kind's field keeps: a number that isn't whole and a length with a unit as text, a font weight as a dropdown's", async () => {
@@ -2068,6 +2119,39 @@ describe("a tool's fields", () => {
       expect(kept).toEqual([]);
       expect(() => tool.renderer.exporters.email(values)).toThrow(says);
       expect(tool.validator({ values })).toEqual([expect.objectContaining({ id: "HYPER_ELEMENTS_TOOL_VALUES" })]);
+      node.remove();
+    }
+  });
+
+  it("gives a team's own link control one its user emptied as a link to nothing, and holds nothing once it's left blank again", () => {
+    const address = defineProperty({ name: "acme.address", base: prop.link });
+    const Visit = defineElement({ type: "acme.Visit", label: "Visit", props: { href: address({ label: "Link" }) }, render: (p) => <Button href={p.href ?? "https://example.com/fallback"}>Visit</Button> });
+    const { builder, editors, tools } = fakeBuilder();
+    const given: unknown[] = [];
+    let give: EditorUpdate<typeof address> = () => {};
+    registerTools(builder, [Visit], { editors: { [address.name]: { render: () => "<input>", mount: (_node, value, update) => void (given.push(value), (give = update)) } } });
+    const [tool] = tools;
+    for (const [saved, as, href] of [
+      [{ name: "web", values: { href: "", target: "_blank" } }, { href: "", target: "_blank" }, ""],
+      [undefined, undefined, "https://example.com/fallback"],
+    ] as const) {
+      const kept: unknown[] = [];
+      const node = document.createElement("div");
+      document.body.append(node);
+      node.innerHTML = editors[0].Widget.render(saved, (value: unknown) => kept.push(value));
+      editors[0].Widget.mount(node, saved, (value: unknown) => kept.push(value));
+      expect(given.pop()).toEqual(as);
+      const values = saved === undefined ? {} : { href: saved };
+      for (const blank of [undefined, { href: "" }]) {
+        give("https://example.com/n", { typing: true });
+        expect(() => tool.renderer.exporters.email(values)).toThrow("it's being typed");
+        give(blank, { typing: true });
+        expect(tool.renderer.exporters.email(values)).toContain(`href="${href}"`);
+      }
+      expect(kept).toEqual([]);
+      // Given once they're done, a link to nothing is kept as one.
+      give({ href: "" });
+      expect(tool.renderer.exporters.email({ href: kept[0] })).toContain('href=""');
       node.remove();
     }
   });

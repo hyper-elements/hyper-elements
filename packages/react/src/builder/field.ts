@@ -375,6 +375,8 @@ export function checkedControl(
     const one = checked(kept);
     return one.ok ? one.value : undefined;
   };
+  // Whether the control shows a value as blank: none, or a link to nothing.
+  const shownBlank = (value: unknown) => value === undefined || (spec.kind.editor === "link" && (value as { href?: unknown }).href === "");
   // This control, as a field holding a value that isn't kept (unkeptValues()).
   const field = {};
   const where = `${owner}'s ${label}`;
@@ -386,10 +388,10 @@ export function checkedControl(
       // block isn't drawn again under its user's hands. Typed back to the value the block has, it holds none: the
       // value as the prop has it, so a price saved as "96.00" is typed back to as 96 (its input then gives no change,
       // its text being as it was, so nothing else would let it go). So does one left blank again where the control was
-      // given none: the block has none, or one its prop doesn't take, which is said again.
+      // given none, or a link to nothing: the block has that, or one its prop doesn't take, which is said again.
       const has = checked(current);
-      const blank = one.ok ? one.value === undefined : next === undefined || next === null || next === "";
-      if (blank ? given(current) === undefined : one.ok && has.ok && sameValue(one.value) === sameValue(has.value)) {
+      const blank = one.ok ? shownBlank(one.value) : next === undefined || next === null || next === "";
+      if (blank ? shownBlank(given(current)) : one.ok && has.ok && sameValue(one.value) === sameValue(has.value)) {
         unkept.delete(field);
         return say(shown, label, has.ok ? undefined : has.message);
       }

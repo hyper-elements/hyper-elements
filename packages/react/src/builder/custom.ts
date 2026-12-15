@@ -191,7 +191,7 @@ function editorOf(spec: Spec): PropertyEditor | undefined {
       return { widget: "dropdown", data: options(values), store: String, read: (value) => (typeof value === "string" ? (values.find((choice) => String(choice) === value) ?? value) : value) };
     }
     case "link":
-      return { widget: "link", store: (value) => builderLink(value as LinkValue), read: (value, say) => link(value, say) };
+      return { widget: "link", store: (value) => builderLink(value as LinkValue), read: (value, say) => link(value, say) ?? toNothing(spec, value) };
     case "image":
       return { widget: "image", store: (value) => encode("asset", value), read: (value) => (obj(value).url ? decode("asset", value) : undefined) };
     case "fontFamily":
@@ -249,12 +249,12 @@ function nowhere(part: unknown, values?: Values): boolean {
 }
 
 /**
- * Whether a field's value is what the builder keeps for one its user emptied: nothing for its prop. That's its editor's
- * own shape with nothing in it (a link's `{ name, values: { href: "" } }`, an image's `{ url: "" }`, a font's
- * `{ value: "" }`), or an empty text. A value of another shape (a number for an image, a link's href that's `false`, an
- * image's `{ src }`, a link's `{ values: { url } }`, an empty URL beside one in another place) isn't: it's refused, and
- * said, not read as the prop not given. What the builder keeps beside a value (an image's size, a link's target)
- * doesn't make it another shape.
+ * Whether a field's value is what the builder keeps for one its user emptied: nothing for its prop (for a link, a link
+ * to nothing: toNothing()). That's its editor's own shape with nothing in it (a link's
+ * `{ name, values: { href: "" } }`, an image's `{ url: "" }`, a font's `{ value: "" }`), or an empty text. A value of
+ * another shape (a number for an image, a link's href that's `false`, an image's `{ src }`, a link's
+ * `{ values: { url } }`, an empty URL beside one in another place) isn't: it's refused, and said, not read as the prop
+ * not given. What the builder keeps beside a value (an image's size, a link's target) doesn't make it another shape.
  */
 function emptied(spec: Spec, kept: unknown): boolean {
   if (kept === "") return true;
@@ -277,6 +277,23 @@ function emptied(spec: Spec, kept: unknown): boolean {
 }
 
 /**
+ * A link its user emptied, as its prop has one: a link to nothing, opened where it was. It isn't the prop left out, for
+ * which its element has a link of its own (the prop's default, or what its `render` falls back to). None for a value
+ * that isn't one emptied, and, where the prop has no default, for:
+ * - one its element needs, which is still to be given, as a text it needs is;
+ * - one its block doesn't have yet (a block just dragged in). The design holds nothing for it, but the builder gives a
+ *   canvas and an export a link with an empty URL (`{ url: "", target: "_blank" }`), where it gives one its user emptied
+ *   no URL at all (`url: undefined`).
+ */
+function toNothing(spec: Spec, kept: unknown): Json | undefined {
+  if (!emptied(spec, kept)) return undefined;
+  const held = obj(kept);
+  if (spec.default === undefined && (spec.required || kept === "" || (held.url !== undefined && blank(held.url)))) return undefined;
+  const target = obj(held.values).target || obj(held.attrs).target || held.target;
+  return target === "_blank" ? { href: "", target } : { href: "" };
+}
+
+/**
  * A tool's values as its element's props: each read back and checked by its kind. One it doesn't take is left out,
  * and given to `refuse`.
  */
@@ -288,9 +305,7 @@ export function toolProps(definition: CustomDefinition<any>, values: Values, say
     const editor = editorOf(spec);
     // What reading it says is said once it's taken: of one refused, the refusal says it all.
     const heard: string[] = [];
-    let given = editor?.read ? editor.read(kept, (message) => heard.push(message)) : kept;
-    // A link its user emptied, where the prop has one by default, is a link to nothing: not its default again.
-    if (given === undefined && spec.kind.editor === "link" && spec.default !== undefined && emptied(spec, kept)) given = { href: "" };
+    const given = editor?.read ? editor.read(kept, (message) => heard.push(message)) : kept;
     if (given === undefined) {
       // One that holds something its field can't read as its kind (a link with a target or a class of its own) isn't
       // taken: read as nothing, the block would be drawn with the prop's default instead.
