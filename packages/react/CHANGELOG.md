@@ -44,7 +44,7 @@ See "Pages that flow" in `docs/render-pdf.md`.
   - `caretAt()`, `caretBox()`, `selectionBoxes()` and `fontFaces()` read and draw them.
 - **New warnings:**
   - `pdf/measure`: a paginator guessed a block it can't measure exactly.
-  - `pdf/layer`: text over a Layer is taller than the Layer, which the PDF doesn't draw.
+  - `pdf/layer`: text over a Layer is taller than the Layer, so the PDF cuts it off or doesn't draw it.
   - `pdf/layout`: the installed react-pdf doesn't say where it laid the PDF out.
   - `render/plan`: a plan made from another version of the Document, or without its `design`, is drawn as written.
 - **New errors:**

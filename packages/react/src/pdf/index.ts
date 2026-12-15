@@ -488,24 +488,38 @@ function said(planned: { root: ResolvedNode; pages: ReturnType<typeof written>["
 }
 
 /**
- * Text laid over a Layer that react-pdf doesn't draw: taller than the Layer (its first child), it's laid out 0 tall, with
- * no lines. Said where it's so, as drawn (or measured as react-pdf draws it).
+ * Text laid over a Layer that react-pdf doesn't draw whole: taller than the Layer (its first child), it's laid out in the
+ * Layer's height, so the lines that don't fit aren't there (none, where the first doesn't fit). Said where it's so, as
+ * drawn (or measured as react-pdf draws it).
  */
 function dropped(pages: DrawnDocument, placed: readonly PlacedPage[]): Diagnostic[] {
   const out: Diagnostic[] = [];
   pages.pages.forEach((page, i) => {
-    const byPath = new Map(placed[i]?.blocks.map((block) => [block.path, block]));
+    // Each node's text over a Layer: its block's, or the texts `of` it (a Button's, a ListItem's), one after another.
+    const texts = new Map<string, string>();
     const visit = (block: Block | undefined, over: boolean) => {
       if (!block) return;
-      if (block.kind === "text" && over && block.path !== undefined && runsText(block.runs, block.style)?.trim()) {
-        const at = byPath.get(block.path);
-        if (at && at.height === 0 && !at.lines?.length && !out.some((d) => d.path === block.path)) out.push({ code: "pdf/layer", severity: "warning", message: "Text laid over this Layer is taller than the Layer (its first child), so the PDF doesn't draw it: make the Layer's first child as tall, or the text shorter", path: block.path });
+      if (block.kind === "text") {
+        const path = block.path ?? block.of;
+        if (over && path !== undefined) texts.set(path, (texts.get(path) ?? "") + (runsText(block.runs, block.style) ?? ""));
       } else if (block.kind === "box" || block.kind === "link") block.children.forEach((child) => visit(child, over || block.style.position === "absolute"));
     };
     [page.header, ...page.content, page.footer].forEach((block) => visit(block, false));
+    for (const at of placed[i]?.blocks ?? []) {
+      const text = texts.get(at.path);
+      if (text === undefined || out.some((d) => d.path === at.path)) continue;
+      const drawn = characters([...(at.lines ?? []), ...(at.textLines ?? []).flat()].map((line) => line.text).join(""));
+      if (drawn < characters(text)) out.push({ code: "pdf/layer", severity: "warning", message: `Text laid over this Layer is taller than the Layer (its first child), so the PDF ${drawn ? "cuts it off" : "doesn't draw it"}: make the Layer's first child as tall, or the text shorter`, path: at.path });
+    }
   });
   return out;
 }
+
+/**
+ * How many characters of a text the PDF engine lays out wherever its lines end: all but spaces and line breaks, what
+ * isn't seen (a soft hyphen), an image's place, and what it adds (a hyphen, an ellipsis).
+ */
+const characters = (text: string): number => text.replace(/[\s\p{Cc}\p{Cf}\ufffc…-]/gu, "").length;
 
 /** The PDF: drawn once where its pages fit, and again, flowed, where they don't. */
 async function draw(element: ReactElement | Snapshot, options: PdfOptions) {

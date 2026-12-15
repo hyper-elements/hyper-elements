@@ -32,6 +32,7 @@ import {
   PageNumber,
   Text,
   prepare,
+  render,
   Rect,
   G,
   Row,
@@ -261,6 +262,47 @@ describe("renderPdf", () => {
     expect(paginated.diagnostics.map((d) => d.code)).toContain("pdf/layer");
     expect(paginated.svg![0]).toContain(">Under<");
     expect(paginated.svg![0]).not.toContain("Laid");
+  });
+
+  it("says where text laid over a Layer is cut off, the same from renderPdf(), paginate() and a paginator", async () => {
+    const paginator = await createPaginator();
+    const over = "root.children[0].children[1]";
+    // The Layer is 45px tall (three lines of 15px), and each of these needs more.
+    const cases: Array<[child: ReactElement, words: string, said: Array<[path: string, what: string]>]> = [
+      // Cut inside a paragraph: its last line that fits ends in an ellipsis.
+      [<Text>section email 2026 writes</Text>, "section email 2026…", [[over, "cuts it off"]]],
+      // Cut between two of its own lines: nothing in the PDF shows it.
+      [<Text>{"one\ntwo\nthree"}</Text>, "one", [[over, "cuts it off"]]],
+      // A text inside what's laid over it: named itself, and only the one that's cut.
+      [<Column><Text>section email 2026 writes</Text><Text>two</Text></Column>, "section email 2026… two", [[`${over}.children[0]`, "cuts it off"]]],
+      [<Column><Text>one</Text><Text style={{ fontSize: 40 }}>two</Text></Column>, "one", [[`${over}.children[1]`, "doesn't draw it"]]],
+      [<List><ListItem>{"one\ntwo\nthree"}</ListItem></List>, "• one", [[`${over}.children[0]`, "cuts it off"]]],
+      [<Button href="https://acme.test/">section email 2026 writes</Button>, "section email…", [[over, "cuts it off"]]],
+      // Each on its own fits, so each is drawn; a word broken at a soft hyphen is all there.
+      [<Column><Text>one</Text><Text>two</Text><Text>three</Text></Column>, "one two three", []],
+      [<Text style={{ fontSize: 10 }}>{"section-wide inter\u00adnation\u00adal\u00adiza\u00adtion"}</Text>, "section-wide internationaliza- tion", []],
+    ];
+    for (const [child, words, said] of cases) {
+      const design = (
+        <Document>
+          <Layer style={{ width: 140 }}>
+            <Text style={{ fontSize: 10 }}>{"A\nB\nC"}</Text>
+            {child}
+          </Layer>
+        </Document>
+      );
+      const { pdf, plan, diagnostics } = await renderPdf(design);
+      expect((await read(pdf)).pages[0].words).toBe(`A B C ${words}`);
+      const measured = paginator.paginate(design, { svg: true });
+      for (const found of [diagnostics, (await paginate(design)).diagnostics, measured.diagnostics]) {
+        expect(found.filter((d) => d.code === "pdf/layer").map((d) => [d.path, d.message]), words).toEqual(
+          said.map(([path, what]) => [path, `Text laid over this Layer is taller than the Layer (its first child), so the PDF ${what}: make the Layer's first child as tall, or the text shorter`])
+        );
+      }
+      // The paginator's page in SVG has the words the PDF has, and the print HTML from the plan all of them.
+      expect(measured.svg![0]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe(`A B C ${words}`);
+      if (words.startsWith("section email")) expect((await render(design, { plan })).html).toContain("writes");
+    }
   });
 
   it("draws an Image with no width given or known as wide as its file, no wider than its parent, as the print HTML does", async () => {

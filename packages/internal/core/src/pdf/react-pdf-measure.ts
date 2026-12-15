@@ -229,8 +229,8 @@ const srcId = (src: string | undefined): number => {
 };
 /** What of a fragment's attributes lays it out or draws it (what's kept of its lines is drawn from too), in a fixed order. */
 const LAYOUT = ["fontSize", "lineHeight", "direction", "verticalAlign", "characterSpacing", "link", "align", "color", "backgroundColor", "underline", "strike"] as const;
-const keyOf = (fragments: Fragment[], width: number): string => {
-  let key = String(width);
+const keyOf = (fragments: Fragment[], width: number, height: number): string => {
+  let key = height === Infinity ? String(width) : `${width}x${height}`;
   for (const fragment of fragments) {
     const attributes = fragment.attributes as Record<string, unknown>;
     const attachment = attributes.attachment as { width: number; height: number; src?: string } | undefined;
@@ -249,6 +249,11 @@ class Measurer {
    * to spare (its measureImage's page area, before an image's own margins).
    */
   area = Infinity;
+  /**
+   * The room down the page each text is laid out in. No limit, but where what's laid over a Layer is taller than it: the
+   * Layer's height, as react-pdf has it (the lines that fit, a paragraph cut short ending in "…").
+   */
+  private within = Infinity;
 
   constructor(
     readonly styled: (style: Style) => Style,
@@ -318,14 +323,17 @@ class Measurer {
     return out;
   }
 
-  /** A block of text's lines at `width`: each line's box and characters, as react-pdf lays them out (or as it laid them out before). */
-  lines(block: Extract<Block, { kind: "text" }>, width: number): Laid[] {
+  /**
+   * A block of text's lines at `width`: each line's box and characters, as react-pdf lays them out (or as it laid them out
+   * before). `height`, the room it has for them: those past it aren't laid out.
+   */
+  lines(block: Extract<Block, { kind: "text" }>, width: number, height = Infinity): Laid[] {
     const fragments = this.fragments(block.runs, block.style);
     if (!fragments.length) return [];
-    const key = this.cache && keyOf(fragments, width);
+    const key = this.cache && keyOf(fragments, width, height);
     const cached = key === undefined ? undefined : this.cache!.get(key);
     if (cached) return cached;
-    const paragraphs = this.kit.engine(this.kit.fromFragments(fragments), { x: 0, y: 0, width, height: Infinity }, OPTIONS);
+    const paragraphs = this.kit.engine(this.kit.fromFragments(fragments), { x: 0, y: 0, width, height }, OPTIONS);
     const lines = paragraphs.flat() as unknown as Array<
       LaidOutLine & {
         box: { x: number; y: number; width: number; height: number };
@@ -335,6 +343,9 @@ class Measurer {
         runs: Array<{ glyphs?: Array<{ advanceWidth?: number }>; attributes?: Record<string, unknown> }>;
       }
     >;
+    // Cut short, it ends in an ellipsis, which textkit writes as a standard PDF font's own code for it.
+    const last = height === Infinity ? undefined : lines[lines.length - 1];
+    if (last) last.string = last.string.replace(/\u0085$/, "…");
     const laid = lines.map((line) => ({
       x: line.box.x,
       y: line.box.y,
@@ -383,7 +394,14 @@ class Measurer {
         // to shrink to, where it was (its lines kept from then, and moved back by what aligning them in it moved them:
         // measureText's alignOffset), else its own.
         const offered = this.offered.get(block);
-        const laid = this.lines({ ...block, style }, Math.fround(offered ?? inner));
+        const whole = this.lines({ ...block, style }, Math.fround(offered ?? inner));
+        const content = whole.reduce((sum, line) => sum + line.height, 0);
+        // In a Layer it's laid over, its room down it, which react-pdf takes as no limit where there's none.
+        const room = this.within - frame.top - frame.bottom;
+        // As tall as its room, within 32-bit rounding: which way it goes isn't followed here.
+        if (Math.abs(content - room) <= 0.05) this.refuse(block.path ?? block.of);
+        const cut = room > 0 && content > room;
+        const laid = cut ? this.lines({ ...block, style }, Math.fround(offered ?? inner), room) : whole;
         const widest = widestOf(laid);
         const alignOffset = offered === undefined ? 0 : (offered - widest) * (style.textAlign === "center" ? 0.5 : style.textAlign === "right" ? 1 : 0);
         const first = laid[0]?.y ?? 0;
@@ -393,13 +411,14 @@ class Measurer {
         // Where a caret goes with no character to go by: in an empty block of text, or after the line break it ends in
         // (textkit lays out no line after it). A line of its style with nothing in it (a zero-width space), taking no room.
         const text = runsText(block.runs, style);
-        if (text !== undefined && (!laid.length || text.endsWith("\n"))) {
+        if (text !== undefined && !cut && (!laid.length || text.endsWith("\n"))) {
           const blank = this.lines({ ...block, style, runs: ["\u200b"] }, Math.fround(inner))[0];
           const last = boxes[boxes.length - 1];
           if (blank) boxes.push({ text: "", x: x + number(style.paddingLeft) + blank.x, top: last ? last.top + last.height : y + number(style.paddingTop), height: blank.height, ascent: blank.ascent, blank: true });
         }
-        const content = laid.reduce((sum, line) => sum + line.height, 0);
-        height = set(style.height) ?? tall ?? content + frame.top + frame.bottom;
+        height = set(style.height) ?? tall ?? laid.reduce((sum, line) => sum + line.height, 0) + frame.top + frame.bottom;
+        // None of it drawn: no lines, as react-pdf.tsx reads it back.
+        if (cut && !laid.length) lines = boxes = undefined;
         break;
       }
       case "image": {
@@ -432,7 +451,10 @@ class Measurer {
       case "link": {
         // What it holds is laid out whatever its height: a set height is its box's, not what's in it.
         const fixed = set(style.height) ?? tall;
+        const within = this.within;
+        this.within -= frame.top + frame.bottom;
         const content = this.children(block, x + frame.left, y + frame.top, inner, fixed === undefined ? undefined : fixed - frame.top - frame.bottom, inheritedOf(style));
+        this.within = within;
         height = fixed ?? content + frame.top + frame.bottom;
         break;
       }
@@ -514,39 +536,42 @@ class Measurer {
     const inside = over(inherited, inheritedOf(layer.style));
     const style = layer.style;
     const from = this.frames.length;
-    let at = y;
-    for (const child of layer.children) {
-      const childStyle = "style" in child ? child.style : {};
-      const align = childStyle.alignSelf ?? style.alignItems ?? "stretch";
-      const own = widthOf(childStyle, width) ?? (align === "stretch" ? width : Math.min(width, this.intrinsic(child, width)));
-      const across = align === "center" ? (width - own) / 2 : align === "flex-end" ? width - own : 0;
-      at += this.block(child, x + across, at, own, true, inside);
-    }
+    // Its blocks, each text laid out in `within`: how tall they are together.
+    const lay = (within: number): number => {
+      const outer = this.within;
+      this.within = within;
+      let at = y;
+      for (const child of layer.children) {
+        const childStyle = "style" in child ? child.style : {};
+        const align = childStyle.alignSelf ?? style.alignItems ?? "stretch";
+        const own = widthOf(childStyle, width) ?? (align === "stretch" ? width : Math.min(width, this.intrinsic(child, width)));
+        const across = align === "center" ? (width - own) / 2 : align === "flex-end" ? width - own : 0;
+        at += this.block(child, x + across, at, own, true, inside);
+      }
+      this.within = outer;
+      return at - y;
+    };
+    let used = lay(Infinity);
     // Text laid over a Layer that wraps: react-pdf lays an absolute box's text out at a width of its own (wider, where
     // the Layer is in a Row's column), and keeps its lines, which this doesn't follow. A line on its own is the same at
     // any width.
     const laid = this.frames.slice(from);
     const said = laid.find((placed) => placed.path !== undefined)?.path;
     if (laid.some((placed) => placed.block.kind === "text" && (placed.lines?.length ?? 0) > 1)) this.refuse(said);
-    const used = at - y;
     // As tall as the Layer, within its 32-bit rounding: react-pdf lays its text out again in its box's height, and a
     // line a hair taller than that isn't drawn. Which way it goes isn't followed here.
     if (Math.abs(used - height) <= 0.05 && laid.some((placed) => placed.block.kind === "text")) this.refuse(said);
-    // Taller than the Layer: react-pdf lays its text out again in its box, too short for it, and draws none of it (0
-    // tall, no lines). What else is in it (an image) isn't followed.
+    // Taller than the Layer: react-pdf lays each text in it out in the Layer's height, so the lines that don't fit aren't
+    // drawn (none is, where the first doesn't). What else is in it (an image), and how texts that each fit are squeezed
+    // together, isn't followed.
     if (used > height + 0.05) {
       if (laid.some((placed) => placed.block.kind === "image" || placed.block.kind === "drawing")) this.refuse(said);
-      for (const placed of this.frames.slice(from)) {
-        if (placed.block.kind === "text") {
-          placed.height = 0;
-          delete placed.lines;
-          delete placed.boxes;
-        }
-      }
-      this.frames.push({ block: layer, style: over(inherited, style), ...(layer.path !== undefined ? { path: layer.path } : {}), x, y, width, height });
-      return;
+      this.frames.length = from;
+      used = lay(height);
+      if (used > height + 0.05) this.refuse(said);
     }
-    const down = style.justifyContent === "center" ? (height - used) / 2 : style.justifyContent === "flex-end" ? height - used : 0;
+    const free = Math.max(0, height - used);
+    const down = style.justifyContent === "center" ? free / 2 : style.justifyContent === "flex-end" ? free : 0;
     if (down) this.shift(from, this.frames.length, down);
     // The layer itself, over all of the Layer (a block after the blocks inside it): what's drawn from it starts here.
     this.frames.push({ block: layer, style: over(inherited, style), ...(layer.path !== undefined ? { path: layer.path } : {}), x, y, width, height });
@@ -556,6 +581,7 @@ class Measurer {
   again(from: number, to: number, lay: (measurer: Measurer) => void): void {
     const measurer = new Measurer(this.styled, this.kit, this.cache, this.offered, this.guesses);
     measurer.area = this.area;
+    measurer.within = this.within;
     lay(measurer);
     this.frames.splice(from, to - from, ...measurer.frames);
   }
