@@ -796,6 +796,34 @@ describe("a link drawn as a button, alone in its paragraph", () => {
     ]);
   });
 
+  it("isn't one where the link shows no words: an Html block of its markup, its URL not in the plain text", async () => {
+    const unread = "has what a Text doesn't hold (display: inline-block, padding: 12px 24px, border-radius: 4px)";
+    // No runs in it (its own text isn't shown), spaces only, and a line break only.
+    for (const children of [[], [words("")], [words(" \u00a0\u200b")], [{ type: "linebreak", version: 1 }]]) {
+      const empty = { ...link(BUTTON), text: "Details", children };
+      const alone = tool(paragraph([empty]));
+      const among = tool(paragraph([words("Before")]), paragraph([empty]), paragraph([words("After")]));
+      for (const [design, text, report] of [
+        [alone, "", `rows[0].columns[0].contents[0]: its text ${unread}: it's an Html block of its markup`],
+        [among, "Before After", `rows[0].columns[0].contents[0]: its text's 2nd block, a paragraph, ${unread}: that block is an Html block of its markup`],
+      ] as const) {
+        const opened = fromDesign(design);
+        expect(opened.report).toEqual([report]);
+        const saved = toDesign(opened.element);
+        expect(saved.report).toEqual([]);
+        for (const element of [opened.element, fromDesign(saved.design).element]) {
+          const written = await render(element as ReactElement);
+          expect(written.text.replace(/[\s\u200b]+/g, " ").trim()).toBe(text);
+          // Its link is still in the HTML, drawn as it was.
+          expect(written.html).toMatch(/<a style="display: inline-block; padding: 12px 24px;[^"]*" href="https:\/\/shop\.test\/"/);
+        }
+      }
+    }
+    // A merge tag is words.
+    const tagged = read(tool(paragraph([{ ...link(BUTTON), children: [words("{{cta}}")] }])));
+    expect(tagged.root.children[0]).toMatchObject({ type: "Button", children: [{ type: "MergeTag", props: { name: "cta" } }] });
+  });
+
   it("isn't one where the link draws no box, or its paragraph holds what isn't its link's", () => {
     // A link in a color of its own only: a Link in a Text, as before.
     expect(read(tool(paragraph([link("color: #ff0000")]))).root.children[0]).toMatchObject({ type: "Text", children: [{ type: "Link" }] });

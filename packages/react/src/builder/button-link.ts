@@ -30,6 +30,9 @@ function firstColor(gradient: string): string | undefined {
   return undefined;
 }
 
+/** Whether a link shows words: text that isn't only spaces (a non-breaking or a zero-width one too), or a merge tag. */
+const labelled = (node: Node): boolean => (node.children ?? []).some((run) => (typeof run === "string" ? /[^\s\u200B-\u200D\u2060]/.test(run) : run.type === "MergeTag" || labelled(run)));
+
 export interface ButtonLink {
   node: Node;
   /** The link's style a Button doesn't hold, as CSS. */
@@ -47,6 +50,8 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   const link = runs[0];
   if (!part.block || part.node.type === "List" || runs.length !== 1 || typeof link === "string" || link.type !== "Link") return undefined;
   if ((link.children ?? []).some((run) => typeof run !== "string" && !BUTTON_RUNS.has(run.type))) return undefined;
+  // One with no words draws an empty box: a Button of it would be no more, and its URL alone in the plain text.
+  if (!labelled(link)) return undefined;
   const tag = /<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(part.block.html);
   const css = tag ? decode(styleOf(tag[1]), []) : "";
   const own = Object.entries(declarations(css));
