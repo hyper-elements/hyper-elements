@@ -175,11 +175,11 @@ export function readTable(values: Values, context: Context): Node[] {
     if (keptTag(read.html)?.startsWith(LONG_TAG)) context.say(`a table cell's text has ${LONG_TAG}: it's written as its text, escaped`, "builder/written-otherwise");
     const children: NonNullable<Node["children"]> = [];
     // Its paragraphs, lists and headings are blocks, stacked with its gap, each in its own alignment, size and direction:
-    // where toDesign() wrote them (its gap, a hidden property), where one is a list or a heading, and where its
-    // paragraphs differ (spacing, indent, alignment, size or direction). Paragraphs that don't are lines of its words,
-    // as it reads in the builder.
+    // where toDesign() wrote them (its gap, a hidden property), where one is a list or a heading or has a background of
+    // its own, and where its paragraphs differ (spacing, indent, alignment, size, color or direction). Paragraphs that
+    // don't are lines of its words, as it reads in the builder, their size, color and alignment the cell's.
     const differs = (piece: (typeof parts)[number], i: number) => piece.margin.top || piece.margin.bottom || piece.indent || (i > 0 && (!same(piece.node.style ?? {}, parts[0].node.style ?? {}) || piece.node.props?.dir !== parts[0].node.props?.dir));
-    const stacked = parts.length > 0 && (writtenGap !== undefined || parts.some((piece) => piece.node.type !== "Text") || (parts.length > 1 && parts.some(differs)));
+    const stacked = parts.length > 0 && (writtenGap !== undefined || parts.some((piece) => piece.node.type !== "Text" || piece.node.style?.backgroundColor !== undefined) || (parts.length > 1 && parts.some(differs)));
     const first = stacked ? {} : (parts[0]?.node.style ?? {});
     let dir = stacked ? undefined : (parts[0]?.node.props?.dir as string | undefined);
     let gap: number | undefined;
@@ -230,7 +230,7 @@ export function readTable(values: Values, context: Context): Node[] {
       : lineOf({ type: "TableCell", children }, drawn, size);
     const style = defined({
       fontSize: unless(size, part.text.fontSize),
-      color: unless(textColor(cell.color), part.text.color),
+      color: unless((first.color as string | undefined) ?? textColor(cell.color), part.text.color),
       textAlign: unless((first.textAlign as string | undefined) ?? str(cell.textAlign), part.text.textAlign),
       gap,
       // Its line height where it isn't its row's (a multiple and px each as they're given).

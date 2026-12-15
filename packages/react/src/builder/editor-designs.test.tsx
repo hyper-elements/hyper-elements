@@ -1507,6 +1507,41 @@ describe("a table cell's paragraphs, lists and headings, as blocks", () => {
     ]);
   });
 
+  it("its paragraphs' color is the cell's where they share one, and each one's own where they don't; a background is its paragraph's", async () => {
+    const [red, green, blue, black, yellow] = ["#ff0000", "#00ff00", "#0000ff", "#000000", "#ffff00"];
+    const p = (text: string, style = "") => `<p style="${style}">${text}</p>`;
+    /** Each word of the design's table rendered, with its color and what's behind it: as read, and saved and reopened. */
+    const shown = async (text: string | undefined, values: Record<string, unknown> = {}) => {
+      const tool = toolOf("table");
+      tool.values.table.rows = [{ ...tool.values.table.rows[0], cells: [{ ...tool.values.table.rows[0].cells[0], textJson: undefined, text, ...values }] }];
+      const opened = fromDesign(holding(tool));
+      expect(opened.report).toEqual([]);
+      const saved = toDesign(opened.element);
+      expect(saved.report).toEqual([]);
+      const [first, again] = await Promise.all([opened, fromDesign(saved.design)].map(async ({ element }) => {
+        const { html, text: plain } = await render(element as ReactElement);
+        const { window } = new JSDOM(html);
+        const own = (at: Element | null, name: string): string => (at ? (at as HTMLElement).style.getPropertyValue(name) || own(at.parentElement, name) : "");
+        const texts = [...window.document.querySelectorAll("td, td *")].flatMap((at) => [...at.childNodes].filter((node) => node.nodeType === 3 && node.textContent!.trim()).map((node) => [node.textContent!.trim(), own(at, "color"), (at.closest("[style*='background-color']") as HTMLElement | null)?.style.backgroundColor ?? ""]));
+        return { texts, plain };
+      }));
+      expect(again).toEqual(first);
+      return first.texts;
+    };
+    const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;
+    expect(await shown(p("A", `color:${red}`))).toEqual([["A", rgb(red), ""]]);
+    expect(await shown(p("A", `color:${red}`) + p("B", `color:${red}`))).toEqual([["A", rgb(red), ""], ["B", rgb(red), ""]]);
+    // Over the cell's own color, and the part's own over the cell's.
+    expect(await shown(p("A", `color:${red}`), { color: blue })).toEqual([["A", rgb(red), ""]]);
+    expect(await shown(p("A", `color:${black}`), { color: blue })).toEqual([["A", rgb(black), ""]]);
+    expect(await shown(p("A", `color:${red}`) + p("B", `color:${green}`) + p("C"), { color: blue })).toEqual([["A", rgb(red), ""], ["B", rgb(green), ""], ["C", rgb(blue), ""]]);
+    // As its rich text.
+    expect(await shown(undefined, { textJson: json({ ...P([T("A")]), style: `color: ${red}` }) })).toEqual([["A", rgb(red), ""]]);
+    // A background, behind its paragraph only: the paragraph is a Text of its own.
+    expect(await shown(p("A", `background-color:${yellow}`))).toEqual([["A", rgb(black), rgb(yellow)]]);
+    expect(await shown(p("A", `background-color:${yellow};color:${red}`) + p("B", `background-color:${yellow};color:${red}`))).toEqual([["A", rgb(red), rgb(yellow)], ["B", rgb(red), rgb(yellow)]]);
+  });
+
   it("writes a cell's blocks as the builder's paragraphs, headings and lists, and reads them back as they were", async () => {
     const design = (
       <Document margin={96}>
