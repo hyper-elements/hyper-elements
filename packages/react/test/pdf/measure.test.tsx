@@ -458,7 +458,7 @@ it("measures Documents made at random as react-pdf draws them, or doesn't measur
   expect(flowed).toBeGreaterThan(seeds / 4);
 }, 30_000 + seeds * 40);
 
-it("doesn't measure what it doesn't follow: text laid over a Layer that wraps, padding wider than its box", async () => {
+it("doesn't measure what it doesn't follow: text laid over a Layer that wraps, or cut in one that aligns it, padding wider than its box", async () => {
   const written = (design: ReactElement) => writeDocument(prepare(design).root!, { families: new Set(), fonts: [], image: (src: string) => src, date: new Date(0) });
   const wraps = (
     <Document>
@@ -477,7 +477,16 @@ it("doesn't measure what it doesn't follow: text laid over a Layer that wraps, p
       </Row>
     </Document>
   );
-  for (const design of [wraps, narrow]) expect(await reactPdfLayout(written(design))).toBeUndefined();
+  // Too tall for its Layer, its line isn't drawn, so react-pdf has nothing to make it as wide as.
+  const cut = (
+    <Document>
+      <Layer style={{ justifyItems: "center" }}>
+        <Text>{para(1)}</Text>
+        <Text style={{ fontSize: 60 }}>Draft</Text>
+      </Layer>
+    </Document>
+  );
+  for (const design of [wraps, narrow, cut]) expect(await reactPdfLayout(written(design))).toBeUndefined();
   // A line laid over a Layer on its own is measured.
   const line = (
     <Document>

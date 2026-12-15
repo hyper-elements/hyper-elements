@@ -562,13 +562,13 @@ class Measurer {
     // line a hair taller than that isn't drawn. Which way it goes isn't followed here.
     if (Math.abs(used - height) <= 0.05 && laid.some((placed) => placed.block.kind === "text")) this.refuse(said);
     // Taller than the Layer: react-pdf lays each text in it out in the Layer's height, so the lines that don't fit aren't
-    // drawn (none is, where the first doesn't). What else is in it (an image), and how texts that each fit are squeezed
-    // together, isn't followed.
+    // drawn (none is, where the first doesn't). What else is in it (an image), how texts that each fit are squeezed
+    // together, and how wide the lines left make a block that's as wide as what it holds, isn't followed.
     if (used > height + 0.05) {
       if (laid.some((placed) => placed.block.kind === "image" || placed.block.kind === "drawing")) this.refuse(said);
       this.frames.length = from;
       used = lay(height);
-      if (used > height + 0.05) this.refuse(said);
+      if (used > height + 0.05 || (style.alignItems ?? "stretch") !== "stretch") this.refuse(said);
     }
     const free = Math.max(0, height - used);
     const down = style.justifyContent === "center" ? free / 2 : style.justifyContent === "flex-end" ? free : 0;
