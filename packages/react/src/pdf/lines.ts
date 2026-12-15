@@ -3,7 +3,7 @@
  * caret goes between its characters (DocumentLine). Made from where the measurer (or the PDF engine) drew each line and
  * each of its characters (core's carets.ts), and from the node's text as the page model holds it.
  */
-import { lineEnds, runsText, type Block, type DrawnDocument, type PlacedBlock, type PlacedLine, type Run } from "@hyper-elements/core/pdf";
+import { drawnOffsets, lineEnds, runsText, type Block, type DrawnDocument, type PlacedBlock, type PlacedLine, type Run } from "@hyper-elements/core/pdf";
 import type { PlannedPart } from "@hyper-elements/core";
 
 /** A run of a line's characters written one way, side by side: where a caret goes between them. */
@@ -42,9 +42,14 @@ const px = (points: number) => Math.round((points / 0.75) * 100) / 100;
 
 /**
  * A node's text on a page (from 0), or undefined; `whole`, where it's all on that page (not a part of it that goes on).
- * `at`: where an offset in its text as measured (a plan's) is in it, where they differ (its page numbers).
+ * `at`: where an offset in its text as measured (a plan's) is in it, where they differ (its page numbers, or a transform
+ * that draws it longer: an uppercase "Straße").
  */
-export type NodeTexts = (path: string, page: number, whole?: boolean) => { text: string; at?: (offset: number) => number } | undefined;
+export type NodeTexts = (path: string, page: number, whole?: boolean) => NodeText | undefined;
+interface NodeText {
+  text: string;
+  at?: (offset: number) => number;
+}
 
 /**
  * A text's runs with the numbers a page draws in it (`page`: its number, of how many), and where each offset of its
@@ -99,20 +104,20 @@ function renumbered(runs: Run[], page: { number: number; total: number }): { run
  */
 export function nodeTexts(written: DrawnDocument, drawn: DrawnDocument = written): NodeTexts {
   /** The texts in some blocks of a page, by their nodes' paths. */
-  const textsIn = (blocks: Array<Block | undefined>): Map<string, string> => {
-    const out = new Map<string, string>();
+  const textsIn = (blocks: Array<Block | undefined>): Map<string, NodeText> => {
+    const out = new Map<string, NodeText>();
     const visit = (block: Block | undefined) => {
       if (!block) return;
       if (block.kind === "text") {
         const path = block.path ?? block.of;
-        const text = runsText(block.runs, block.style);
-        if (path !== undefined && text !== undefined) out.set(path, out.has(path) ? `${out.get(path)}\n${text}` : text);
+        const own = drawnOffsets(block.runs, block.style);
+        if (path !== undefined && own) out.set(path, out.has(path) ? { text: `${out.get(path)!.text}\n${own.text}` } : own);
       } else if (block.kind === "box" || block.kind === "link") block.children.forEach(visit);
     };
     blocks.forEach(visit);
     return out;
   };
-  const content = new Map<string, string>();
+  const content = new Map<string, NodeText>();
   for (const page of written.pages) for (const [path, text] of textsIn(page.content)) if (!content.has(path)) content.set(path, text);
   // Each block of text as written, by its path: a part of it on a page, with that page's numbers.
   const blocks = new Map<string, Extract<Block, { kind: "text" }>>();
@@ -125,13 +130,12 @@ export function nodeTexts(written: DrawnDocument, drawn: DrawnDocument = written
   const whole = drawn.pages.map((page) => textsIn(page.content));
   return (path, page, all) => {
     const own = around[page]?.get(path) ?? (all ? whole[page]?.get(path) : undefined);
-    if (own !== undefined) return { text: own };
+    if (own) return own;
     const block = blocks.get(path);
     const numbered = block && renumbered(block.runs, { number: page + 1, total: drawn.pages.length });
-    const text = numbered && runsText(numbered.runs, block.style);
-    if (numbered && text !== undefined) return { text, at: numbered.at };
-    const written = content.get(path);
-    return written === undefined ? undefined : { text: written };
+    const text = numbered && drawnOffsets(numbered.runs, block.style);
+    if (!numbered || !text) return content.get(path);
+    return { text: text.text, at: (offset) => (text.at ?? ((same) => same))(numbered.at(offset)) };
   };
 }
 
@@ -154,8 +158,7 @@ function inside(text: string, i: number): boolean {
 
 /**
  * A node's lines as drawn (`boxes`), each one's characters in its text: a part drawn line by line by its plan's
- * lines (`at`: where their offsets are in its text), else matched to its text. Undefined where they can't be matched
- * (a transform that changes its text's length).
+ * lines (`at`: where their offsets are in its text), else matched to its text. Undefined where they can't be matched.
  */
 export function documentLines(text: string, block: PlacedBlock, part: PlannedPart | undefined, at: (offset: number) => number = (offset) => offset): DocumentLine[] | undefined {
   const all = block.boxes ?? [];

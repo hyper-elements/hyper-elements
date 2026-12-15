@@ -31,7 +31,7 @@ export interface MeasuredBlock {
   y: number;
   width: number;
   height: number;
-  /** A block of text's lines, where they match its text (a transform that changes its length leaves them out). */
+  /** A block of text's lines, where they match its text. */
   lines?: MeasuredLine[];
 }
 

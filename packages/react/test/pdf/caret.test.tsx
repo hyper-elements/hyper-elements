@@ -461,6 +461,48 @@ describe("a paginator's layout with its lines", () => {
     expect(rows).toEqual(Array.from({ length: 14 }, (_, i) => `Row ${i + 1} on ${i < parts[0].lineBoxes.length ? 1 : 2} end`));
   });
 
+  it("puts a caret in a text a transform draws longer, its text as drawn: an uppercase \"Straße\" before an amount", async () => {
+    const design = (more: number) => (
+      <Document>
+        <Text>
+          <Span style={{ textTransform: "uppercase" }}>Straße</Span>
+          <LineBreak />
+          100 EUR due
+          {Array.from({ length: more }, (_, i) => [<LineBreak key={i} />, `Line ${i + 1}`])}
+        </Text>
+        <Text>Next</Text>
+      </Document>
+    );
+    const layout = await laidOut(design(0));
+    const [node, next] = lined(layout);
+    expect(node.text).toBe("STRASSE\n100 EUR due");
+    expect(node.lineBoxes.map((line) => node.text.slice(line.start, line.end))).toEqual(["STRASSE", "100 EUR due"]);
+    // Clicked on the amount: in it, not in the Text after it.
+    expect(next.text).toBe("Next");
+    expect(caretAt(layout, { page: 1, x: 55, y: 78 })).toMatchObject({ path: node.path, offset: 9 });
+    const [, amount] = node.lineBoxes;
+    expect(caretBox(layout, { path: node.path, offset: 8 })).toEqual({ page: 1, x: amount.x, y: amount.y, height: amount.height });
+    // Going on to a second page: each part's lines in the text as drawn, which is a character longer than as written.
+    const parts = lined(await laidOut(design(47))).slice(0, 2);
+    expect(parts.map((part) => part.page)).toEqual([1, 2]);
+    const lines = ["STRASSE", "100 EUR due", ...Array.from({ length: 47 }, (_, i) => `Line ${i + 1}`)];
+    for (const part of parts) {
+      expect(part.text).toBe(lines.join("\n"));
+      expect(part.chars).toEqual({ start: part.lineBoxes[0].start, end: part.lineBoxes[part.lineBoxes.length - 1].end });
+    }
+    expect(parts.flatMap((part) => part.lineBoxes.map((line) => part.text.slice(line.start, line.end)))).toEqual(lines);
+    // After a line break it ends in, too.
+    const broken = await laidOut(
+      <Document>
+        <Text style={{ textTransform: "uppercase" }}>
+          Straße
+          <LineBreak />
+        </Text>
+      </Document>
+    );
+    expect(caretBox(broken, { path: "root.children[0]", offset: 8 })).toMatchObject({ page: 1, y: 72 });
+  });
+
   it("lays out and draws the pages a view asks for only, each as it is in the whole layout, and says which pages changed", async () => {
     const report = (typed: string) => (
       <Document>

@@ -88,13 +88,23 @@ export function drawnText(runs: Run[], style: Style): { text: string; source: nu
   return { text: out.text.join(""), source: out.source };
 }
 
+/** The runs' text, transformed as drawn (drawnText()): undefined where that can't be told. */
+export const runsText = (runs: Run[], style: Style): string | undefined => drawnText(runs, style)?.text;
+
 /**
- * The runs' text, transformed as drawn: undefined where a transform changes its length (any run's, a span's own
- * transform too), so an offset in it isn't one in the runs.
+ * The runs' text, transformed as drawn, and, where a transform changes its length (any run's, a span's own too), where
+ * an offset in their own text (a plan's) is in it: undefined where they're the same.
  */
-export function runsText(runs: Run[], style: Style): string | undefined {
+export function drawnOffsets(runs: Run[], style: Style): { text: string; at?: (offset: number) => number } | undefined {
   const drawn = drawnText(runs, style);
-  return drawn && drawn.text.length === plainText(runs).length ? drawn.text : undefined;
+  const length = drawn?.source[drawn.source.length - 1];
+  if (!drawn || drawn.text.length === length) return drawn && { text: drawn.text };
+  const places: number[] = [];
+  drawn.source.forEach((offset, i) => {
+    if (offset >= 0) places[offset] = i;
+  });
+  // An offset inside a character (between a UTF-16 pair transformed together): that character's.
+  return { text: drawn.text, at: (offset) => places[offset] ?? places[offset - 1] ?? offset };
 }
 
 /**

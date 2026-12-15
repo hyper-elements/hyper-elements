@@ -16,6 +16,6 @@ export { agrees as textkitAgrees, createLayout, LineCache, reactPdfLayout, type 
 export { base64, fingerprint, sha256 } from "./bytes";
 export { flowDocument, planPages, thumbnailOf, writeDocument, type WriteContext } from "./write";
 export { blocksOf, measure } from "./measure";
-export { lineEnds, runsText } from "./runs";
+export { drawnOffsets, lineEnds, runsText } from "./runs";
 export type { LineEdges } from "./carets";
 export { drawPage, type Drawn, type DrawnSide, type DrawnWord } from "./drawing";

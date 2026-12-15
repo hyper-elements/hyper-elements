@@ -5,7 +5,7 @@
 import type { PlannedLine } from "../src/plan";
 import type { Block, Run } from "../src/pdf/model";
 import { Painter } from "../src/pdf/paint";
-import { lineEnds, runsLineEnds, runsText, splitRuns } from "../src/pdf/runs";
+import { drawnOffsets, lineEnds, runsLineEnds, runsText, splitRuns } from "../src/pdf/runs";
 
 describe("a block of text's lines, matched to its text", () => {
   it("ends each where its characters end, a line break between two lines in neither", () => {
@@ -37,15 +37,25 @@ describe("a block of text's runs", () => {
     expect(runsText(["a", { kind: "image", src: "data:image/png;base64,", style: {} }, "b"], {})).toBe("a￼b");
   });
 
-  it("are transformed as drawn, and can't be matched where a transform changes the text's length", () => {
+  it("are transformed as drawn, longer than they're written where a transform makes them so", () => {
     expect(runsText(["Straße"], { textTransform: "lowercase" })).toBe("straße");
-    expect(runsText(["Straße"], { textTransform: "uppercase" })).toBeUndefined();
+    expect(runsText(["Straße"], { textTransform: "uppercase" })).toBe("STRASSE");
   });
 
-  it("can't be matched where a span's own transform changes its length: its text as written is shorter", () => {
-    const runs: Run[] = [{ kind: "span", style: { textTransform: "uppercase" }, runs: ["Straße"] }, "\n100 EUR due"];
-    expect(runsText(runs, {})).toBeUndefined();
-    expect(runsText([{ kind: "span", style: { textTransform: "uppercase" }, runs: ["Strasse"] }, "\n100"], {})).toBe("STRASSE\n100");
+  it("say where an offset in their own text is in it as drawn, where a transform changes its length", () => {
+    const runs: Run[] = [{ kind: "span", style: { textTransform: "uppercase" }, runs: ["Straße 𐐨"] }, "\n100 EUR due"];
+    const { text, at } = drawnOffsets(runs, {})!;
+    expect(text).toBe("STRASSE 𐐀\n100 EUR due");
+    // Up to "ß" the same, a character on after it; inside a pair of UTF-16 units, before it; at the end, the end.
+    expect([0, 4, 5, 6, 7, 8, 9, 10, 21].map(at!)).toEqual([0, 4, 6, 7, 8, 8, 10, 11, 22]);
+    expect(drawnOffsets([{ kind: "span", style: { textTransform: "uppercase" }, runs: ["Strasse"] }, "\n100"], {})).toEqual({ text: "STRASSE\n100" });
+  });
+
+  it("are read however long a run a transform changes is: its characters aren't a call's arguments", () => {
+    const long = "a".repeat(130000);
+    const { text, at } = drawnOffsets([`Straße ${long}`], { textTransform: "uppercase" })!;
+    expect(text).toBe(`STRASSE ${long.toUpperCase()}`);
+    expect(at!(130007)).toBe(130008);
   });
 
   it("have their lines' ends, matched as drawn, taken back to their own text, where they're cut", () => {
