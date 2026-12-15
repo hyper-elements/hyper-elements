@@ -132,6 +132,13 @@ describe("toDesign", () => {
       ]);
     });
 
+    it("are refused where assets.url gives an address render() refuses, each at its place", () => {
+      for (const bad of ["https:/cdn.example.com/a.png", "http:cdn.example.com/a.png", "mailto:art@example.com"]) {
+        const convert = () => toDesign(launch, { assets: { url: () => bad } });
+        for (const at of ["root.children[1].children[0]", "root.children[2]"]) expect(convert, bad).toThrow(`${at}: assets.url gave ${JSON.stringify(bad)}`);
+      }
+    });
+
     it("in a block drawn as HTML link where assets.url says for the template's picture there", async () => {
       // Its text's language is the Email's, which the block drawn on its own doesn't have: drawn there, it's another
       // picture (another hash), but it links the template's.

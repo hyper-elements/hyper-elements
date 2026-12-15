@@ -617,6 +617,33 @@ describe("a picture linked where a host says (assets.url)", () => {
     expect(document.querySelectorAll("script").length).toBe(0);
   });
 
+  it("refuses an http or https address without // after its scheme: a browser reads it on the page's own host, or on the one it names, by the page's scheme", () => {
+    const on = (page: string, src: string) => new URL(src, page).hostname;
+    for (const scheme of ["https", "http", "HTTPS", "Http"]) {
+      for (const bad of [
+        `${scheme}:/cdn.example.com/a.png`,
+        `${scheme}:cdn.example.com/a.png`,
+        `  ${scheme}:/cdn.example.com/a.png`,
+        // What a browser drops before it reads an address: control characters in front, and tabs and line breaks anywhere.
+        `\u0001 ${scheme}:/cdn.example.com/a.png`,
+        `${scheme.slice(0, 2)}\n${scheme.slice(2)}:\t/cdn.example.com/a.png`,
+      ]) {
+        expect([on("https://editor.example.com/", bad), on("http://editor.example.com/", bad)].sort(), bad).toEqual(["cdn.example.com", "editor.example.com"]);
+        const error = thrown(() => renderTemplate(email([{ type: "Text", children: ["x"] }, card()]), { assets: { url: () => bad } }));
+        expect(error.diagnostics.map((d) => [d.code, d.path]), bad).toEqual([["render/assets", "root.children[1]"]]);
+        expect(error.diagnostics[0]!.message).toContain("(with // after its scheme)");
+      }
+      // With both slashes it's one host on any page, and it's written as given.
+      const good = `${scheme}://cdn.example.com/a.png`;
+      expect([on("https://editor.example.com/", good), on("http://editor.example.com/", good)]).toEqual(["cdn.example.com", "cdn.example.com"]);
+      expect(images(renderTemplate(email([card()]), { assets: { url: () => `  ${good} ` } }).html)[0]!.getAttribute("src")).toBe(good);
+    }
+    // A path that holds one is a path.
+    for (const path of ["/proxy/https:/cdn.example.com/a.png", "proxy?src=https:/cdn.example.com/a.png", "./https:/a.png"]) {
+      expect(images(renderTemplate(email([card()]), { assets: { url: () => path } }).html)[0]!.getAttribute("src")).toBe(path);
+    }
+  });
+
   it("takes url or baseUrl, not both, url as a function, and a drawer render() can use", () => {
     const url = () => "https://x.example.com/a.png";
     for (const [bad, said] of [

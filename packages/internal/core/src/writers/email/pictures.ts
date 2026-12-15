@@ -238,23 +238,27 @@ export function frozenCopy<T>(value: T): T {
 }
 
 /**
- * What's wrong with an address `assets.url` gave, as a browser reads it: an http or https URL with a host, a
+ * What's wrong with an address `assets.url` gave, as a browser reads it: an http or https URL with `//` and a host, a
  * protocol-relative one (`//cdn.example.com/a.png`) with one, a `blob:` URL, a path, or a `data:image` URI (asset()
- * refuses other data and the schemes that run code).
+ * refuses other data and the schemes that run code). Without its `//`, `https:/cdn.example.com/a.png` is a path on the
+ * page's own host where the page is https, and on cdn.example.com where it's http; `new URL()` alone puts the `//` in.
  */
 function badPictureAddress(src: string): boolean {
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(src)?.[1]?.toLowerCase();
+  // A browser drops control characters in front of an address, and tabs and line breaks in it: `ht\ntps:/a.png` has a scheme.
+  // eslint-disable-next-line no-control-regex
+  const address = src.replace(/[\u0000-\u001f]/g, "").trim();
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(address)?.[1]?.toLowerCase();
   const hosted = (base?: string) => {
     try {
-      return new URL(src, base).hostname !== "";
+      return new URL(address, base).hostname !== "";
     } catch {
       return false;
     }
   };
-  if (scheme === "http" || scheme === "https") return !hosted();
+  if (scheme === "http" || scheme === "https") return !address.startsWith("//", scheme.length + 1) || !hosted();
   if (scheme === "blob" || scheme === "data") return false;
   if (scheme !== undefined) return true;
-  return /^[/\\]{2}/.test(src) && !hosted("https://elements.invalid/");
+  return /^[/\\]{2}/.test(address) && !hosted("https://elements.invalid/");
 }
 
 type Sides = { top: number; right: number; bottom: number; left: number };
@@ -357,7 +361,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
     const { name: _name, ...shown } = picture;
     const given = assets.url(Object.freeze(shown));
     const read = typeof given === "string" ? asset().parse(given) : undefined;
-    if (!read?.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given) ?? typeof given} for this picture, which isn't an image URL Elements will write: an http or https URL, a blob: URL, a path, or a data:image URI` };
+    if (!read?.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given) ?? typeof given} for this picture, which isn't an image URL Elements will write: an http or https URL (with // after its scheme), a blob: URL, a path, or a data:image URI` };
     const src = String(read.value);
     addresses.set(picture.hash, src);
     return { src };

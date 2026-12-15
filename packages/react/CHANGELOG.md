@@ -133,8 +133,10 @@ const { html } = await preview(); // each picture drawn
 
 - `url` is called as the HTML is written, once for each picture, with its `hash`, `width`, `height`, `path`, `nodeId`
   and `document` (what it draws). It returns an http or https URL, a `blob:` URL, a path or a `data:image` URI.
-  Anything else is a `render/assets` error at that picture. A template's image domains check the host of each address
-  on one, as a browser reads it (`//cdn.example.com/a.png` too), as they check an Image's `src`.
+  Anything else is a `render/assets` error at that picture, and so is an http or https address without `//` after its
+  scheme: a browser reads `https:/cdn.example.com/a.png` as a path on the page's own host if the page is https, and on
+  `cdn.example.com` if it's http. A template's image domains check the host of each address on one, as a browser reads
+  it (`//cdn.example.com/a.png` too), as they check an Image's `src`.
 - `hash` is the SHA-256 of what the picture draws, with nothing of what draws it: the same picture has the same hash
   in every render, on Node and in a browser. Each file `render()` returns has it too. Cache drawings by it and the
   drawer's `key`.

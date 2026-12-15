@@ -701,6 +701,10 @@ describe("rules", () => {
         for (const address of ["//blocked.example.org/a.png", "\\\\blocked.example.org/a.png", "https://user:secret@cdn.example.com/a.png", "{{cdn}}/a.png"]) {
           expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["template/image-domain", "root.children[1]"]]);
         }
+        // With a slash missing, the page's scheme says which host it's on: refused before it's held to any domain.
+        for (const address of ["https:/blocked.example.org/a.png", "https:/cdn.example.com/a.png", "http:cdn.example.com/a.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["render/assets", "root.children[1]"]]);
+        }
       }
       // A hosted Image beside them is checked as before.
       const Plain = offer(<Image src="https://blocked.example.org/a.png" alt="A" />);
