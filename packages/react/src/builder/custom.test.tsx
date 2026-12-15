@@ -1503,6 +1503,9 @@ describe("registerTools", () => {
       ["href", { name: "web", values: ["https://example.org/new"] }],
       ["href", { name: "web", values: "https://example.org/new", attrs: {} }],
       ["href", { name: "web", values: { href: "" }, attrs: "https://example.org/new" }],
+      // A merge tag is where it goes: the email service fills it in.
+      ["href", { name: "web", url: "", values: { url: "{{custom}}" } }],
+      ["href", { name: "unsubscribe", url: "", values: {}, attrs: { href: "{{unsubscribe_url}}" } }],
       ["photo", { url: "", src: "https://example.org/new.png" }],
     ] as const) {
       const values = { [key]: saved };
@@ -1526,6 +1529,9 @@ describe("registerTools", () => {
       // As the builder saves one, with its type's template of a URL; and as it gives one to what it exports.
       { href: { name: "web", values: { href: "", target: "_blank" }, attrs: { href: "{{href}}", target: "{{target}}" } } },
       { href: { name: "web", url: "", values: { href: "", target: "_blank" }, attrs: { href: "{{href}}", target: "{{target}}" } } },
+      // A link type of the app's own, its template's URL not filled in either.
+      { href: { name: "track", url: "", values: {}, attrs: { href: "{{url}}", target: "_blank" } } },
+      { href: { name: "custom", url: "", values: { custom: "" }, attrs: { href: "{{custom}}" } } },
       { href: { url: "", target: "_blank" } },
       { href: { name: "web", values: { href: null }, attrs: null } },
       { photo: "" },

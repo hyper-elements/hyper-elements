@@ -229,17 +229,21 @@ export interface Refused {
 /** Whether a part of a value the builder keeps holds nothing: none, or an empty text. */
 const blank = (value: unknown): boolean => value === undefined || value === null || value === "";
 
+/** The placeholders of a link's URL: one with no value is no URL. Any other (`{{unsubscribe_url}}`) is a merge tag. */
+const URL_FIELDS = ["href", "url", "custom"];
+
 /**
- * Whether a part of a link (its `values`, or its `attrs`) holds nothing but where it opens: none, or an object whose
- * every other value is empty, or is the placeholder (`{{href}}`, an anchor's `#{{href}}`) of one of its `values` that is.
- * A list or a text in its place may hold where the link goes, so it isn't nothing.
+ * Whether a part of a link (its `values`, or its `attrs`, given the `values` that fill them in) holds nothing but where
+ * it opens: none, or an object whose every other value is empty, or, in its `attrs`, the placeholder (`{{href}}`, an
+ * anchor's `#{{href}}`) of a value that is. A list or a text in its place may hold where the link goes, so it isn't
+ * nothing.
  */
-function nowhere(part: unknown, values: Values): boolean {
+function nowhere(part: unknown, values?: Values): boolean {
   if (blank(part)) return true;
   if (typeof part !== "object" || Array.isArray(part)) return false;
   const unfilled = (value: unknown) => {
-    const name = typeof value === "string" ? /^#?\{\{(\w+)\}\}$/.exec(value)?.[1] : undefined;
-    return name !== undefined && (name === "href" || Object.hasOwn(values, name)) && blank(values[name]);
+    const name = values && typeof value === "string" ? /^#?\{\{(\w+)\}\}$/.exec(value)?.[1] : undefined;
+    return name !== undefined && (URL_FIELDS.includes(name) || Object.hasOwn(values!, name)) && blank(values![name]);
   };
   return Object.entries(part as Values).every(([key, value]) => key === "target" || blank(value) || unfilled(value));
 }
@@ -260,7 +264,7 @@ function emptied(spec: Spec, kept: unknown): boolean {
     case "link":
       // The builder's link holds what it links to in its values (a web link's href, an email link's address) or its
       // attributes, or (as it's given to an export) in its `url`: emptied, none of them has it.
-      return webLink(kept) === null && blank(held.url) && blank(held.href) && nowhere(held.values, obj(held.values)) && nowhere(held.attrs, obj(held.values));
+      return webLink(kept) === null && blank(held.url) && blank(held.href) && nowhere(held.values) && nowhere(held.attrs, obj(held.values));
     case "image":
       // The builder's image editor keeps its URL in `url`, emptied too, beside what it knew of the image (its size, an
       // upload's name): one without it is emptied only where it holds nothing at all.
