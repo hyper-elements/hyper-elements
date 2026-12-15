@@ -459,6 +459,33 @@ describe("fromDesign with elements", () => {
     expect((await render(back.element)).text).toContain("Probe: pack of 24, size large");
   });
 
+  // A Product's button link as the builder saves one of each of its types: its URL's template, and the values it's filled in from.
+  const LINKS = {
+    web: [{ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "https://shop.example/mug", target: "_blank" } }, 'href="https://shop.example/mug"'],
+    phone: [{ name: "phone", attrs: { href: "tel:{{phone}}" }, values: { phone: "+15550100" } }, 'href="tel:+15550100"'],
+    sms: [{ name: "sms", attrs: { href: "sms:{{phone}}" }, values: { phone: "+15550100" } }, 'href="sms:+15550100"'],
+    email: [{ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" }, values: { email: "shop@example.com", subject: "Mug", body: "" } }, 'href="mailto:shop@example.com?subject=Mug"'],
+    // Emptied in its field: a link to nothing, with neither the default's URL nor the template's placeholder.
+    cleared: [{ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "", target: "_blank" } }, undefined],
+  } as const;
+  const linkComesBack = async (type: keyof typeof LINKS) => {
+    const [href, written] = LINKS[type];
+    const { design } = toDesign(<Email><ProductCard name="Mug" /></Email>, { customTools: true });
+    blocks(design)[0].values.href = href;
+    const back = fromDesign(design, { elements: [ProductCard] });
+    expect(back.report).toEqual([]);
+    const { html } = await render(back.element);
+    if (written) expect(html).toContain(written);
+    expect(html).not.toContain("{{");
+    expect(html).not.toContain("https://example.com");
+  };
+
+  it("reads a Product's web link back as the URL its user gave it", () => linkComesBack("web"));
+
+  // Expected to fail till the reader every block's link is read with (webLink()) fills in a link's template from its
+  // values, which is a change of its own: these then pass, which fails here, and `.fails` goes.
+  it.fails.each(["phone", "sms", "email", "cleared"] as const)("reads a Product's %s link back as the builder's export has it, not as its template's placeholders", linkComesBack);
+
   it("leaves out a block with a value its prop doesn't take, and says where and which: the builder's export of it fails too", () => {
     const { design } = toDesign(email, { customTools: true });
     Object.assign(blocks(design)[1].values, { buttonColor: "greenish", quantity: 500, href: { name: "web", values: { href: "javascript:alert(1)" } }, extra: "<script>" });
