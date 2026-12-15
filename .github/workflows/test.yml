@@ -131,7 +131,12 @@ jobs:
       # bytes for the two together, templates and the `elements` key (349,212 measured); 350,800 bytes for a block
       # map of every root, the page writer marking its blocks as the email writer does (829 bytes more, 350,381 measured);
       # 352,600 bytes for a design drawn as part of a wider one (the builder's HTML blocks), on a phone where that one
-      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured).
+      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured);
+      # 352,900 bytes for a Link's own class beside its hover and hiding classes, and an Svg's shape hidden where it's
+      # hidden (268 bytes more, 352,654 measured); 364,100 bytes for an Html block's markup closed at its end as a
+      # browser's parser closes it (10,218 bytes), a MergeTag's label and sample, a Span's line height and the _parent
+      # and _top link targets (11,288 bytes more, 364,026 measured); 365,200 bytes for closing at an Html block's end a
+      # link or bold the browser would open again past it (1,165 bytes more, 365,191 measured).
       # 374,700 bytes (24,924 more: 374,136 measured) for a Canvas (and an Svg) in an Email as a picture: cut out of the
       # Email and checked as a Canvas, an Image of its PNG in its place, named by a SHA-256 written in (the package has
       # no dependencies), render()'s assets option and files, and what it says of a picture (a merge tag or a link in
@@ -149,13 +154,15 @@ jobs:
       # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
       # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
+      # 397,500 bytes (397,462 measured) for the two together: an Html block's markup closed at its end and the rest
+      # from 352,900 bytes on, and the pictures and an Svg's groups from 374,700 bytes on.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=384800
+          MAX_SIZE=397500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -217,16 +224,31 @@ jobs:
       # core writes too, and an image in a Row sized as a share of its own column.
       # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
       # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
-      # more: 554,877 measured before, 557,907 with them).
+      # more: 554,877 measured before, 557,907 with them); 592,800 bytes for reading a design as the builder's
+      # editor shows it: links filled in from their values, text over rich text where they differ, lists from before its
+      # list migration, the report as data (issues), a tab, a code run and a last line break, a link's attrs and hover, an
+      # image in a legacy text tool, a paragraph's background (one with !important kept as its markup), a text of several
+      # paragraphs as one Column read a paragraph at a time, a plain Column's id and phone padding at its sides given to
+      # its blocks, the main entry's additions above read and written, a raised merge tag with a label written as its
+      # text, and a design's ids as its editor writes them, kept apart, renamed with their links, and read from markup
+      # tag by tag (34,845 bytes more: 557,907 measured before, 592,752 with them); 593,600 bytes for a link whose URL
+      # is a merge tag kept, text over rich text whose links go elsewhere, an empty paragraph with a class as its markup,
+      # and ids a link refers to with `&lowbar;` or `%5F` (824 bytes more, 593,576 measured); 594,800 bytes for the main
+      # entry's closing of a link or bold the browser would open again past an Html block (1,176 bytes more, 594,752
+      # measured).
       # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
       # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
+      # 628,300 bytes (628,261 measured) for the two together: reading a design as the builder's editor shows it
+      # and the rest from 592,800 bytes on, and the pictures and each web font's `weights` from 591,700 bytes on.
+      # 628,700 bytes (628,666 measured) for an embedder's own link type keeping its URL's merge tag, and a heading's or
+      # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=591700
+          MAX_SIZE=628700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

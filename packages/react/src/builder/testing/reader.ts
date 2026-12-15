@@ -67,10 +67,14 @@ function runs(node: ResolvedNode, self = false): Seen["runs"] {
     listEnded = false;
   };
   const visit = (n: ResolvedNode, around: Record<string, Json>) => {
-    // A line break that ends a block's text starts no line (as `<p>a<br></p>` shows one).
+    // A line break that ends a block's text starts no line (as `<p>a<br></p>` shows one), nor one right before a list
+    // (as `<li>a<br><ul>…</ul></li>` shows one).
     const shown = n.children.filter((c) => typeof c !== "string" || c);
-    const last = shown[shown.length - 1];
-    const children = shown.length > 1 && typeof last !== "string" && last?.type === "LineBreak" ? shown.slice(0, -1) : shown;
+    const ends = (i: number) => {
+      const next = shown[i + 1];
+      return next === undefined || (typeof next !== "string" && next.type === "List");
+    };
+    const children = shown.length > 1 ? shown.filter((c, i) => typeof c === "string" || c.type !== "LineBreak" || !ends(i)) : shown;
     for (const child of children) {
       if (typeof child === "string") {
         line();

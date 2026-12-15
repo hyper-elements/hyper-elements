@@ -112,7 +112,7 @@ const { element, code, report } = fromDesign(saved, { displayMode: "email" });
 const { html, text } = await render(element);
 ```
 
-`element` renders the edited builder design; `code` is the same design as JSX in the new elements; `report` lists what the design can't hold. Pass the `displayMode` the builder design was made in: `email` gives an `Email`, `web` a `Page`, `document` a `Document`. A builder design's markup is kept as it is, so where builder designs can hold untrusted content, pass your sanitizer: `fromDesign(saved, { toSafeHtml })`.
+`element` renders the edited builder design; `code` is the same design as JSX in the new elements; `report` lists what the design can't hold, and `issues` the same lines as data, in the same order: each one's `code` (`builder/left-out`, `builder/block-left-out`, `builder/link-unset`, `builder/written-otherwise` or `builder/markup`; treat any other as `builder/left-out`), its `path` in the builder design and the `id` of the row, column or tool it's about. Pass the `displayMode` the builder design was made in: `email` gives an `Email`, `web` a `Page`, `document` a `Document`. A builder design's markup is kept as it is, so where builder designs can hold untrusted content, pass your sanitizer: `fromDesign(saved, { toSafeHtml })`.
 
 ## Constraints
 

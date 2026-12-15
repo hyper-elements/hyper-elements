@@ -244,6 +244,9 @@ for (const { target, root } of OUTPUTS) {
     const silent: string[] = [];
     const unreported: string[] = [];
     const failed: string[] = [];
+    // Data for editors, never written (their descriptions say so): setting one changes nothing.
+    const data = new Set(["MergeTag.props.label", "MergeTag.props.sample"]);
+    const written: string[] = [];
     for (const definition of components) {
       const type = definition.type;
       for (const { where, key, spec } of entries(definition)) {
@@ -264,6 +267,10 @@ for (const { target, root } of OUTPUTS) {
             failed.push(`${label}: ${result.error}`);
             continue;
           }
+          if (data.has(`${type}.${where}.${key}`)) {
+            if (result.html !== base.html || result.text !== base.text || result.diagnostics.length !== base.diagnostics.length) written.push(label);
+            continue;
+          }
           // A diagnostic for it, or for the node itself (a minimum wider than its parent: layout/overflow).
           const subject = type === root ? "root" : undefined;
           const reported = result.diagnostics.some((d) => d.path.endsWith(`.${where}.${key}`) || d.nodeId === "subject" || d.path === subject);
@@ -280,6 +287,11 @@ for (const { target, root } of OUTPUTS) {
 
     it("drops nothing silently: setting a style or prop changes the output, or a diagnostic names it", () => {
       expect(silent).toEqual([]);
+    });
+
+    it("writes nothing for data for editors, a MergeTag's label and sample", () => {
+      expect(written).toEqual([]);
+      expect(data.size).toBe(2);
     });
 
     it("reports what it shows otherwise, as the declaration says", () => {

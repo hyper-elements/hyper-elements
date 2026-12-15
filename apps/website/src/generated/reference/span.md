@@ -19,6 +19,7 @@ Holds: text; PageNumber, Span, Link, LineBreak, MergeTag.
 - `textTransform`: one of "none", "uppercase", "lowercase", "capitalize" (inherited, Typography)
 - `textDecoration`: one of "none", "underline", "line-through" (Typography)
 - `backgroundColor`: *color* (Background)
+- `lineHeight`: *lineHeight* (inherited, Typography). Raised or lowered, it has none of its own (it doesn't push its line apart) unless it sets one.
 - `verticalAlign`: one of "baseline", "super", "sub" (Layout). "super": superscript (®, a footnote mark); "sub": subscript; as CSS vertical-align.
 
-`style.mobile` (on phones): `fontSize`, `letterSpacing`.
+`style.mobile` (on phones): `fontSize`, `letterSpacing`, `lineHeight`.

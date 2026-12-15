@@ -157,6 +157,37 @@ describe("captureFragment() and readFragment()", () => {
     bad({ ...json, nodes: [{ type: "Text", children: ["x".repeat(9 * 1024 * 1024)] }] });
   });
 
+  it("gives snapshot() a fragment it takes as read, where readFragment() checked it once", async () => {
+    const json = JSON.parse(JSON.stringify(captureFragment(<Text>world</Text>))) as FragmentCapture;
+    const read = readFragment(json);
+    const stringify = vi.spyOn(JSON, "stringify");
+    try {
+      const snap = snapshot(<Email><Section field="body">{slotMark("body")}</Section></Email>, { fragments: { body: read } });
+      expect(stringify.mock.calls.filter(([value]) => value === read)).toEqual([]);
+      expect((await render(snap)).html).toContain("world");
+    } finally {
+      stringify.mockRestore();
+    }
+    // One from elsewhere is read: snapshot() checks it.
+    expect(() => snapshot(<Email><Section field="body">{slotMark("body")}</Section></Email>, { fragments: { body: { ...json, version: 2 } as never } })).toThrow(/jsx\/fragment/);
+  });
+
+  it("keeps a snapshot as it was when the fragment it took is changed afterwards", async () => {
+    // No field on the slot's host: a diagnostic bound to a field is copied anyway.
+    const design = <Email><Section>{slotMark("body")}</Section></Email>;
+    const warned = { code: "editor/content", severity: "warning", message: "Review this content", path: "root.children[0]" } as const;
+    for (const fragment of [
+      readFragment({ kind: "hyper-elements.fragment", version: 1, nodes: [{ type: "Text", children: ["Saved"] }], diagnostics: [warned], aborted: false }),
+      Object.assign(captureFragment(<Text>Saved</Text>), { diagnostics: [{ ...warned }] }),
+    ]) {
+      const saved = snapshot(design, { fragments: { body: fragment } });
+      fragment.diagnostics[0].severity = "error";
+      expect(validate(snapshot(design, { fragments: { body: fragment } })).valid).toBe(false);
+      expect(validate(saved).valid).toBe(true);
+      expect((await render(saved)).html).toContain("Saved");
+    }
+  });
+
   it("keeps a template out of a fragment", () => {
     const Inner = () => {
       useState(0);
