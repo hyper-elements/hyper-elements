@@ -93,6 +93,26 @@ describe("links the editor fills in from their values", () => {
     expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { target: "_blank" } }).report.join("\n")).toContain("its link is empty");
   });
 
+  it("a link type of the embedder's own keeps its URL, a merge tag the email service fills in; a built-in type's empty field is still no link", () => {
+    const unsubscribe = { name: "unsubscribe", attrs: { href: "{{unsubscribe_url}}", target: "_blank" }, values: {} };
+    const out = button(unsubscribe);
+    expect(hrefOf(out)).toBe("{{unsubscribe_url}}");
+    expect(out.report).toEqual([]);
+    // And once saved and reopened.
+    const saved = toDesign(fromDesign(holding({ ...toolOf("button"), values: { ...toolOf("button").values, href: unsubscribe } })).element);
+    expect(saved.report).toEqual([]);
+    const again = read(saved.design);
+    expect(hrefOf(again)).toBe("{{unsubscribe_url}}");
+    expect(again.report).toEqual([]);
+    // A built-in web link or anchor with no value in its field is still none.
+    for (const empty of [
+      { name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: {} },
+      { name: "anchor", attrs: { href: "#{{href}}", target: "_self" }, values: {} },
+    ]) {
+      expect(button(empty).report.join("\n"), empty.name).toContain("its link is empty");
+    }
+  });
+
   it("a web link reads as before, and an anchor with no name is no link", () => {
     expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "https://example.com/a?b=1&c=2", target: "_blank" } }).root.children[0].props.href).toEqual({ href: "https://example.com/a?b=1&c=2", target: "_blank" });
     expect(hrefOf(button({ name: "web", values: { href: "https://example.com", target: "_self" } }))).toBe("https://example.com");
@@ -132,6 +152,30 @@ describe("text the editor shows, where a tool's rich text holds other words", ()
     const out = shown(read(holding(tool)));
     expect(out).toContain("example.com/new");
     expect(out).not.toContain("example.com/old");
+  });
+
+  it("a heading's and a table cell's text, where the same link is on other words", async () => {
+    const linked = { type: "link", version: 1, format: "", indent: 0, direction: null, url: "https://example.org/accept", target: "_blank", rel: null, title: null, children: [words("Decline")] };
+    const text = '<a href="https://example.org/accept">Accept</a> or Decline';
+    const richText = lexical([words("Accept or "), linked]);
+    const linkedWords = async (design: unknown) => {
+      const back = fromDesign(design);
+      const anchors = [...new JSDOM((await render(back.element)).html).window.document.querySelectorAll("a")];
+      return anchors.map((a) => [a.textContent, a.getAttribute("href")]);
+    };
+    const heading = toolOf("heading");
+    heading.values.text = text;
+    heading.values.textJson = richText;
+    expect(await linkedWords(holding(heading))).toEqual([["Accept", "https://example.org/accept"]]);
+    const table = toolOf("table");
+    const cell = table.values.table.rows[0].cells[0];
+    cell.text = `<p>${text}</p>`;
+    cell.textJson = richText;
+    expect(await linkedWords(holding(table))).toEqual([["Accept", "https://example.org/accept"]]);
+    // Where the link is on the same words, a space at its edge inside it or not, its rich text (its italic read), as before.
+    heading.values.textJson = lexical([{ ...linked, children: [words("Accept")] }, { ...words(" or Decline"), format: 2 }]);
+    heading.values.text = '<a href="https://example.org/accept">Accept </a>or Decline';
+    expect(shown(read(holding(heading)))).toContain('"fontStyle":"italic"');
   });
 
   it("a heading's rich text, where its text holds the same words", () => {

@@ -245,7 +245,9 @@ jobs:
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
       # 628,300 bytes (628,261 measured) for the two together: reading a design as the builder's editor shows it
       # and the rest from 592,800 bytes on, and the pictures and each web font's `weights` from 591,700 bytes on.
-      # 668,600 bytes (668,530 measured, 40,269 more) for more of a builder design, each with the main entry's part
+      # 628,700 bytes (628,666 measured) for an embedder's own link type keeping its URL's merge tag, and a heading's or
+      # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
+      # 669,000 bytes (668,935 measured, 40,269 more) for more of a builder design, each with the main entry's part
       # above read and written: a list's marker and direction (4,227), merge tags in other syntaxes (3,409), a row's
       # and a tool's display condition (8,690), a run's text shadow, attributes, relative size and pre-wrap (7,451), a
       # paragraph holding only a link drawn as a button read as a Button (4,879), data-version (103), a design read in
@@ -255,7 +257,7 @@ jobs:
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=668600
+          MAX_SIZE=669000
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

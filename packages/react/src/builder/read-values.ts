@@ -131,12 +131,15 @@ function normalizeLinkValue(value: unknown): Record<string, any> | undefined {
     // which the builder fills in as it draws the link: `mailto:{{email}}?subject={{subject}}&body={{body}}`. A design
     // saved without the template has its type's own.
     const template = typeof attrsHref === "string" && attrsHref.includes("{{") ? attrsHref : typeof v.name === "string" && !attrsHref && !inner.href ? LINK_TEMPLATES[v.name] : undefined;
-    if (template) return { url: filledLink(template, inner), target: inner.target || attrsTarget || "_blank", ...customAttrs };
+    if (template) return { url: filledLink(template, inner, BUILT_IN_LINKS.includes(v.name)), target: inner.target || attrsTarget || "_blank", ...customAttrs };
     // `||`, not `??`: the builder's default is `values: { href: "" }`, which `attrs`' href is read past.
     return { url: inner.href || attrsHref || "", target: inner.target || attrsTarget || "_blank", ...customAttrs };
   }
   return undefined;
 }
+
+/** The builder's own link types, whose template's placeholders are their fields. An embedder's own type's are the email service's merge tags where the design has no value for them. */
+const BUILT_IN_LINKS: unknown[] = ["web", "email", "phone", "sms", "anchor"];
 
 /** The URL template of each of the builder's own link types that keeps its URL as its values (its web link keeps `href`). */
 const LINK_TEMPLATES: Record<string, string> = {
@@ -149,9 +152,10 @@ const LINK_TEMPLATES: Record<string, string> = {
 /**
  * A link's URL template filled in from its values, as the builder fills it in: a value after the template's `?` or
  * `&` URI-encoded (its braces kept, so a merge tag stays one), an email's empty fields left out, and no `?` or `&` at
- * the end. A placeholder with no value is left as it is; an anchor or a web link with none is no link.
+ * the end. A placeholder with no value is left as it is; a built-in anchor or web link (`fields`) with none is no
+ * link, and an embedder's own type's, such as an unsubscribe link's `{{unsubscribe_url}}`, is the merge tag it is.
  */
-function filledLink(template: string, values: Record<string, any>): string {
+function filledLink(template: string, values: Record<string, any>, fields: boolean): string {
   const text = (value: unknown) => (typeof value === "number" ? String(value) : value && typeof value === "object" && "value" in value ? String((value as { value: unknown }).value ?? "") : typeof value === "string" ? value : "");
   const encoded = (value: string) => Array.from(value, (c) => (c === "{" || c === "}" ? c : encodeURIComponent(c))).join("");
   const query = template.indexOf("?");
@@ -159,7 +163,7 @@ function filledLink(template: string, values: Record<string, any>): string {
   let unset = false;
   let url = template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string, at: number) => {
     if (!Object.hasOwn(values, key)) {
-      unset = true;
+      unset = fields;
       return placeholder;
     }
     const value = text(values[key]);
@@ -167,7 +171,7 @@ function filledLink(template: string, values: Record<string, any>): string {
   });
   if (url.startsWith("mailto:")) url = url.replace(/([?&]?)(\w+)=(&|$)/g, "$1");
   url = url.replace(/[?&]$/, "");
-  // A link that's only a placeholder with no value is none; one whose value is a merge tag (`{{url}}`) is that tag.
+  // A built-in link that's only a placeholder with no value is none; one whose value is a merge tag (`{{url}}`) is that tag.
   return url === "#" || (unset && /^#?\{\{\w+\}\}$/.test(url)) ? "" : url;
 }
 
