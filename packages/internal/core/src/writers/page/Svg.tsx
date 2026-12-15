@@ -1,6 +1,7 @@
 /** An Svg as inline SVG, and its shapes and groups as SVG's, each with its id (what CSS finds it by): "transparent" paint as SVG's none. */
 import type { ResolvedNode } from "../../resolve";
 import { h } from "../jsx";
+import { markBlock } from "../shared/block-map";
 import { hidingClasses } from "./styles";
 import { isNode, type Component } from "./context";
 import { box } from "./layout";
@@ -23,11 +24,14 @@ export function shapeAttributes(node: ResolvedNode): Record<string, string | num
 
 const TAGS: Record<string, string> = { Rect: "rect", Circle: "circle", Ellipse: "ellipse", Line: "line", Polygon: "polygon", Path: "path" };
 
-/** A shape, or a group with what it holds, as SVG. */
+/** A shape, or a group with what it holds, as SVG: each a block of its own in the block map. */
 const drawn = (node: ResolvedNode): ReturnType<typeof h> =>
-  node.type === "G"
-    ? h("g", { id: node.id, transform: node.props.transform as string | undefined }, ...node.children.filter(isNode).map(drawn))
-    : h(TAGS[node.type]!, { id: node.id, ...shapeAttributes(node) });
+  markBlock(
+    node.type === "G"
+      ? h("g", { id: node.id, transform: node.props.transform as string | undefined }, ...node.children.filter(isNode).map(drawn))
+      : h(TAGS[node.type]!, { id: node.id, ...shapeAttributes(node) }),
+    node
+  );
 
 export const Svg: Component = ({ node, parent, placement, classes }) => {
   const { width, height, viewBox, title } = node.props as { width: number; height: number; viewBox?: string; title?: string };

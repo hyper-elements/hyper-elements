@@ -26,7 +26,7 @@ export const Page: Component = ({ node: root, style, rtl, render, options }) => 
   const nodes = root.children.filter(isNode);
   if (!nodes.some((node) => node.type === "Section")) {
     return (
-      <main class={tokens} phone={phone} style={[{ maxWidth: width, margin: "0 auto" }, stack, wrap, textDeclarations(root.text, undefined)]}>
+      <main id={root.id} class={tokens} phone={phone} style={[{ maxWidth: width, margin: "0 auto" }, stack, wrap, textDeclarations(root.text, undefined)]}>
         {content(nodes)}
       </main>
     );
@@ -42,7 +42,7 @@ export const Page: Component = ({ node: root, style, rtl, render, options }) => 
     else parts.push([node]);
   }
   return (
-    <main class={tokens} phone={phone} style={[stack, wrap, textDeclarations(root.text, undefined)]}>
+    <main id={root.id} class={tokens} phone={phone} style={[stack, wrap, textDeclarations(root.text, undefined)]}>
       {parts.map((part) =>
         Array.isArray(part) ? (
           <div class={hidingClasses(runHidden(part))} phone={phone} style={[{ width: "100%", maxWidth: width, margin: "0 auto" }, stack]}>

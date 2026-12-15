@@ -37,6 +37,8 @@ describe("the plugin", () => {
       path: "root.props.lang",
       fix: 'give the root a lang ("en", "fr")',
       see: "https://www.hyperelements.dev/docs/lint#lang",
+      // Where it is as data, which Elements adds to every diagnostic in the design.
+      location: { indexes: [], key: "props", property: ["lang"] },
     });
     expect(codes(linted(page(<Text>Hi</Text>, { lang: undefined })))).toEqual(["page/lint-lang"]);
   });

@@ -8,6 +8,7 @@ import { rootInside, type ComponentDefinition, type SupportByTarget, type Target
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { isNode, type ElementsDocument, type Json, type Node } from "./model";
 import { checkFragment } from "./normalize";
+import { givenIndex } from "./given";
 import { reportDeclared } from "./declared";
 import { CUSTOM_TYPE, isCustom, propsWithDefaults, registryOf, type ComponentsOption, type CustomDefinition, type Registry } from "./registry";
 import { ThemeEnvironment } from "./theme";
@@ -95,7 +96,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     if (!arrange) return walk(given, path, self, depth, under, environment, undefined, own);
     // Its own children keep their places in the template, wherever it puts them.
     const origins = new Map<Node, string>();
-    given.children?.forEach((child, index) => isNode(child) && origins.set(child, `${path}.children[${index}]`));
+    given.children?.forEach((child, index, children) => isNode(child) && origins.set(child, `${path}.children[${givenIndex(children, index)}]`));
     return walk(arrange(given, { responsive: !!(under ?? rootDefinition)?.responsive }), path, self, depth, under, environment, origins, own);
   };
 
@@ -103,9 +104,9 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
   const walk = (node: Node, path: string, self: string, depth: number, under: ComponentDefinition | undefined, environment: ThemeEnvironment | undefined, origins?: Map<Node, string>, own?: Record<string, string>): Node => {
     const definition = registry.get(node.type)!;
     const inside = rootInside(definition, under, node !== document.root);
-    const children = node.children?.map((child, index) => {
+    const children = node.children?.map((child, index, given) => {
       if (!isNode(child)) return child;
-      const at = origins ? (origins.get(child) ?? self) : `${path}.children[${index}]`;
+      const at = origins ? (origins.get(child) ?? self) : `${path}.children[${givenIndex(given, index)}]`;
       const childDefinition = registry.get(child.type);
       if (childDefinition && isCustom(childDefinition)) return expandOne(child, childDefinition, definition, at, depth, inside, at, environment) ?? null;
       if (origins && !origins.has(child)) return walk(child, self, self, depth, inside, environment, origins);
@@ -137,6 +138,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
         responsive: !!under?.responsive,
         report: (diagnostic) => reported.push(diagnostic),
         theme: environment?.view() ?? {},
+        ...(node.id ? { id: node.id } : {}),
       });
     } catch (error) {
       d.error("custom/render", `${node.type} failed to render: ${error instanceof Error ? error.message : String(error)}`, path, node.id);
@@ -152,12 +154,17 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     const { node: expanded, diagnostics } = checkFragment(raw, { parent, root: under, idPrefix: node.id ?? null, taken, registry, path: `${path}(${node.type})`, environment });
     for (const diagnostic of diagnostics) d.list.push(diagnostic);
     if (!expanded) return undefined;
+    // Its id is on the outer box of what it renders, as written (the ids in it go after it): one the render gives that
+    // box is left out, said.
+    if (node.id && expanded.id !== node.id) {
+      if (expanded.id) d.add("id/dropped", "info", `The id "${expanded.id}" is left out: the outer box of what ${node.type} renders has the element's own id, "${node.id}"`, `${path}(${node.type}).id`, node.id);
+      expanded.id = node.id;
+    }
     collectIds(expanded);
     // The custom node's place in a Row and its visibility go onto what it renders; a built-in's (a Menu's, a
-    // Social's) id and phone styles too. A custom element's id is only what the ids in it go after.
+    // Social's) phone styles too.
     if (node.style?.flex !== undefined) expanded.style = { ...expanded.style, flex: node.style.flex };
     if (node.hidden) expanded.hidden = { ...expanded.hidden, ...node.hidden };
-    if (node.id && !expanded.id && !CUSTOM_TYPE.test(node.type)) expanded.id = node.id;
     // So does a built-in's field: a Menu bound to a template field is the Row it becomes.
     if (node.field && !expanded.field && !CUSTOM_TYPE.test(node.type)) expanded.field = node.field;
     for (const condition of CONDITIONS) {

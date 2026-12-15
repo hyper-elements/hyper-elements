@@ -4,6 +4,7 @@
  * width inside its padding.
  */
 import { h, NotOutlook } from "../jsx";
+import { markBlock } from "../shared/block-map";
 import { px } from "../shared/css";
 import { emailWidth, phoneFill, type Component } from "./context";
 import { Stack } from "./layout";
@@ -22,8 +23,8 @@ export const Section: Component = ({ node, style, mobile, parent: root, rtl, ren
     phonePadding && (phonePadding.left !== padding.left || phonePadding.right !== padding.right) ? { paddingLeft: phonePadding.left, paddingRight: phonePadding.right } : undefined;
   const hidden = hiding(node, "table-row");
 
-  const row = (
-    <tr class={hidden.class} style={hidden.style}>
+  // Its block is the cell its id is on.
+  const cell = markBlock(
       <td
         id={node.id}
         align="center"
@@ -45,7 +46,12 @@ export const Section: Component = ({ node, style, mobile, parent: root, rtl, ren
             <Stack node={node} rtl={rtl} render={render} style={{ maxWidth: width }} phone={fill} />
           )}
         </OutlookWidth>
-      </td>
+      </td>,
+    node
+  );
+  const row = (
+    <tr class={hidden.class} style={hidden.style}>
+      {cell}
     </tr>
   );
   // What's hidden on desktop isn't Outlook's at all.

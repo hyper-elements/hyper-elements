@@ -224,7 +224,8 @@ export function layerShape(node: ResolvedNode): { base: ResolvedNode; over?: Res
     return { problem: "In an email, a Layer's Image is as wide as the Layer (it's drawn as its background): give it width 100%", path: `${base.path}.style.width` };
   }
   if (typeof node.style.height === "number") return { base, over, height: node.style.height };
-  const { width, height } = assetParts(base.props.src as Asset);
+  // (It has no src where that was wrong, in the run that finds what a design has without its wrong values.)
+  const { width, height } = assetParts((base.props.src ?? "") as Asset);
   if (!width || !height) {
     return { problem: "In an email, a Layer is as tall as its Image, which needs its file's width and height (src={{ src, width, height }}); or give the Layer a height", path: `${base.path}.props.src` };
   }

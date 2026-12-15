@@ -15,4 +15,8 @@ export function numbering<T>(numbers: { page: number; total: number }, write: ()
   }
 }
 
-export const PageNumber: Component = ({ node }) => <>{String(node.props.total ? current.total : current.page)}</>;
+/** The number; with an id, in a span of its own that has it. */
+export const PageNumber: Component = ({ node }) => {
+  const number = String(node.props.total ? current.total : current.page);
+  return node.id ? <span id={node.id}>{number}</span> : <>{number}</>;
+};

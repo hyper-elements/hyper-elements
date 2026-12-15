@@ -30,7 +30,7 @@ export const Document: Component = ({ node: root, style, rtl, render }) => {
   const { margin } = box;
   const { pages, header, footer } = documentPages(root);
   return (
-    <main style={textDeclarations(root.text, undefined)}>
+    <main id={root.id} style={textDeclarations(root.text, undefined)}>
       {pages.map(({ page, children }, index) =>
         numbering({ page: index + 1, total: pages.length }, () => {
           // A Document.Page's element is its box: in the block map, where the design has one.

@@ -8,6 +8,7 @@ import { Heading as HeadingDefinition, type Json, type Node } from "@hyper-eleme
 import { color, fontWeight, font, hidden as hiddenOn, linkStyleOf, serviceTag, sides, some, styled, type Sides, type Values } from "./read-values";
 import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
+import { oneStyle } from "./read-runs";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
 import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 
@@ -49,12 +50,12 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const links = linkStyleOf(values);
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
-    if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out");
+    if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out", undefined, "linkStyle");
     const lost = [...Object.keys(phoneText(values)).map((key) => `${key} on phones`), ...Object.keys(hidden.style).filter((key) => !(key in painted))];
     if (lost.length) context.say(`its ${lost.join(", ")} aren't kept in its markup: left out`);
   };
   if (left.length && !byBlock) {
-    context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
+    context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup", oneStyle(left));
     sayMarkupLoses();
     return [placed(make("Html", { id, props: { html: markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level) } }), containerPadding, undefined, phonePadding, visibility)];
   }
@@ -72,7 +73,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     if (byBlock && unread.length) {
       // Its markup (its indent in it), its margins around it.
       const which = part.node.type === "List" ? "list" : part.node.type === "Heading" ? "heading" : "paragraph";
-      context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup");
+      context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup", oneStyle(unread));
       // Its margins, where they're read, are the space around it: none of its own in its markup.
       const own = unread.some((what) => what.endsWith("margins")) ? part.block!.html : withoutOwnMargin(part.block!.html);
       return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(own, "margin:0")), values, level) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };

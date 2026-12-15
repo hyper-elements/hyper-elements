@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A design with errors is checked past them.** With an Elements that leaves out each element with an error and
+  checks the rest, `check` lists lint's findings on what's left too, with the `cli/lint-copy` note where the CLI's own
+  copy of lint found them. Each diagnostic in `--json` has the `location` and `cause` Elements gives it.
 - **An Email's pictures.** A Canvas in an Email (or an `Svg` on its own) is a PNG file the email links to.
   `render --assets-url <url>` links each under the URL and writes it in `<out>/assets/` (or `--assets-dir <dir>`), to
   upload there; without `--assets-url`, such an Email fails with `email/canvas-assets`. `check --rendered` draws them

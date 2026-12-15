@@ -28,7 +28,8 @@ export type EditorKind =
   | "number"
   | "toggle";
 
-export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
+/** A value read, or why it isn't one: `at`, where in the value the problem is, after its own path (".href", "[1]"). */
+export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string; at?: string };
 
 export interface Kind<In = unknown, Out extends Json = Json> {
   readonly name: string;
@@ -39,9 +40,26 @@ export interface Kind<In = unknown, Out extends Json = Json> {
   /** Whether a value it parsed sets nothing (`breakpoints={{}}`): the prop is then left out, as if not given. */
   empty?(value: Out): boolean;
   jsonSchema(): JsonSchema;
+  /**
+   * For a kind whose values are lengths (or hold them: a padding's sides, a border's width): the units a length may be
+   * written in, and what a bare number stands for (`px`, or `multiple`, a multiple of the font size). As data, so an
+   * editor needn't read them out of `jsonSchema()`'s patterns.
+   */
+  readonly units?: LengthUnits;
   /** Type only: what it accepts as input. */
   readonly __in?: In;
 }
+
+/** The units a kind's lengths take: `units`, what a length written as text may end in; `bare`, what a number means. */
+export interface LengthUnits {
+  readonly units: readonly string[];
+  readonly bare: "px" | "multiple" | null;
+}
+
+/** Lengths in px only: a number, or text ending in px. */
+const PX_ONLY: LengthUnits = Object.freeze({ units: Object.freeze(["px"]), bare: "px" as const });
+/** A number of px, and no text. */
+const PX_NUMBER: LengthUnits = Object.freeze({ units: Object.freeze([] as string[]), bare: "px" as const });
 
 export type InputOf<K> = K extends Kind<infer I, Json> ? I : never;
 export type OutputOf<K> = K extends Kind<unknown, infer O> ? O : never;
@@ -56,7 +74,7 @@ export function deepFrozen<T>(value: T): T {
   }
   return value;
 }
-const fail = (message: string): Parsed<never> => ({ ok: false, message });
+const fail = (message: string, at?: string): Parsed<never> => (at ? { ok: false, message, at } : { ok: false, message });
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A kind, frozen: no code that runs after a component uses it can swap its parse(). */
@@ -106,6 +124,8 @@ export function length<const U extends LengthUnit = "px">(
     name: "length",
     editor: "length",
     accepts,
+    // "12" as text is px too, as a number is (readLength), where px is taken.
+    units: Object.freeze({ units, bare: units.includes("px" as U) ? ("px" as const) : null }),
     parse(input) {
       const parsed = readLength(input);
       if (!parsed) return fail(`expected ${accepts}, not ${show(input)}`);
@@ -191,6 +211,7 @@ export function insets(): Kind<InsetsInput, Insets> {
   };
   return kind({
     name: "insets",
+    units: PX_ONLY,
     editor: "insets",
     accepts,
     parse(input) {
@@ -278,6 +299,7 @@ function borderSide(input: unknown): Parsed<BorderSide> {
 export function line(): Kind<string | BorderSideInput, BorderSide> {
   return kind<string | BorderSideInput, BorderSide>({
     name: "line",
+    units: PX_ONLY,
     editor: "border",
     accepts: '"1px solid #ccc" or { width, style, color }',
     parse: (input) => borderSide(input),
@@ -297,6 +319,7 @@ export function line(): Kind<string | BorderSideInput, BorderSide> {
 export function border(): Kind<BorderInput, Border> {
   return kind({
     name: "border",
+    units: PX_ONLY,
     editor: "border",
     accepts: '"1px solid #ccc", { width, style, color } for all sides, or { top, right, bottom, left } with one of those each',
     parse(input) {
@@ -340,6 +363,7 @@ export function radius(): Kind<RadiusInput, Radius> {
   const accepts = "px for every corner, [topLeft, topRight, bottomRight, bottomLeft], or { topLeft, topRight, bottomRight, bottomLeft }";
   return kind<RadiusInput, Radius>({
     name: "radius",
+    units: PX_ONLY,
     editor: "radius",
     accepts,
     parse(input) {
@@ -769,6 +793,7 @@ export function fit(): Kind<FitInput, Fit> {
   const accepts = "{ sizes, maxLines }";
   return kind<FitInput, Fit>({
     name: "fit",
+    units: PX_NUMBER,
     editor: "number",
     accepts,
     parse(input) {
@@ -921,6 +946,7 @@ export function lineHeight(): Kind<LineHeightInput, LineHeight> {
   const accepts = 'a multiple of the font size (1.5), a percentage ("150%"), px ("24px") or "normal" (the font\'s own)';
   return kind<LineHeightInput, LineHeight>({
     name: "lineHeight",
+    units: Object.freeze({ units: Object.freeze(["px", "%"]), bare: "multiple" as const }),
     editor: "lineHeight",
     accepts,
     parse(input) {
@@ -1071,7 +1097,8 @@ export function attributes(): Kind<Record<string, string>, Record<string, string
     parse(input) {
       if (!isObject(input)) return fail(`expected ${accepts}, not ${show(input)}`);
       for (const [name, value] of Object.entries(input)) {
-        if (!/^[a-zA-Z_:][\w:.-]*$/.test(name) || /^(on|href$|style$)/i.test(name) || typeof value !== "string") return fail(`${show(name)} isn't an attribute Elements will write, with ${show(value)}`);
+        // Said at the attribute: the key the author wrote.
+        if (!/^[a-zA-Z_:][\w:.-]*$/.test(name) || /^(on|href$|style$)/i.test(name) || typeof value !== "string") return fail(`${show(name)} isn't an attribute Elements will write, with ${show(value)}`, `.${name}`);
       }
       return ok(input as Record<string, string>);
     },
@@ -1087,6 +1114,7 @@ export function breakpoints(): Kind<{ mobile?: number }, { mobile?: number } & {
   const accepts = `{ mobile }: the phone width in px (from ${MIN_PHONE_WIDTH})`;
   return kind<{ mobile?: number }, { mobile?: number } & { [key: string]: Json }>({
     name: "breakpoints",
+    units: PX_NUMBER,
     editor: "number",
     accepts,
     parse(input) {

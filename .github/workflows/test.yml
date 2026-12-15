@@ -156,13 +156,22 @@ jobs:
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
       # 397,500 bytes (397,462 measured) for the two together: an Html block's markup closed at its end and the rest
       # from 352,900 bytes on, and the pictures and an Svg's groups from 374,700 bytes on.
+      # 415,400 bytes (17,900 more: 415,313 measured) for what an editor needs of the library: validate() going on past
+      # errors and render(…, { errors: "omit" }) leaving out what has them, with each diagnostic's cause; each one's
+      # location as data, and paths that count children as given; a theme's problems where they're written;
+      # captureFragment() from data; each length's units and the papers as data; ids on every box.
+      # 418,800 bytes (3,416 more: 418,729 measured) for going on past text where an element goes, the cause of what a
+      # later stage finds once an element is left out, children counted as given past a slot and the same in every entry,
+      # and captureFragment() of data held to a fragment's limits.
+      # 419,400 bytes (655 more: 419,384 measured) for captureFragment() refusing JSX inside data, and a node whose type
+      # isn't text, with the place it's at.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=397500
+          MAX_SIZE=419400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -241,14 +250,22 @@ jobs:
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
       # 628,300 bytes (628,261 measured) for the two together: reading a design as the builder's editor shows it
       # and the rest from 592,800 bytes on, and the pictures and each web font's `weights` from 591,700 bytes on.
+      # 637,300 bytes (9,000 more: 637,259 measured) for the main entry's checking past errors, locations and causes,
+      # a theme's problems where they're written, the units as data and ids on every box, which the builder's copy of
+      # core has too, and the body's id read and written as the root's. 638,800 bytes (1,500 more: 638,709 measured)
+      # for the field of each of fromDesign()'s issues about one value.
       # 628,700 bytes (628,666 measured) for an embedder's own link type keeping its URL's merge tag, and a heading's or
-      # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
+      # a table cell's text compared with its rich text by which words each link is on (405 bytes more than 628,261).
+      # 639,200 bytes (639,114 measured) for the two together.
+      # 641,700 bytes (2,532 more: 641,646 measured) for what the main entry's checking gained with its 418,800, which
+      # the builder's copy of core has too, the body's id kept apart from the ids in it, and what's left out of a column
+      # said at it, with its field.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=628700
+          MAX_SIZE=641700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -274,6 +291,28 @@ jobs:
             exit 1
           fi
           echo "✅ /template bundle within budget"
+
+      # What each root takes, and what a design holds (/inspect, dist/inspect.js): describeElements() and inspect(), with
+      # the definitions and validation it reaches, and no React (it reads JSX with the main entry's collecting render):
+      # about 253.5KB unminified ESM. 253,600 bytes (253,492 measured). 255,500 bytes (1,909 more: 255,401 measured) for
+      # what the main entry's checking gained with its 418,800, and nodes listed where their author gave them.
+      - name: Check /inspect bundle size
+        run: |
+          BUNDLE="packages/react/dist/inspect.js"
+          test -s "$BUNDLE" && test -s "packages/react/dist/inspect.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
+          SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
+          MAX_SIZE=255500
+          echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
+          if [ "$SIZE" -gt "$MAX_SIZE" ]; then
+            echo "::error::/inspect bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
+            exit 1
+          fi
+          echo "✅ /inspect bundle within budget"
+
+      # /inspect loads no React: it imports nothing, a bundle of describeElements() alone holds no React, and it loads
+      # under React Server Components' react-server condition (scripts/inspect-without-react.mjs).
+      - name: /inspect without React
+        run: pnpm --filter @hyper-elements/react test:inspect-without-react
 
       # The email client checks and previews (@hyper-elements/email-clients, dist/index.js):
       # about 60.3KB unminified ESM (0.4.1 added preview widths and computers; previews of HTML given as a string, and

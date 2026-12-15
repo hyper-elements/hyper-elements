@@ -1,5 +1,5 @@
 import React from "react";
-import { Button, Canvas, Column, component, defineElement, Document, Email, Heading, Page, PageNumber, prop, Row, Section, Span, Svg, Text, validate } from "../primitives/index";
+import { Button, Canvas, Column, component, defineElement, Document, Email, Heading, Page, PageNumber, prop, Row, Section, snapshot, Span, Svg, Text, validate } from "../primitives/index";
 import { describeComponent, describeComponents, describeElement, describeElements, inspect, INSPECT_VERSION } from "./index";
 
 describe("describeElements()", () => {
@@ -49,8 +49,9 @@ describe("describeElements()", () => {
     const { elements, ...now } = describeElements({ root: "Email", elements: [Card] });
     expect(components).toEqual(elements);
     expect(rest).toEqual(now);
-    expect(Object.keys(describeComponents())).toEqual(["version", "roots", "components", "conditions"]);
-    expect(Object.keys(describeElements())).toEqual(["version", "roots", "elements", "conditions"]);
+    const facts = ["tags", "rootTags", "names", "limits", "papers", "phones"];
+    expect(Object.keys(describeComponents())).toEqual(["version", "roots", "components", "conditions", ...facts]);
+    expect(Object.keys(describeElements())).toEqual(["version", "roots", "elements", "conditions", ...facts]);
     expect(describeComponent).toBe(describeElement);
     expect(describeElements({ components: [Card] }).elements.map((c) => c.type)).toContain("acme.Card");
   });
@@ -185,5 +186,26 @@ describe("inspect()", () => {
   it("takes only a template", () => {
     expect(() => inspect(null as never)).toThrow(/takes a design as JSX/);
     expect(inspect(<>{null}</>)).toMatchObject({ root: null, valid: false, nodes: [] });
+  });
+
+  it("reads JSX with the main entry's collecting render, and says so where it isn't loaded; a snapshot needs nothing", () => {
+    const design = (
+      <Email>
+        <Text>Hello</Text>
+      </Email>
+    );
+    const captured = snapshot(design);
+    const key = Symbol.for("hyper-elements.collect-template");
+    const global = globalThis as Record<symbol, unknown>;
+    const collect = global[key];
+    expect(typeof collect).toBe("function");
+    delete global[key];
+    try {
+      expect(() => inspect(design)).toThrow(/collecting render, which isn't loaded/);
+      expect(inspect(captured)).toMatchObject({ root: "Email", valid: true });
+    } finally {
+      global[key] = collect;
+    }
+    expect(inspect(design)).toMatchObject({ root: "Email", valid: true });
   });
 });

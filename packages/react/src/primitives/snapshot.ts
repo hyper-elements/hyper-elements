@@ -8,9 +8,11 @@
  * a getter can't give one value to a check and another to a writer, and nothing the agent wrote runs after it.
  */
 import React from "react";
-import { checkDocument, ElementsError, Registry, type CustomDefinition, type Diagnostic, type Json } from "@hyper-elements/core";
+import { checkDocument, CUSTOM_TYPE, ElementsError, givenIndex, Registry, setGivenIndex, type CustomDefinition, type Diagnostic, type Json } from "@hyper-elements/core";
 import { boundFields, collectNodes, SLOT_MARK, SNAPSHOT, withFields, type CollectedTemplate, type JsonNode, type SnapshotData } from "./collect";
 import { collectingPrimitives, recordPrimitive } from "./collect";
+import { FRAGMENT_LIMITS } from "./limits";
+import { BUILT_IN_KEYS, OWN_KEYS, TYPES_OF_TAGS } from "./collect-data";
 
 // ─── Captures ───────────────────────────────────────────────────────────────
 
@@ -39,13 +41,36 @@ export interface FragmentCapture {
   diagnostics: Diagnostic[];
   /** Nothing was collected, for a reason its diagnostics give. */
   aborted: boolean;
+  /**
+   * Captured from data: each child's index among its parent's children as given, by its path in the capture
+   * ("fragment[0].children[2]"), where joining text and dropping blanks moved it. Diagnostics count children as given.
+   * Where the last of the content was dropped, the place after its last node says how many children were given, which
+   * what follows the content in a design is counted past: `["a", null]` is `{ "fragment[1]": 2 }`.
+   */
+  given?: { [path: string]: number };
 }
+
+/**
+ * A node as data, as an editor holds one: its type (an element's, or its JSX tag: "Text", "Document.Page",
+ * "acme.Card"), its props as JSX gives them (`id`, `style` and `hidden` are its own keys, and on a built-in `variant`,
+ * `tokens`, `theme` and `field`), and its children: nodes and text, where numbers are text and `null`, `undefined`,
+ * booleans and "" are nothing, as in JSX.
+ */
+export interface FragmentData {
+  type: string;
+  props?: { [key: string]: unknown };
+  children?: FragmentChild | readonly FragmentChild[];
+}
+
+export type FragmentChild = FragmentData | string | number | boolean | null | undefined | readonly FragmentChild[];
 
 /** The custom components a capture made in this process registered, held off its JSON, for a check by identity. */
 const DEFINITIONS = Symbol.for("hyper-elements.fragment.definitions");
 const NODE_KEYS = ["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "variant", "tokens", "theme", "children"];
-const MAX_DEPTH = 64;
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_DEPTH = FRAGMENT_LIMITS.depth;
+const MAX_BYTES = FRAGMENT_LIMITS.bytes;
+/** What a fragment deeper than its limit is told (the place is the diagnostic's path). */
+const TOO_DEEP = `A fragment is at most ${MAX_DEPTH} levels deep, counting its elements and the lists and objects in their values`;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -53,8 +78,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-/** A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. */
-function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0): Json | undefined {
+/**
+ * A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. With `deep`, a
+ * value nested past the limit is that code instead (a fragment's `fragment/too-deep`).
+ */
+function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, deep?: string): Json | undefined {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") {
     if (Number.isFinite(value)) return value;
@@ -62,45 +90,62 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0):
   else if (depth < MAX_DEPTH && Array.isArray(value)) {
     const out: Json[] = [];
     for (let i = 0; i < value.length; i++) {
-      const item = owned(value[i], `${path}[${i}]`, problems, depth + 1);
+      const item = owned(value[i], `${path}[${i}]`, problems, depth + 1, deep);
       out.push(item === undefined ? null : item);
     }
     return out;
   } else if (depth < MAX_DEPTH && isPlainObject(value)) {
     const out: { [key: string]: Json } = {};
     for (const key of Object.keys(value)) {
-      const item = owned(value[key], `${path}.${key}`, problems, depth + 1);
+      const item = owned(value[key], `${path}.${key}`, problems, depth + 1, deep);
       if (item !== undefined) out[key] = item;
     }
     return out;
+  }
+  if (deep && depth >= MAX_DEPTH && (Array.isArray(value) || isPlainObject(value))) {
+    problems.push({ code: deep, severity: "error", message: TOO_DEEP, path });
+    return undefined;
   }
   const what = typeof value === "function" ? "a function" : typeof value === "number" ? String(value) : typeof value === "object" ? `${depth >= MAX_DEPTH ? "nested past 64 levels" : `a ${(value as object).constructor?.name ?? "class"} instance`}` : `a ${typeof value}`;
   problems.push({ code: "jsx/value", severity: "error", message: `A value in a design is plain data (text, numbers, lists, objects), not ${what}`, path });
   return undefined;
 }
 
-/** Collected nodes captured as plain data. */
-function captureNodes(nodes: Array<JsonNode | string>, at: string, problems: Diagnostic[]): Array<CapturedNode | string> {
-  return nodes.map((node, index) => (typeof node === "string" ? node : captureNode(node, `${at}[${index}]`, problems)));
+/** Collected nodes captured as plain data. With `level` (data's first is 1), held to a fragment's depth, as reading one is. */
+function captureNodes(nodes: Array<JsonNode | string>, at: string, problems: Diagnostic[], level?: number): Array<CapturedNode | string> {
+  return nodes.map((node, index) => (typeof node === "string" ? node : captureNode(node, `${at}[${index}]`, problems, level)));
 }
 
-function captureNode(node: JsonNode, at: string, problems: Diagnostic[]): CapturedNode {
+function captureNode(node: JsonNode, at: string, problems: Diagnostic[], level?: number): CapturedNode {
   const out = { type: node.type, children: [] } as unknown as CapturedNode;
   for (const key of Object.keys(node)) {
     if (key === "type" || key === "children") continue;
-    const value = owned(node[key], `${at}.${key}`, problems);
+    const value = owned(node[key], `${at}.${key}`, problems, level, level === undefined ? undefined : FRAGMENT_LIMITS.tooDeep);
     if (value !== undefined) (out as unknown as Record<string, Json>)[key] = value;
   }
-  out.children = captureNodes(node.children, `${at}.children`, problems);
+  out.children = captureNodes(node.children, `${at}.children`, problems, level === undefined ? undefined : level + 1);
   return out;
 }
 
 /**
  * An element collected on its own and captured as plain data: a slot's content, ready to splice into a design, or
  * to store and send (it's JSON). Its top-level whitespace is kept. A template inside it is `template/not-root`.
+ *
+ * It takes the same content as data (`{ type, props, children }`, or a list of nodes and text), with the same result
+ * as from JSX: text joined, blanks dropped, own keys out of props, an Html block's text as its markup, `Document.Page`
+ * a DocumentPage. A type Elements doesn't know is kept, for reading it to say so (`node/unknown-type`) where it's
+ * used, and each child's index as given is kept (`given`), which diagnostics count by. Data past a fragment's limits
+ * (`describeElements().limits.fragment`) isn't captured: its capture is aborted, with `fragment/too-deep` or
+ * `fragment/too-large`, which `readFragment()` throws.
+ *
+ * Anything else is a TypeError, at the top or inside the data: JSX in a list or in a node's children (elements go in a
+ * Fragment), and a node whose type isn't text.
  */
-export function captureFragment(element: React.ReactElement): FragmentCapture {
-  if (!React.isValidElement(element)) throw new TypeError(`[Elements] captureFragment() takes JSX, not ${element === null ? "null" : typeof element}`);
+export function captureFragment(element: React.ReactElement | FragmentData | readonly FragmentChild[]): FragmentCapture {
+  if (!React.isValidElement(element)) {
+    if (Array.isArray(element) || (isPlainObject(element) && typeof element.type === "string")) return captureData(element as FragmentData | readonly FragmentChild[]);
+    throw new TypeError(`[Elements] captureFragment() takes JSX or data ({ type, props, children }), not ${element === null ? "null" : Array.isArray(element) ? "a list" : typeof element}`);
+  }
   const { nodes, components, diagnostics, aborted, templates } = collectNodes(element, { whitespace: true });
   const problems = [...diagnostics];
   if (templates.length) problems.push({ code: "template/not-root", severity: "error", message: "A template is a whole design: content captured on its own (a slot's) can't hold one", path: "jsx" });
@@ -108,6 +153,104 @@ export function captureFragment(element: React.ReactElement): FragmentCapture {
   Object.defineProperty(capture, DEFINITIONS, { value: Object.freeze([...components]) });
   produced.add(capture);
   return capture;
+}
+
+/** Text as React writes it into HTML: what an Html block's text children are as its markup. */
+const escapeText = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" })[c]!);
+
+/** What data holds that isn't a node, by its place as given: JSX, or a type that isn't text (which is never printed). */
+const notNode = (item: unknown, type: unknown, at: string) =>
+  new TypeError(
+    React.isValidElement(item)
+      ? `[Elements] captureFragment() takes JSX or data, and ${at} is JSX inside data: give it all as JSX, several elements in a Fragment (<>…</>), or every element as { type, props, children }`
+      : `[Elements] captureFragment() takes data as text and nodes ({ type: "Text", props, children }), and ${at}'s type is ${type === null ? "null" : typeof type}`
+  );
+
+/** Content given as data captured as JSX's would be (see captureFragment()). */
+function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCapture {
+  const problems: Diagnostic[] = [];
+  const given: Record<string, number> = {};
+  /** Children as given, flattened, with each one's index as given: blanks dropped, numbers as text, adjacent text joined. */
+  const childrenOf = (list: FragmentChild | readonly FragmentChild[] | undefined): { out: Array<{ child: FragmentData | string; at: number }>; count: number } => {
+    const flat: FragmentChild[] = [];
+    const spread = (item: FragmentChild | readonly FragmentChild[] | undefined) => (Array.isArray(item) ? (item as readonly FragmentChild[]).forEach(spread) : flat.push(item as FragmentChild));
+    spread(list);
+    const out: Array<{ child: FragmentData | string; at: number }> = [];
+    flat.forEach((item, at) => {
+      if (item === null || item === undefined || typeof item === "boolean" || item === "") return;
+      const text = typeof item === "number" ? String(item) : item;
+      const last = out[out.length - 1];
+      if (typeof text === "string" && typeof last?.child === "string") last.child += text;
+      else out.push({ child: text as FragmentData | string, at });
+    });
+    return { out, count: flat.length };
+  };
+  /** A path in the capture as the data gives it: each index counted before blanks were dropped and text joined. */
+  const asGiven = (path: string) => path.replace(/\[(\d+)\]/g, (step, index, offset: number) => `[${given[path.slice(0, offset + step.length)] ?? index}]`);
+  const nodeOf = (item: FragmentData, path: string, level: number): JsonNode => {
+    const name: unknown = item.type;
+    if (typeof name !== "string" || React.isValidElement(item)) throw notNode(item, name, asGiven(path));
+    const type = Object.prototype.hasOwnProperty.call(TYPES_OF_TAGS, name) ? TYPES_OF_TAGS[name]! : name;
+    const node: JsonNode = { type, children: [] };
+    if (level > MAX_DEPTH) {
+      problems.push({ code: FRAGMENT_LIMITS.tooDeep, severity: "error", message: TOO_DEEP, path });
+      return node;
+    }
+    const semantic: Record<string, unknown> = {};
+    const props = isPlainObject(item.props) ? item.props : {};
+    for (const [key, value] of Object.entries(props)) {
+      if (value === undefined || key === "children") continue;
+      if (key === "compat") problems.push({ code: "jsx/compat", severity: "warning", message: `A <${type}>'s compat isn't a prop of a template: it's left out`, path: "jsx" });
+      else if (OWN_KEYS.has(key) || (BUILT_IN_KEYS.has(key) && !CUSTOM_TYPE.test(type))) node[key] = value;
+      else semantic[key] = value;
+    }
+    // Its children: the node's own, or its props' (as React.createElement takes them).
+    const children = childrenOf(item.children !== undefined ? item.children : (props.children as FragmentChild | undefined)).out;
+    if (type === "Html") {
+      // An Html block's text is its markup, as React writes it.
+      for (const { child } of children) if (typeof child === "string") semantic.html = `${typeof semantic.html === "string" ? semantic.html : ""}${escapeText(child)}`;
+    }
+    if (Object.keys(semantic).length) node.props = semantic;
+    const kept = type === "Html" ? children.filter(({ child }) => typeof child !== "string") : children;
+    node.children = kept.map(({ child, at }, index) => {
+      const childPath = `${path}.children[${index}]`;
+      if (at !== index) given[childPath] = at;
+      return typeof child === "string" ? child : nodeOf(child, childPath, level + 1);
+    });
+    return node;
+  };
+  const { out: top, count } = childrenOf(Array.isArray(data) ? (data as readonly FragmentChild[]) : (data as FragmentData));
+  const nodes = top.map(({ child, at }, index) => {
+    if (at !== index) given[`fragment[${index}]`] = at;
+    return typeof child === "string" ? child : (nodeOf(child, `fragment[${index}]`, 1) as JsonNode | string);
+  });
+  // How many were given, where the last were dropped or joined: what follows the content is counted past them all.
+  if (count !== (top.length ? top[top.length - 1].at + 1 : 0)) given[`fragment[${top.length}]`] = count;
+  let capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captureNodes(nodes, "fragment", problems, 1), diagnostics: problems, aborted: false, ...(Object.keys(given).length ? { given } : {}) };
+  // Past a limit, reading it would refuse it, so it isn't captured: one diagnostic says so, at the node too deep is in.
+  const deep = problems.find((d) => d.code === FRAGMENT_LIMITS.tooDeep);
+  const size = deep ? 0 : bytesOf(capture);
+  const limit: Diagnostic | undefined = deep ? { ...deep, path: topOf(deep.path) } : size > MAX_BYTES ? { code: FRAGMENT_LIMITS.tooLarge, severity: "error", message: tooLarge(size), path: "fragment" } : undefined;
+  if (limit) capture = { kind: "hyper-elements.fragment", version: 1, nodes: [], diagnostics: [...problems.filter((d) => d.code !== FRAGMENT_LIMITS.tooDeep), limit], aborted: true };
+  givenOn(capture.nodes, capture.given, "fragment");
+  Object.defineProperty(capture, DEFINITIONS, { value: Object.freeze([]) });
+  produced.add(capture);
+  return capture;
+}
+
+/** A fragment's children at a path in it ("fragment", a node's) told where each was given: what reading them counts by. */
+function givenOn(children: Array<CapturedNode | string>, given: FragmentCapture["given"], path: string): void {
+  children.forEach((child, index) => {
+    const at = path === "fragment" ? `fragment[${index}]` : `${path}.children[${index}]`;
+    setGivenIndex(children, index, given?.[at] ?? index);
+    if (typeof child !== "string") givenOn(child.children, given, at);
+  });
+}
+
+/** How many children a fragment's content was given as: its nodes, and what was dropped or joined among them. */
+function givenCount(nodes: Array<CapturedNode | string>, given: FragmentCapture["given"]): number {
+  const last = nodes.length ? givenIndex(nodes, nodes.length - 1) + 1 : 0;
+  return Math.max(given?.[`fragment[${nodes.length}]`] ?? 0, last);
 }
 
 /** Captures this copy made or read, so a snapshot takes them as they are (with their definitions); others are read again. */
@@ -118,22 +261,30 @@ export function fragmentDefinitions(capture: FragmentCapture): readonly CustomDe
   return ((capture as unknown as Record<symbol, unknown>)[DEFINITIONS] as readonly CustomDefinition<any>[] | undefined) ?? [];
 }
 
-const fragmentError = (message: string): never => {
-  throw new ElementsError([{ code: "jsx/fragment", severity: "error", message, path: "fragment" }]);
+/** The top-level node a place in a fragment is in (`fragment[2]`): where a fragment too deep is said to be, not the whole way down. */
+const topOf = (path: string) => /^fragment\[\d+\]/.exec(path)?.[0] ?? "fragment";
+
+/** A fragment's size: its JSON's, in UTF-8. */
+const bytesOf = (json: unknown) => new TextEncoder().encode(JSON.stringify(json) ?? "").length;
+const tooLarge = (size: number) => `A fragment is at most ${MAX_BYTES} bytes (8 MiB) of JSON; this one is ${size}`;
+
+const fragmentError = (message: string, code = "jsx/fragment", path = "fragment"): never => {
+  throw new ElementsError([{ code, severity: "error", message, path }]);
 };
 
 /**
  * A capture that came from elsewhere (a file, another process) checked and read: its kind and version, every node's
- * keys, every value plain data, at most 64 levels deep and 8 MB. Throws an `ElementsError` (`jsx/fragment`).
+ * keys, every value plain data, at most 64 levels deep (`fragment/too-deep`) and 8 MiB (`fragment/too-large`). Throws an
+ * `ElementsError`: with those codes for the limits, `jsx/fragment` for the rest.
  */
 export function readFragment(json: unknown): FragmentCapture {
   let size = 0;
   try {
-    size = new TextEncoder().encode(JSON.stringify(json) ?? "").length;
+    size = bytesOf(json);
   } catch {
     fragmentError("A fragment is JSON");
   }
-  if (size > MAX_BYTES) fragmentError(`A fragment is at most 8 MB; this one is ${Math.ceil(size / 1024 / 1024)} MB`);
+  if (size > MAX_BYTES) fragmentError(tooLarge(size), FRAGMENT_LIMITS.tooLarge);
   if (!isPlainObject(json) || json.kind !== "hyper-elements.fragment") fragmentError('A fragment is { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted }');
   const input = json as Record<string, unknown>;
   if (input.version !== 1) fragmentError(`This Elements reads fragments of version 1, not ${JSON.stringify(input.version)}`);
@@ -141,14 +292,14 @@ export function readFragment(json: unknown): FragmentCapture {
   const problems: Diagnostic[] = [];
   const node = (value: unknown, at: string, depth: number): CapturedNode | string => {
     if (typeof value === "string") return value;
-    if (depth > MAX_DEPTH) fragmentError(`A fragment is at most ${MAX_DEPTH} levels deep: ${at} is deeper`);
+    if (depth > MAX_DEPTH) fragmentError(TOO_DEEP, FRAGMENT_LIMITS.tooDeep, topOf(at));
     if (!isPlainObject(value) || typeof value.type !== "string") return fragmentError(`${at} is a node ({ type, …, children }) or text`);
     const extra = Object.keys(value).find((key) => !NODE_KEYS.includes(key));
     if (extra) fragmentError(`${at}.${extra} isn't part of a node (${NODE_KEYS.join(", ")})`);
     const out = { type: value.type, children: [] } as unknown as CapturedNode;
     for (const key of NODE_KEYS) {
       if (key === "type" || key === "children" || value[key] === undefined) continue;
-      const copy = owned(value[key], `${at}.${key}`, problems, depth);
+      const copy = owned(value[key], `${at}.${key}`, problems, depth, FRAGMENT_LIMITS.tooDeep);
       if (copy !== undefined) (out as unknown as Record<string, Json>)[key] = copy;
     }
     if (value.children !== undefined && !Array.isArray(value.children)) fragmentError(`${at}.children is a list`);
@@ -156,13 +307,27 @@ export function readFragment(json: unknown): FragmentCapture {
     return out;
   };
   const nodes = (input.nodes as unknown[]).map((child, i) => node(child, `fragment[${i}]`, 1));
-  if (problems.length) fragmentError(problems[0].message.replace(/^A value in a design/, `${problems[0].path}: a value in a fragment`));
+  const first = problems[0];
+  if (first?.code === FRAGMENT_LIMITS.tooDeep) fragmentError(first.message, first.code, topOf(first.path));
+  if (first) fragmentError(first.message.replace(/^A value in a design/, `${first.path}: a value in a fragment`));
   const diagnostics = (input.diagnostics as unknown[]).map((d) => {
     const copy = owned(d, "fragment.diagnostics", problems) as unknown as Diagnostic;
     if (!isPlainObject(copy) || typeof copy.code !== "string" || typeof copy.message !== "string" || !["error", "warning", "info"].includes(copy.severity as string)) fragmentError("A fragment's diagnostics each have a code, a severity and a message");
     return { ...copy, path: typeof copy.path === "string" ? copy.path : "jsx" };
   });
-  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted: input.aborted as boolean };
+  let given: FragmentCapture["given"];
+  if (input.given !== undefined) {
+    if (!isPlainObject(input.given)) fragmentError("A fragment's given is an object: each node's path to its index as given");
+    given = {};
+    for (const [path, index] of Object.entries(input.given as Record<string, unknown>)) {
+      if (!/^fragment\[\d+\](?:\.children\[\d+\])*$/.test(path) || typeof index !== "number" || !Number.isInteger(index) || index < 0) {
+        fragmentError(`A fragment's given maps a node's path to its index as given, not ${JSON.stringify(path)} to ${JSON.stringify(index)}`);
+      }
+      given[path] = index as number;
+    }
+  }
+  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted: input.aborted as boolean, ...(given && Object.keys(given).length ? { given } : {}) };
+  givenOn(capture.nodes, capture.given, "fragment");
   // Read: a snapshot takes it as it is, as it takes a capture made here.
   produced.add(capture);
   return capture;
@@ -215,13 +380,41 @@ function findMarks(node: CapturedNode, path: string, out: Map<string, Array<{ pa
   });
 }
 
-/** Adjacent strings joined, as reading the tree would: paths assigned after this are the ones diagnostics give. */
+/** Adjacent strings joined, as reading the tree would; each child keeps its index as given, which diagnostics count by. */
 function joinText(children: Array<CapturedNode | string>): Array<CapturedNode | string> {
   const out: Array<CapturedNode | string> = [];
-  for (const child of children) {
+  children.forEach((child, index) => {
     if (typeof child === "string" && typeof out[out.length - 1] === "string") out[out.length - 1] += child;
-    else out.push(child);
-  }
+    else {
+      const given = givenIndex(children, index);
+      setGivenIndex(out, out.push(child) - 1, given);
+    }
+  });
+  return out;
+}
+
+/**
+ * A node's children with each slot's content in place of its mark, counted as given: the content's from the mark's
+ * place, and what follows past everything its slot was given, what capturing it dropped or joined too.
+ */
+function spliced(children: Array<CapturedNode | string>, slots: ReadonlyMap<number, FragmentCapture>): Array<CapturedNode | string> {
+  const out: Array<CapturedNode | string> = [];
+  let past = 0;
+  children.forEach((child, index) => {
+    const at = index + past;
+    const fragment = slots.get(index);
+    if (!fragment) {
+      setGivenIndex(out, out.push(child) - 1, at);
+      return;
+    }
+    const nodes = fragment.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
+    givenOn(nodes, fragment.given, "fragment");
+    past += givenCount(nodes, fragment.given) - 1;
+    nodes.forEach((node, i) => {
+      const given = at + givenIndex(nodes, i);
+      setGivenIndex(out, out.push(node) - 1, given);
+    });
+  });
   return out;
 }
 
@@ -254,15 +447,13 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
   for (const slot of marks.keys()) {
     if (!fragments.has(slot)) diagnostics.push({ code: "jsx/slot-mark", severity: "error", message: `The mark for the slot ${slot || "(unnamed)"} has no content: snapshot() is given none for it`, path: "jsx" });
   }
-  // Splice each slot's content in at its mark, the last mark in a parent first so the earlier ones' indexes hold.
-  const byParent = new Map<CapturedNode, Array<{ slot: string; index: number }>>();
-  for (const [slot, at] of marks) if (fragments.has(slot)) for (const { parent, index } of at) byParent.set(parent, [...(byParent.get(parent) ?? []), { slot, index }]);
-  for (const [parent, list] of byParent) {
-    for (const { slot, index } of list.sort((a, b) => b.index - a.index)) {
-      const nodes = fragments.get(slot)!.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
-      parent.children.splice(index, 1, ...nodes);
-    }
+  // Splice each slot's content in at its mark.
+  const byParent = new Map<CapturedNode, Map<number, FragmentCapture>>();
+  for (const [slot, at] of marks) {
+    const fragment = fragments.get(slot);
+    if (fragment) for (const { parent, index } of at) byParent.set(parent, (byParent.get(parent) ?? new Map()).set(index, fragment));
   }
+  for (const [parent, slots] of byParent) parent.children = spliced(parent.children, slots);
   const joinAll = (node: CapturedNode) => {
     node.children = joinText(node.children);
     for (const child of node.children) if (typeof child !== "string") joinAll(child);

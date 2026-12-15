@@ -4,6 +4,9 @@ import type { Values } from "./read-values";
 import { obj } from "./reading";
 import { note } from "./report";
 
+/** Where an item's id and its anchor are in its values: what a line about one says is its field. */
+const FIELD = { id: "_meta.htmlID", anchor: "anchor" } as const;
+
 export function uniqueIds(root: Node): Node {
   const taken = new Set<string>();
   const collect = (node: Node) => {
@@ -33,6 +36,16 @@ export function uniqueIds(root: Node): Node {
  * in its number, and its body's `u_body`): a template has no use for one nothing refers to.
  */
 const NUMBERED = /^u_(?:body|(?:row|header|footer|column|content_[a-z0-9_]+)_\d+)$/;
+/** The id the builder gives every body. */
+const BODY = "u_body";
+
+/** The id of the body of a template whose root has none: the builder's own, or the first after it (`u_body_2`) nothing in the body has. */
+export function defaultBodyId(used: ReadonlySet<string>): string {
+  let id = BODY;
+  for (let n = 2; used.has(id); n++) id = `${BODY}_${n}`;
+  return id;
+}
+
 /** An id a template takes: a letter, then letters, digits, `-` and `_`. */
 const VALID = /^[A-Za-z][\w-]*$/;
 
@@ -105,7 +118,10 @@ export interface DesignIds {
 export function designIds(design: Values, report: string[]): DesignIds {
   const body = obj(design.body);
   const arr = (value: unknown): unknown[] => (Array.isArray(value) ? Array.from(value) : []);
-  const items: Array<[string, Values]> = [];
+  // The body's id is the root's.
+  const bodyValues = obj(body.values);
+  const bodyMeta = obj(bodyValues._meta);
+  const items: Array<[string, Values]> = [["body", bodyValues]];
   for (const part of ["headers", "rows", "footers"]) {
     arr(body[part]).forEach((row, r) => {
       items.push([`${part}[${r}]`, obj(obj(row).values)]);
@@ -117,11 +133,13 @@ export function designIds(design: Values, report: string[]): DesignIds {
   }
   // What the design refers to: an id the builder numbered, anywhere but in an item's own id. And every id it has (its
   // items', its tables' rows' and cells', an anchor, one in an Html block's markup), which an id it changes is none of.
+  // The body's own id is added after the others', which it may give way to.
   const referred = new Set<string>();
   const reserved = new Set<string>();
   const stack: Array<[unknown, string, boolean]> = [[design, "", false]];
   while (stack.length) {
     const [value, key, meta] = stack.pop()!;
+    if (value === bodyMeta) continue;
     if (typeof value === "string") {
       if (key === "id" || key === "htmlID" || key === "anchor") reserved.add(value.trim());
       if (meta) continue;
@@ -130,8 +148,14 @@ export function designIds(design: Values, report: string[]): DesignIds {
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  // The id a body has by default (the builder's, or toDesign()'s in its place) is the root's only where something refers
+  // to it and nothing else in the design has it: a link to it goes to what its author gave it to.
+  const bodyId = text(bodyMeta.htmlID);
+  const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
+  const ownBody = bodyId && byDefault && (reserved.has(bodyId) || !referred.has(bodyId)) ? undefined : bodyId;
+  if (ownBody) reserved.add(ownBody);
   const own = (values: Values) => {
-    const id = text(obj(values._meta).htmlID);
+    const id = values === bodyValues ? ownBody : text(obj(values._meta).htmlID);
     return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
   };
   const anchor = (values: Values) => text(values.anchor);
@@ -161,7 +185,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     return (id === undefined ? undefined : valid(id)) ?? (name === undefined ? undefined : valid(name));
   };
   /** Each item's id in the template: where it is, whether it's its anchor, and the id. */
-  const given: Array<[string, string, string]> = [];
+  const given: Array<[string, "id" | "anchor", string]> = [];
   for (const [where, values] of items) {
     const id = own(values);
     const name = anchor(values);
@@ -171,17 +195,15 @@ export function designIds(design: Values, report: string[]): DesignIds {
     for (const [what, given] of [["id", id], ["anchor", kept ? undefined : name]] as const) {
       if (given === undefined || VALID.test(given)) continue;
       const made = valid(given);
-      if (made) note(report, where, `its ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise");
-      else report.push(`${where}: its ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`);
+      if (made) note(report, where, `its ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise", FIELD[what]);
+      else note(report, where, `its ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`, undefined, FIELD[what]);
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
     if (name && kept && name !== kept) {
       if (!owned.has(name)) renamed.set(name, kept);
-      note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
+      note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise", FIELD.anchor);
     }
   }
-  const bodyId = text(obj(obj(body.values)._meta).htmlID);
-  if (bodyId && (!NUMBERED.test(bodyId) || referred.has(bodyId))) report.push(`body: its id ${JSON.stringify(bodyId)} isn't written: a root has no id in Elements: left out`);
   const unheld = (root: Node) => {
     const held = new Set<string>();
     const collect = (node: Node) => {
@@ -189,7 +211,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
       for (const child of node.children ?? []) if (typeof child !== "string") collect(child);
     };
     collect(root);
-    for (const [where, what, id] of given) if (!held.has(id)) report.push(`${where}: its ${what} ${JSON.stringify(id)} is on nothing that's written: left out, and links to it go nowhere`);
+    for (const [where, what, id] of given) if (!held.has(id)) note(report, where, `its ${what} ${JSON.stringify(id)} is on nothing that's written: left out, and links to it go nowhere`, undefined, FIELD[what]);
   };
   return { of, renamed, unheld };
 }

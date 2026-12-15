@@ -151,10 +151,11 @@ describe("captureFragment() and readFragment()", () => {
     bad({ ...json, kind: "other" });
     bad({ ...json, version: 2 });
     bad({ ...json, nodes: [{ type: "Text", onClick: "x", children: [] }] });
+    // The limits each have a code of their own, and say where without the whole way down.
     let deep: unknown = { type: "Column", children: [] };
     for (let i = 0; i < 70; i++) deep = { type: "Column", children: [deep] };
-    bad({ ...json, nodes: [deep] });
-    bad({ ...json, nodes: [{ type: "Text", children: ["x".repeat(9 * 1024 * 1024)] }] });
+    expect(() => readFragment({ ...json, nodes: [deep] })).toThrow(/^\[Elements\] The template has 1 error:\nerror fragment\/too-deep at fragment\[0\]: A fragment is at most 64 levels deep/);
+    expect(() => readFragment({ ...json, nodes: [{ type: "Text", children: ["x".repeat(9 * 1024 * 1024)] }] })).toThrow(/fragment\/too-large at fragment: A fragment is at most 8388608 bytes/);
   });
 
   it("gives snapshot() a fragment it takes as read, where readFragment() checked it once", async () => {

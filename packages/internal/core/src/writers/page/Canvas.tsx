@@ -6,6 +6,7 @@ import { alignSelf, box, stackOf } from "./layout";
 
 export const Canvas: Component = ({ node: root, rtl, render }) => (
   <main
+    id={root.id}
     style={[
       { width: root.props.width as number, height: root.props.height as number, overflow: "hidden", boxSizing: "border-box" },
       stackOf(root),

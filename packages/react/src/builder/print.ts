@@ -115,7 +115,7 @@ function element(node: Node, indent: string, flat: boolean, path: string, report
   }
   const name = tagName(node.type);
   const attributes = Object.entries(propsOf(node))
-    .filter(([key]) => PROP_NAME.test(key) || (report.push(`${path}: a prop named ${JSON.stringify(key)} isn't one JSX can write: it's left out of the code`), false))
+    .filter(([key]) => PROP_NAME.test(key) || (note(report, path, `a prop named ${JSON.stringify(key)} isn't one JSX can write: it's left out of the code`, undefined, `props.${key}`), false))
     .map(([key, value]) => ` ${attribute(key, value)}`)
     .join("");
   const children: Child[] = node.children ?? [];

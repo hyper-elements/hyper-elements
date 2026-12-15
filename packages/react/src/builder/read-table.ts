@@ -13,6 +13,7 @@ import { readHidden } from "./hide";
 import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque, writtenId } from "./table";
+import { oneStyle } from "./read-runs";
 import { readText, shownOf } from "./text";
 import { textJsonHtml } from "./text-json";
 
@@ -68,8 +69,8 @@ export function readTable(values: Values, context: Context): Node[] {
   const footers = values.enableFooter === true ? rows(data.footers) : [];
   // Elements prints a Document's header and footer on every page a table runs to. (Only a document has pages: the
   // builder's email and web modes have no such field, and keep it on, so one left off in a document is no matter there.)
-  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
-  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
+  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise", "repeatHeaderOnEachPage");
+  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise", "repeatFooterOnEachPage");
 
   // The content's fields are the Table's text styles: what its cells take, unless their row or they say otherwise.
   const own = {
@@ -164,7 +165,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (read.unread.length) context.say(`a table cell's rich text has nodes Elements doesn't read (${read.unread.join(", ")}): left out`);
     if (rich === read && rich.lost.length) context.say(`a table cell's rich text: ${rich.lost.join("; ")}: left out`);
     const { parts, left } = readText(context.safe(read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true, tags: read.tags });
-    if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`);
+    if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`, undefined, oneStyle(left));
     const children: NonNullable<Node["children"]> = [];
     const first = parts[0]?.node.style ?? {};
     // Its paragraphs are lines: a cell holds words, not blocks, so a paragraph's own spacing, indent, alignment or line

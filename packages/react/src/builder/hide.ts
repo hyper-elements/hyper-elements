@@ -6,6 +6,7 @@
  */
 import type { Json, Node } from "@hyper-elements/core";
 import { HIDDEN } from "./manifest";
+import type { Say } from "./report";
 import { decode, encode, kindOf, type Values } from "./values";
 
 /** Values merged: `_override`'s devices key by key. */
@@ -75,7 +76,7 @@ export interface HiddenParts {
  * An item's hidden properties read back for a node of `type`: each the manifest lists for its tool, parsed by the
  * kind its component gives it. One that doesn't parse (the design was edited by hand) is left out and said.
  */
-export function readHidden(tool: string, type: string, values: Values, say: (message: string) => void): HiddenParts {
+export function readHidden(tool: string, type: string, values: Values, say: Say): HiddenParts {
   const out: HiddenParts = { props: {}, style: {}, mobile: {}, hidden: {} };
   const phone = (values._override?.mobile ?? {}) as Values;
   for (const { path, key } of HIDDEN[tool] ?? []) {
@@ -89,13 +90,14 @@ export function readHidden(tool: string, type: string, values: Values, say: (mes
     for (const [where, from] of [[part, values], ["mobile", phone]] as const) {
       if (!Object.hasOwn(from, key) || from[key] === undefined || from[key] === null || from[key] === "") continue;
       if (where === "mobile" && part !== "style") continue;
+      const field = where === "mobile" ? `_override.mobile.${key}` : key;
       if (!kind) {
-        say(`its ${key} is no ${type}'s: left out`);
+        say(`its ${key} is no ${type}'s: left out`, undefined, field);
         continue;
       }
       const parsed = kind.parse(decode(kind.name, from[key]));
       if (!parsed.ok) {
-        say(`its ${key} can't be read (${parsed.message}): left out`);
+        say(`its ${key} can't be read (${parsed.message}): left out`, undefined, field);
         continue;
       }
       out[where as "props" | "style" | "mobile"][name] = parsed.value;

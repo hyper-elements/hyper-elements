@@ -786,7 +786,8 @@ describe("email HTML", () => {
             render(layer(children, style));
             return [];
           } catch (error) {
-            return (error as { diagnostics: Array<{ code: string; path: string; message: string }> }).diagnostics.filter((d) => d.code === "email/layer").map((d) => [d.path, d.message]);
+            // What follows from leaving out the Image (checking goes on past it) has a cause.
+            return (error as { diagnostics: Array<{ code: string; path: string; message: string; cause?: unknown }> }).diagnostics.filter((d) => d.code === "email/layer" && !d.cause).map((d) => [d.path, d.message]);
           }
         })();
       expect(problems([image(), over, over])).toEqual([["root.children[0]", "In an email, a Layer is an Image with one child over it (drawn as the image's background); this one has 3 children"]]);
@@ -796,6 +797,14 @@ describe("email HTML", () => {
         ["root.children[0].children[0].props.src", "In an email, a Layer is as tall as its Image, which needs its file's width and height (src={{ src, width, height }}); or give the Layer a height"],
       ]);
       expect(problems([image({ width: "100%" }, "https://example.com/hero.jpg"), over], { height: 200 })).toEqual([]);
+      // The Image left out, its Layer has a Column alone: that follows from the Image's error, and says so.
+      try {
+        render(layer([image({ width: 200 }), over]));
+      } catch (error) {
+        expect((error as { diagnostics: Array<{ code: string; path: string; cause?: unknown }> }).diagnostics.filter((d) => d.cause)).toEqual([
+          expect.objectContaining({ code: "email/layer", path: "root.children[0]", cause: { code: "email/layer", path: "root.children[0].children[0].style.width" } }),
+        ]);
+      }
     });
   });
 

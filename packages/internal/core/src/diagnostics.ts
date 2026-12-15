@@ -22,13 +22,42 @@ export interface Diagnostic {
   fix?: string;
   /** Where to see more about it (an https URL). */
   see?: string;
+  /**
+   * The diagnostic this one follows from, in the same list: found only once what that one is on was left out (a
+   * render with `errors: "omit"`, and `validate()`, which goes on past each error the same way). A plugin's has none.
+   */
+  cause?: DiagnosticCause;
+  /** Where in the input, as data: `path` read, children counted as given. Absent where it isn't in the tree ("jsx"). */
+  location?: DiagnosticLocation;
 }
 
-/** What a diagnostic may add: the email clients it's about, what to change, where to see more. */
+/**
+ * Where a diagnostic is, as data: what `path` says, read. `root.children[2](acme.Card).children[0].style.a.b` is
+ * `{ indexes: [2], within: [{ type: "acme.Card", indexes: [0] }], key: "style", property: ["a.b"] }`.
+ */
+export interface DiagnosticLocation {
+  /** The element it's on, each child's index from the root down, counting children as given: [] is the root. */
+  indexes: number[];
+  /** Inside what a custom element renders: each custom element in turn, with the indexes in its render. */
+  within?: Array<{ type: string; indexes: number[] }>;
+  /** What of the element it's on: "props", "style", "mobile", "hover", "hidden", "id", "type", "children", "variant", "tokens", "theme", "field". Absent: the element. */
+  key?: string;
+  /** Inside that: a prop's or a style's name, then each key or index into its value. */
+  property?: Array<string | number>;
+}
+
+/** Which diagnostic another follows from: its code and path, as it is in the same list. */
+export interface DiagnosticCause {
+  code: string;
+  path: string;
+}
+
+/** What a diagnostic may add: the email clients it's about, what to change, where to see more, what it follows from. */
 export interface ClientFields {
   clients?: readonly string[];
   fix?: string;
   see?: string;
+  cause?: DiagnosticCause;
 }
 
 export class Diagnostics {
@@ -40,11 +69,12 @@ export class Diagnostics {
     if (extra.clients) d.clients = [...extra.clients];
     if (extra.fix) d.fix = extra.fix;
     if (extra.see) d.see = extra.see;
+    if (extra.cause) d.cause = { ...extra.cause };
     this.list.push(d);
   }
 
-  error(code: string, message: string, path: string, nodeId?: string): void {
-    this.add(code, "error", message, path, nodeId);
+  error(code: string, message: string, path: string, nodeId?: string, extra?: ClientFields): void {
+    this.add(code, "error", message, path, nodeId, extra);
   }
 
   warning(code: string, message: string, path: string, nodeId?: string, extra?: ClientFields): void {

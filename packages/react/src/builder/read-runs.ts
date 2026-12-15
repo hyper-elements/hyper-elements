@@ -130,6 +130,17 @@ function runStyle(css: string | undefined, left: string[], fonts = false, span =
   return out;
 }
 
+/**
+ * The CSS property a list of what a text doesn't hold (its `left`) is about, where it's one property's and nothing
+ * else's: each of runStyle()'s entries is its property, ": " and its value, and no other entry starts with a name and
+ * a colon.
+ */
+export function oneStyle(left: readonly string[]): string | undefined {
+  const names = new Set(left.map((entry) => /^([^\s:]+): /.exec(entry)?.[1]));
+  const [name] = names;
+  return names.size === 1 ? name : undefined;
+}
+
 /** What a tag adds to the style of the text in it (`<b>` its weight: the browser's bolder than the text around it). */
 function tagStyle(tag: string, weight: number, raised = false): Record<string, Json> | undefined {
   switch (tag) {

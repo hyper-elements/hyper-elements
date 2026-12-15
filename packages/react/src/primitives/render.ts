@@ -2,14 +2,17 @@ import React from "react";
 import {
   acceptPlugins,
   checkPluginsOption,
+  checkRenderOptions,
+  checkTemplate,
   ElementsError,
   finishRender,
   LAYOUT_VERSION,
-  pagedSupport,
+  located,
   prepareTemplate,
-  renderTemplate,
   validateTemplate,
+  writeTemplate,
   type Diagnostic,
+  type OmittedElement,
   type PluginsOption,
   type RenderOptions,
   type RenderResult,
@@ -99,24 +102,38 @@ function movedNote(options: { emailClients?: unknown } | undefined): Diagnostic[
 /**
  * A template rendered to the output its root says: `<Email>` to email HTML,
  * `<Page>` to web HTML (`<Document>` to print HTML or PDF and `<Canvas>` to an
- * image come with their writers). Resolves to `{ html, text, … }`;
- * rejects with an `ElementsError` listing the problems if the
- * template has errors (see `validate()`).
+ * image come with their writers). Resolves to `{ html, text, … }`, with every
+ * problem `validate()` finds and what only writing finds in `diagnostics`;
+ * rejects with an `ElementsError` listing them if the template has errors. With
+ * `errors: "omit"`, it writes the template without each element that has an
+ * error (with what's inside it), and `omitted` lists them; of text where an
+ * element goes, it leaves out the text.
  */
 export async function render(element: React.ReactElement | Snapshot, options: RenderOptions = {}): Promise<RenderResult & { template?: TemplateUsed }> {
   checkPluginsOption(options.plugins);
-  const { document, diagnostics, components, fields, template: from, pending, imageDomains } = template(element, "render");
+  checkRenderOptions(options);
+  const { document, diagnostics, components, fields, template: from, pending, imageDomains, collected } = template(element, "render");
   const refused = undecided(pending, "render()");
   if (refused.length) throw new ElementsError(refused);
-  if (!document || diagnostics.some((d) => d.severity === "error")) throw new ElementsError(diagnostics);
-  const written = renderTemplate(document, { ...options, components });
+  if (!document || !collected) throw new ElementsError(located(diagnostics));
+  // Read as collected, so what has errors is found, and left out where it's to be.
+  const checked = checkTemplate({ root: collected }, { ...options, components });
+  const found = withFound(diagnostics, checked.diagnostics, fields);
+  if (options.errors !== "omit" && found.some((d) => d.severity === "error")) throw new ElementsError(located(found, collected));
+  let written: ReturnType<typeof writeTemplate>;
+  try {
+    written = writeTemplate(checked, { ...options, components });
+  } catch (error) {
+    if (error instanceof ElementsError) throw new ElementsError(located(withFound(diagnostics, error.diagnostics, fields), collected));
+    throw error;
+  }
   const standIn = (options.assets as Record<symbol, unknown> | undefined)?.[STAND_IN] === true;
   const offHost = standIn ? [] : picturesOffHost(written.pictures, options.assets?.baseUrl, imageDomains, from);
   if (offHost.length) throw new ElementsError(offHost);
   // An Email's pictures (each Canvas, and Svg) are files it links to: drawn now, by `assets.draw`.
   const rendered = await finishRender(written, options);
   const all = withFound(diagnostics, rendered.diagnostics, fields);
-  return { ...rendered, diagnostics: [...all, ...callNotes(document.root.type, all, options)], ...used(from) };
+  return { ...rendered, diagnostics: located([...all, ...callNotes(document.root.type, all, options)], collected), ...used(from) };
 }
 
 /**
@@ -172,10 +189,11 @@ export interface ValidationResult {
 export function validate(element: React.ReactElement | Snapshot, options: ValidateOptions = {}): ValidationResult {
   checkPluginsOption(options.plugins);
   // A template design with formats and none named is checked in each.
-  const { document, diagnostics, components, fields, template: from, checkedFormats } = template(element, "validate", { all: true });
-  if (checkedFormats) return { valid: checkedFormats.valid, diagnostics: [...checkedFormats.diagnostics, ...movedNote(options as { emailClients?: unknown })], ...used(from) };
-  const all = document && !diagnostics.some((d) => d.severity === "error") ? withFound(diagnostics, validateTemplate(document, { components, plugins: options.plugins }).diagnostics, fields) : diagnostics;
-  const withNotes = [...all, ...callNotes(document?.root.type, all, options)];
+  const { document, diagnostics, components, fields, template: from, checkedFormats, collected } = template(element, "validate", { all: true });
+  if (checkedFormats) return { valid: checkedFormats.valid, diagnostics: located([...checkedFormats.diagnostics, ...movedNote(options as { emailClients?: unknown })]), ...used(from) };
+  // Read as collected: core goes on past each error, leaving out what it's on, so it finds what every stage finds.
+  const all = document && collected ? withFound(diagnostics, validateTemplate({ root: collected }, { components, plugins: options.plugins }).diagnostics, fields) : diagnostics;
+  const withNotes = located([...all, ...callNotes(document?.root.type, all, options)], collected ?? undefined);
   return { valid: !withNotes.some((d) => d.severity === "error"), diagnostics: withNotes, ...used(from) };
 }
 
@@ -185,12 +203,12 @@ export function validate(element: React.ReactElement | Snapshot, options: Valida
  * template's layout without reading its HTML. Throws an `ElementsError` listing the problems if it has errors.
  */
 export function outline(element: React.ReactElement | Snapshot): string {
-  const { document, diagnostics, components } = template(element, "outline");
-  if (!document || diagnostics.some((d) => d.severity === "error")) throw new ElementsError(diagnostics);
+  const { document, diagnostics, components, collected } = template(element, "outline");
+  if (!document || diagnostics.some((d) => d.severity === "error")) throw new ElementsError(located(diagnostics, collected ?? undefined));
   // Laying it out finds problems of its own (a composite's, an output's): those are the ones it throws.
   const prepared = prepareTemplate(document, { components });
   const root = prepared.resolved?.root;
-  if (!root) throw new ElementsError([...diagnostics, ...prepared.diagnostics]);
+  if (!root) throw new ElementsError(located([...diagnostics, ...prepared.diagnostics], collected ?? undefined));
   return outlineOf(root);
 }
 
@@ -204,15 +222,16 @@ export function prepare(
   element: React.ReactElement | Snapshot,
   options?: Record<string, never>
 ): { root: ResolvedNode | null; diagnostics: Diagnostic[]; layout: number; template?: TemplateUsed } {
-  const { document, diagnostics, components, fields, template: from, pending } = template(element, "prepare");
+  const { document, diagnostics, components, fields, template: from, pending, collected } = template(element, "prepare");
+  const at = collected ?? undefined;
   // It takes no options since 0.4: `emailClients` from code written for 0.3 gets the note validate() and render() give, last.
   const moved = movedNote(options as { emailClients?: unknown } | undefined);
   // What a writer is given (/pdf and /image prepare what they draw): a required rule not decided yet is refused, but by
   // the entry that decides it (/image's renderImage(), for a Canvas's measured rules), which is handed them instead.
   const decides = !!(options as Record<symbol, unknown> | undefined)?.[DECIDES];
   const refused = decides ? [] : undecided(pending, "A writer");
-  if (refused.length) return { root: null, diagnostics: [...diagnostics, ...refused], layout: LAYOUT_VERSION, ...used(from) };
-  if (!document || diagnostics.some((d) => d.severity === "error")) return { root: null, diagnostics: [...diagnostics, ...moved], layout: LAYOUT_VERSION, ...used(from) };
+  if (refused.length) return { root: null, diagnostics: located([...diagnostics, ...refused], at), layout: LAYOUT_VERSION, ...used(from) };
+  if (!document || diagnostics.some((d) => d.severity === "error")) return { root: null, diagnostics: located([...diagnostics, ...moved], at), layout: LAYOUT_VERSION, ...used(from) };
   const prepared = prepareTemplate(document, { components });
   const root = prepared.resolved?.root ?? null;
   const asked = options as Record<symbol, unknown> | undefined;
@@ -224,9 +243,8 @@ export function prepare(
       })
     : [];
   const pictures = { ...(asked?.[PICTURES] && drawn.length ? { [PICTURES]: drawn.map((picture) => picture.root) } : {}), ...(asked?.[PLACES] && drawn.length ? { [PLACES]: drawn } : {}) };
-  // A Document is prepared for its PDF and a Canvas for its image: what they can't show that the HTML can.
-  const paged = root?.type === "Document" ? pagedSupport(root, "pdf") : root?.type === "Canvas" ? pagedSupport(root, "image") : [];
-  return { root, diagnostics: [...withFound(diagnostics, [...prepared.diagnostics, ...paged], fields), ...moved], layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}), ...pictures };
+  // (A Document is prepared for its PDF and a Canvas for its image: what they can't show that the HTML can is said.)
+  return { root, diagnostics: located([...withFound(diagnostics, prepared.diagnostics, fields), ...moved], at), layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}), ...pictures };
 }
 
-export type { RenderOptions, RenderResult, ResolvedNode };
+export type { OmittedElement, RenderOptions, RenderResult, ResolvedNode };

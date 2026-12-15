@@ -21,7 +21,7 @@ function itemLinks(value: Json, key: string, path: string, report: string[]): Js
   if (!Array.isArray(value)) return value;
   return value.map((item, i) => {
     if (!item || typeof item !== "object" || Array.isArray(item) || !("href" in item) || LINK.parse(item.href).ok) return item;
-    note(report, path, `its ${key}[${i}]'s link ${JSON.stringify(item.href)} isn't one Elements writes: it's "#"`, "builder/link-unset");
+    note(report, path, `its ${key}[${i}]'s link ${JSON.stringify(item.href)} isn't one Elements writes: it's "#"`, "builder/link-unset", `props.${key}[${i}].href`);
     return { ...item, href: "#" };
   });
 }
@@ -36,7 +36,7 @@ function checkNode(node: Node, path: string, report: string[], inText = false): 
   const out: Node = { ...node };
   // An id a template takes (the builder's can hold any text).
   if (out.id !== undefined && !/^[A-Za-z][\w-]*$/.test(out.id)) {
-    report.push(`${path}: its id ${JSON.stringify(out.id)} isn't one a template takes: left out`);
+    note(report, path, `its id ${JSON.stringify(out.id)} isn't one a template takes: left out`, undefined, "id");
     delete out.id;
   }
   for (const part of ["props", "style", "mobile", "hover"] as const) {
@@ -55,20 +55,20 @@ function checkNode(node: Node, path: string, report: string[], inText = false): 
       // A link Elements won't write: a Link's words without it, a Button's "#"; an image or video it can't show, none.
       if (part === "props" && (key === "href" || key === "src")) {
         if (node.type === "Button") {
-          note(report, path, `its link ${JSON.stringify(value)} isn't one Elements writes: it's "#"`, "builder/link-unset");
+          note(report, path, `its link ${JSON.stringify(value)} isn't one Elements writes: it's "#"`, "builder/link-unset", `props.${key}`);
           kept.href = "#";
           continue;
         }
         if (node.type !== "Link") {
-          report.push(`${path}: its ${key} ${JSON.stringify(value)} isn't one Elements writes: left out`);
+          note(report, path, `its ${key} ${JSON.stringify(value)} isn't one Elements writes: left out`, undefined, `props.${key}`);
           return null;
         }
         // In text, its words as a Span; elsewhere (around an image), what it holds, in its place.
-        report.push(`${path}: its ${key} ${JSON.stringify(value)} isn't one Elements writes: ${inText ? "its words" : "what it holds"} without it`);
+        note(report, path, `its ${key} ${JSON.stringify(value)} isn't one Elements writes: ${inText ? "its words" : "what it holds"} without it`, undefined, `props.${key}`);
         const children = checkChildren(node.children ?? [], path, report, true);
         return inText ? { type: "Span", children } : children;
       }
-      report.push(`${path}: its ${part === "props" ? "" : `${part} `}${key} ${JSON.stringify(value)}${parsed && !parsed.ok ? ` (${parsed.message})` : ""} isn't one a ${node.type} takes: left out`);
+      note(report, path, `its ${part === "props" ? "" : `${part} `}${key} ${JSON.stringify(value)}${parsed && !parsed.ok ? ` (${parsed.message})` : ""} isn't one a ${node.type} takes: left out`, undefined, `${part}.${key}`);
     }
     if (Object.keys(kept).length) out[part] = kept;
     else delete out[part];
