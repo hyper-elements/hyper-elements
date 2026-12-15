@@ -174,7 +174,10 @@ const RESTORE_WITHIN = 1000;
 /** What a text field knows of the input it's mounted on: the builder's latest `update`, and what's waiting to happen. */
 interface Typing {
   update: (value: unknown) => void;
+  /** The value the block has, as the field shows it. */
   kept: string;
+  /** Why that value isn't one its prop takes (a number saved for a text, a price below its min): none where it is. */
+  problem?: string;
   timer?: ReturnType<typeof setTimeout>;
   /** Whether its user is composing (an input method's text, not yet chosen): nothing's kept till they're done. */
   composing?: boolean;
@@ -200,26 +203,32 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
   const typing = new WeakMap<Typable, Typing>();
   const check = (held: string): CheckedValue => checkValue(spec, held);
   const where = `${owner}'s ${label}`;
+  // What the block has for a text the prop takes, and whether the block has it: a value its prop doesn't take isn't the
+  // text that looks like it (the number 123, of "123"), so that text typed over it is kept.
+  const textFor = (checked: { value: Json | undefined }) => (checked.value === undefined ? "" : store(checked.value));
+  const has = (state: Typing, text: string) => text === state.kept && state.problem === undefined;
   // What the field holds, checked, and so whether it holds a value that isn't kept (unkeptValues()): one its prop
   // doesn't take, or one it does that's waiting to be kept, as its user may still be typing. Known as its block's by
-  // the value the block has (`state.kept`, which it shows as text).
+  // the value the block has (`state.kept`, which it shows as text). One its prop doesn't take put back as the block has
+  // it is the block's own, with why it isn't taken.
   const holding = (input: Typable, state: Typing): CheckedValue => {
     const checked = check(input.value);
     const of = blockOf(at, (value) => textOf(value) === state.kept);
-    if (!checked.ok) unkept.set(input, { where, held: input.value, message: checked.message, node: input, of });
-    else if ((checked.value === undefined ? "" : store(checked.value)) !== state.kept) unkept.set(input, { where, held: input.value, message: "it's being typed", node: input, of });
-    else unkept.delete(input);
-    return checked;
+    const back = !checked.ok && input.value === state.kept;
+    if (back || (checked.ok && has(state, textFor(checked)))) unkept.delete(input);
+    else unkept.set(input, { where, held: input.value, message: checked.ok ? "it's being typed" : checked.message, node: input, of });
+    return back && state.problem !== undefined ? { ok: false, message: state.problem } : checked;
   };
   // One block's fields are open at a time: what its user had where a value was last kept from what they typed.
   let typed: Typed | undefined;
   const keep = (input: Typable, state: Typing) => {
     const checked = check(input.value);
     if (!checked.ok) return;
-    const kept = checked.value === undefined ? "" : store(checked.value);
+    const kept = textFor(checked);
     unkept.delete(input);
-    if (kept === state.kept) return;
+    if (has(state, kept)) return;
     state.kept = kept;
+    state.problem = undefined;
     typed = input.ownerDocument.activeElement === input ? { at: Date.now(), kept, text: input.value, start: input.selectionStart, end: input.selectionEnd } : undefined;
     state.update(kept);
   };
@@ -236,13 +245,15 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
       // Drawn as another block's fields are, or anew: one that left the page holds nothing now.
       unkeptChanged();
       const shown = textOf(value);
+      const saved = checkValue(spec, value);
+      const problem = saved.ok ? undefined : saved.message;
       const found = node?.querySelector<Typable>("input, textarea");
       if (!node || !found) return;
       // Drawn as a line for a text that has more than one (the builder drew it before it had them): a box of lines.
       const input = lines(shown) && found instanceof HTMLInputElement ? asLines(found, linesBox(boxAttributes, BOX_STYLE)) : found;
       let state = typing.get(input);
       if (!state) {
-        const fresh: Typing = { update, kept: shown };
+        const fresh: Typing = { update, kept: shown, problem };
         state = fresh;
         typing.set(input, fresh);
         const heard = () => {
@@ -289,6 +300,7 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
       }
       clearTimeout(state.timer);
       state.kept = shown;
+      state.problem = problem;
       unkept.delete(input);
       // Drawn again in a new input with the value just kept from what its user typed: back where they were.
       const back = typed;
@@ -305,8 +317,7 @@ export function textField(spec: PropSpec, label: string, owner: string, store: (
       }
       input.value = shown;
       // A value a design was saved with that its prop doesn't take is shown with why, to be corrected.
-      const checked = check(shown);
-      say(node, label, checked.ok ? undefined : checked.message);
+      say(node, label, problem);
     },
   };
 }

@@ -106,6 +106,18 @@ function shown(spec: PropSpec, value: unknown): string | boolean {
   return JSON.stringify(value);
 }
 
+/**
+ * Whether what a part's field holds is its user's, not the value it was saved with. It is where it shows another; and
+ * where it shows the same again but the saved value isn't one its prop takes and what's typed is (the number 123, typed
+ * as the text "123"). Left blank again, or put back as another value its prop doesn't take, it's as it was saved. A box
+ * ticked, then not, where none was saved (or no yes or no) is false: it shows unticked either way.
+ */
+function edited(leaf: Leaf): boolean {
+  if (leaf.held !== shown(leaf.spec, leaf.saved)) return true;
+  if (typeof leaf.held === "boolean") return leaf.saved === undefined || !checkValue(leaf.spec, leaf.saved).ok;
+  return leaf.held !== "" && !checkValue(leaf.spec, leaf.saved).ok && checkValue(leaf.spec, leaf.held).ok;
+}
+
 /** The field's own copy of a value of a prop (`spec`), for its user to edit. */
 function draftOf(spec: PropSpec, value: unknown): Draft {
   const one = spec as Composed;
@@ -359,6 +371,12 @@ const elementAt = (node: HTMLElement, place: Place): HTMLElement | null => {
   return [...node.querySelectorAll<HTMLElement>("[data-path]")].find((one) => one.getAttribute("data-path") === path && (one.getAttribute("data-act") ?? "part") === act) ?? null;
 };
 
+/** Whether each part of a draft is as it was saved, its user's edits put back. */
+function unedited(draft: Draft): boolean {
+  if (draft.t === "leaf") return !draft.edited;
+  return draft.t === "object" ? Object.values(draft.fields).every(unedited) : draft.rows.every((row) => unedited(row.item));
+}
+
 /** The field one block's prop has open: its copy of the value, the value the block has, and where its user is. */
 interface Open {
   kept: string;
@@ -369,8 +387,8 @@ interface Open {
   timer?: ReturnType<typeof setTimeout>;
   /** What it holds that isn't kept, and why: what its user is typing, or a value its prop doesn't take. */
   held?: { held: unknown; message: string };
-  /** Whether its user has done anything in it yet. */
-  touched?: boolean;
+  /** Whether its user has added, moved or removed an item, or changed a block's type, since the value the block has. */
+  moved?: boolean;
 }
 
 /**
@@ -404,6 +422,16 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
     if (!element || !place) return;
     element.focus();
     if (place.start !== undefined && typable(element)) element.setSelectionRange(place.start ?? element.value.length, place.end ?? element.value.length);
+  };
+  // Whether the field is as the block has it, and then why that isn't a value its prop takes, where it isn't: at the part
+  // it's about, or (an object's field its prop doesn't have) of the whole.
+  const asSaved = (now: Open) => !now.moved && unedited(now.draft);
+  const savedProblem = (now: Open): Valued => {
+    const one = checked(now.draft);
+    if (!one.ok) return one;
+    const value: unknown = JSON.parse(now.kept);
+    const whole = checkValue(spec, value);
+    return whole.ok ? one : { ok: false, message: whole.message, path: "", held: value };
   };
   // Says why the value isn't kept, at the part it's about, or that it is.
   const sayAt = (node: HTMLElement | null, problem: Valued | undefined) => {
@@ -443,7 +471,15 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
     clearTimeout(open.timer);
     open.timer = undefined;
     const at = place ?? here();
-    if (structural) redraw(at);
+    if (structural) {
+      open.moved = true;
+      redraw(at);
+    }
+    // Put back as the block has it: nothing to keep, or to hold.
+    if (asSaved(open)) {
+      hold();
+      return sayAt(open.node, savedProblem(open));
+    }
     const one = checked(open.draft);
     if (!one.ok) {
       hold({ held: one.held, message: one.message });
@@ -452,6 +488,7 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
     hold();
     // What its prop keeps (a part left empty at its default) is what the field shows.
     if (sync(open.draft, one.value)) redraw(at);
+    open.moved = false;
     sayAt(open.node, undefined);
     const next = key(one.value);
     if (next === open.kept) return;
@@ -479,7 +516,7 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
   const given = (was: Open) => {
     const one = checked(was.draft);
     holdUnkept(was);
-    if (one.ok && key(one.value) !== was.kept) was.update?.(one.value);
+    if (!asSaved(was) && one.ok && key(one.value) !== was.kept) was.update?.(one.value);
   };
   // The field drawn for another block, or anew: what it held for the last one is let go, unless a text its user left
   // is still to be given (above).
@@ -496,8 +533,7 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
       if (found?.draft.t !== "leaf") return;
       found.draft.held = target.value;
       // Put back as it was: the value it was saved with (a link's target with it), not the text alone.
-      found.draft.edited = target.value !== shown(found.draft.spec, found.draft.saved);
-      open.touched = true;
+      found.draft.edited = edited(found.draft);
       // Typed, not yet given to the block: an export now would be of the value it had.
       hold({ held: target.value, message: "it's being typed" });
     });
@@ -512,7 +548,6 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
       if (!open || path === null) return;
       const act = target.getAttribute("data-act");
       const found = find(open.draft, path);
-      open.touched = true;
       if (act === "type" && found?.row && found.list?.t === "blocks") {
         // Another type of block: its parts start again, at that type's defaults.
         found.row.type = target.value;
@@ -521,9 +556,7 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
       }
       if (found?.draft.t !== "leaf") return;
       found.draft.held = target instanceof HTMLInputElement && target.type === "checkbox" ? target.checked : target.value;
-      // A box its user ticked or unticked where it was saved with none is theirs: unticked, it's false, not left out
-      // (it shows unticked either way, so it's no more what it was saved with).
-      found.draft.edited = found.draft.held !== shown(found.draft.spec, found.draft.saved) || (found.draft.spec.kind.editor === "toggle" && !asked(found.draft.spec) && found.draft.saved === undefined);
+      found.draft.edited = edited(found.draft);
       if (typable(target)) later();
       else keep();
     });
@@ -532,7 +565,6 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
       const path = button?.getAttribute("data-path");
       if (!open || !button || path === null || path === undefined) return;
       const act = button.getAttribute("data-act");
-      open.touched = true;
       if (act === "add") {
         const found = path === "" ? { draft: open.draft } : find(open.draft, path);
         const list = found?.draft;
@@ -602,9 +634,7 @@ export function listField(spec: Composed, label: string, owner: string, at?: Fie
       // Why what it holds isn't a value its prop takes: what its user did, or a value a design was saved with, shown to
       // be corrected. One saved with what its field has no part for (an object's field its prop doesn't have) is said
       // too, till its user edits it, which leaves that out.
-      const one = checked(open.draft);
-      const saved = one.ok && !open.touched ? checkValue(spec, value === null ? undefined : value) : undefined;
-      sayAt(node, !one.ok ? one : saved && !saved.ok ? { ok: false, message: saved.message, path: "", held: value } : undefined);
+      sayAt(node, asSaved(open) ? savedProblem(open) : checked(open.draft));
     },
   };
 }

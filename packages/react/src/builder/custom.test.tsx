@@ -1754,6 +1754,50 @@ describe("a tool's fields", () => {
     expect(error.textContent).toBe("Price: expected a number from 0, not -5");
   });
 
+  it("keeps a text typed the same over a value its prop doesn't take (a number saved as it is): it's a text now", () => {
+    vi.useFakeTimers();
+    const { input, error, kept, tool } = field("code", 123);
+    const block = { code: 123, price: "7.5" };
+    // Shown as its digits, with why it isn't a text.
+    expect(input.value).toBe("123");
+    expect(error.textContent).toBe("Code: expected text, not 123");
+    expect(() => tool.renderer.exporters.email(block)).toThrow("its code 123 isn't one it takes (expected text, not 123)");
+    input.focus();
+    type(input, "");
+    type(input, "123");
+    expect(error.style.display).toBe("none");
+    expect(() => tool.renderer.exporters.email(block)).toThrow(`Code's Code holds "123", which isn't kept (it's being typed)`);
+    // Its text is as it was when its user came to it, so leaving it gives no change.
+    vi.advanceTimersByTime(300);
+    expect(kept).toEqual(["123"]);
+    expect(tool.renderer.exporters.email({ ...block, code: "123" })).toContain("123 7.5");
+    // Typed the same again, it's the text the block has: nothing to keep.
+    type(input, "123");
+    vi.advanceTimersByTime(300);
+    expect(kept).toEqual(["123"]);
+    // A number its prop takes as it is isn't kept again as its digits.
+    const price = field("price", 7.5);
+    expect(price.error.style.display).toBe("none");
+    type(price.input, "7.5");
+    vi.advanceTimersByTime(300);
+    expect(price.kept).toEqual([]);
+  });
+
+  it("holds nothing once its text is put back to a saved value its prop doesn't take, and says why it doesn't again", () => {
+    vi.useFakeTimers();
+    const { input, error, kept, tool } = field("price", "-5");
+    const block = { code: "ABC", price: "-5" };
+    type(input, "-55");
+    expect(() => tool.renderer.exporters.email(block)).toThrow(`Code's Price holds "-55", which isn't kept`);
+    type(input, "-5");
+    vi.advanceTimersByTime(1000);
+    expect(error.textContent).toBe("Price: expected a number from 0, not -5");
+    expect(kept).toEqual([]);
+    // What stops the export is the block's value, said once in its audit.
+    expect(() => tool.renderer.exporters.email(block)).toThrow(`its price "-5" isn't one it takes`);
+    expect(tool.validator({ values: block })).toEqual([expect.objectContaining({ id: "HYPER_ELEMENTS_TOOL_VALUES" })]);
+  });
+
   it("has the same markup whatever the value, so the builder keeps the input its user is in", () => {
     const { widget } = field("code", "ABC");
     expect(widget.render("ABC", () => {})).toBe(widget.render("XYZ", () => {}));
@@ -2481,6 +2525,94 @@ describe("a list's field", () => {
     // An item that isn't editable is shown as it is, read-only.
     const skus = draw("skus", ["SKU-1"]);
     expect(skus.node.querySelector<HTMLInputElement>('input[aria-label="SKUs, item 1"]')!.readOnly).toBe(true);
+  });
+
+  it("keeps a part typed the same over a value its prop doesn't take, and holds nothing once one is put back to what it was saved as: in a list, an object and a list of blocks", () => {
+    vi.useFakeTimers();
+    const parts = () => ({ code: prop.text({ label: "Code" }), price: prop.number({ label: "Price", min: 0 }), pick: prop.choice(["123", "yes"], { label: "Pick" }), on: prop.boolean({ label: "On" }) });
+    const Stock = defineElement({
+      type: "acme.Stock",
+      label: "Stock",
+      props: { rows: prop.list(prop.object(parts(), { label: "Row" }), { label: "Rows" }), one: prop.object(parts(), { label: "One" }), parts: prop.blocks({ line: prop.object(parts(), { label: "Line" }) }, { label: "Parts" }) },
+      render: () => <Text>Stock</Text>,
+    });
+    const { builder, editors, tools } = fakeBuilder();
+    registerTools(builder, [Stock]);
+    for (const [key, wrap] of [["rows", (part: Values) => [part]], ["one", (part: Values) => part], ["parts", (part: Values) => [{ type: "line", ...part }]]] as const) {
+      const open = (part: Values) => {
+        document.body.innerHTML = "";
+        const value = wrap(part);
+        const widget = editors.find((editor) => editor.name === `elements_list__acme_stock__${key}`)!.Widget;
+        const kept: unknown[] = [];
+        const node = document.createElement("div");
+        document.body.append(node);
+        node.innerHTML = widget.render(value, (next: unknown) => kept.push(next));
+        widget.mount(node, value, (next: unknown) => kept.push(next));
+        const at = <T extends HTMLElement = HTMLInputElement>(label: string) => node.querySelector<T>(`[data-path][aria-label$=", ${label}"]`)!;
+        // Typed, then left with the text it had as its user came to it, which gives no change.
+        const typed = (label: string, ...texts: string[]) => {
+          for (const text of texts) {
+            at(label).value = text;
+            at(label).dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          at(label).dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+          vi.advanceTimersByTime(1);
+        };
+        return { kept, at, typed, error: () => node.querySelector<HTMLElement>("[data-elements-field-error]")!, values: { [key]: value } };
+      };
+      const whole = { code: "A", price: 1, pick: "yes", on: true };
+      const said = (values: Values) => tools[0].validator({ values }).map((error: Values) => error.id);
+
+      // A number saved for a text: shown as its digits, with why; typed the same, it's the text.
+      const code = open({ ...whole, code: 123 });
+      expect(code.at("Code").value).toBe("123");
+      expect(code.error().textContent, key).toContain("Code: expected text, not 123");
+      code.typed("Code", "", "123");
+      expect(code.kept, key).toEqual([wrap({ ...whole, code: "123" })]);
+      expect(code.error().style.display).toBe("none");
+
+      // A price below its min, typed over and put back: why it isn't taken is said again, and the block's own value is
+      // all its audit lists.
+      const put = open({ ...whole, price: -1 });
+      put.typed("Price", "-12", "-1");
+      expect(put.error().textContent, key).toContain("Price: expected a number from 0, not -1");
+      expect(put.kept, key).toEqual([]);
+      expect(said(put.values), key).toEqual(["HYPER_ELEMENTS_TOOL_VALUES"]);
+
+      // A number saved where the choices are texts: none is picked, so the one it looks like can be.
+      const pick = open({ ...whole, pick: 123 });
+      expect(pick.at<HTMLSelectElement>("Pick").value, key).toBe("");
+      expect(pick.error().textContent, key).toContain('Pick: expected one of "123", "yes", not 123');
+      pick.at<HTMLSelectElement>("Pick").value = "0";
+      pick.at("Pick").dispatchEvent(new Event("change", { bubbles: true }));
+      expect(pick.kept, key).toEqual([wrap({ ...whole, pick: "123" })]);
+
+      // A yes or no saved as a text shows a box not ticked; ticked, then not, it's No.
+      const on = open({ ...whole, on: "yes", price: -1 });
+      for (const ticked of [true, false]) {
+        on.at("On").checked = ticked;
+        on.at("On").dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      on.typed("Price", "2");
+      expect(on.kept, key).toEqual([wrap({ ...whole, on: false, price: 2 })]);
+    }
+    // What an object was saved with that it has no part for stays, its user's edit put back.
+    const extra = { code: "A", shelf: 4 };
+    const widget = editors.find((editor) => editor.name === "elements_list__acme_stock__one")!.Widget;
+    const kept: unknown[] = [];
+    const node = document.createElement("div");
+    document.body.append(node);
+    node.innerHTML = widget.render(extra, (next: unknown) => kept.push(next));
+    widget.mount(node, extra, (next: unknown) => kept.push(next));
+    const input = node.querySelector<HTMLInputElement>('[data-path="/code"]')!;
+    for (const text of ["AB", "A"]) {
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    vi.advanceTimersByTime(1);
+    expect(kept).toEqual([]);
+    expect(node.querySelector("[data-elements-field-error]")!.textContent).toContain(`"shelf" isn't one of its fields`);
   });
 
   it("shows a part's choice as its prop reads the saved value: a weight by its name too, and none for a text that's no choice of it", () => {
