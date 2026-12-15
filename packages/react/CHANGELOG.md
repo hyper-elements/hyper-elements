@@ -259,7 +259,9 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   element's props (a picker), and what the builder's `registerTool()` takes (`transformer`, `usageLimit`…). Each
   field keeps only a value its prop takes: one it doesn't (a price below its `min`) stays in the field with why under
   it, and the block keeps the value it had. One put back as the block has it holds nothing, and a saved value its prop
-  doesn't take (the number `123` for a text), typed again as one it does, is kept as that. A text, and a number or a length the builder keeps as text, is edited in a
+  doesn't take (the number `123` for a text), typed again as one it does, is kept as that. A link its user empties is a link to
+  nothing (`{ href: "" }`), in a list, an object or a list of blocks too, not the prop left out: an element that falls
+  back to a link of its own (`p.href ?? "…"`) does so only where none was given, as in a block just dragged in. A text, and a number or a length the builder keeps as text, is edited in a
   text field of `registerTools()`'s own, which gives a tool the text as it's typed whether the builder's `safeHtml` is
   on or off, and keeps what an input method composes once its user is done. A text of more than one line is typed in
   a box of lines, which keeps its line breaks. A list, an object or a list of blocks
