@@ -122,37 +122,58 @@ export async function render(element: React.ReactElement | Snapshot, options: Re
 /**
  * An Email's pictures hosted where its template's images may not load from: the template's check saw only their files'
  * names, so the host each links to (under `assets.baseUrl`, or where `assets.url` said) is checked here, as an Image's
- * src is there. An address on no host (a `blob:` URL, a path or a `data:` image: an editor's preview) isn't hosted
- * anywhere a reader loads it from.
+ * src is there, read as a browser reads it (`//cdn.example.com/a.png` is on cdn.example.com). An address on no host (a
+ * `blob:` URL, a path or a `data:` image: an editor's preview) isn't hosted anywhere a reader loads it from.
  */
 function picturesOffHost(pictures: ReadonlyArray<{ path: string; nodeId?: string; src: string }> | undefined, given: string, domains: readonly string[] | undefined, from: TemplateUsed | undefined): Diagnostic[] {
   if (!pictures?.length || !domains?.length) return [];
   const id = from?.id ?? "its template";
+  const list = domains.join(", ");
   const matches = (host: string) => (domain: string) => {
     const rule = domain.toLowerCase();
     return rule.startsWith("*.") ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule;
   };
   return pictures.flatMap((picture) => {
-    let host: string;
-    try {
-      const url = new URL(picture.src);
-      if (url.protocol !== "http:" && url.protocol !== "https:") return [];
-      host = url.hostname;
-    } catch {
-      return []; // (not a URL on a host)
-    }
-    if (domains.some(matches(host))) return [];
+    const where = pictureHost(picture.src);
+    if (where === "none") return [];
+    let message: string;
+    if (where === "unknown") message = `This picture's file loads from ${JSON.stringify(picture.src)} (${given}), whose host can't be read (a sending service's tag fills it in), so it can't be held to ${id}'s image domains (${list})`;
+    else if (where.credentials) message = `This picture's file is at ${JSON.stringify(picture.src)} (${given}), which carries credentials (user@host): ${id}'s images load from ${list}`;
+    else if (domains.some(matches(where.host))) return [];
+    else message = `This picture's file is hosted at ${where.host} (${given}), which isn't one of ${id}'s image domains (${list})`;
     return [
       {
         code: "template/image-domain",
         severity: "error" as const,
-        message: `This picture's file is hosted at ${host} (${given}), which isn't one of ${id}'s image domains (${domains.join(", ")}) (required by ${id})`,
+        message: `${message} (required by ${id})`,
         path: picture.path,
-        fix: `host the Email's files under one of ${domains.join(", ")}`,
+        fix: `host the Email's files under one of ${list}`,
         ...(picture.nodeId ? { nodeId: picture.nodeId } : {}),
       },
     ];
   });
+}
+
+/**
+ * The host a picture's file loads from, as a browser reads its address on any page: a host (with or without its
+ * scheme), or none (a `blob:` URL or a `data:` image, or a path, on the page's own host, as an editor's preview links
+ * it). A sending service's tag (`{{cdn}}/a.png`) can make it any host, so it's unknown, as an address a URL can't read.
+ */
+function pictureHost(src: string): { host: string; credentials: boolean } | "none" | "unknown" {
+  if (/\{\{|\{%|<%|\uFDD0/.test(src)) return "unknown";
+  const read = (base: string) => {
+    try {
+      return new URL(src, base);
+    } catch {
+      return undefined;
+    }
+  };
+  // Read on two pages: an address on a host is on it on both, a path on each page's own.
+  const [one, two] = [read("https://one.invalid/"), read("https://two.invalid/")];
+  if (!one || !two) return "unknown";
+  if (one.protocol !== "http:" && one.protocol !== "https:") return "none";
+  if (one.host !== two.host) return "none";
+  return { host: one.hostname, credentials: Boolean(one.username || one.password) };
 }
 
 /** `validate()`'s options: `plugins`, the packages that add checks (`[await emailClients()]`). */

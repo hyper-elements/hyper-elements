@@ -27,6 +27,8 @@ const card = (extra: Record<string, unknown> = {}, children: unknown[] = [{ type
 });
 
 const images = (html: string) => [...new JSDOM(html).window.document.querySelectorAll("img")];
+/** Frozen all the way down: nothing in it can be changed. */
+const deepFrozen = (value: unknown): boolean => typeof value !== "object" || value === null || (Object.isFrozen(value) && Object.values(value).every(deepFrozen));
 const NAME = /^[0-9a-f]{32}-2x\.png$/;
 
 describe("a Canvas in an Email", () => {
@@ -556,7 +558,9 @@ describe("a picture linked where a host says (assets.url)", () => {
     expect(result.pictures!.map((p) => p.path)).toEqual(["root.children[0]", "root.children[1]", "root.children[3]"]);
     // What a Worker posts: the same after a structured clone.
     expect(structuredClone(result.pictures)).toEqual(result.pictures);
-    expect(result.pictures!.every((p) => Object.isFrozen(p) && !("name" in p) && !("at" in p))).toBe(true);
+    expect(result.pictures!.every((p) => deepFrozen(p) && !("name" in p) && !("at" in p))).toBe(true);
+    // Each is the picture url was given, its document the same frozen data.
+    expect(result.pictures!.every((p, i) => p.document === asked[i]!.document)).toBe(true);
     // Nothing was drawn.
     expect(result.diagnostics).toEqual([]);
   });
@@ -575,13 +579,35 @@ describe("a picture linked where a host says (assets.url)", () => {
     expect(result.pictures).toBeUndefined();
   });
 
+  it("can't change what's drawn under a picture's hash: url gets it frozen, its document too, the one that's drawn", async () => {
+    const draw = drawer();
+    const tried: unknown[] = [];
+    const url = (picture: EmailPicture) => {
+      const style = picture.document.root.style as Record<string, unknown>;
+      tried.push(Reflect.set(style, "backgroundColor", "#0000ff"));
+      try {
+        style.backgroundColor = "#0000ff";
+      } catch (error) {
+        tried.push(error);
+      }
+      return `blob:${picture.hash}`;
+    };
+    const result = await finishRender(renderTemplate(email([card()]), { assets: { url, draw } }), { assets: { url, draw } });
+    expect(tried).toEqual([false, expect.any(TypeError)]);
+    // The red picture drawn, under its own hash and name.
+    expect((draw.asked[0]!.document.root.style as Record<string, unknown>).backgroundColor).toBe("#1e1b4b");
+    expect(pictureHash(draw.asked[0]!.document)).toBe(result.files![0]!.hash);
+    const sent = await finishRender(renderTemplate(email([card()]), { assets: assets() }), { assets: assets() });
+    expect(result.files![0]!.name).toBe(sent.files![0]!.name);
+  });
+
   it("refuses an address that isn't an image URL Elements writes, at the picture, and writes one that is as given, escaped", () => {
-    for (const bad of [42, "", "   ", "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", " VBScript:x", "file:///etc/passwd"]) {
+    for (const bad of [42, "", "   ", "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", " VBScript:x", "file:///etc/passwd", "mailto:art@example.com", "tel:+15550100", "ftp://files.example.com/a.png", "https://", "http://", "//", "\\\\"]) {
       const error = thrown(() => renderTemplate(email([{ type: "Text", children: ["x"] }, card()]), { assets: { url: () => bad as never } }));
       expect(error.diagnostics.map((d) => [d.code, d.path]), String(bad)).toEqual([["render/assets", "root.children[1]"]]);
       expect(error.diagnostics[0]!.message).toContain("assets.url gave");
     }
-    for (const good of ["blob:https://editor.example.com/0b7c", "/previews/card.png", "previews/card.png", "https://cdn.example.com/a.png?v=2", "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E"]) {
+    for (const good of ["blob:https://editor.example.com/0b7c", "/previews/card.png", "previews/card.png", "https://cdn.example.com/a.png?v=2", "//cdn.example.com/a.png", "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E"]) {
       expect(images(renderTemplate(email([card()]), { assets: { url: () => good } }).html)[0]!.getAttribute("src")).toBe(good);
     }
     // Markup in an address adds no element or attribute: it's the src, escaped.
@@ -664,6 +690,34 @@ describe("drawPicture()", () => {
     expect((await drawPicture(second!, noting)).diagnostics).toEqual([{ ...note, path: "root.children[2].children[0]" }]);
     const sent = await finishRender(renderTemplate(two, { assets: assets(noting) }), { assets: assets(noting) });
     expect(sent.diagnostics.filter((d) => d.code === "image/engine-version")).toEqual([{ ...note, path: "root.children[1]" }]);
+  });
+
+  it("draws a copy as it is (posted to a Worker), and refuses one whose document changed, which isn't what its hash is of", async () => {
+    const [first] = await pending();
+    // One render() returned can't be changed: it's frozen all the way down.
+    expect(deepFrozen(first)).toBe(true);
+    const draw = drawer();
+    const copy = structuredClone(first!);
+    expect((await drawPicture(copy, draw)).hash).toBe(first!.hash);
+    // Drawn from its own frozen copy, read once.
+    expect(draw.asked[0]!.document).not.toBe(copy.document);
+    expect(deepFrozen(draw.asked[0]!.document)).toBe(true);
+    const changed = structuredClone(first!);
+    (changed.document.root.style as Record<string, unknown>).backgroundColor = "#0000ff";
+    const error = await drawPicture(changed, drawer()).catch((e: unknown) => e as ElementsError);
+    expect(error.diagnostics.map((d) => [d.code, d.path])).toEqual([["render/assets", "root.children[1]"]]);
+    expect(error.diagnostics[0]!.message).toContain("isn't the one its hash is of");
+    // What's checked is what's drawn: a document read twice gives the drawer what it gave its hash.
+    const tricky = structuredClone(first!);
+    const style = tricky.document.root.style;
+    let reads = 0;
+    Object.defineProperty(tricky.document.root, "style", { enumerable: true, get: () => (reads++ ? { ...style, backgroundColor: "#0000ff" } : style) });
+    const read = drawer();
+    await drawPicture(tricky, read);
+    expect([reads, (read.asked[0]!.document.root.style as Record<string, unknown>).backgroundColor]).toEqual([1, "#1e1b4b"]);
+    // Its size is its document's: a copy that says another is drawn at its own.
+    const sized = await drawPicture({ ...structuredClone(first!), width: 10, height: 10 }, drawer());
+    expect([sized.width, sized.height]).toEqual([300, 100]);
   });
 
   it("refuses a drawer render() wouldn't take, and what isn't a picture render() returned", async () => {

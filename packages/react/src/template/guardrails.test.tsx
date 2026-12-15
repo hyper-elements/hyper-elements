@@ -693,8 +693,13 @@ describe("rules", () => {
         const linked = (address: string) => ({ assets: { url: () => address } });
         expect(await refusal(render(<Offer title="Spring sale" />, linked("https://blocked.example.org/a.png")))).toEqual([["template/image-domain", "root.children[1]"]]);
         expect(await render(<Offer title="Spring sale" />, linked("https://blocked.example.org/a.png")).catch((e: { diagnostics: Diagnostic[] }) => e.diagnostics[0]!.message)).toContain("(assets.url)");
-        for (const address of ["https://cdn.example.com/a.png", "blob:https://blocked.example.org/0b7c", "/previews/a.png", "data:image/png;base64,iVBORw0KGgo="]) {
+        for (const address of ["https://cdn.example.com/a.png", "//cdn.example.com/a.png", "HTTPS://CDN.EXAMPLE.COM/a.png", "blob:https://blocked.example.org/0b7c", "/previews/a.png", "previews/a.png", "data:image/png;base64,iVBORw0KGgo="]) {
           expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([]);
+        }
+        // Read as a browser reads it, on any page: with no scheme, or backslashes for slashes, it's on that host; with
+        // credentials, or a host a sending service's tag fills in, it's refused as an Image's src is.
+        for (const address of ["//blocked.example.org/a.png", "\\\\blocked.example.org/a.png", "https://user:secret@cdn.example.com/a.png", "{{cdn}}/a.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["template/image-domain", "root.children[1]"]]);
         }
       }
       // A hosted Image beside them is checked as before.

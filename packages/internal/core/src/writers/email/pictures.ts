@@ -220,6 +220,43 @@ export function pictureHash(document: ElementsDocument): string {
   return sha256Hex(utf8Encode(canonical(document)));
 }
 
+/**
+ * A picture's document as it's hashed and drawn: plain data copied, and frozen all the way down, so what `assets.url`
+ * or the host does with it can't change what's drawn under its hash. Read as its hash reads it (canonical()): what
+ * isn't there in JSON (undefined) is left out, and a number JSON has no word for is null. Each value is read once, so
+ * what's drawn is what's hashed. Throws on anything that isn't plain data, which a document never holds.
+ */
+export function frozenCopy<T>(value: T): T {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") return (Number.isFinite(value) ? value : null) as T;
+  if (Array.isArray(value)) return Object.freeze(Array.from(value, (item) => (item === undefined ? null : frozenCopy(item)))) as T;
+  const proto = typeof value === "object" ? Object.getPrototypeOf(value) : undefined;
+  if (proto !== Object.prototype && proto !== null) throw new TypeError(`A picture's document is plain data, not ${typeof value === "object" ? (proto?.constructor?.name ?? "an object") : typeof value}`);
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) if (item !== undefined) out[key] = frozenCopy(item);
+  return Object.freeze(out) as T;
+}
+
+/**
+ * What's wrong with an address `assets.url` gave, as a browser reads it: an http or https URL with a host, a
+ * protocol-relative one (`//cdn.example.com/a.png`) with one, a `blob:` URL, a path, or a `data:image` URI (asset()
+ * refuses other data and the schemes that run code).
+ */
+function badPictureAddress(src: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(src)?.[1]?.toLowerCase();
+  const hosted = (base?: string) => {
+    try {
+      return new URL(src, base).hostname !== "";
+    } catch {
+      return false;
+    }
+  };
+  if (scheme === "http" || scheme === "https") return !hosted();
+  if (scheme === "blob" || scheme === "data") return false;
+  if (scheme !== undefined) return true;
+  return /^[/\\]{2}/.test(src) && !hosted("https://elements.invalid/");
+}
+
 type Sides = { top: number; right: number; bottom: number; left: number };
 const sides = (value: Json | undefined): Sides => (value && typeof value === "object" && !Array.isArray(value) ? (value as unknown as Sides) : { top: 0, right: 0, bottom: 0, left: 0 });
 const borderWidth = (border: Json | undefined, side: keyof Sides): number => {
@@ -316,11 +353,11 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
     if (assets.url === undefined) return { src: pictureUrl(assets.baseUrl, picture.name) };
     const known = addresses.get(picture.hash);
     if (known !== undefined) return { src: known };
-    // What it's given is a copy, frozen: what the host does with it changes nothing here.
+    // What it's given is frozen, its document too (the one drawn): what the host does with it changes nothing here.
     const { name: _name, ...shown } = picture;
     const given = assets.url(Object.freeze(shown));
     const read = typeof given === "string" ? asset().parse(given) : undefined;
-    if (!read?.ok) return { problem: `assets.url gave ${JSON.stringify(given) ?? typeof given} for this picture, which isn't an image URL Elements will write: an http or https URL, a blob: URL, a path, or a data:image URI` };
+    if (!read?.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given) ?? typeof given} for this picture, which isn't an image URL Elements will write: an http or https URL, a blob: URL, a path, or a data:image URI` };
     const src = String(read.value);
     addresses.set(picture.hash, src);
     return { src };
@@ -387,7 +424,8 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
     }
 
     // Read as the template was: with its theme (what's left of it in the nodes is read against it), merged already.
-    const cutOut: ElementsDocument = { root: canvas, ...(theme !== undefined ? { theme } : {}), merged: true };
+    // One copy, frozen: hashed, named, given to assets.url, returned to draw and drawn, all the same data.
+    const cutOut: ElementsDocument = frozenCopy({ root: canvas, ...(theme !== undefined ? { theme } : {}), merged: true });
     // A part drawn on its own (the builder's HTML blocks) links the picture the wider template's render has here.
     const given = placed?.(at);
     const name = given?.name ?? pictureName(cutOut, assets?.draw);

@@ -5,8 +5,9 @@ import { acceptPlugins, pluginChecks, pluginOutputChecks, type ElementsPlugin, t
 import { expandDocument } from "../expand";
 import { registryOf, type ComponentsOption } from "../registry";
 import type { Target } from "../define";
+import type { ElementsDocument, Json } from "../model";
 import { renderEmail, type EmailOptions } from "./email";
-import { checkAssetsOption, checkDrawer, cutOutPictures, pictureName, type DrawnPicture, type EmailAssetsOption, type EmailPicture, type Picture, type PictureDrawer, type RenderedFile } from "./email/pictures";
+import { checkAssetsOption, checkDrawer, cutOutPictures, frozenCopy, pictureHash, pictureName, type DrawnPicture, type EmailAssetsOption, type EmailPicture, type Picture, type PictureDrawer, type RenderedFile } from "./email/pictures";
 import { emailSupport } from "./email/support";
 import { overflow, pagedSupport } from "./shared/paged";
 import { support } from "./shared/support";
@@ -346,12 +347,26 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
 export async function drawPicture(picture: EmailPicture, draw: PictureDrawer): Promise<DrawnPicture> {
   const bad = checkDrawer(draw);
   if (bad.length) throw new ElementsError(bad);
+  const notOne = () => new ElementsError([{ code: "render/assets", severity: "error", message: "drawPicture() draws one of the pictures render() returned (result.pictures), as it returned it", path: "root" }]);
   const shape = picture as Partial<EmailPicture> | undefined;
-  if (!shape || typeof shape !== "object" || typeof shape.hash !== "string" || typeof shape.path !== "string" || !(Number(shape.width) > 0) || !(Number(shape.height) > 0) || !shape.document || typeof shape.document !== "object") {
-    throw new ElementsError([{ code: "render/assets", severity: "error", message: "drawPicture() draws one of the pictures render() returned (result.pictures), as it returned it", path: "root" }]);
+  if (!shape || typeof shape !== "object" || typeof shape.hash !== "string" || typeof shape.path !== "string" || !shape.document || typeof shape.document !== "object") throw notOne();
+  // One render() returned, as it returned it (frozen, its document too), or a copy of one (posted to a Worker), read
+  // once into a frozen copy: what's drawn is what's checked against its hash, and its size is its document's.
+  const own = placesOf.get(picture);
+  let document: ElementsDocument;
+  try {
+    document = own ? picture.document : frozenCopy(picture.document);
+  } catch {
+    throw notOne();
   }
-  const at = placesOf.get(picture) ?? (() => picture.path);
-  const drawn = await drawOne(picture, pictureName(picture.document, draw), draw, at);
+  if (!own && pictureHash(document) !== picture.hash) {
+    throw new ElementsError([{ code: "render/assets", severity: "error", message: "This picture's document isn't the one its hash is of: drawPicture() draws a picture as render() returned it, and a changed one would be drawn under another picture's hash", path: picture.path, ...(typeof picture.nodeId === "string" ? { nodeId: picture.nodeId } : {}) }]);
+  }
+  const props = (document.root?.props ?? {}) as Record<string, Json>;
+  const [width, height] = [Number(props.width), Number(props.height)];
+  if (!(width > 0) || !(height > 0)) throw notOne();
+  const at = own ?? (() => picture.path);
+  const drawn = await drawOne({ ...picture, width, height, document }, pictureName(document, draw), draw, at);
   // What the drawer says of every picture it draws (that its file names can't follow its engines' versions, say),
   // which a render says once: said with each picture here, at its place.
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: picture.path }));
