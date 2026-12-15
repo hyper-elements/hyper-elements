@@ -10,7 +10,7 @@
  *   cut from the block's by character, counted as its PDF counts them (src/pdf/runs.ts): a line break, an image in a line
  *   and each character of a merge tag or a page number as written.
  * - The id of a block cut between pages is on its first part only, and a Span's or a Link's cut between lines on the
- *   line it starts on (Document.tsx: a page's on its first sheet).
+ *   first line with something of it (Document.tsx: a page's on its first sheet).
  * - A Row's column with nothing on a page (it has ended, or starts on the next) is a copy of it with its place across the
  *   Row and nothing in it, so the others stay in their places.
  * - A part that goes on to the next page fills the rest of its page (`fills`), as its PDF's does (src/pdf/paint.ts): its
@@ -138,26 +138,68 @@ export function lengthOf(child: ResolvedNode | string, numbers: { number: number
 /** A run that counts as one piece: a line break, an image, a merge tag, a page number. */
 const atomic = (child: ResolvedNode): boolean => child.type === "LineBreak" || child.type === "Image" || child.type === "MergeTag" || child.type === "PageNumber";
 
+type Runs = Array<ResolvedNode | string>;
+type Numbers = { number: number; total: number };
+
 /**
- * A block of text's runs between two of its characters: strings cut, a Span or a Link kept around its part (its id on
- * the part it starts in only), a run that counts as one piece (a line break, an image, a merge tag, a page number)
- * whole, in the part it starts in. The PDF can break a merge tag longer than its line between lines; the print HTML has
- * it once, on the first of them.
+ * A block of text's runs between two of its characters, a line's: strings cut, a Span or a Link kept around its part, a
+ * run that counts as one piece (a line break, an image, a merge tag, a page number) whole, in the part it starts in. The
+ * PDF can break a merge tag longer than its line between lines; the print HTML has it once, on the first of them.
+ *
+ * A Span's or a Link's id is on the first of its parts there is, so once, wherever its lines go: one that starts with a
+ * line break has it on the line after, and one with nothing to draw (empty, or line breaks only) is there empty, on the
+ * line it's at.
  */
-export function runsBetween(children: Array<ResolvedNode | string>, from: number, to: number, numbers: { number: number; total: number }): Array<ResolvedNode | string> {
-  const out: Array<ResolvedNode | string> = [];
+export function runsBetween(children: Runs, from: number, to: number, numbers: Numbers): Runs {
+  // What's at a line's end: the line break after it, whose place is this line's. The last line has all that's left.
+  const next = breakAt(children, to, numbers) ? to + 1 : to;
+  return cut(children, from, to, next >= children.reduce((sum: number, child) => sum + lengthOf(child, numbers), 0) ? Infinity : next, numbers);
+}
+
+function cut(children: Runs, from: number, to: number, next: number, numbers: Numbers): Runs {
+  const out: Runs = [];
   let at = 0;
   for (const child of children) {
-    const length = lengthOf(child, numbers);
     const start = at;
-    at += length;
-    if (at <= from || start >= to || !length) continue;
-    if (typeof child === "string") out.push(child.slice(Math.max(0, from - start), to - start));
-    else if (atomic(child)) {
-      if (start >= from) out.push(child);
-    } else out.push({ ...child, ...(start < from ? { id: undefined } : {}), children: runsBetween(child.children, Math.max(0, from - start), to - start, numbers) });
+    at += lengthOf(child, numbers);
+    if (start >= next) break;
+    if (typeof child === "string") {
+      if (at > from && start < to) out.push(child.slice(Math.max(0, from - start), to - start));
+    } else if (atomic(child)) {
+      if (at > start && start >= from && start < to) out.push(child);
+    } else if (at >= from && shown(child)) {
+      const inside = cut(child.children, from - start, to - start, next - start, numbers);
+      if (inside.length) out.push({ ...child, id: drawn(child.children, from - start, numbers) ? undefined : child.id, children: inside });
+      else if (start >= from && anchor(child, numbers)) out.push({ ...child, children: [] });
+    }
   }
   return out;
+}
+
+/** Whether a Span or a Link has an id and nothing to draw: only a place, for a link to it. */
+const anchor = (child: ResolvedNode, numbers: Numbers): boolean => child.id !== undefined && !drawn(child.children, Infinity, numbers);
+
+/** Whether the lines before a character have anything of these runs on them: not line breaks, which are on none. */
+function drawn(children: Runs, before: number, numbers: Numbers): boolean {
+  let at = 0;
+  for (const child of children) {
+    const start = at;
+    at += lengthOf(child, numbers);
+    if (start >= before) return false;
+    if (typeof child === "string" ? /[^\n]/.test(child.slice(0, before - start)) : atomic(child) ? at > start && child.type !== "LineBreak" : shown(child) && (drawn(child.children, before - start, numbers) || anchor(child, numbers))) return true;
+  }
+  return false;
+}
+
+/** Whether a block of text's character `offset` is a line break. */
+function breakAt(children: Runs, offset: number, numbers: Numbers): boolean {
+  let at = 0;
+  for (const child of children) {
+    const start = at;
+    at += lengthOf(child, numbers);
+    if (offset < at) return typeof child === "string" ? child[offset - start] === "\n" : child.type === "LineBreak" || (!atomic(child) && breakAt(child.children, offset - start, numbers));
+  }
+  return false;
 }
 
 /** Whether a block of text's character `offset` is inside a run that counts as one piece (a merge tag), past its start. */

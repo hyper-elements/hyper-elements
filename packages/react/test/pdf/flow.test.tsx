@@ -667,6 +667,48 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(html.indexOf('id="terms"')).toBeLessThan(html.indexOf('href="https://example.test/terms"', html.indexOf('id="terms"') + 1));
   });
 
+  it("keeps the id of a Link or a Span on the first line with something of it, in the print HTML drawn from a plan", async () => {
+    const href = "https://example.test";
+    const id = "terms";
+    // Each text, and its lines as drawn: what's on each, less its styles.
+    const cases: Array<[string, ReactElement, string[]]> = [
+      ["a Link that starts with a line break", <Text>Before<Link id={id} href={href}><LineBreak />Policy</Link></Text>, ["Before", `<a id="terms" href="${href}">Policy</a>`]],
+      ["a Span that does", <Text>Before<Span id={id}><LineBreak />Policy</Span></Text>, ["Before", '<span id="terms">Policy</span>']],
+      ["a line break in its text", <Text>Before<Span id={id}>{"\nPolicy"}</Span></Text>, ["Before", '<span id="terms">Policy</span>']],
+      ["two line breaks, a line between", <Text>Before<Span id={id}><LineBreak /><LineBreak />Policy</Span></Text>, ["Before", "", '<span id="terms">Policy</span>']],
+      ["a line break, then another line of it", <Text>Before<Span id={id}><LineBreak />One<LineBreak />Two</Span></Text>, ["Before", '<span id="terms">One</span>', "<span>Two</span>"]],
+      ["a Link in a Span", <Text>Before<Span id="around"><Link id={id} href={href}><LineBreak />Policy</Link></Span></Text>, ["Before", `<span id="around"><a id="terms" href="${href}">Policy</a></span>`]],
+      ["a page number after one", <Text>Before<Span id={id}><LineBreak /><PageNumber /></Span></Text>, ["Before", '<span id="terms">1</span>']],
+      // With nothing to draw, it's where it is, empty: a place for a link to it.
+      ["line breaks only", <Text>Before<Span id={id}><LineBreak /></Span>Policy</Text>, ['Before<span id="terms"></span>', "Policy"]],
+      ["nothing in it", <Text>Before<LineBreak /><Span id={id}></Span>Policy</Text>, ["Before", '<span id="terms"></span>Policy']],
+      ["nothing in it, at the end", <Text>Before<LineBreak />Policy<Span id={id}></Span></Text>, ["Before", 'Policy<span id="terms"></span>']],
+      ["nothing in it, after a line break the text ends in", <Text>Before<LineBreak /><Span id={id}></Span></Text>, ['Before<span id="terms"></span>']],
+      ["an empty one first in a Link", <Text>Before<Link id="around" href={href}><Span id={id}></Span><LineBreak />Policy</Link></Text>, [`Before<a id="around" href="${href}"><span id="terms"></span></a>`, `<a href="${href}">Policy</a>`]],
+    ];
+    for (const [name, text, expected] of cases) {
+      const design = <Document>{text}</Document>;
+      expect((await render(design)).html.match(/\bid="terms"/g), name).toHaveLength(1);
+      const { html } = await render(design, { plan: (await paginate(design)).plan });
+      const bare = html.match(/<p [^>]*>([\s\S]*?)<\/p>/)![1].replace(/<span style="display:block;[^"]*">/g, "|").replace(/ (style|target|rel)="[^"]*"/g, "");
+      const lines = bare.split("|").slice(1).map((line) => line.replace(/<\/span>$/, ""));
+      expect(lines, name).toEqual(expected);
+    }
+    // Over pages too: an id on an empty Span in the middle of a text is on its page, once.
+    const design = (
+      <Document size="A5">
+        <Text>
+          {sentences(60, "the first half")}
+          <Span id={id}></Span>
+          {sentences(60, "the second half")}
+        </Text>
+      </Document>
+    );
+    const { plan } = await paginate(design);
+    expect(plan.pages.length).toBeGreaterThan(1);
+    expect((await render(design, { plan })).html.match(/\bid="terms"/g)).toHaveLength(1);
+  });
+
   it("doesn't leave a heading last on a page: it goes on with what follows it", async () => {
     // 41 lines of 18 points (738) leave 31.89 of 769.89: the heading's 22.5 fit, the text after it doesn't.
     const design = (
