@@ -591,8 +591,8 @@ interface AuditError {
  * or the control of the property of the team's own it is (`editors`), and it's drawn by Elements, in the
  * canvas and in what the builder exports. A tool is offered in the display modes of the roots its element goes in
  * (its `roots`: `email` for an Email, `web` for a Page, `document` for a Document; all three where it names none), and
- * an element that goes only in a Canvas is refused. An element placed where a Section goes is no tool (toDesign()
- * writes it as an HTML block). Returns the tools' names.
+ * an element that goes only in a Canvas is refused, as is one that needs a prop one of those roots doesn't take. An
+ * element placed where a Section goes is no tool (toDesign() writes it as an HTML block). Returns the tools' names.
  */
 export function registerTools(builder: Builder, elements: readonly WithDefinition[], options: RegisterToolsOptions = {}): string[] {
   const tools = toolsOf(elements);
@@ -625,6 +625,15 @@ export function registerTools(builder: Builder, elements: readonly WithDefinitio
     if (given) throw new Error(`[Elements] registerTools: tools sets ${given} for ${definition.type}, which its element gives the tool: its label and props are the element's, a block starts with each prop's default, and its icon is in icons`);
     const modes = displayModesOf(definition);
     if (!modes.length) throw new Error(`[Elements] registerTools: ${definition.type} goes only in a Canvas, which the builder has no display mode for: it can't be a tool`);
+    // A prop its element needs that the root of one of those modes doesn't take (one for a Document, of an element for
+    // Emails too): the tool would be offered there, and every block of it refused, whatever its user does.
+    for (const [key, spec] of Object.entries(definition.props) as Array<[string, Spec]>) {
+      if (!spec.required || !spec.roots) continue;
+      const offered = (Object.keys(MODE_OF) as RootName[]).filter((root) => modes.includes(MODE_OF[root]!));
+      const [taking, without] = [offered.filter((root) => spec.roots!.includes(root)), offered.filter((root) => !spec.roots!.includes(root))];
+      const listed = (roots: readonly RootName[]) => roots.map((root) => `${root === "Email" ? "an" : "a"} ${root}`).join(" or ");
+      if (without.length) throw new Error(`[Elements] registerTools: ${definition.type}'s ${key} is needed, and only ${listed(spec.roots)} takes it, so no block in ${listed(without)} could be drawn: ${taking.length ? `give ${definition.type} roots the prop has too (roots: ${JSON.stringify(taking)}), or ` : ""}let it go without the prop`);
+    }
     const properties: Record<string, unknown> = { ...own };
     // What a block dragged in starts with besides its fields' values (each field's is its own): the default of a prop
     // it needs that it has no field for.

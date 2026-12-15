@@ -888,6 +888,29 @@ describe("registerTools", () => {
     );
   });
 
+  it("refuses a prop its element needs that one of the tool's display modes can't be given: no block there could ever be drawn", () => {
+    const tool = (roots: readonly RootName[] | undefined, note: Record<string, unknown>) =>
+      defineElement({ type: "acme.Invoice", label: "Invoice", ...(roots ? { roots } : {}), props: { note: prop.text({ label: "Note", roots: ["Document"], ...note }) }, render: (p) => <Text>{p.note ?? "none"}</Text> });
+    const needed = 'is needed, and only a Document takes it, so no block in an Email could be drawn: give acme.Invoice roots the prop has too (roots: ["Document"]), or let it go without the prop';
+    // With a default as well: a block in an Email can't be given that either. In every builder, the one it'd work in too.
+    for (const given of [{}, { default: "Thanks" }]) {
+      for (const displayMode of ["email", "document"] as const) {
+        expect(() => registerTools(fakeBuilder().builder, [tool(["Email", "Document"], { required: true, ...given })], { displayMode }), displayMode).toThrow(`[Elements] registerTools: acme.Invoice's note ${needed}`);
+      }
+    }
+    // An element with no roots goes everywhere.
+    expect(() => registerTools(fakeBuilder().builder, [tool(undefined, { required: true })])).toThrow("so no block in an Email or a Page could be drawn");
+    // In a Document alone, it's a tool there; and one its element can go without is no block's problem.
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [tool(["Document"], { required: true })], { displayMode: "document" });
+    expect(tools[0].supportedDisplayModes).toEqual(["document"]);
+    expect(tools[0].renderer.exporters.document({ note: "Net 30" })).toContain("Net 30");
+    const optional = fakeBuilder();
+    registerTools(optional.builder, [tool(["Email", "Document"], {})]);
+    expect(optional.tools[0].validator({ values: {} })).toEqual([]);
+    expect(optional.tools[0].renderer.exporters.email({})).toContain("none");
+  });
+
   it("draws a block's text the way the design's runs, where it sets no direction of its own", () => {
     const Greeting = defineElement({ type: "acme.Greeting", label: "Greeting", props: {}, render: () => <Text>مرحبا</Text> });
     const { builder, tools } = fakeBuilder();
