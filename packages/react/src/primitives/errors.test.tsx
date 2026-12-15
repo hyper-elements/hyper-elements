@@ -142,6 +142,32 @@ describe("a design with errors", () => {
     expect(result.html).not.toContain("Over it");
   });
 
+  it("leaves out only the text where an element goes, and goes on checking", async () => {
+    const stray = (more?: React.ReactNode) => (
+      <Page>
+        <Section>
+          oops<Text>OK</Text>
+          {more}
+        </Section>
+      </Page>
+    );
+    const text = ["error", "children/text-not-allowed", "root.children[0].children[0]"];
+    const alone = await render(stray(), { errors: "omit" });
+    expect(brief(alone.diagnostics)).toEqual([text]);
+    expect(alone.omitted).toEqual([]);
+    expect(alone.html).toBe((await render(<Page><Section><Text>OK</Text></Section></Page>)).html);
+    // What's wrong past it is found.
+    const { diagnostics, omitted } = await render(stray(<Broken />), { errors: "omit" });
+    expect(brief(diagnostics)).toEqual([text, ["error", "custom/render", "root.children[0].children[2]"]]);
+    expect(omitted!.map((o) => o.type)).toEqual(["acme.Broken"]);
+    expect(await thrown(render(stray(<Broken />)))).toEqual(diagnostics);
+    // In what a custom element renders, the same: it's drawn without the text.
+    const Card = defineElement({ type: "acme.Card", label: "Card", props: {}, render: () => <Section>oops<Text>Card</Text></Section>, placement: "section" });
+    const card = await render(<Page><Card /></Page>, { errors: "omit" });
+    expect(brief(card.diagnostics)).toEqual([["error", "children/text-not-allowed", "root.children[0](acme.Card).children[0]"]]);
+    expect([card.omitted, card.html.includes("Card")]).toEqual([[], true]);
+  });
+
   it("takes errors: \"throw\" or \"omit\", and nothing else", async () => {
     await expect(render(without, { errors: "throw" })).resolves.toMatchObject({ html: expect.any(String) });
     await expect(render(without, { errors: "skip" as never })).rejects.toThrow(/render\/errors/);

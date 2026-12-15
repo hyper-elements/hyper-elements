@@ -106,7 +106,8 @@ function movedNote(options: { emailClients?: unknown } | undefined): Diagnostic[
  * problem `validate()` finds and what only writing finds in `diagnostics`;
  * rejects with an `ElementsError` listing them if the template has errors. With
  * `errors: "omit"`, it writes the template without each element that has an
- * error (with what's inside it), and `omitted` lists them.
+ * error (with what's inside it), and `omitted` lists them; of text where an
+ * element goes, it leaves out the text.
  */
 export async function render(element: React.ReactElement | Snapshot, options: RenderOptions = {}): Promise<RenderResult & { template?: TemplateUsed }> {
   checkPluginsOption(options.plugins);

@@ -55,13 +55,17 @@ export interface RenderOptions extends PageOptions, EmailOptions, PluginsOption 
   /**
    * What a design with errors gives: `"throw"` (the default), an `ElementsError` listing every problem; `"omit"`, the
    * design written without each element that has an error (with what's inside it), `omitted` listing them, and every
-   * problem in `diagnostics`. An error on the root's own values leaves out only the value, as reading it does. It
-   * still throws where nothing can be written (no root, or a template's own errors).
+   * problem in `diagnostics`. An error on the root's own values leaves out only the value, as reading it does, and one
+   * on text where an element goes only the text. It still throws where nothing can be written (no root, or a
+   * template's own errors).
    */
   errors?: "throw" | "omit";
 }
 
-/** An element a render left out for an error on it, with what's inside it (`errors: "omit"`). */
+/**
+ * An element a render left out for an error on it, with what's inside it (`errors: "omit"`). Text left out where an
+ * element goes isn't one: its error (`children/text-not-allowed`) says where it is.
+ */
 export interface OmittedElement {
   /** Where it is in the template, as diagnostics say it (`root.children[2]`). */
   path: string;
@@ -152,10 +156,13 @@ interface StagesRun {
   stopped?: Diagnostic[];
 }
 
+/** Errors on what isn't an element: reading leaves it out. */
+const NO_ELEMENT = new Set(["children/text-not-allowed", "node/invalid"]);
+
 /**
  * The stages, each on the whole design. Without `goOn`, it stops at the first stage with errors. With it, it stops at
- * the first with errors on elements (to leave them out and run again), and goes past those on the root's own values,
- * which reading leaves out.
+ * the first with errors on elements (to leave them out and run again), and goes past those on what reading leaves out
+ * itself: the root's own values, and text where an element goes.
  */
 function runStages(input: unknown, options: PrepareOptions, goOn: boolean): StagesRun {
   const accepted = acceptPlugins(options.plugins);
@@ -166,7 +173,8 @@ function runStages(input: unknown, options: PrepareOptions, goOn: boolean): Stag
   const add = (list: Diagnostic[]) => {
     for (const diagnostic of list) found.push([diagnostic, stage]);
   };
-  const failed = () => found.some(([d]) => d.severity === "error");
+  /** The errors that stop it, but those on what reading left out. */
+  const errorsOf = (list: Array<[Diagnostic, number]>) => list.filter(([d]) => d.severity === "error" && !(goOn && NO_ELEMENT.has(d.code))).map(([d]) => d);
   let pictures: Picture[] = [];
   /** What it found, then what core said about the plugins passed, then what the plugins and the paged outputs found. */
   const done = (resolved: ResolvedDocument | null, target: Target | null, after: Array<[Diagnostic, number]> = [], stopped?: Diagnostic[]): StagesRun => {
@@ -182,11 +190,8 @@ function runStages(input: unknown, options: PrepareOptions, goOn: boolean): Stag
   const stop = (): Diagnostic[] | null => {
     // This stage has run on the whole design, whether it stops here or not.
     reached = stage;
-    const errors = found.filter(([d, at]) => at === stage && d.severity === "error").map(([d]) => d);
-    if (!errors.length) return null;
-    if (!goOn) return errors;
-    const onElements = errors.filter((d) => elementOf(d.path) !== undefined);
-    return onElements.length ? onElements : null;
+    const errors = errorsOf(found.filter(([, at]) => at === stage)).filter((d) => !goOn || elementOf(d.path) !== undefined);
+    return errors.length ? errors : null;
   };
   const checked = checkDocument(input, registry);
   add(checked.diagnostics);
@@ -236,7 +241,7 @@ function runStages(input: unknown, options: PrepareOptions, goOn: boolean): Stag
   const paged = root === "Document" ? pagedSupport(resolved.root, "pdf") : root === "Canvas" ? pagedSupport(resolved.root, "image") : [];
   const last = inTemplate(resolved, paged).map((d): [Diagnostic, number] => [d, LAYOUT]);
   // The plugins' `check` runs only on a template laid out without errors.
-  if (failed()) return done(goOn ? resolved : null, output.target, last);
+  if (errorsOf(found).length) return done(goOn ? resolved : null, output.target, last);
   reached = PLUGINS;
   // (A plugin's diagnostics are warnings and notes: core takes no errors from one.)
   const checks = pluginChecks(accepted.plugins, resolved).map((d): [Diagnostic, number] => [d, PLUGINS]);

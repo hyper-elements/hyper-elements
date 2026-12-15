@@ -15,8 +15,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   a Canvas's `pdf/unsupported` and `image/unsupported`, which only `validate()` gave, are in `render()`'s too.
 - `render(design, { errors: "omit" })` draws a design that has errors: each element with an error is left out, with
   what's inside it, and `omitted` lists them (`path`, `type`, `id`, and the error that left it out as `cause`). The
-  errors are in `diagnostics`. A value on the root that has an error is left out as reading it does; the root never
-  is. Without the option (`errors: "throw"`), `render()` still rejects a design with errors.
+  errors are in `diagnostics`. On the root, only the value that has an error is left out. Text where an element goes
+  (straight in a `Section`) is left out alone too, and isn't in `omitted`, which lists elements. Without the option (`errors: "throw"`), `render()` still rejects a design with errors.
 - Each diagnostic has a `location` beside `path`: the element's `indexes`, counting children as the design gives
   them, the custom elements' renders it's in (`within`), and the `key` and `property` it's about (a style key with a
   dot in it, `"a.b"`, is one step). Paths count children as given in every stage, as reading did: a blank or a `null`
