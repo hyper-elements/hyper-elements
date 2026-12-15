@@ -255,12 +255,15 @@ jobs:
       # 674,500 bytes (674,481 measured, 5,546 more) for what those lost: a Column's display condition on its blocks,
       # which merge tags are the editor's and which are kept as written, a list's and an item's ltr and alignment, a
       # relative size inside another, and what a table cell or a list item can't hold, said.
+      # 681,200 bytes (681,168 measured, 6,687 more) for what those still lost: display conditions too long to be read
+      # back as one kept apart, an HTML block's plain text kept with it, and a table cell's lists and
+      # headings spaced as the editor draws them.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=674500
+          MAX_SIZE=681200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

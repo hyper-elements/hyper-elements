@@ -39,7 +39,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   its Section or Row, else on a `Section` around its blocks; a tool's on its block, else on a `Column` around its
   paragraphs), where `report` said it was shown to everyone; one holding markup is still left out, and said.
   `toDesign()` writes them back on the row and the tool, one inside another nested. The builder has none on a column, so
-  a `Column`'s goes on each of its blocks, and `report` says where its box is still shown.
+  a `Column`'s goes on each of its blocks, and `report` says where its box is still shown. Two nested are one condition
+  in the builder where `fromDesign()` reads it back, with at most 2,000 characters before and after. Longer ones stay
+  apart: one on the row and one on the block, or, where the builder has no place for both, the inner one in the markup
+  of an `Html` block, which `report` names.
 - A `Span` takes `textShadow`, `whiteSpace` (`"normal"` or `"pre-wrap"`), more attributes in `attrs` (a class, a
   `data-` attribute, as a `Link` does), and a `fontSize` in `em` or `%` of the text around it (`"1.5em"`, `"150%"`),
   on phones too. A Page writes the size as it's given, so it follows its text's size on phones; an Email writes it in
@@ -75,9 +78,17 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   cell and left out their alignment, spacing and direction; paragraphs alike, with no spacing of their own, are still
   its lines, and a color they share is the cell's, where it was left out with nothing in `report`. A paragraph with a
   background is a `Text`. The space the builder draws above a cell's first list and below its last is the cell's padding.
-  `toDesign()` writes them back as the editor's paragraphs, headings and lists, and the gap as a hidden property. In
-  an Email or a Page, a gap above 0 makes the table an `Html` block, as the builder's table doesn't draw it, and so do
-  an `id` and phone styles on a block in a cell, which its text doesn't hold.
+  `toDesign()` writes them back as the editor's paragraphs, headings and lists. A cell spaced as the editor draws its
+  lists and headings (a list at 40px with its font size above and below it, a heading with the browser's margins for its
+  level) is written with no gap, its padding less that space, so a table read from the builder goes back as it was. Any
+  other gap is a hidden property. In an Email or a Page, one above 0 makes the table an `Html` block, as the builder's
+  table doesn't draw it, and so do a list's indent the editor doesn't draw, a font size or a line height of the cell's
+  own around a list, and an `id` and phone styles on a block in a cell, which its text doesn't hold.
+- The plain text of what `toDesign()` writes as an HTML block (a table with a column of a fixed width, a `Layer`, a
+  custom element) is as it was once the design is read back, with each link's URL and each image's alternate text:
+  it's kept on the block, with which HTML it's of. Before, it was the markup's words only, so an unsubscribe link lost
+  its URL there. Where the block's HTML was edited in the builder, its plain text is the new HTML's words and links,
+  and `report` says so. Text `fromDesign()` keeps as an `Html` block has its links' URLs in its plain text too.
 
 ### The builder reads designs as its editor shows them
 
