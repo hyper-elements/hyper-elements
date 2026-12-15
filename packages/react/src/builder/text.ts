@@ -247,7 +247,7 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
  * `listIndent` is a list's indent where its style gives none: the browser's 40px, or a List's own 24px in a table cell
  * toDesign() wrote, whose rich text can't say it. `dir` is the direction of the text around it.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = 40, dir = "ltr" } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = EDITOR_INDENT, dir = "ltr" } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
@@ -306,6 +306,14 @@ const HEADING_STYLES = new Set(["font-size", "font-weight", "line-height", "text
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
+ * The space above and below a block of text as the builder's editor draws it, which writes no margins of its own for a
+ * list (the browser's 1em) or a heading (the browser's for its level), and none for a paragraph. `size`: its font size.
+ */
+export const editorMargin = (type: string, size: number, level = 1): number => (type === "List" ? size : type === "Heading" ? round(HEADING_MARGINS[level - 1] * size) : 0);
+/** A list's indent as the builder's editor draws it: the browser's. */
+export const EDITOR_INDENT = 40;
+
+/**
  * An `<h1>` to `<h6>` in text (the builder's editor writes one in its own style) as a Heading of its level, drawn as the
  * browser draws it there: in bold, its size its level's share of the text's, its margins its level's, its line as tall
  * as the text's (a percentage is the text's size's, inherited as a length), but where its style says otherwise.
@@ -331,7 +339,7 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
     if (value) css.color = value;
     else left.push(`a heading's color ${d.color}`);
   }
-  const margin = margins(d, round(HEADING_MARGINS[level - 1] * own), own);
+  const margin = margins(d, editorMargin("Heading", own, level), own);
   if (!margin) left.push("a heading's margins");
   const dir = /\bdir\s*=\s*"?(ltr|rtl|auto)\b/i.exec(attrs)?.[1].toLowerCase();
   if (Object.keys(d).some((name) => !HEADING_STYLES.has(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "dir")) left.push("a heading with attributes of its own");
@@ -473,7 +481,7 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
   if (direction) props.dir = direction;
   const node: Node = { type: "List", ...(Object.keys(props).length ? { props } : {}), ...(Object.keys(own).length ? { style: own } : {}), children: items };
   // A list has the browser's margins (1em above and below) but where its style says otherwise.
-  const margin = margins(d, fontSize, fontSize);
+  const margin = margins(d, editorMargin("List", fontSize), fontSize);
   if (!margin) left.push("a list's margins");
   return { node, margin: margin ?? { top: fontSize, bottom: fontSize } };
 }

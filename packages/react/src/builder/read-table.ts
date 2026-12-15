@@ -153,8 +153,8 @@ export function readTable(values: Values, context: Context): Node[] {
     return make("TableRow", { id: idOf(row.id), props: defined({ header: kind === "header" || undefined, footer: kind === "footer" || undefined }), style, children: cells.map((cell) => cell.node) });
   };
 
-  /** A cell's padding with the space above its first block and below its last added. */
-  const withEdges = (pad: Sides, edges: { top: number; bottom: number }): Sides => (edges.top || edges.bottom ? { ...pad, top: pad.top + edges.top, bottom: pad.bottom + edges.bottom } : pad);
+  /** A cell's padding with the space above its first block and below its last added, to hundredths of a px, as toDesign() takes it off. */
+  const withEdges = (pad: Sides, edges: { top: number; bottom: number }): Sides => (edges.top || edges.bottom ? { ...pad, top: Math.round((pad.top + edges.top) * 100) / 100, bottom: Math.round((pad.bottom + edges.bottom) * 100) / 100 } : pad);
 
   /** A cell as a TableCell (its words, and its own fields and line height where they aren't its row's), and its line's height. */
   const cellOf = (cell: Values, part: Part, rowLine: number, last: boolean): { node: Node; line: number; unset: boolean } => {

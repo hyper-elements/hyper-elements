@@ -12,6 +12,7 @@ import { collectTemplate } from "../primitives/collect";
 import { checkTemplate } from "./check";
 import { fromDesign, toDesign } from "./index";
 import { issuesOf } from "./report";
+import { sides } from "./read-values";
 import { decode } from "./values";
 
 type Tool = { type: string; values: Record<string, any> };
@@ -1620,6 +1621,103 @@ describe("a table cell's paragraphs, lists and headings, as blocks", () => {
     expect(cell().report).toEqual([]);
     expect(contents(cell(8).design as any).map((tool) => tool.type)).toEqual(["html"]);
     expect(cell(8).report).toEqual([expect.stringContaining("a cell's gap between its blocks")]);
+  });
+
+  describe("spaced as the builder's editor draws them", () => {
+    const list = (items: unknown[], tag = "ul") => ({ type: "extended-list", version: 1, format: "", indent: 0, direction: "ltr", listType: tag === "ul" ? "bullet" : "number", tag, start: 1, children: items.map((children, i) => ({ type: "extended-listitem", version: 1, format: "", indent: 0, direction: "ltr", value: i + 1, children })) });
+    const link = { type: "extended-link", version: 1, format: "", indent: 0, direction: "ltr", url: "https://x.test", target: "_blank", rel: null, children: [T("cl")] };
+    const heading = (tag: string, children: unknown[]) => ({ type: "extended-heading", version: 1, tag, format: "", indent: 0, direction: "ltr", children });
+    const P1 = P([T("P1")]);
+    const bullets = list([[T("cell item")]]);
+    /** A table of one row of these cells, with these values of its own. */
+    const tableOf = (textJsons: string[], values: object = {}) => {
+      const tool = toolOf("table");
+      const [first] = tool.values.table.rows;
+      Object.assign(tool.values, values);
+      tool.values.table.rows = [{ ...first, cells: textJsons.map((textJson) => ({ ...first.cells[0], textJson, text: undefined })) }];
+      return tool;
+    };
+    const kinds: Record<string, { cells: string[]; values?: object }> = {
+      "two paragraphs, one centered, beside a list and a paragraph": { cells: [json(P1, P([T("P2")], "center")), json(bullets, P([link]))] },
+      "a list alone": { cells: [json(bullets)] },
+      "a list between paragraphs": { cells: [json(P1, bullets, P([link]))] },
+      "a list in a list, and a numbered one after it": { cells: [json(list([[T("One")], [list([[T("In it")]])], [T("Two")]]), list([[T("First")]], "ol"))] },
+      "a heading, a list and a paragraph": { cells: [json(heading("h4", [T("Title")]), bullets), json(heading("h3", [T("Title")]), P1)] },
+      "at the table's own size and padding": { cells: [json(bullets, P1), json(heading("h2", [T("Title")]))], values: { contentFontSize: "14px", contentPadding: "7px 9px" } },
+    };
+    for (const displayMode of ["email", "web", "document"] as const) {
+      it.each(Object.entries(kinds))(`is the builder's table again, as it was, in ${displayMode} mode: %s`, async (_, { cells: textJsons, values }) => {
+        const tool = tableOf(textJsons, values);
+        const opened = fromDesign(holding(tool), { displayMode });
+        expect(opened.report).toEqual([]);
+        const saved = toDesign(opened.element);
+        // (What a Document's page says isn't the table's.)
+        expect(saved.report.filter((line) => !line.startsWith("root: the page"))).toEqual([]);
+        const [kept, ...others] = contents(saved.design as any);
+        expect([kept.type, others]).toEqual(["table", []]);
+        // The builder draws each cell as it did: the same paragraphs, lists and headings in the same padding, with none of the space it draws itself added.
+        const made = kept.values.table.rows[0].cells;
+        const blocksOf = (textJson: string) => JSON.parse(textJson).root.children.map((node: any) => [node.type, node.tag, node.children.length]);
+        expect(made.map((cell: any) => [blocksOf(cell.textJson), cell.padding])).toEqual(textJsons.map((textJson) => [blocksOf(textJson), undefined]));
+        expect(sides(kept.values.contentPadding)).toEqual(sides(tool.values.contentPadding));
+        // Opened again, it's the same design, sent the same, and saved the same.
+        const again = fromDesign(saved.design, { displayMode });
+        expect(again.report).toEqual([]);
+        expect(again.code).toBe(opened.code);
+        expect(await render(again.element as ReactElement)).toEqual(await render(opened.element as ReactElement));
+        expect(toDesign(again.element).design).toEqual(saved.design);
+      });
+    }
+
+    it("in a header too, whose words are at the page's line height", () => {
+      const tool = tableOf([json(P1)]);
+      const [row] = tool.values.table.rows;
+      tool.values.enableHeader = true;
+      tool.values.table.headers = [{ ...row, cells: [{ ...row.cells[0], textJson: json(bullets) }] }];
+      const opened = fromDesign(holding(tool));
+      const saved = toDesign(opened.element);
+      expect([opened.report, saved.report, contents(saved.design as any).map(({ type }) => type)]).toEqual([[], [], ["table"]]);
+      expect(fromDesign(saved.design).code).toBe(opened.code);
+    });
+
+    it("only where every space is the editor's: any other is kept, the table an HTML block, or said", () => {
+      const NONE = "none of its own";
+      const indented = (indent: number | typeof NONE) => (indent === NONE ? {} : { indent });
+      const save = (cell: { gap?: number; padding?: number | number[]; fontSize?: number; lineHeight?: number }, indent: number | typeof NONE, inner = indent) => {
+        const content = (
+          <Table>
+            <TableRow>
+              <TableCell style={cell as object}>
+                <List style={indented(indent)}>
+                  <ListItem>One<List style={indented(inner)}><ListItem>In it</ListItem></List></ListItem>
+                </List>
+                <Text>After</Text>
+              </TableCell>
+            </TableRow>
+          </Table>
+        );
+        const { design, report } = toDesign(<Email>{content}</Email>);
+        const [tool] = contents(design as any);
+        const said = toDesign(<Document margin={96}>{content}</Document>).report.map((line) => /the builder's text holds no (.*): left out/.exec(line)?.[1]);
+        return { type: tool.type, why: /as it is \((.*)\): it's/.exec(report.join())?.[1], said: said[0], cell: tool.values.table?.rows[0].cells[0] };
+      };
+      // As the editor draws it: the space above the list is in the cell's padding, which is written without it.
+      expect(save({ gap: 16, padding: [20, 8, 20, 8] }, 40)).toMatchObject({ type: "table", why: undefined, said: undefined, cell: { padding: "4px 8px 20px" } });
+      expect(save({ gap: 16, padding: [20, 8, 20, 8] }, 40).cell).not.toHaveProperty("gap");
+      const [indent, gap, styles] = ["a List's indent in a table cell", "a cell's gap between its blocks", "the text styles of a list in a table cell that aren't its cell's fields"];
+      // A gap, an indent or a padding that isn't what the editor draws.
+      expect(save({ gap: 15, padding: 20 }, 40)).toMatchObject({ type: "html", why: `${indent}; ${gap}`, said: indent });
+      expect(save({ gap: 16, padding: 15 }, 40)).toMatchObject({ type: "html", why: `${indent}; ${gap}`, said: indent });
+      expect(save({ gap: 16, padding: 20 }, 32, 40)).toMatchObject({ type: "html", why: `${indent}; ${gap}`, said: indent });
+      expect(save({ gap: 16, padding: 20 }, 40, NONE)).toMatchObject({ type: "html", why: `${indent}; ${gap}`, said: indent });
+      expect(save({ padding: 20 }, NONE, 40)).toMatchObject({ type: "html", why: indent, said: indent });
+      // Elements' own indent and no gap, as before: a hidden property says so.
+      expect(save({ padding: 20 }, NONE)).toMatchObject({ type: "table", why: undefined, said: undefined, cell: { gap: "0px", padding: "20px" } });
+      expect(save({ padding: 20 }, 24, NONE)).toMatchObject({ type: "table", cell: { gap: "0px" } });
+      // A size or a line height of the cell's own, which its list has no place for in the builder's rich text.
+      expect(save({ fontSize: 20 }, NONE)).toMatchObject({ type: "html", why: styles, said: styles });
+      expect(save({ lineHeight: 2 }, NONE)).toMatchObject({ type: "html", why: styles, said: styles });
+    });
   });
 
   it("says what of a block in a cell its rich text can't hold", () => {
