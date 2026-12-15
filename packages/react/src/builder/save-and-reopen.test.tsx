@@ -276,6 +276,26 @@ describe("a size in em or % inside another", () => {
     }
   });
 
+  it("follows its text's size on phones, saved and reopened", async () => {
+    const out = await savedAndReopened(
+      <Email>
+        <Text style={{ mobile: { fontSize: 12 } }}>
+          Text
+          <Span style={big}>
+            Twice<Span style={{ fontSize: "150%" }}>thrice</Span>
+          </Span>
+        </Text>
+      </Email>
+    );
+    expect(out.opened.report).toEqual([]);
+    for (const { html } of [out.before, out.after]) {
+      const { document } = new JSDOM(html).window;
+      const of = [...document.querySelectorAll("span")].find((span) => span.textContent === "thrice")!;
+      const onPhones = [...of.classList].map((name) => new RegExp(`\\.${name}\\s*\\{[^}]*font-size:\\s*([\\d.]+)px`).exec(html.slice(html.indexOf("@media")))?.[1]).filter(Boolean);
+      expect([of.style.fontSize, onPhones]).toEqual(["48px", ["36"]]);
+    }
+  });
+
   it("is saved in the unit of the one around it, worked out", () => {
     const saved = toDesign(
       <Email>
