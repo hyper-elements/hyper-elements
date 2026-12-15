@@ -9,6 +9,8 @@ import { fromDesign, registerTools, toDesign, toolName, type Builder, type Edito
 type Values = Record<string, any>;
 type Content = { type: string; slug?: string; values: Values };
 const blocks = (design: any): Content[] => design.body.rows.flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
+/** Each link in some HTML: its address, and its target where it opens a new tab. */
+const opened = (html: string) => (html.match(/<a [^>]*>/g) ?? []).map((tag) => [/ href="([^"]*)"/.exec(tag)?.[1], / target="(_blank)"/.exec(tag)?.[1]]);
 
 const ProductCard = defineElement({
   type: "acme.ProductCard",
@@ -635,7 +637,6 @@ describe("fromDesign with elements", () => {
   });
 
   it("keeps a link emptied on purpose a link to nothing where its prop has no default too, in every root: only one left out is what its element falls back to", async () => {
-    const opened = (html: string) => (html.match(/<a [^>]*>/g) ?? []).map((tag) => [/ href="([^"]*)"/.exec(tag)?.[1], / target="(_blank)"/.exec(tag)?.[1]]);
     for (const [Root, output, displayMode] of [[Email, "email", "email"], [Page, "web", "web"], [Document, "document", "document"]] as const) {
       const { builder, tools } = fakeBuilder();
       registerTools(builder, [VisitButton], { displayMode });
@@ -2238,6 +2239,18 @@ describe("a list's field", () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
   };
+  // A field of an acme.Links, open in the page: what it gives its block, its part whose path ends so, and what it says.
+  const linksField = (editors: ReturnType<typeof fakeBuilder>["editors"], key: string, value: unknown) => {
+    const widget = editors.find((editor) => editor.name === `elements_list__acme_links__${key}`)!.Widget;
+    const kept: unknown[] = [];
+    const node = document.createElement("div");
+    document.body.append(node);
+    const update = (next: unknown) => void kept.push(next);
+    node.innerHTML = widget.render(value, update);
+    widget.mount(node, value, update);
+    const part = (name: string) => [...node.querySelectorAll<HTMLInputElement>("input[data-path]")].find((input) => input.getAttribute("data-path")!.endsWith(name))!;
+    return { kept, part, error: () => node.querySelector("[data-elements-field-error]")!.textContent };
+  };
   afterEach(() => {
     vi.useRealTimers();
     document.body.innerHTML = "";
@@ -2825,17 +2838,7 @@ describe("a list's field", () => {
     });
     const { builder, editors, tools } = fakeBuilder();
     registerTools(builder, [Links]);
-    const open = (key: string, value: unknown) => {
-      const widget = editors.find((editor) => editor.name === `elements_list__acme_links__${key}`)!.Widget;
-      const kept: unknown[] = [];
-      const node = document.createElement("div");
-      document.body.append(node);
-      const update = (next: unknown) => void kept.push(next);
-      node.innerHTML = widget.render(value, update);
-      widget.mount(node, value, update);
-      const part = (name: string) => [...node.querySelectorAll<HTMLInputElement>("input[data-path]")].find((input) => input.getAttribute("data-path")!.endsWith(name))!;
-      return { kept, part, error: () => node.querySelector("[data-elements-field-error]")!.textContent };
-    };
+    const open = (key: string, value: unknown) => linksField(editors, key, value);
     const saved = { name: "Mug", href: { href: "https://example.com/mug", target: "_blank" }, more: "https://example.com/mug/more", buy: "https://example.com/buy" };
     for (const [key, value, as] of [
       ["rows", [saved], (row: unknown) => [row]],
@@ -2845,16 +2848,17 @@ describe("a list's field", () => {
       const { kept, part, error } = open(key, value);
       type(part("/href"), "");
       vi.advanceTimersByTime(1);
-      expect(last(kept), key).toEqual(as({ ...saved, href: { href: "" } }));
+      // Opened where it was, as one that's a prop of its own is.
+      expect(last(kept), key).toEqual(as({ ...saved, href: { href: "", target: "_blank" } }));
       // One with a default is a link to nothing too, not its default again.
       type(part("/more"), "");
       vi.advanceTimersByTime(1);
-      expect(last(kept), key).toEqual(as({ ...saved, href: { href: "" }, more: { href: "" } }));
+      expect(last(kept), key).toEqual(as({ ...saved, href: { href: "", target: "_blank" }, more: { href: "" } }));
       expect(part("/more").value).toBe("");
       const html = tools[0].renderer.exporters.email({ [key]: last(kept) });
       expect(html, key).toContain('href=""');
       expect(html, key).not.toContain("https://example.com/fallback");
-      // One its item needs is still asked for.
+      // One its item needs, with no default, is still asked for.
       type(part("/buy"), "");
       vi.advanceTimersByTime(1);
       expect(kept, key).toHaveLength(2);
@@ -2876,6 +2880,65 @@ describe("a list's field", () => {
     vi.advanceTimersByTime(1);
     expect(urls.kept).toEqual([]);
     expect(urls.error()).toBe("URLs: item 1: is needed");
+  });
+
+  // A link each row needs, with a default: in an object, a list's item and a block, and as an item of its own.
+  const neededLink = () => prop.link({ label: "Link", required: true, default: "https://example.test/default" });
+  const linkRow = () => prop.object({ href: neededLink() }, { label: "Row" });
+  const NeededLinks = defineElement({
+    type: "acme.Links",
+    label: "Links",
+    props: { lead: linkRow(), rows: prop.list(linkRow(), { label: "Rows" }), parts: prop.blocks({ row: linkRow() }, { label: "Parts" }), urls: prop.list(neededLink(), { label: "URLs" }) },
+    render: (p) => <Column>{[...(p.lead ? [p.lead] : []), ...(p.rows ?? []), ...(p.parts ?? [])].map((row, index) => <Button key={index} href={row.href}>Visit</Button>)}</Column>,
+  });
+  const ROOTS = [[Email, "email", "email"], [Page, "web", "web"], [Document, "document", "document"]] as const;
+
+  it.each([
+    ["an object", "lead", (href: unknown) => ({ href })],
+    ["a list's item", "rows", (href: unknown) => [{ href }]],
+    ["a block", "parts", (href: unknown) => [{ type: "row", href }]],
+  ] as const)("keeps a link %s needs, emptied, a link to nothing where it has a default, in every root, as one that's a prop of its own is", async (_, key, as) => {
+    vi.useFakeTimers();
+    for (const [Root, output, displayMode] of ROOTS) {
+      const { builder, editors, tools } = fakeBuilder();
+      registerTools(builder, [NeededLinks], { displayMode });
+      const [tool] = tools;
+      for (const [href, emptied, drawn] of [
+        ["https://example.test/default", { href: "" }, ["", undefined]],
+        // Opened where it was.
+        [{ href: "https://example.test/mug", target: "_blank" }, { href: "", target: "_blank" }, ["", "_blank"]],
+      ] as const) {
+        const said = `${output} ${JSON.stringify(href)}`;
+        const { kept, part, error } = linksField(editors, key, as(href));
+        type(part("/href"), "");
+        vi.advanceTimersByTime(1);
+        expect(error(), said).toBe("");
+        expect(kept, said).toEqual([as(emptied)]);
+        const values = { [key]: kept[0] };
+        expect(tool.validator({ values }), said).toEqual([]);
+        expect(opened(tool.renderer.Viewer.render(values)), said).toEqual([drawn]);
+        expect(opened(tool.renderer.exporters[output](values)), said).toEqual([drawn]);
+        const { design } = toDesign(<Root><NeededLinks /></Root>, { customTools: true });
+        Object.assign(blocks(design)[0].values, values);
+        const back = fromDesign(design, { displayMode, elements: [NeededLinks] });
+        expect(back.report, said).toEqual([]);
+        expect(opened((await render(back.element)).html), said).toEqual([drawn]);
+        document.body.innerHTML = "";
+      }
+    }
+  });
+
+  it("still asks for an item that's a link itself, emptied, its default or not: it's filled in, or removed", () => {
+    vi.useFakeTimers();
+    const { builder, editors, tools } = fakeBuilder();
+    registerTools(builder, [NeededLinks]);
+    const saved = ["https://example.test/mug"];
+    const { kept, part, error } = linksField(editors, "urls", saved);
+    type(part(""), "");
+    vi.advanceTimersByTime(1);
+    expect(kept).toEqual([]);
+    expect(error()).toBe("URLs: item 1: is needed");
+    expect(() => tools[0].renderer.exporters.email({ urls: saved })).toThrow("item 1: is needed");
   });
 
   it("picks a part's choice by the value it is, of two with one text: 1 is 1, and \"1\" is \"1\"", () => {

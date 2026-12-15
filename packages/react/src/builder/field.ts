@@ -39,6 +39,18 @@ export const typable = (element: EventTarget | Element | null): element is Typab
  */
 export const linesBox = (attributes: string, style: string, text = ""): string =>
   `<textarea${attributes} rows="${Math.min(10, Math.max(2, text.split(/\r\n|\r|\n/).length))}" style="${style};height:auto;padding-top:6px;padding-bottom:6px;line-height:20px;resize:vertical">\n${escape(text)}</textarea>`;
+
+/**
+ * A link its user emptied, as its prop (`spec`) has one: a link to nothing, opened where it was (`target`). It isn't the
+ * prop left out, for which its element has a link of its own (the prop's default, or what its `render` falls back to).
+ * None for one its element needs that has no default, which is still to be given, as a text it needs is. The one rule
+ * for a link that's a prop of its own (custom.ts) and one in an object, a list's item or a block (list.ts).
+ */
+export function emptiedLink(spec: PropSpec, target: unknown): Json | undefined {
+  if (spec.required && spec.default === undefined) return undefined;
+  return target === "_blank" ? { href: "", target } : { href: "" };
+}
+
 const ERROR = "data-elements-field-error";
 const RED = "#c5221f";
 

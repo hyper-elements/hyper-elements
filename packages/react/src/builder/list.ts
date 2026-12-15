@@ -14,11 +14,11 @@
  * text, a number, a length, a color, a link, an image, a date or a font is typed (a text of more than one line in a box
  * of lines), a choice or a font weight picked, and a yes or no ticked, or, where its item needs one and it has no
  * default, picked: Yes or No. A part saved with more than a field shows (a link's target, an image's size) keeps it till its
- * user types another.
+ * user types another. A link emptied keeps its target.
  */
 import type { Json, PropSpec } from "@hyper-elements/core";
 import { checkValue } from "../primitives/properties";
-import { blockOf, errorLine, escape, holdUnkept, lines, linesBox, say, typable, unkeptChanged, type FieldOf, type Widget } from "./field";
+import { blockOf, emptiedLink, errorLine, escape, holdUnkept, lines, linesBox, say, typable, unkeptChanged, type FieldOf, type Widget } from "./field";
 
 /** A prop that's a list, an object or a list of blocks, with what it's made of, as `prop`'s helpers keep it. */
 export type Composed = PropSpec & { item?: PropSpec; fields?: Record<string, PropSpec>; blocks?: Record<string, PropSpec> };
@@ -166,9 +166,11 @@ function valueOf(draft: Draft, path: string, where: string[], item = false): Val
       const saved = checkValue(draft.spec, draft.saved);
       return saved.ok ? { ok: true, value: draft.saved as Json } : { ok: false, message: at(saved.message), path, held: draft.saved };
     }
-    // A link emptied is a link to nothing, as one that's a prop of its own is: left out, its element would draw the one
-    // it has for none given. One its item needs is asked for, and so is an item that's a link itself.
-    if (draft.held === "" && draft.spec.kind.editor === "link" && !draft.spec.required && !item) return { ok: true, value: { href: "" } };
+    // A link emptied is a link to nothing, as one that's a prop of its own is (emptiedLink()): left out, its element
+    // would draw the one it has for none given. One its item needs that has no default is asked for, and so is an item
+    // that's a link itself.
+    const nothing = draft.held === "" && draft.spec.kind.editor === "link" && !item ? emptiedLink(draft.spec, isObject(draft.saved) ? draft.saved.target : undefined) : undefined;
+    if (nothing !== undefined) return { ok: true, value: nothing };
     const choices = choicesOf(draft.spec);
     const held = asked(draft.spec) ? (draft.held === "true" ? true : draft.held === "false" ? false : undefined) : choices ? (draft.held === "" ? undefined : choices[Number(draft.held)]) : draft.held;
     const checked = checkValue(draft.spec, held);

@@ -235,13 +235,14 @@ jobs:
       # team's control, a link's address looked for wherever one may hold it, and a prop a display mode can't be given,
       # or named as what every object has, refused (3,284 bytes more, 656,333 measured); 656,900 for a link its user
       # emptied, read as a link to nothing and told from one never given, in a prop, a list's part and a team's control
-      # (523 bytes more, 656,856 measured).
+      # (523 bytes more, 656,856 measured); 657,100 for the same rule in a part an item needs, with the link's target
+      # kept (196 bytes more, 657,052 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=656900
+          MAX_SIZE=657100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

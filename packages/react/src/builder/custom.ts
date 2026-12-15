@@ -12,7 +12,7 @@ import { checkValue, DECIMAL, emptyNeeded, listsEmpty } from "../primitives/prop
 import { link } from "./blocks";
 import { withoutPhones } from "./check";
 import { block, type Block, type Hiding } from "./design";
-import { checkedControl, onUnkept, textField, unkeptValues } from "./field";
+import { checkedControl, emptiedLink, onUnkept, textField, unkeptValues } from "./field";
 import { composed, listField, type Composed } from "./list";
 import { font, fontWeight, givenId, hidden as hiddenOn, px, sides, TEMPLATE_ID, webLink, type Sides, type Values } from "./read-values";
 import { make, obj, placed, type Context } from "./reading";
@@ -277,20 +277,16 @@ function emptied(spec: Spec, kept: unknown): boolean {
 }
 
 /**
- * A link its user emptied, as its prop has one: a link to nothing, opened where it was. It isn't the prop left out, for
- * which its element has a link of its own (the prop's default, or what its `render` falls back to). None for a value
- * that isn't one emptied, and, where the prop has no default, for:
- * - one its element needs, which is still to be given, as a text it needs is;
- * - one its block doesn't have yet (a block just dragged in). The design holds nothing for it, but the builder gives a
- *   canvas and an export a link with an empty URL (`{ url: "", target: "_blank" }`), where it gives one its user emptied
- *   no URL at all (`url: undefined`).
+ * A link its user emptied, as its prop has one (emptiedLink()): a link to nothing, opened where it was. None for a value
+ * that isn't one emptied, and, where the prop has no default, for one its block doesn't have yet (a block just dragged
+ * in). The design holds nothing for it, but the builder gives a canvas and an export a link with an empty URL
+ * (`{ url: "", target: "_blank" }`), where it gives one its user emptied no URL at all (`url: undefined`).
  */
 function toNothing(spec: Spec, kept: unknown): Json | undefined {
   if (!emptied(spec, kept)) return undefined;
   const held = obj(kept);
-  if (spec.default === undefined && (spec.required || kept === "" || (held.url !== undefined && blank(held.url)))) return undefined;
-  const target = obj(held.values).target || obj(held.attrs).target || held.target;
-  return target === "_blank" ? { href: "", target } : { href: "" };
+  if (spec.default === undefined && (kept === "" || (held.url !== undefined && blank(held.url)))) return undefined;
+  return emptiedLink(spec, obj(held.values).target || obj(held.attrs).target || held.target);
 }
 
 /**
