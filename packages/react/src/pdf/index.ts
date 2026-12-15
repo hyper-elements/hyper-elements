@@ -181,7 +181,8 @@ export async function createPaginator(options: PaginatorOptions = {}): Promise<P
     paginate(element, { diagnostics = true, layout: laidOut = false, svg = false } = {}) {
       const paginated = paginateWith(layout, setup, element, diagnostics, laidOut, svg, false, fonts);
       if (paginated) return paginated;
-      throw new ElementsError([{ code: "pdf/measure", severity: "error", message: "This Document's text is in fonts this paginator wasn't made with: make one with them (createPaginator({ fonts }))", path: "root" }]);
+      // Only a font file that can't be read leaves text unmeasured: every other font is loaded above, or a standard one.
+      throw new ElementsError([{ code: "pdf/measure", severity: "error", message: "This Document has text in a font whose file can't be read, so it can't be measured: give createPaginator() a TTF, OTF or WOFF file for it", path: "root" }]);
     },
   };
 }

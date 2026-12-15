@@ -1230,6 +1230,53 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(paginator.paginate(design, { diagnostics: false }).plan).toEqual(plan);
   });
 
+  it("says a paginator's font file can't be read where a Document has text in it, and paginates one that hasn't", async () => {
+    const paginator = await createPaginator({ fonts: [{ family: "Broken", src: new TextEncoder().encode("not a font file") }] });
+    const page = (fontFamily?: string) => (
+      <Document style={{ fontFamily }}>
+        <Text>Hello</Text>
+      </Document>
+    );
+    let found: unknown;
+    try {
+      paginator.paginate(page("Broken"));
+    } catch (error) {
+      found = error;
+    }
+    expect(found).toMatchObject({ name: "ElementsError", diagnostics: [{ code: "pdf/measure", severity: "error", message: expect.stringContaining("file can't be read") }] });
+    expect(paginator.paginate(page()).plan.pages).toHaveLength(1);
+  });
+
+  it("plans the pages renderPdf() draws where paginate() has to draw to measure: its count of pages growing a digit, its footer a line taller for it", async () => {
+    // Text that wraps over a Layer is measured by drawing. "Total 1" fits the footer's width; "Total 10" wraps.
+    const design = (
+      <Document size="A5">
+        <PageFooter>
+          <Text style={{ width: 68, fontFamily: "Courier" }}>
+            Total <PageNumber total />
+          </Text>
+        </PageFooter>
+        <Layer>
+          <Text>Under the layer, a line that is long enough to wrap onto a second one on a page this narrow.</Text>
+          <Text style={{ textAlign: "center" }}>Over the layer, a line that is long enough to wrap onto a second one on a page this narrow.</Text>
+        </Layer>
+        {Array.from({ length: 270 }, (_, i) => (
+          <Text key={i}>Record {i + 1}</Text>
+        ))}
+        <Text>
+          Page <PageNumber /> of <PageNumber total />
+        </Text>
+      </Document>
+    );
+    expect((await createPaginator()).paginate(design).diagnostics.map(({ code }) => code)).toContain("pdf/measure");
+    const { plan, diagnostics } = await paginate(design);
+    expect(plan.pages.length).toBeGreaterThanOrEqual(10);
+    expect(diagnostics).toEqual([]);
+    expect(plan).toEqual((await renderPdf(design)).plan);
+    // Nothing above the taller footer is cut off.
+    expect((await layoutDocument(design)).nodes.filter((node) => node.cut)).toEqual([]);
+  });
+
   it("is planned the same without drawing where an image is sized by its file: a video's thumbnail", async () => {
     const thumbnail = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
     const design = (

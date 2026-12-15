@@ -387,18 +387,35 @@ describe("renderPdf", () => {
 
   it("defines every image of the Document in svgImages, not only those on the pages drawn now", async () => {
     const late = png(30, 20, true);
+    const signature = png(30, 10, true);
+    const logo = png(10, 10, true);
     const design = (
       <Document>
         {Array.from({ length: 120 }, (_, i) => (
           <Text key={i}>Record {i + 1}: a line of a long report, long enough to go on for several pages.</Text>
         ))}
         <Image src={late} alt="On a later page" style={{ width: 120 }} />
+        <Text>
+          Signed <Image src={{ src: signature, width: 30, height: 10 }} alt="" /> at{" "}
+          <Link href="https://example.com">
+            <Image src={{ src: logo, width: 10, height: 10 }} alt="Example" />
+          </Link>
+        </Text>
       </Document>
     );
-    const { plan, svg, svgImages } = (await createPaginator()).paginate(design, { diagnostics: false, svg: { pages: [1], shareImages: true } });
+    const paginator = await createPaginator();
+    const { plan, svg, svgImages } = paginator.paginate(design, { diagnostics: false, svg: { pages: [1], shareImages: true } });
     expect(plan.pages.length).toBeGreaterThan(2);
     expect(svg![0]).not.toContain("<use");
     expect(svgImages).toContain(late);
+    expect(svgImages).toContain(signature);
+    expect(svgImages).toContain(logo);
+    // Every image the last page uses, drawn later, is one of those defined now: a block's, one in a line and one in a
+    // link in it.
+    const { svg: later } = paginator.paginate(design, { diagnostics: false, svg: { pages: [plan.pages.length], shareImages: true } });
+    const used = [...later![plan.pages.length - 1]!.matchAll(/<use [^>]*? href="#([^"]+)"/g)].map(([, id]) => id);
+    expect(used).toHaveLength(3);
+    for (const id of used) expect(svgImages).toContain(`id="${id}"`);
   });
 
   it("measures an image on a page too short for it as react-pdf draws it: 0 tall, not less", async () => {

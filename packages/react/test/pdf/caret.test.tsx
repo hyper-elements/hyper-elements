@@ -442,6 +442,32 @@ describe("a paginator's layout with its lines", () => {
     }
   });
 
+  it("counts each image in a line as one character before a page's numbers: each line starts and ends where the page draws it", async () => {
+    // Measured with the widest number (10), drawn with each page's own: each line after one starts a character sooner.
+    const design = (image: boolean) => (
+      <Document size="A5" margin={{ top: 300, bottom: 300, left: 48, right: 48 }}>
+        <Text>
+          {["a", "b", "c"].map((key) => (image ? <Image key={key} src={{ src: png(8, 8), width: 8, height: 8 }} alt="" /> : "#"))}
+          {Array.from({ length: 39 }, (_, i) => (
+            <Span key={i}>
+              Row {i + 1} on{"\n"}
+              <PageNumber /> end{i < 38 ? "\n" : ""}
+            </Span>
+          ))}
+        </Text>
+      </Document>
+    );
+    const rows = (layout: DocumentLayout) => lined(layout).map((node) => ({ page: node.page, chars: node.chars, rows: node.lineBoxes.map(({ start, end }) => [start, end, node.text.slice(start, end)]) }));
+    const layout = await laidOut(design(true));
+    const found = rows(layout);
+    expect(found).toHaveLength(10);
+    const texts = found.flatMap(({ page, rows }) => rows.map(([, , text]) => ({ page, text: String(text) })));
+    expect(texts).toHaveLength(78);
+    texts.forEach(({ page, text }, i) => expect(i ? text : text.slice(3), `line ${i}`).toBe(i % 2 ? `${page} end` : `Row ${i / 2 + 1} on`));
+    // As with a character in each image's place.
+    expect(found.map(({ rows, ...node }) => ({ ...node, rows: rows.map(([start, end]) => [start, end]) }))).toEqual(rows(await laidOut(design(false))).map(({ rows, ...node }) => ({ ...node, rows: rows.map(([start, end]) => [start, end]) })));
+  });
+
   it("has each page's numbers in a text that goes on where they take as many digits as those it was measured with", async () => {
     // Measured on page 1, drawn on 1 and 2: every offset the same, the number not.
     const layout = await laidOut(
