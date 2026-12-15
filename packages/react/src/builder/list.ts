@@ -92,11 +92,11 @@ function shown(spec: PropSpec, value: unknown): string | boolean {
   if (spec.kind.editor === "toggle") return value === true;
   const choices = choicesOf(spec);
   if (choices) {
-    // The choice that's the value itself (of `1` and `"1"`, which a choice may both have, the one it is); one saved as
-    // its text otherwise ("1" for 1), never an object's or a list's.
-    const scalar = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-    const own = choices.findIndex((choice) => choice === value);
-    const at = own >= 0 || !scalar ? own : choices.findIndex((choice) => String(choice) === String(value));
+    // The choice its prop reads the value as (of `1` and `"1"`, which a choice may both have, the one it is; a weight's
+    // "bold", 700). One its prop doesn't take is none of them, whatever its text: none is shown picked, so its user can
+    // pick the one it looks like.
+    const read = checkValue(spec, value);
+    const at = read.ok ? choices.findIndex((choice) => choice === read.value) : -1;
     return at < 0 ? "" : String(at);
   }
   if (value === undefined || value === null) return "";

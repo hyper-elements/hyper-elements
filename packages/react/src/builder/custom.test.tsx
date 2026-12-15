@@ -1550,6 +1550,26 @@ describe("registerTools", () => {
     }
   });
 
+  it("reads a choice from its dropdown's text alone: a number saved where the choices are texts is refused, not read as the text that looks like it", () => {
+    const Pick = defineElement({ type: "acme.Pick", label: "Pick", props: { code: prop.choice(["123", "yes"], { label: "Code", default: "yes" }), size: prop.choice([1, 2], { label: "Size", default: 1 }) }, render: (p) => <Text>{`${p.code} ${typeof p.size} ${p.size}`}</Text> });
+    const { builder, tools } = fakeBuilder();
+    registerTools(builder, [Pick]);
+    const [tool] = tools;
+    const read = (values: Values) => fromDesign({ body: { rows: [{ cells: [1], columns: [{ contents: [{ type: "custom", slug: "acme_pick", values }], values: {} }], values: {} }], values: {} } }, { elements: [Pick] });
+    for (const code of [123, true]) {
+      const why = `its code ${code} isn't one it takes (expected one of "123", "yes", not ${code})`;
+      expect(tool.validator({ values: { code } })).toEqual([expect.objectContaining({ description: why })]);
+      expect(tool.renderer.Viewer.render({ code })).toContain(`its code ${code} isn't one it takes`);
+      expect(() => tool.renderer.exporters.email({ code })).toThrow(why);
+      expect(read({ code }).report.join("\n")).toContain(`has its code ${code} (expected one of "123", "yes", not ${code})`);
+      expect(read({ code }).code).not.toContain("<Pick");
+    }
+    // The dropdown's text is the choice it's the text of; a choice saved as it is, that choice.
+    expect(tool.renderer.exporters.email({ code: "123", size: "2" })).toContain("123 number 2");
+    expect(tool.renderer.exporters.email({ code: "123", size: 2 })).toContain("123 number 2");
+    expect(read({ code: "123", size: "2" }).code).toContain('<Pick code="123" size={2} />');
+  });
+
   it("keeps the value of a tool's own property in the block, and out of the element", async () => {
     const { design } = toDesign(<Email><ProductCard name="Mug" /></Email>, { customTools: true });
     blocks(design)[0].values.product = { selected: { id: 2 } };
@@ -2461,6 +2481,20 @@ describe("a list's field", () => {
     // An item that isn't editable is shown as it is, read-only.
     const skus = draw("skus", ["SKU-1"]);
     expect(skus.node.querySelector<HTMLInputElement>('input[aria-label="SKUs, item 1"]')!.readOnly).toBe(true);
+  });
+
+  it("shows a part's choice as its prop reads the saved value: a weight by its name too, and none for a text that's no choice of it", () => {
+    const Type = defineElement({ type: "acme.Type", label: "Type", props: { rows: prop.list(prop.object({ weight: prop.fontWeight({ label: "Weight" }), size: prop.choice([1, 2], { label: "Size" }) }, { label: "Row" }), { label: "Rows" }) }, render: () => <Text>Type</Text> });
+    const { builder, editors } = fakeBuilder();
+    registerTools(builder, [Type]);
+    const saved = [{ weight: "bold", size: 2 }, { weight: 400, size: "2" }];
+    const node = document.createElement("div");
+    document.body.append(node);
+    node.innerHTML = editors[0].Widget.render(saved, () => {});
+    editors[0].Widget.mount(node, saved, () => {});
+    const picked = [...node.querySelectorAll<HTMLSelectElement>("select[data-path]")].map((select) => select.selectedOptions[0]?.textContent);
+    expect(picked).toEqual(["700", "2", "400", ""]);
+    expect(node.querySelector("[data-elements-field-error]")!.textContent).toContain('item 2, Size: expected one of 1, 2, not "2"');
   });
 
   it("gives an edit its user left to the block it was in, where the field's drawn for another block before it's given, and fails an export meanwhile", () => {

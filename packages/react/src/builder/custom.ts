@@ -64,9 +64,6 @@ const JSX_NAMES = ["id", "key", "ref", "children", "style", "hidden", "compat"];
 
 type Spec = CustomDefinition<any>["props"][string];
 
-/** A value a dropdown's text is compared by: a choice's own kind of value, never an object's or a list's text. */
-const scalar = (value: unknown): value is string | number | boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-
 /** Two choices of a prop that the builder's dropdown keeps as one text (`1` and `"1"`): none where each has its own. */
 function sameText(spec: Spec): [Json, Json] | undefined {
   if (spec.kind.editor !== "choice") return undefined;
@@ -188,9 +185,10 @@ function editorOf(spec: Spec): PropertyEditor | undefined {
       return { widget: "dropdown", data: options(WEIGHTS), store: (value) => String(fontWeight(value) ?? value), read: (value) => fontWeight(value) ?? value };
     case "choice": {
       // The builder's dropdown keeps text: a number among the choices is that number.
-      // A value of another kind (a list, an object) isn't one of them, whatever its text: it's read as it is, and refused.
+      // A value of another kind isn't a choice's text, whatever it looks like (the number 123, of "123"): it's read as it
+      // is, and refused where it's none of the choices.
       const values = schema.enum ?? [];
-      return { widget: "dropdown", data: options(values), store: String, read: (value) => (scalar(value) ? (values.find((choice) => String(choice) === String(value)) ?? value) : value) };
+      return { widget: "dropdown", data: options(values), store: String, read: (value) => (typeof value === "string" ? (values.find((choice) => String(choice) === value) ?? value) : value) };
     }
     case "link":
       return { widget: "link", store: (value) => builderLink(value as LinkValue), read: (value, say) => link(value, say) };
