@@ -230,12 +230,16 @@ jobs:
       # 653,200 with main's #307 merged in, in the writers and readers it shares: an Email's Canvas and Svg as an
       # image of its file, which the builder's copy of core writes too, toDesign()'s assets option, and the pictures in
       # a block drawn as HTML matched to their files (33,462 bytes more, 653,040 measured).
+      # 656,400 for the next round: a field closing told to the builder (its page watched while one holds something), a
+      # value put back as it was saved or typed again over one its prop doesn't take, in a text, a list's part and a
+      # team's control, a link's address looked for wherever one may hold it, and a prop a display mode can't be given,
+      # or named as what every object has, refused (3,239 bytes more, 656,288 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=653200
+          MAX_SIZE=656400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
