@@ -60,7 +60,8 @@ export interface TemplateResult {
 export interface FromDesignOptions {
   /**
    * The builder's display mode the design was made in: its root. "email" is an Email, "web" a Page, "document" a
-   * Document. Without one, a design with a header, a footer or a page break is a Document, any other an Email.
+   * Document. Without one, a design with a header, a footer, or a page break or a Page Number block in its body is a
+   * Document, any other an Email.
    */
   displayMode?: DisplayMode;
   /** The name of the component in `code`. */
