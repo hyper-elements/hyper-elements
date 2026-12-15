@@ -137,6 +137,9 @@ function captureNode(node: JsonNode, at: string, problems: Diagnostic[], level?:
  * used, and each child's index as given is kept (`given`), which diagnostics count by. Data past a fragment's limits
  * (`describeElements().limits.fragment`) isn't captured: its capture is aborted, with `fragment/too-deep` or
  * `fragment/too-large`, which `readFragment()` throws.
+ *
+ * Anything else is a TypeError, at the top or inside the data: JSX in a list or in a node's children (elements go in a
+ * Fragment), and a node whose type isn't text.
  */
 export function captureFragment(element: React.ReactElement | FragmentData | readonly FragmentChild[]): FragmentCapture {
   if (!React.isValidElement(element)) {
@@ -154,6 +157,14 @@ export function captureFragment(element: React.ReactElement | FragmentData | rea
 
 /** Text as React writes it into HTML: what an Html block's text children are as its markup. */
 const escapeText = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" })[c]!);
+
+/** What data holds that isn't a node, by its place as given: JSX, or a type that isn't text (which is never printed). */
+const notNode = (item: unknown, type: unknown, at: string) =>
+  new TypeError(
+    React.isValidElement(item)
+      ? `[Elements] captureFragment() takes JSX or data, and ${at} is JSX inside data: give it all as JSX, several elements in a Fragment (<>…</>), or every element as { type, props, children }`
+      : `[Elements] captureFragment() takes data as text and nodes ({ type: "Text", props, children }), and ${at}'s type is ${type === null ? "null" : typeof type}`
+  );
 
 /** Content given as data captured as JSX's would be (see captureFragment()). */
 function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCapture {
@@ -174,8 +185,12 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
     });
     return { out, count: flat.length };
   };
+  /** A path in the capture as the data gives it: each index counted before blanks were dropped and text joined. */
+  const asGiven = (path: string) => path.replace(/\[(\d+)\]/g, (step, index, offset: number) => `[${given[path.slice(0, offset + step.length)] ?? index}]`);
   const nodeOf = (item: FragmentData, path: string, level: number): JsonNode => {
-    const type = typeof item.type === "string" && Object.prototype.hasOwnProperty.call(TYPES_OF_TAGS, item.type) ? TYPES_OF_TAGS[item.type]! : String(item.type);
+    const name: unknown = item.type;
+    if (typeof name !== "string" || React.isValidElement(item)) throw notNode(item, name, asGiven(path));
+    const type = Object.prototype.hasOwnProperty.call(TYPES_OF_TAGS, name) ? TYPES_OF_TAGS[name]! : name;
     const node: JsonNode = { type, children: [] };
     if (level > MAX_DEPTH) {
       problems.push({ code: FRAGMENT_LIMITS.tooDeep, severity: "error", message: TOO_DEEP, path });

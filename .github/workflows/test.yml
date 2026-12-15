@@ -163,13 +163,15 @@ jobs:
       # 418,800 bytes (3,416 more: 418,729 measured) for going on past text where an element goes, the cause of what a
       # later stage finds once an element is left out, children counted as given past a slot and the same in every entry,
       # and captureFragment() of data held to a fragment's limits.
+      # 419,400 bytes (655 more: 419,384 measured) for captureFragment() refusing JSX inside data, and a node whose type
+      # isn't text, with the place it's at.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=418800
+          MAX_SIZE=419400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

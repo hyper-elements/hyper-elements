@@ -31,7 +31,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   and gives the capture JSX gives: text joined, blanks dropped, `id`, `style` and `hidden` out of props, an `Html`
   block's text as its markup, `Document.Page` as a `DocumentPage`. Where joining or dropping moved a child, the capture
   keeps where it was given (`given`), so diagnostics, their `location` and `inspect()` count children as the data gave
-  them, in the content and in what follows it in the design.
+  them, in the content and in what follows it in the design. JSX inside data (`[<Text>a</Text>]`) is a `TypeError` that
+  says where it is and to put the elements in a Fragment, and so is a node whose `type` isn't text.
 - A fragment deeper than 64 levels is `fragment/too-deep` and one over 8 MiB is `fragment/too-large`, where both
   were `jsx/fragment`. The depth's message names the fragment, not the whole path to the limit. `readFragment()` throws
   them; `captureFragment()` of data past a limit captures nothing (`aborted`) and has the error in its `diagnostics`.

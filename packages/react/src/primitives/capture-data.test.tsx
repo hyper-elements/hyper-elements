@@ -196,3 +196,70 @@ describe("content given as data is held to a fragment's limits", () => {
     expect(diagnostics.map((d) => [d.code, d.path])).toEqual([[tooDeep, "values.content"]]);
   });
 });
+
+describe("data is text and nodes whose type is text", () => {
+  const word = <Text>word</Text>;
+  const node = { type: "Text", children: ["fine"] };
+  /** What capturing it throws: a TypeError, with none of a component's source in what it says. */
+  const refused = (data: unknown) => {
+    let thrown: unknown;
+    try {
+      captureFragment(data as never);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(TypeError);
+    const { message } = thrown as TypeError;
+    expect(message).not.toMatch(/=>|function ?\w*\(|\[object/);
+    return message;
+  };
+
+  // Each place is the data's own: the blanks before it are counted.
+  it.each<[where: string, data: unknown, place: string]>([
+    ["at the top of a list", [word, <Text key="b">b</Text>], "fragment[0]"],
+    ["after blanks and a node", ["", node, null, word], "fragment[3]"],
+    ["in a nested list", [node, [null, [word]]], "fragment[2]"],
+    ["in a node's children", [{ type: "Column", children: [node, "", word] }], "fragment[0].children[2]"],
+    ["in a node's props.children", [{ type: "Column", props: { children: [node, word] } }], "fragment[0].children[1]"],
+    ["as a node's props.children", [{ type: "Column", props: { children: word } }], "fragment[0].children[0]"],
+    ["in a single node's children", { type: "Column", children: ["", word] }, "fragment[0].children[1]"],
+    ["as a single node's children", { type: "Column", children: word }, "fragment[0].children[0]"],
+    ["deeper, past blanks at each level", [null, { type: "Section", children: ["", { type: "Column", children: [false, word] }] }], "fragment[1].children[1].children[1]"],
+    ["in an Html block, which holds text", [{ type: "Html", children: ["<b>", word] }], "fragment[0].children[1]"],
+    ["a tag, whose type is text", [<b key="b">b</b>], "fragment[0]"],
+    ["a Fragment", [<React.Fragment key="f">{word}</React.Fragment>], "fragment[0]"],
+  ])("refuses JSX %s, and says to write it all as JSX or all as data", (_, data, place) => {
+    const message = refused(data);
+    expect(message).toContain(`${place} is JSX inside data`);
+    expect(message).toContain("in a Fragment (<>…</>)");
+  });
+
+  it.each<[what: string, data: unknown, said: string]>([
+    ["a function", [node, { type: Text, children: ["a"] }], "fragment[1]'s type is function"],
+    ["an object", [{ type: { name: "Text" } }], "fragment[0]'s type is object"],
+    ["a list", [{ type: ["Text"] }], "fragment[0]'s type is object"],
+    ["a symbol", [{ type: Symbol("Text") }], "fragment[0]'s type is symbol"],
+    ["a number", [{ type: 1 }], "fragment[0]'s type is number"],
+    ["null", [{ type: null }], "fragment[0]'s type is null"],
+    ["missing", ["", { props: {} }], "fragment[1]'s type is undefined"],
+    ["a function, in a node's children", { type: "Column", children: [null, { type: Text }] }, "fragment[0].children[1]'s type is function"],
+    ["a function, in a node's props.children", [{ type: "Column", props: { children: { type: Text } } }], "fragment[0].children[0]'s type is function"],
+    ["missing: the component itself is in the list", [Text], "fragment[0]'s type is undefined"],
+  ])("refuses a node whose type is %s", (_, data, said) => {
+    expect(refused(data)).toContain(said);
+  });
+
+  it("reads a type once: what is checked is what is kept", () => {
+    let reads = 0;
+    const data = { get type() { return reads++ ? Text : "Text"; }, children: ["a"] };
+    expect(captureFragment([data] as never).nodes).toEqual([{ type: "Text", children: ["a"] }]);
+    expect(reads).toBe(1);
+  });
+
+  it("takes the same elements in a Fragment, or each as data", () => {
+    const fromJsx = captureFragment(<><Text>a</Text><Text id="b">b</Text></>);
+    expect(fromJsx.nodes).toEqual([{ type: "Text", children: ["a"] }, { type: "Text", id: "b", children: ["b"] }]);
+    expect(captureFragment([{ type: "Text", children: ["a"] }, { type: "Text", props: { id: "b" }, children: "b" }])).toEqual(fromJsx);
+    expect(captureFragment(word)).toEqual(captureFragment({ type: "Text", children: "word" }));
+  });
+});

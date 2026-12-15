@@ -258,7 +258,9 @@ newsletter.check({ subject, preview, body: { module: "./_slots/june.body.tsx" } 
 
 An editor that holds content as data gives it as data, `{ type, props, children }` or a list of them, and gets the
 capture JSX gives: `captureFragment({ type: "Text", props: { id: "intro" }, children: ["Hi ", "there"] })` is
-`captureFragment(<Text id="intro">Hi there</Text>)`. Diagnostics count its children as the data gives them.
+`captureFragment(<Text id="intro">Hi there</Text>)`. Diagnostics count its children as the data gives them. Content is
+all JSX or all data: a list of JSX elements throws a `TypeError`, so put them in a Fragment,
+`captureFragment(<><Text>One</Text><Text>Two</Text></>)`.
 
 `toValuesFile()` stores a slot's JSX as its fragment. Without a module's content, `check()` gives
 `template/slot-unloaded`. Store a module where people edit the content as a file; store a fragment where a tool wrote
