@@ -7,7 +7,8 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Email, Heading, Html, LineBreak, Link, MergeTag, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import type { Node } from "@hyper-elements/core";
+import { Button, Document, Email, Heading, Html, LineBreak, Link, MergeTag, PageHeader, render, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { checkTemplate } from "./check";
 import { fromDesign, toDesign } from "./index";
@@ -903,5 +904,113 @@ describe("the root's id", () => {
     expect(read(design.design).root.id).toBe("newsletter");
     // None is the builder's own.
     expect(toDesign(<Email><Text>Hi</Text></Email>).design.body.values._meta.htmlID).toBe("u_body");
+  });
+
+  /** Each id in the design, the body's first. */
+  const numbered = (design: unknown) => {
+    const { body } = design as { body: Record<string, any> };
+    const item = (held: any): string[] => [held.values._meta.htmlID, ...(held.columns ?? held.contents ?? []).flatMap(item)];
+    return [body.values._meta.htmlID, ...["headers", "rows", "footers"].flatMap((part) => (body[part] ?? []).flatMap(item))] as string[];
+  };
+  /** A template saved as the builder's design and opened again: each element's id, the root's too, and its links. */
+  const reopened = (design: unknown) => {
+    const { root, issues } = { ...read(design), issues: fromDesign(design).issues };
+    const ids: Array<[string, string]> = [];
+    const links: string[] = [];
+    const visit = (node: Node) => {
+      if (node.id) ids.push([node.type, node.id]);
+      if (typeof node.props?.href === "string") links.push(node.props.href);
+      for (const child of node.children ?? []) if (typeof child !== "string") visit(child);
+    };
+    visit(root);
+    return { ids, links, issues };
+  };
+
+  it("leaves u_body to the element a template gave it to: the body has the first after it that's free", () => {
+    for (const taken of [[], ["u_body_2"]]) {
+      const { design } = toDesign(
+        <Email>
+          <Text>
+            <Link href="#u_body">Jump</Link>
+          </Text>
+          <Text id="u_body">Target</Text>
+          {taken.map((id) => (
+            <Text id={id} key={id}>
+              Another
+            </Text>
+          ))}
+        </Email>
+      );
+      const ids = numbered(design);
+      expect(ids[0]).toBe(taken.length ? "u_body_3" : "u_body_2");
+      expect(new Set(ids).size).toBe(ids.length);
+      // Saved and opened again: the link goes to its target, and the root has no id it wasn't given.
+      expect(reopened(design)).toEqual({ ids: ["u_body", ...taken].map((id) => ["Text", id]), links: ["#u_body"], issues: [] });
+      expect(reopened(toDesign(fromDesign(design).element).design)).toEqual(reopened(design));
+    }
+    // One in an Html block's markup is taken too.
+    const markup = toDesign(
+      <Email>
+        <Html html='<h2 id="u_body">Target</h2><a href="#u_body">Jump</a>' />
+      </Email>
+    ).design;
+    expect(numbered(markup)[0]).toBe("u_body_2");
+    expect(reopened(markup).ids).toEqual([]);
+    // An id like it that an author gave the root is the root's.
+    expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
+  });
+
+  it("numbers nothing as the root's id: a link to it goes to the root, opened again", () => {
+    const { design } = toDesign(
+      <Email id="u_row_1">
+        <Text>
+          <Link href="#u_row_1">To the top</Link>
+        </Text>
+      </Email>
+    );
+    const ids = numbered(design);
+    expect(ids.slice(0, 2)).toEqual(["u_row_1", "u_row_2"]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(reopened(design)).toEqual({ ids: [["Email", "u_row_1"]], links: ["#u_row_1"], issues: [] });
+    // A Document's header and footer rows too.
+    const paper = toDesign(
+      <Document id="u_header_1">
+        <PageHeader>
+          <Text>Top</Text>
+        </PageHeader>
+        <Text>Body</Text>
+      </Document>
+    ).design;
+    expect(new Set(numbered(paper)).size).toBe(numbered(paper).length);
+    expect(numbered(paper)).toContain("u_header_2");
+  });
+
+  it("opens a design whose body already has u_body beside an element of that id: links go to the element", () => {
+    const { design } = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_body">Jump</Link>
+        </Text>
+        <Text id="u_body">Target</Text>
+      </Email>
+    );
+    // As saved before the body's id gave way to it.
+    design.body.values._meta.htmlID = "u_body";
+    expect(numbered(design).filter((id) => id === "u_body")).toHaveLength(2);
+    expect(reopened(design)).toEqual({ ids: [["Text", "u_body"]], links: ["#u_body"], issues: [] });
+    // An element's anchor is its id, so it's kept the same way.
+    const anchored = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_body">Jump</Link>
+        </Text>
+        <Text>Target</Text>
+      </Email>
+    ).design;
+    anchored.body.rows[0].columns[0].contents[1].values.anchor = "u_body";
+    expect(reopened(anchored)).toEqual({ ids: [["Text", "u_body"]], links: ["#u_body"], issues: [] });
+    // Where nothing else has it, a link to it goes to the root, as in the builder.
+    delete anchored.body.rows[0].columns[0].contents[1].values.anchor;
+    expect(reopened(anchored)).toEqual({ ids: [["Email", "u_body"]], links: ["#u_body"], issues: [] });
   });
 });

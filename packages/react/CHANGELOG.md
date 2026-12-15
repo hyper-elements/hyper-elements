@@ -41,7 +41,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   numbers with ids, an `Svg`'s shapes and groups, and an email `Layer`'s `Image`. An Email `Section`'s entry is at its
   cell, which has its id, rather than its row.
 - `toDesign()` writes the root's id as the builder body's, and `fromDesign()` reads it back. Before, `report` said the
-  body's id was left out.
+  body's id was left out. The root's id is one no row, column or tool is numbered as, and where an element has the id
+  every builder body has (`u_body`), the body takes `u_body_2`. `fromDesign()` gives the root that id only where
+  something refers to it and nothing else in the design has it, so a link to `#u_body` still goes to the element an
+  author gave it to, in a design saved before too.
 - `describeElements()` says more of what the library does, as data: `limits` (a fragment's depth and size, each with
   its code), `names` (what an `id` and a custom element's type accept), `tags` and `rootTags` (`Document.Page` is a
   `DocumentPage`, and which tag is which root), `papers` (each size's physical size and its pixels), `phones` (an

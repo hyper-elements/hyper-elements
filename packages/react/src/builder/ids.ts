@@ -36,6 +36,16 @@ export function uniqueIds(root: Node): Node {
  * in its number, and its body's `u_body`): a template has no use for one nothing refers to.
  */
 const NUMBERED = /^u_(?:body|(?:row|header|footer|column|content_[a-z0-9_]+)_\d+)$/;
+/** The id the builder gives every body. */
+const BODY = "u_body";
+
+/** The id of the body of a template whose root has none: the builder's own, or the first after it (`u_body_2`) nothing in the body has. */
+export function defaultBodyId(used: ReadonlySet<string>): string {
+  let id = BODY;
+  for (let n = 2; used.has(id); n++) id = `${BODY}_${n}`;
+  return id;
+}
+
 /** An id a template takes: a letter, then letters, digits, `-` and `_`. */
 const VALID = /^[A-Za-z][\w-]*$/;
 
@@ -109,7 +119,9 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const body = obj(design.body);
   const arr = (value: unknown): unknown[] => (Array.isArray(value) ? Array.from(value) : []);
   // The body's id is the root's.
-  const items: Array<[string, Values]> = [["body", obj(body.values)]];
+  const bodyValues = obj(body.values);
+  const bodyMeta = obj(bodyValues._meta);
+  const items: Array<[string, Values]> = [["body", bodyValues]];
   for (const part of ["headers", "rows", "footers"]) {
     arr(body[part]).forEach((row, r) => {
       items.push([`${part}[${r}]`, obj(obj(row).values)]);
@@ -121,11 +133,13 @@ export function designIds(design: Values, report: string[]): DesignIds {
   }
   // What the design refers to: an id the builder numbered, anywhere but in an item's own id. And every id it has (its
   // items', its tables' rows' and cells', an anchor, one in an Html block's markup), which an id it changes is none of.
+  // The body's own id is added after the others', which it may give way to.
   const referred = new Set<string>();
   const reserved = new Set<string>();
   const stack: Array<[unknown, string, boolean]> = [[design, "", false]];
   while (stack.length) {
     const [value, key, meta] = stack.pop()!;
+    if (value === bodyMeta) continue;
     if (typeof value === "string") {
       if (key === "id" || key === "htmlID" || key === "anchor") reserved.add(value.trim());
       if (meta) continue;
@@ -134,8 +148,14 @@ export function designIds(design: Values, report: string[]): DesignIds {
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  // The id a body has by default (the builder's, or toDesign()'s in its place) is the root's only where something refers
+  // to it and nothing else in the design has it: a link to it goes to what its author gave it to.
+  const bodyId = text(bodyMeta.htmlID);
+  const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
+  const ownBody = bodyId && byDefault && (reserved.has(bodyId) || !referred.has(bodyId)) ? undefined : bodyId;
+  if (ownBody) reserved.add(ownBody);
   const own = (values: Values) => {
-    const id = text(obj(values._meta).htmlID);
+    const id = values === bodyValues ? ownBody : text(obj(values._meta).htmlID);
     return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
   };
   const anchor = (values: Values) => text(values.anchor);
