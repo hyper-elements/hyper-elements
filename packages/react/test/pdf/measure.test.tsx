@@ -54,6 +54,36 @@ const synthetic: Record<string, ReactElement> = {
       </Table>
     </Document>
   ),
+  // Lists as wide as what they hold: in a Row's Column of its own size, and over a Layer that aligns what's over it.
+  shrunk: (
+    <Document>
+      {(["left", "center", "right"] as const).map((textAlign) => (
+        <Row key={textAlign} style={{ gap: 8 }}>
+          <Column style={{ flex: "none" }}>
+            <List type="number" style={{ textAlign }}>
+              <ListItem>The longest of these items</ListItem>
+              <ListItem>
+                Two
+                <List>
+                  <ListItem>In it</ListItem>
+                </List>
+              </ListItem>
+            </List>
+          </Column>
+          <Column>
+            <Text>{para(1)}</Text>
+          </Column>
+        </Row>
+      ))}
+      <Layer style={{ justifyItems: "center", alignItems: "end" }}>
+        <Text>{"Under\nthe\nList"}</Text>
+        <List style={{ textAlign: "right" }}>
+          <ListItem>Over it</ListItem>
+          <ListItem>Two</ListItem>
+        </List>
+      </Layer>
+    </Document>
+  ),
   // Images sized by their files, where nothing gives their height: a wide PNG, a photo as wide as its page, one turned
   // on its side by its EXIF, a video's thumbnail, and one taller than its page (no taller than its area).
   sized: (

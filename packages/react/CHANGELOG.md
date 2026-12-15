@@ -19,6 +19,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 A Document whose pages fit has the same pages as before, with these changes:
 - A list item's text stays inside the right margin (it ran up to 17 points into it), so a list's text aligned right
   or centered sits up to 17 points further left.
+- In a List as wide as what it holds (over a Layer with `justifyItems`, or in a Column with `flex: "none"`), an item's
+  text stays inside the Layer too, and items aligned right or centered line up with the longest one. They were drawn
+  from the left.
 - In a list written right to left (`dir="rtl"`), each item's marker is on its right, beside its text, as the HTML
   draws it, its number read "1.". It was on its left.
 - Text written right to left is laid out right to left: a paragraph's closing full stop is on its left, where it was

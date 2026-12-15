@@ -224,6 +224,11 @@ class Writer {
   }
 
   private readonly rtl: Set<string>;
+  /**
+   * Whether the block being written is as wide as what it holds, not as its parent: over a Layer that places what's laid
+   * over it (justifyItems), or in a Row with `flex: "none"`, and what's in it, down to a block with a width of its own.
+   */
+  private shrunk = false;
 
   constructor(
     private readonly context: WriteContext,
@@ -255,6 +260,19 @@ class Writer {
     const placed: Style = row
       ? { width: node.width !== null ? pt(node.width) : undefined, flexShrink: 0, flexGrow: 0, alignSelf: node.definition.sizing === "shrink" ? flex(parent.style.alignItems ?? "start") : undefined }
       : { alignSelf: alignSelf(node, parent), width: node.width !== null && (node.style.width !== undefined || node.style.maxWidth !== undefined || node.definition.sizing === "shrink") ? pt(node.width) : undefined };
+    return this.within(placed.width === undefined && (row || this.shrunk), () => this.drawn(node, placed));
+  }
+
+  /** What `write` writes, in a block as wide as what it holds (`shrunk`) or not. */
+  private within<T>(shrunk: boolean, write: () => T): T {
+    const outer = this.shrunk;
+    this.shrunk = shrunk;
+    const out = write();
+    this.shrunk = outer;
+    return out;
+  }
+
+  private drawn(node: ResolvedNode, placed: Style): Block | undefined {
     switch (node.type) {
       case "Text":
       case "Heading":
@@ -382,7 +400,7 @@ class Writer {
         ...over.map((child): Block => ({
           kind: "box",
           style: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, flexDirection: "column", justifyContent: flex(node.style.alignItems ?? "start"), alignItems: flex(node.style.justifyItems ?? "stretch") },
-          children: present([this.block(child, node)]),
+          children: present([this.within((node.style.justifyItems ?? "stretch") !== "stretch", () => this.block(child, node))]),
         })),
       ]),
     };
@@ -403,16 +421,23 @@ class Writer {
         // Its text laid out at the room beside its marker: with a basis of its own, react-pdf's flexbox would lay it out
         // as wide as the item first and keep those lines, past the page's right margin.
         const text: Block = { kind: "box", style: { flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }, children: this.itemParts(item) };
-        return { kind: "box", path: item.path, style: { flexDirection: "row" }, children: rtl ? [text, marker] : [marker, text] };
+        if (!this.shrunk) return { kind: "box", path: item.path, style: { flexDirection: "row" }, children: rtl ? [text, marker] : [marker, text] };
+        // A List as wide as what it holds is as wide as its texts, so there they have that basis, and their item is only
+        // the room beside its marker: its indent is padding, and its marker, over it, takes no room.
+        const beside: Block = { kind: "box", style: { width: 0 }, children: [rtl ? marker : { ...marker, style: { ...marker.style, marginLeft: pt(-indent) } }] };
+        const own: Block = { ...text, style: { flexGrow: 1, flexShrink: 1, flexDirection: "column" } };
+        return { kind: "box", path: item.path, style: { flexDirection: "row", [rtl ? "paddingRight" : "paddingLeft"]: pt(indent) }, children: rtl ? [own, beside] : [beside, own] };
       }),
     };
   }
 
   /** A list item's text and the Lists in it, in their order: each run of text a paragraph, each List under it. */
   itemParts(item: ResolvedNode): Block[] {
-    // Its own text is the item's (`of` it), a paragraph or more beside the Lists in it.
+    // Its own text is the item's (`of` it), a paragraph or more beside the Lists in it. In a List as wide as what it holds
+    // it's laid out before the List has a width, so it's as wide as its own lines, on the side they're aligned to.
+    const side = this.shrunk ? { center: "center", right: "flex-end" }[String(item.text.textAlign)] : undefined;
     return itemParts(item).flatMap((part): Block[] =>
-      "text" in part ? [{ kind: "text", of: item.path, style: this.text(item), runs: this.runs({ ...item, children: part.text }) }] : shown(part.list) ? [this.list(part.list, {})] : []
+      "text" in part ? [{ kind: "text", of: item.path, style: { ...this.text(item), ...(side ? { alignSelf: side } : {}) }, runs: this.runs({ ...item, children: part.text }) }] : shown(part.list) ? [this.list(part.list, {})] : []
     );
   }
 

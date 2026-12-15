@@ -804,6 +804,100 @@ describe("renderPdf", () => {
     expect(first.transform[4] - marker.transform[4]).toBeCloseTo(18, 1);
   });
 
+  describe("a List as wide as what it holds", () => {
+    /** The first page's lines of text, from its top: each one's pieces from the left, and where each starts and ends. */
+    const linesOf = async (pdf: Uint8Array) => {
+      const page = await (await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise).getPage(1);
+      const lines = new Map<number, Array<{ text: string; from: number; to: number }>>();
+      for (const item of (await page.getTextContent()).items) {
+        if (!("str" in item) || !item.str.trim()) continue;
+        const y = Math.round(item.transform[5]);
+        lines.set(y, [...(lines.get(y) ?? []), { text: item.str.trim(), from: item.transform[4], to: item.transform[4] + item.width }]);
+      }
+      return [...lines].sort(([a], [b]) => b - a).map(([, line]) => line.sort((a, b) => a.from - b.from));
+    };
+    /** A drawing 300 by 150 points, to lay a List over. */
+    const under = (
+      <Svg width={400} height={200}>
+        <Rect x={0} y={0} width={400} height={200} style={{ fill: "#eeeeee" }} />
+      </Svg>
+    );
+    const list = (textAlign?: "center" | "right") => (
+      <List type="number" style={{ textAlign }}>
+        <ListItem>section email 2026 writes</ListItem>
+        <ListItem>
+          two
+          <List>
+            <ListItem>inner words</ListItem>
+          </List>
+        </ListItem>
+      </List>
+    );
+    const over = (justifyItems: "start" | "center" | "end", child: ReactElement) => (
+      <Layer style={{ width: 400, justifyItems }}>
+        {under}
+        {child}
+      </Layer>
+    );
+    const places: Array<[name: string, place: (child: ReactElement) => ReactElement]> = [
+      ...(["start", "center", "end"] as const).flatMap((justifyItems): Array<[string, (child: ReactElement) => ReactElement]> => [
+        [`over a Layer, ${justifyItems}`, (child) => over(justifyItems, child)],
+        [`in a Column over a Layer, ${justifyItems}`, (child) => over(justifyItems, <Column style={{ padding: 8 }}>{child}</Column>)],
+      ]),
+      ["in a Column with flex none", (child) => <Row><Column style={{ flex: "none" }}>{child}</Column></Row>],
+    ];
+
+    it.each(places)("draws its words whole, each text beside its marker: %s", async (_, place) => {
+      const paginator = await createPaginator();
+      for (const dir of ["ltr", "rtl"] as const) {
+        for (const textAlign of [undefined, "center", "right"] as const) {
+          const said = `${dir} ${textAlign}`;
+          const design = <Document dir={dir}>{place(list(textAlign))}</Document>;
+          const { pdf, plan, diagnostics } = await renderPdf(design);
+          expect(diagnostics, said).toEqual([]);
+          const lines = await linesOf(pdf);
+          const words = lines.map((line) => line.map(({ text }) => text).sort());
+          expect(words, said).toEqual([["1.", "section email 2026 writes"], ["2.", "two"], ["inner words", "•"]]);
+          // Its longest item's text starts where its marker's indent (18 points) ends.
+          const [[left, right], second] = lines;
+          const edge = dir === "rtl" ? right.to - 18 : left.from + 18;
+          expect(dir === "rtl" ? left.to : right.from, said).toBeCloseTo(edge, 0);
+          // The shorter one lines up with it, on the side it's aligned to.
+          const long = dir === "rtl" ? left : right;
+          const short = second.find(({ text }) => text === "two")!;
+          if (textAlign === "center") expect((short.from + short.to) / 2, said).toBeCloseTo((long.from + long.to) / 2, 0);
+          else if (textAlign === "right" || dir === "rtl") expect(short.to, said).toBeCloseTo(long.to, 0);
+          else expect(short.from, said).toBeCloseTo(long.from, 0);
+          // Measured without drawing: the same plan, and the paginator's SVG has the same words on the same lines.
+          expect((await paginate(design)).plan, said).toEqual(plan);
+          const measured = paginator.paginate(design, { svg: true });
+          expect(measured.diagnostics, said).toEqual([]);
+          const drawn = new Map<string, string[]>();
+          for (const [, y, text] of measured.svg![0]!.matchAll(/<text [^>]*?y="([\d.]+)"[^>]*>(.*?)<\/text>/g)) drawn.set(y, [...(drawn.get(y) ?? []), text.replace(/<[^>]+>/g, "").trim()]);
+          expect([...drawn.values()].map((line) => line.join("").replace(/\s/g, "").length), said).toEqual(words.map((line) => line.join("").replace(/\s/g, "").length));
+        }
+      }
+    });
+
+    it("wraps its text at the room beside its marker, inside the Layer it's over", async () => {
+      const words = "Elements writes the same design to email, the web, print and PDF, so this stands in for a section.";
+      const inStack = (await linesOf((await renderPdf(<Document><Column style={{ width: 400 }}><List><ListItem>{words}</ListItem></List></Column></Document>)).pdf)).map((line) => line.map(({ text }) => text));
+      expect(inStack.length).toBeGreaterThan(1);
+      for (const justifyItems of ["start", "center", "end"] as const) {
+        const item = <List><ListItem>{words}</ListItem></List>;
+        for (const child of [item, <Column>{item}</Column>]) {
+          const lines = await linesOf((await renderPdf(<Document>{over(justifyItems, child)}</Document>)).pdf);
+          // The lines it has in a stack as wide, between the Layer's edges (300 points, from the page's margin).
+          expect(lines.map((line) => line.map(({ text }) => text)), justifyItems).toEqual(inStack);
+          for (const { from, to } of lines.flat()) {
+            expect(from, justifyItems).toBeGreaterThanOrEqual(36 - 0.1);
+            expect(to, justifyItems).toBeLessThanOrEqual(336 + 0.1);
+          }
+        }
+      }
+    });
+  });
+
   it("draws a list item's marker on the side its text starts, written right to left: on its right, its number read 1.", async () => {
     const { pdf } = await renderPdf(
       <Document dir="rtl" style={{ fontFamily: "Noto Arabic" }}>
