@@ -176,8 +176,8 @@ export class Painter {
       const rtl = block.style.direction === "rtl";
       // Where a line written right to left is a paragraph's last (its block's, or one a line break ends).
       const text = justified && rtl ? plainText(block.runs) : undefined;
-      // A text that ends in a line break: its last line drawn with it, so the empty line after it (no taller) is laid
-      // out, with its caret, as it is in the text drawn whole.
+      // A text that ends in a line break: its last line drawn with it (one with nothing in it too, between two breaks), so
+      // the empty line after it (no taller) is laid out, with its caret, as it is in the text drawn whole.
       const broken = part.last && /^[ \t]*\n$/.test(plainText(block.runs).slice(lines[lines.length - 1]?.end ?? 0));
       // Its lines one under another, each as measured. Its text style is the box's, which they take, and its direction,
       // which react-pdf hands down to nothing. A justified block's lines are as wide as its spacing makes them, each set
@@ -194,16 +194,17 @@ export class Painter {
         children: linesOf(block.runs, lines).map(({ cut, next }, i): Block => {
           const line = lines[i];
           const runs = trimEnd(cut);
+          const end = broken && i === lines.length - 1 ? ["\n"] : [];
           // A line with nothing drawn in it (between two line breaks, or spaces only): its spaces as they are, or, with
           // none, the line break after it as a space, as tall as it was measured and in the paragraph's room (spaces don't
           // wrap): laid out as the paragraph lays it out, its carets where they are there. With no text, the engine would
           // lay out no line: drawn 0 tall, and no line for its carets.
           if (!runs.length) {
             const { marginLeft, marginRight, ...style } = styleOf(line, i);
-            return { kind: "text", of: part.path, style: { ...style, height: line.height }, runs: cut.length ? cut : breakAsSpace(next()) };
+            return { kind: "text", of: part.path, style: { ...style, height: line.height }, runs: [...(cut.length ? cut : breakAsSpace(next())), ...end] };
           }
           const drawn = spaced(line.hyphenated ? withHyphen(runs) : runs, line.wordSpacing);
-          return { kind: "text", of: part.path, style: styleOf(line, i), runs: broken && i === lines.length - 1 ? [...drawn, "\n"] : drawn };
+          return { kind: "text", of: part.path, style: styleOf(line, i), runs: [...drawn, ...end] };
         }),
       };
     }

@@ -257,16 +257,18 @@ describe("a paginator's layout with its lines", () => {
   });
 
   it("puts a caret after the line break a text that goes on to another page ends in, and hashes its page with it", async () => {
-    const design = (broken: boolean) => (
+    const design = (breaks: number) => (
       <Document>
         <Text>
           {Array.from({ length: 45 }, (_, i) => `Line ${i + 1}`).join("\n")}
-          {broken ? <LineBreak /> : null}
+          {Array.from({ length: breaks }, (_, i) => (
+            <LineBreak key={i} />
+          ))}
         </Text>
       </Document>
     );
     const paginator = await createPaginator({ fonts });
-    const { layout, plan } = paginator.paginate(design(true), { layout: true });
+    const { layout, plan } = paginator.paginate(design(1), { layout: true });
     const parts = lined(layout!);
     expect(parts.map((node) => node.page)).toEqual([1, 2]);
     const last = parts[1];
@@ -275,9 +277,19 @@ describe("a paginator's layout with its lines", () => {
     expect(after).toMatchObject({ start: 351, end: 351, width: 0, y: line.y + line.height, height: line.height });
     expect(caretBox(layout!, { path: last.path, offset: 351 })).toEqual({ page: 2, x: line.x, y: after.y, height: after.height });
     // Its page changed by the line break; the page before not.
-    const without = paginator.paginate(design(false), { layout: true }).plan;
+    const without = paginator.paginate(design(0), { layout: true }).plan;
     expect(plan.pages[0].hash).toBe(without.pages[0].hash);
     expect(plan.pages[1].hash).not.toBe(without.pages[1].hash);
+    // Broken again (Enter pressed twice, three times): each break's line under the last, its caret on it.
+    for (const breaks of [2, 3]) {
+      const { layout } = paginator.paginate(design(breaks), { layout: true });
+      const again = lined(layout!)[1];
+      expect(again.text).toHaveLength(350 + breaks);
+      for (let i = 1; i <= breaks; i++) {
+        const offset = 350 + i;
+        expect(caretBox(layout!, { path: again.path, offset }), `${breaks} breaks, offset ${offset}`).toEqual({ page: 2, x: line.x, y: line.y + line.height * i, height: line.height });
+      }
+    }
   });
 
   it("puts a caret in a list item's own text where a list follows it in the item, each paragraph its own", async () => {
