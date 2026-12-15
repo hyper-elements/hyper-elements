@@ -258,7 +258,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   types to import. Without the options, both do what they did. `registerTools()`'s `tools` takes the builder's own settings for a tool: `properties` that aren't the
   element's props (a picker), and what the builder's `registerTool()` takes (`transformer`, `usageLimit`…). Each
   field keeps only a value its prop takes: one it doesn't (a price below its `min`) stays in the field with why under
-  it, and the block keeps the value it had. A text, and a number or a length the builder keeps as text, is edited in a
+  it, and the block keeps the value it had. One put back as the block has it holds nothing, and a saved value its prop
+  doesn't take (the number `123` for a text), typed again as one it does, is kept as that. A text, and a number or a length the builder keeps as text, is edited in a
   text field of `registerTools()`'s own, which gives a tool the text as it's typed whether the builder's `safeHtml` is
   on or off, and keeps what an input method composes once its user is done. A text of more than one line is typed in
   a box of lines, which keeps its line breaks. A list, an object or a list of blocks
@@ -271,20 +272,23 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   builder prints with its own page size and margins (`displayMode: "document"`). A block saved with a value its prop doesn't take, or with none for a prop its element needs, says what's
   wrong in the canvas and is an error in the builder's audit; its export fails, naming the block and why, as does an
   export while a field holds a value that isn't kept. What a failed export says is plain text, with `<`, `>` and `&`
-  written as JSON escapes them (`\u003c`), as the builder writes it in place of the HTML. `fromDesign()` leaves such a block out and says so, as it does a block its element can't render with its values (two that don't go together); a saved number is read as it's written in decimal, as its field reads it. `toDesign()` refuses two elements that are one tool in the builder, as `registerTools()` does. An element
+  written as JSON escapes them (`\u003c`), as the builder writes it in place of the HTML. `fromDesign()` leaves such a block out and says so, as it does a block its element can't render with its values (two that don't go together); a saved number is read as it's written in decimal, as its field reads it, and a choice from its dropdown's text alone (the number `123` isn't the choice `"123"`). `toDesign()` refuses two elements that are one tool in the builder, as `registerTools()` does. An element
   its tool can't draw on its own, at the room the builder gives its block (one with a theme's token in its `render`),
   stays an HTML block, and `toDesign()`'s report says why. So does an element with a prop named as one of the
   builder's own values for a block, or as what React or Elements take from an element written in JSX (`id`, `key`,
-  `ref`, `children`, `style`, `hidden`, `compat`), or with two choices of one text (`1` and `"1"`), which the builder's
-  dropdown keeps as one: `registerTools()` refuses it. A block starts with values it can be drawn with: a prop its
+  `ref`, `children`, `style`, `hidden`, `compat`), with a prop or a part of one named as what every object has
+  (`toString`, `valueOf`), which wouldn't come back from a block, or with two choices of one text (`1` and `"1"`),
+  which the builder's dropdown keeps as one: `registerTools()` refuses it. A block starts with values it can be drawn with: a prop its
   root doesn't take has no field there, one its element can go without starts unset where its empty value isn't one
   it takes (a list of at least one item), and one it needs that has no field (`editable: false`) starts with its
   `default`. `registerTools()` refuses a `default` its prop doesn't take (`min: 1, default: 0`), and a prop its
-  element needs with no field and no `default`. An image or a link saved with something in it in another shape than
-  the builder's (an image's `{ src }`, a link's `{ values: { url } }`) is a value its prop doesn't take, not one
-  emptied. A field holding a value that isn't kept is an error in its block's audit too: a builder that can be told
-  its audit is out of date (`unlayer.invalidateAudits()`) is told as that changes, as it keeps its audit till the
-  design changes. A team's control gives each change with `{ typing: true }` as its user types, which holds it
+  element needs with no field and no `default`. It refuses one its element needs that a root of its tool's doesn't take
+  too (a Document's, of an element that goes in an Email as well), as no block could be drawn there: the element's
+  `roots` say where it goes. An image or a link saved with something in it in another shape than the builder's (an
+  image's `{ src }`, a link's `{ values: { url } }`, or its address beside an empty `url`) is a value its prop doesn't
+  take, not one emptied. A field holding a value that isn't kept is an error in its block's audit too: a builder that can be told
+  its audit is out of date (`unlayer.invalidateAudits()`) is told as that changes, and as the field closes, as it
+  keeps its audit till the design changes. A team's control gives each change with `{ typing: true }` as its user types, which holds it
   without a word until they're done. A block's text runs the way the design's does (right to left, where it's set so).
 - **`checkValue()`: a field checked as its prop checks it.** `checkValue(spec, held)` checks what a field holds against
   the prop it edits (an element's `definition.props.price`): `{ ok: true, value }`, or `{ ok: false, message }` with why
