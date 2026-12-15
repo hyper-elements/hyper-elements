@@ -89,6 +89,7 @@ const { image } = await renderImage(<PostCard title="Launch week" author="Ada Lo
 - **It's an ES module only**, for a bundler. In Node, import `@hyper-elements/react/image`.
 - **A picture's file name can't follow the engines' versions here**: a bundle doesn't say them. `emailImages()` says so with `image/engine-version`. Name the files a server hosts on Node.
 - **Fonts and images are given as bytes**, as on Node: nothing is fetched while drawing.
+- **Draw as often as you like**: what resvg holds for each drawing is let go of once it's drawn, so a page that draws again as a design is edited doesn't grow.
 
 ## The Canvas
 

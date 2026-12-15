@@ -104,34 +104,44 @@ the root from the map's first entry.
 
 `assets` takes `url` in place of `baseUrl`: a function that gives each picture's address. `draw` is optional with it.
 With no `draw`, `render()` draws nothing and returns the pictures still to draw, in `pictures`, in place of `files`.
-An editor can show a placeholder for each one, draw it with the new `drawPicture()`, and render again with a `blob:`
-URL of each drawing:
+An editor can show a placeholder of each one's size, draw it with the new `drawPicture()`, and render again with a
+`blob:` URL of each drawing:
 
 ```tsx
-import { drawPicture, render } from "@hyper-elements/react";
-import { emailImages } from "@hyper-elements/react/image/browser";
+import { drawPicture, render, type EmailPicture } from "@hyper-elements/react";
+import { emailImages, loadResvg } from "@hyper-elements/react/image/browser";
 
-const drawn = new Map<string, string>(); // each picture's blob: URL, by its hash
-const preview = () => render(<Launch />, { assets: { url: (picture) => drawn.get(picture.hash) ?? "/placeholder.png" } });
-
-const { pictures = [] } = await preview(); // a placeholder at each picture's size
+await loadResvg(fetch(resvgWasmUrl)); // resvg's WebAssembly module, once, before anything is drawn
 const draw = emailImages({ fonts });
+
+// Each drawing's blob: URL, by what draws it and what it draws: other fonts draw the same picture again.
+const drawn = new Map<string, string>();
+const key = (picture: EmailPicture) => `${draw.key}:${picture.hash}`;
+// Until it's drawn, an empty picture of its size, so nothing moves when the drawing comes.
+const placeholder = ({ width, height }: EmailPicture) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
+const preview = () => render(<Launch />, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
+
+const { pictures = [] } = await preview(); // a placeholder for each picture
 for (const picture of pictures) {
-  if (drawn.has(picture.hash)) continue;
+  if (drawn.has(key(picture))) continue;
   const { bytes, contentType } = await drawPicture(picture, draw);
-  drawn.set(picture.hash, URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
+  drawn.set(key(picture), URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
 }
 const { html } = await preview(); // each picture drawn
 ```
 
 - `url` is called as the HTML is written, once for each picture, with its `hash`, `width`, `height`, `path`, `nodeId`
   and `document` (what it draws). It returns an http or https URL, a `blob:` URL, a path or a `data:image` URI.
-  Anything else is a `render/assets` error at that picture. A template's image domains check the host of each http or
-  https address, as they check `baseUrl`'s.
+  Anything else is a `render/assets` error at that picture. A template's image domains check the host of each address
+  on one, as a browser reads it (`//cdn.example.com/a.png` too), as they check an Image's `src`.
 - `hash` is the SHA-256 of what the picture draws, with nothing of what draws it: the same picture has the same hash
-  in every render, on Node and in a browser. Each file `render()` returns has it too.
-- `pictures` is plain data, each picture once, so it can be posted to a Worker and drawn there. `drawPicture()` says
-  what drawing found at the picture's place in the design, and the drawer's notes (`image/engine-version`) with it.
+  in every render, on Node and in a browser. Each file `render()` returns has it too. Cache drawings by it and the
+  drawer's `key`.
+- `pictures` is plain data, each picture once, so it can be posted to a Worker and drawn there. Each picture, and what
+  `url` gets, is frozen all the way down: it's what's drawn. `drawPicture()` refuses a copy whose document no longer
+  matches its hash (`render/assets`), and draws it at its document's size. It says what drawing found at the
+  picture's place in the design, and the drawer's notes (`image/engine-version`) with it.
 - With `url` and `draw`, `render()` draws the files as with `baseUrl`, to host where `url` says. With `baseUrl` and
   `draw`, the HTML and files are the same as before.
 - `toDesign(element, { assets: { url } })` links each picture where `url` says.
@@ -141,7 +151,7 @@ const { html } = await preview(); // each picture drawn
 
 `@hyper-elements/react/image/browser` is `/image` for a browser: `renderImage()`, `layoutImage()`,
 `templateAssets()` and `emailImages()`, drawn with resvg's WebAssembly build (`@resvg/resvg-wasm`, a new optional
-peer) in place of its Node addon. It draws the same pixels as Node. Node's bundles don't change.
+peer) in place of its Node addon. It draws the same pixels as Node. Node's bundles hold none of it.
 
 ```tsx
 import { loadResvg, renderImage } from "@hyper-elements/react/image/browser";
@@ -156,6 +166,8 @@ const { image } = await renderImage(<Banner />, { fonts });
   `external: ["fs"]`; webpack: `resolve.fallback: { fs: false }`). Vite does it for you.
 - It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` warns
   `image/engine-version` there: name the files a server hosts on Node.
+- What resvg holds for each drawing (each renderer, box and image) is let go of once it's read, so a page that draws
+  again as a design is edited doesn't grow.
 
 ### A Canvas in an Email
 
