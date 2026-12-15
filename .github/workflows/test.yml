@@ -249,12 +249,15 @@ jobs:
       # a theme's problems where they're written, the units as data and ids on every box, which the builder's copy of
       # core has too, and the body's id read and written as the root's. 638,800 bytes (1,500 more: 638,709 measured)
       # for the field of each of fromDesign()'s issues about one value.
+      # 628,700 bytes (628,666 measured) for an embedder's own link type keeping its URL's merge tag, and a heading's or
+      # a table cell's text compared with its rich text by which words each link is on (405 bytes more than 628,261).
+      # 639,200 bytes (639,114 measured) for the two together.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=638800
+          MAX_SIZE=639200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
