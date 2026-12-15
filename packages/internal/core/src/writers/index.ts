@@ -4,7 +4,7 @@ import { ElementsError, type Diagnostic, type DiagnosticCause } from "../diagnos
 import { givenIndex, keepGivenIndex, setGivenIndex } from "../given";
 import { acceptPlugins, pluginChecks, pluginOutputChecks, type ElementsPlugin, type PluginsOption } from "../plugins";
 import { expandDocument } from "../expand";
-import { registryOf, type ComponentsOption } from "../registry";
+import { CUSTOM_TYPE, registryOf, type ComponentsOption } from "../registry";
 import type { Target } from "../define";
 import { renderEmail, type EmailOptions } from "./email";
 import { checkAssetsOption, cutOutPictures, type EmailAssetsOption, type Picture, type RenderedFile } from "./email/pictures";
@@ -135,7 +135,7 @@ type PrepareOptions = ComponentsOption & PluginsOption & PartOptions & { assets?
  * stage with errors (`checkTemplate()` goes on past them).
  */
 export function prepareTemplate(input: unknown, options: PrepareOptions = {}): Prepared {
-  return runStages(input, options, false).prepared;
+  return runStages(input, options, "stop").prepared;
 }
 
 // The stages, in order: a diagnostic found again at a stage that had run on the whole design follows from what was left out.
@@ -156,25 +156,27 @@ interface StagesRun {
   stopped?: Diagnostic[];
 }
 
+/**
+ * How the stages go: "stop" at the first with errors; "leave", at the first with errors on elements (to leave them out
+ * and run again), going past those on what reading leaves out itself (the root's own values, text where an element
+ * goes); "past", never, to the last of core's, each wrong value left out and the rest of its element in place.
+ */
+type Going = "stop" | "leave" | "past";
+
 /** Errors on what isn't an element: reading leaves it out. */
 const NO_ELEMENT = new Set(["children/text-not-allowed", "node/invalid"]);
 
-/**
- * The stages, each on the whole design. Without `goOn`, it stops at the first stage with errors. With it, it stops at
- * the first with errors on elements (to leave them out and run again), and goes past those on what reading leaves out
- * itself: the root's own values, and text where an element goes.
- */
-function runStages(input: unknown, options: PrepareOptions, goOn: boolean): StagesRun {
+/** The stages, each on the whole design. `so` has what they found so far, and how far they got, if one throws. */
+function runStages(input: unknown, options: PrepareOptions, going: Going, so: Pick<StagesRun, "found" | "reached"> = { found: [], reached: -1 }): StagesRun {
   const accepted = acceptPlugins(options.plugins);
   const registry = registryOf(options);
-  const found: Array<[Diagnostic, number]> = [];
+  const { found } = so;
   let stage = READ;
-  let reached = -1;
   const add = (list: Diagnostic[]) => {
     for (const diagnostic of list) found.push([diagnostic, stage]);
   };
   /** The errors that stop it, but those on what reading left out. */
-  const errorsOf = (list: Array<[Diagnostic, number]>) => list.filter(([d]) => d.severity === "error" && !(goOn && NO_ELEMENT.has(d.code))).map(([d]) => d);
+  const errorsOf = (list: Array<[Diagnostic, number]>) => list.filter(([d]) => d.severity === "error" && !(going === "leave" && NO_ELEMENT.has(d.code))).map(([d]) => d);
   let pictures: Picture[] = [];
   /** What it found, then what core said about the plugins passed, then what the plugins and the paged outputs found. */
   const done = (resolved: ResolvedDocument | null, target: Target | null, after: Array<[Diagnostic, number]> = [], stopped?: Diagnostic[]): StagesRun => {
@@ -182,15 +184,16 @@ function runStages(input: unknown, options: PrepareOptions, goOn: boolean): Stag
     return {
       prepared: { resolved, target, diagnostics: all.map(([d]) => d), plugins: accepted.plugins, ...(pictures.length ? { pictures } : {}) },
       found: all,
-      reached,
+      reached: so.reached,
       ...(stopped ? { stopped } : {}),
     };
   };
-  /** Whether to stop after this stage: for its errors, or (going on) for its errors on elements, which are left out. */
+  /** Whether to stop after this stage: for its errors, or for its errors on elements, which are left out. */
   const stop = (): Diagnostic[] | null => {
     // This stage has run on the whole design, whether it stops here or not.
-    reached = stage;
-    const errors = errorsOf(found.filter(([, at]) => at === stage)).filter((d) => !goOn || elementOf(d.path) !== undefined);
+    so.reached = stage;
+    if (going === "past") return null;
+    const errors = errorsOf(found.filter(([, at]) => at === stage)).filter((d) => going === "stop" || elementOf(d.path) !== undefined);
     return errors.length ? errors : null;
   };
   const checked = checkDocument(input, registry);
@@ -216,7 +219,7 @@ function runStages(input: unknown, options: PrepareOptions, goOn: boolean): Stag
     add(cut.diagnostics);
     // (What a page says of fit is its preview's: the picture measures it.)
     const measured = (d: Diagnostic) => d.code === "web/degraded" && /\.props\.fit$/.test(d.path);
-    for (const picture of pictures) add(runStages(picture.document, {}, false).prepared.diagnostics.filter((d) => !measured(d)).map((d) => ({ ...d, path: picture.at(d.path) })));
+    for (const picture of pictures) add(runStages(picture.document, {}, "stop").prepared.diagnostics.filter((d) => !measured(d)).map((d) => ({ ...d, path: picture.at(d.path) })));
     if ((stopped = stop())) return done(null, output.target, [], stopped);
   }
   // A part drawn as a Row's cell (the builder's HTML blocks): what's there fills it, as a Row's child does, once expanded
@@ -241,8 +244,8 @@ function runStages(input: unknown, options: PrepareOptions, goOn: boolean): Stag
   const paged = root === "Document" ? pagedSupport(resolved.root, "pdf") : root === "Canvas" ? pagedSupport(resolved.root, "image") : [];
   const last = inTemplate(resolved, paged).map((d): [Diagnostic, number] => [d, LAYOUT]);
   // The plugins' `check` runs only on a template laid out without errors.
-  if (errorsOf(found).length) return done(goOn ? resolved : null, output.target, last);
-  reached = PLUGINS;
+  if (going === "past" || errorsOf(found).length) return done(going === "stop" ? null : resolved, output.target, last);
+  so.reached = PLUGINS;
   // (A plugin's diagnostics are warnings and notes: core takes no errors from one.)
   const checks = pluginChecks(accepted.plugins, resolved).map((d): [Diagnostic, number] => [d, PLUGINS]);
   return done(resolved, output.target, [...checks, ...last]);
@@ -278,8 +281,8 @@ const keyOf = (d: Diagnostic) => `${d.severity}\n${d.code}\n${d.path}\n${d.messa
  * A template checked in every stage: where a stage finds errors on elements, each is left out with what's inside it
  * (in the template as given, so no other element's path moves), and the stages run again, until none does. A template
  * without errors runs once, as `prepareTemplate()` does. Validating says what it found; rendering with
- * `errors: "omit"` writes what's left. What's found only once an element was left out, at a stage that had already
- * run on the whole template, follows from leaving it out: its `cause` is the error that did.
+ * `errors: "omit"` writes what's left. What's found only once an element was left out follows from leaving it out: its
+ * `cause` is the error that did. (A plugin's has none: plugins run once, on what's left.)
  */
 export function checkTemplate(input: unknown, options: PrepareOptions = {}): TemplateCheck {
   const diagnostics: Diagnostic[] = [];
@@ -288,13 +291,17 @@ export function checkTemplate(input: unknown, options: PrepareOptions = {}): Tem
   let reached = -1;
   let current = input;
   for (let run = 0; ; run++) {
-    const stages = runStages(current, options, true);
+    const stages = runStages(current, options, "leave");
     const keys: string[] = [];
+    let before: ReturnType<typeof foundBefore> | undefined;
     for (const [diagnostic, stage] of stages.found) {
       const key = keyOf(diagnostic);
       if (seen.has(key)) continue;
       keys.push(key);
-      const cause = run > 0 && stage <= reached ? causeOf(diagnostic, omitted) : undefined;
+      // At a stage that had run before, it's from what was left out since. At a later one, it is where that stage
+      // doesn't find it with what was left out in place.
+      const follows = run > 0 && stage < PLUGINS && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
+      const cause = follows ? causeOf(diagnostic, omitted) : undefined;
       diagnostics.push(cause && !diagnostic.cause ? { ...diagnostic, cause } : diagnostic);
     }
     for (const key of keys) seen.add(key);
@@ -318,19 +325,44 @@ export function checkTemplate(input: unknown, options: PrepareOptions = {}): Tem
   }
 }
 
+/** What stands in for an element that can't be read: what any element that takes one could hold. */
+const STAND_IN = { type: "Image", props: { src: { src: "https://example.com/", width: 600, height: 300 }, alt: "" }, style: { width: "100%" } };
+
+/**
+ * Whether each stage finds a problem in the template with what was left out of it in place, a wrong value alone left
+ * out: undefined where that stage can't say (it needs the value). In place of an element that can't be read (a type
+ * Elements doesn't know, one that isn't allowed there) or run (a custom element with an error) is a stand-in, as what
+ * its author meant isn't known: a Layer isn't said to be wrong for it.
+ */
+function foundBefore(input: unknown, options: PrepareOptions, omitted: OmittedElement[]): (diagnostic: Diagnostic, stage: number) => boolean | undefined {
+  let whole = input;
+  for (const { path, type, cause } of omitted) {
+    if (CUSTOM_TYPE.test(type) || cause.path === path || cause.path === `${path}.type`) whole = leaveOut(whole, path, STAND_IN)?.input ?? whole;
+  }
+  const so: Pick<StagesRun, "found" | "reached"> = { found: [], reached: -1 };
+  try {
+    const { found } = runStages(whole, { ...options, plugins: undefined }, "past", so);
+    so.found = found;
+  } catch {
+    // A stage needed a value that was left out: what the ones before it found stands.
+  }
+  const found = new Set(so.found.map(([d]) => `${d.code}\n${d.path}`));
+  return (diagnostic, stage) => (stage <= so.reached ? found.has(`${diagnostic.code}\n${diagnostic.path}`) : undefined);
+}
+
 /**
  * What a diagnostic found once an element was left out follows from: the error that left out the element nearest it
- * (sharing the longest part of its path), the last such where several are as near.
+ * (sharing the most of its path), the last such where several are as near.
  */
 function causeOf(diagnostic: Diagnostic, omitted: OmittedElement[]): DiagnosticCause | undefined {
+  const steps = (path: string) => path.split(/(?=[.(])/);
+  const at = steps(diagnostic.path);
   let best: OmittedElement | undefined;
-  let length = -1;
+  let most = -1;
   for (const element of omitted) {
-    let shared = 0;
-    const a = diagnostic.path;
-    const b = element.path;
-    while (shared < a.length && shared < b.length && a[shared] === b[shared]) shared++;
-    if (shared >= length) [best, length] = [element, shared];
+    const apart = steps(element.path).findIndex((step, i) => step !== at[i]);
+    const shared = apart < 0 ? Infinity : apart;
+    if (shared >= most) [best, most] = [element, shared];
   }
   return best?.cause;
 }
@@ -339,9 +371,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /**
  * A template as given with the element at `path` left out, with what's inside it: in its place an empty text, which
- * reading drops, so every other child keeps its index as given. Undefined where there's no element there.
+ * reading drops, or `instead`, so every other child keeps its index as given. Undefined where there's no element there.
  */
-function leaveOut(input: unknown, path: string): { input: unknown; type: string; id?: string } | undefined {
+function leaveOut(input: unknown, path: string, instead: unknown = ""): { input: unknown; type: string; id?: string } | undefined {
   if (!isRecord(input) || !isRecord(input.root)) return undefined;
   const indexes = [...path.slice(4).matchAll(/\.children\[(\d+)\]/g)].map((match) => Number(match[1]));
   let found: { type: string; id?: string } | undefined;
@@ -353,7 +385,7 @@ function leaveOut(input: unknown, path: string): { input: unknown; type: string;
     if (!isRecord(child)) return undefined;
     let replaced: unknown;
     if (depth === indexes.length - 1) {
-      replaced = "";
+      replaced = instead;
       found = { type: typeof child.type === "string" ? child.type : "", ...(typeof child.id === "string" ? { id: child.id } : {}) };
     } else {
       replaced = into(child, depth + 1);

@@ -24,7 +24,7 @@ export interface Diagnostic {
   see?: string;
   /**
    * The diagnostic this one follows from, in the same list: found only once what that one is on was left out (a
-   * render with `errors: "omit"`, and `validate()`, which goes on past each error the same way).
+   * render with `errors: "omit"`, and `validate()`, which goes on past each error the same way). A plugin's has none.
    */
   cause?: DiagnosticCause;
   /** Where in the input, as data: `path` read, children counted as given. Absent where it isn't in the tree ("jsx"). */

@@ -21,7 +21,7 @@ const { valid, diagnostics } = validate(
 
 Props and styles are typed from each element's definition, so in TypeScript a margin like this one is a type error before it's a diagnostic. `validate()` catches it at runtime too, with the path and the fix, for JavaScript, generated designs and agents.
 
-`validate()` goes on past an error: it lays the design out without each element that has one and checks the rest, so one call finds everything. A problem that comes only from leaving an element out has a `cause`, the error it follows from. `render()` gives the same diagnostics, in the same order.
+`validate()` goes on past an error: it lays the design out without each element that has one and checks the rest, so one call finds everything. A problem that comes only from leaving an element out has a `cause`, the error it follows from (a plugin's has none). `render()` gives the same diagnostics, in the same order.
 
 ## A diagnostic
 

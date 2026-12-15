@@ -168,6 +168,23 @@ describe("a design with errors", () => {
     expect([card.omitted, card.html.includes("Card")]).toEqual([[], true]);
   });
 
+  it("says what follows at a later stage too: an email Layer whose Image has a wrong prop", async () => {
+    const { diagnostics, omitted } = await render(
+      <Email>
+        <Layer>
+          <Image src={{ src: "https://example.com/hero.jpg", width: 600, height: 300 }} alt="" {...unknownProp} />
+          <Column>
+            <Heading>Over it</Heading>
+          </Column>
+        </Layer>
+      </Email>,
+      { errors: "omit" }
+    );
+    const cause = { code: "prop/unknown", path: "root.children[0].children[0].props.nope" };
+    expect(diagnostics.filter((d) => d.severity === "error")).toMatchObject([cause, { code: "email/layer", path: "root.children[0]", cause }]);
+    expect(omitted!.map((o) => o.path)).toEqual(["root.children[0].children[0]", "root.children[0]"]);
+  });
+
   it("takes errors: \"throw\" or \"omit\", and nothing else", async () => {
     await expect(render(without, { errors: "throw" })).resolves.toMatchObject({ html: expect.any(String) });
     await expect(render(without, { errors: "skip" as never })).rejects.toThrow(/render\/errors/);

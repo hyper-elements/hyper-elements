@@ -9,8 +9,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `validate()` checks every stage and returns everything wrong. Before, it stopped at the first stage with an error,
   so a design with a wrong prop had its layout unchecked. An element with an error is left out of the later stages,
   with what's inside it, and a problem that comes only from leaving it out says so in its new `cause`
-  (`{ code, path }`, the error it follows from). Plugins' checks (lint's, the email clients') run on what's left, where
-  before they didn't run on a design with errors; an error on the root still stops them.
+  (`{ code, path }`, the error it follows from), whichever stage finds it: an email `Layer` without the `Image` whose
+  prop is wrong. Plugins' checks (lint's, the email clients') run on what's left, where before they didn't run on a
+  design with errors; an error on the root still stops them, and their findings have no `cause`.
 - `render()` returns every diagnostic `validate()` gives, in the same order, so one call is enough. A Document's and
   a Canvas's `pdf/unsupported` and `image/unsupported`, which only `validate()` gave, are in `render()`'s too.
 - `render(design, { errors: "omit" })` draws a design that has errors: each element with an error is left out, with
