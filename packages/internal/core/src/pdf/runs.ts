@@ -54,7 +54,8 @@ function mapped(run: string, transform: unknown, drawn: string, out: { source: n
     i += width;
   }
   if (pieces.join("") !== drawn) return false;
-  out.source.push(...source);
+  // One by one: spread, each is an argument of the call, and a long run has more than a call can take.
+  for (const at of source) out.source.push(at);
   return true;
 }
 

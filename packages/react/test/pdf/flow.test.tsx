@@ -163,6 +163,18 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(pages.join(" ")).toBe(["STRASSE 100 EUR due", ...Array.from({ length: 47 }, (_, i) => `Line ${i + 1} after the amount`)].join(" "));
   });
 
+  it("plans a run of 130,000 characters that its transform draws longer", async () => {
+    const { plan } = await paginate(
+      <Document>
+        <Text>
+          <Span style={{ textTransform: "uppercase" }}>{`Straße ${"a".repeat(130000)}`}</Span>
+        </Text>
+      </Document>
+    );
+    const { lines } = plan.pages[0].parts[0];
+    expect(lines![lines!.length - 1].end).toBe(130007);
+  });
+
   it("is planned the same without drawing (paginate()) as from the PDF's own layout (renderPdf())", async () => {
     const designs = [
       <Document key="text">

@@ -292,9 +292,9 @@ function placed(document: LaidOutNode, withEdges: boolean): PlacedPage[] | undef
         return;
       }
       if (node.props?.[OF] !== undefined && gathering) {
-        if (boxes?.length) gathering.boxes.push(...boxes);
+        for (const box of boxes ?? []) gathering.boxes.push(box);
         gathering.texts += 1;
-        if (lines) gathering.lines.push(...lines);
+        for (const line of lines ?? []) gathering.lines.push(line);
       }
       for (const child of node.children ?? []) visit(child, y, x, gathered);
     };

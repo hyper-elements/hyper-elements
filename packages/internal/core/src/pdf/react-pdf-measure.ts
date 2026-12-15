@@ -384,7 +384,7 @@ class Measurer {
         // measureText's alignOffset), else its own.
         const offered = this.offered.get(block);
         const laid = this.lines({ ...block, style }, Math.fround(offered ?? inner));
-        const widest = Math.max(0, ...laid.map((line) => line.advance));
+        const widest = widestOf(laid);
         const alignOffset = offered === undefined ? 0 : (offered - widest) * (style.textAlign === "center" ? 0.5 : style.textAlign === "right" ? 1 : 0);
         const first = laid[0]?.y ?? 0;
         lines = laid.map((line) => ({ top: y + number(style.paddingTop) + line.y - first, height: line.height, text: line.text, width: line.width, natural: line.natural }));
@@ -637,7 +637,7 @@ class Measurer {
       case "text": {
         // Laid out at the room it's offered, as react-pdf lays it out once (measureText): its lines are those from then.
         if (!this.offered.has(block)) this.offered.set(block, room);
-        const widest = Math.max(0, ...this.lines(block, this.offered.get(block)!).map((line) => line.advance));
+        const widest = widestOf(this.lines(block, this.offered.get(block)!));
         return Math.min(room, widest) + frame.left + frame.right;
       }
       case "image": {
@@ -662,6 +662,9 @@ class Measurer {
     }
   }
 }
+
+/** How wide a text's widest line is, one by one: a long text has more lines than a call takes arguments. */
+const widestOf = (lines: readonly Laid[]): number => lines.reduce((widest, line) => Math.max(widest, line.advance), 0);
 
 /** A laid-out line's glyphs' own advances, in points (react-pdf.tsx's naturalWidth, on textkit's line). */
 function natural(line: { runs: Array<{ glyphs?: Array<{ advanceWidth?: number }>; attributes?: Record<string, unknown> }> }): number {
