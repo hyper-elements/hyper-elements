@@ -109,7 +109,7 @@ const { html } = await render(design, { plan }); // the same pages, the same wor
 
 `paginate()` measures the pages with react-pdf's own text layout (`@react-pdf/textkit`, the same package react-pdf draws with) and its layout's arithmetic, without drawing them: the plan is the one `renderPdf()` makes from the PDF it draws, line for line. `renderPdf()` draws first: a Document that fits is drawn once, as it always was.
 
-A paginator measures a block it doesn't follow exactly (text laid over a Layer that wraps, an image whose file it can't read) as a guess, and says so with a `pdf/measure` warning naming it: a page view keeps working, its pages from that block on maybe not the PDF's. `paginate()` and `renderPdf()` measure it exactly, by drawing.
+A paginator measures a block it doesn't follow exactly (text laid over a Layer that wraps, or that's cut off in one with `justifyItems`, an image whose file it can't read) as a guess, and says so with a `pdf/measure` warning naming it: a page view keeps working, its pages from that block on maybe not the PDF's. `paginate()` and `renderPdf()` measure it exactly, by drawing.
 
 A plan is drawn only for the Document it was made from: it carries a hash of it (`design`), and `render()` draws one made from another version (a page view's, a keystroke old), or one without its `design`, as written, with a `render/plan` warning. Something that isn't a plan is an error (`render/plan`): give `render()` the plan as `renderPdf()` or `paginate()` returns it. Where the installed `@react-pdf/textkit` isn't the one `@react-pdf/renderer` lays text out with (another version beside it), `paginate()` draws the PDF to measure it, and `createPaginator()` rejects.
 
