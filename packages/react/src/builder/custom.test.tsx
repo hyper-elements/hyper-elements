@@ -2796,17 +2796,21 @@ describe("a list's field", () => {
 
   it("gives an edit its user left to the block it was in, where the field's drawn for another block before it's given, and fails an export meanwhile", () => {
     vi.useFakeTimers();
-    const { kept, part, rows, widget, update, node, tool } = field("entries", ENTRIES);
+    const { kept, part, rows, widget, node, tool } = field("entries", ENTRIES);
     type(part(`${rows()[0]}/question`), "Shipping?");
     const block = { entries: ENTRIES, tags: [], parts: [] };
     expect(() => tool.renderer.exporters.email(block)).toThrow("it's being typed");
     // Its user clicked another FAQ block: the field is drawn for that one, in the same place.
     const other = [{ question: "Other?", answer: "Yes.", open: false }];
-    node.innerHTML = widget.render(other, update);
-    widget.mount(node, other, update);
+    // Each block has a callback of its own.
+    const others: unknown[] = [];
+    const updateOther = (next: unknown) => void others.push(next);
+    node.innerHTML = widget.render(other, updateOther);
+    widget.mount(node, other, updateOther);
     expect(() => tool.renderer.exporters.email(block)).toThrow("it's being typed");
     vi.advanceTimersByTime(1);
     expect(kept).toEqual([[{ ...ENTRIES[0], question: "Shipping?" }, ENTRIES[1]]]);
+    expect(others).toEqual([]);
     expect(tool.renderer.exporters.email({ ...block, entries: kept[0] })).toContain("Shipping?");
   });
 
