@@ -611,6 +611,32 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(listsIn(again.root)).toEqual(listsIn(out.root));
   });
 
+  it("a list's and an item's ltr where what they're in is rtl, aligned as their block is; none where it's what they'd take", () => {
+    const item = (text: string, direction: string | null, more: object = {}) => ({ type: "extended-listitem", version: 1, format: "", indent: 0, direction, value: 1, children: [words(text)], ...more });
+    const list = (direction: string | null, ...children: unknown[]) => ({ type: "extended-list", version: 1, format: "", indent: 0, direction, listType: "bullet", tag: "ul", start: 1, children });
+    const readIn = (body: string | undefined, values: Record<string, unknown>, ...lists: unknown[]) => {
+      const tool = toolOf("paragraph");
+      Object.assign(tool.values, { textJson: rich(...lists), text: undefined, ...values });
+      const design = holding(tool);
+      if (body) (design.body.values as Record<string, unknown>).textDirection = body;
+      const out = read(design);
+      expect(out.report).toEqual([]);
+      const given = (node: any): unknown => [node.props?.dir ?? null, node.style?.textAlign ?? null, ...(node.children ?? []).filter((child: any) => ["List", "ListItem"].includes(child.type)).map(given)];
+      return given(out.root.children[0]);
+    };
+    // In an rtl Email: the list's, or only an item's. The editor's block says it's at the right, whatever its words' direction.
+    expect(readIn("rtl", { textAlign: "right" }, list("ltr", item("a", "ltr"), item("b", "rtl")))).toEqual(["ltr", "right", [null, null], ["rtl", null]]);
+    expect(readIn("rtl", { textAlign: "right" }, list(null, item("a", "ltr"), item("b", null)))).toEqual([null, "right", ["ltr", "right"], [null, null]]);
+    // In an rtl tool of an ltr Email, and in an ltr one of an rtl Email, which a list with nothing to say takes.
+    expect(readIn(undefined, { textDirection: "rtl", textAlign: "right" }, list("ltr", item("a", "ltr")))).toEqual(["ltr", "right", [null, null]]);
+    expect(readIn("rtl", { textDirection: "ltr", textAlign: "left" }, list("ltr", item("a", "ltr")))).toEqual(["ltr", null, [null, null]]);
+    expect(readIn("rtl", { textDirection: "ltr", textAlign: "left" }, list(null, item("a", null)))).toEqual(["ltr", null, [null, null]]);
+    // In an rtl list of an ltr Email, and a list nested in an item of its own direction (as the editor nests one).
+    expect(readIn(undefined, {}, list("rtl", item("a", "rtl"), item("", "ltr", { children: [list(null, item("b", null))] })))).toEqual(["rtl", "left", [null, null, ["ltr", null, [null, null]]]]);
+    // In an ltr Email, the editor's ltr on each is nothing to say.
+    expect(readIn(undefined, {}, list("ltr", item("a", "ltr"), item("", "ltr", { children: [list("ltr", item("b", "ltr"))] })))).toEqual([null, null, [null, null, [null, null, [null, null]]]]);
+  });
+
   it("a link's class, data- attributes, download and rel, in its attrs", async () => {
     const link = { type: "extended-link", version: 1, url: "https://x.test/f.pdf", target: "_blank", rel: "nofollow", className: "cta", customAttrs: { "data-id": "7" }, download: "f.pdf", format: "", indent: 0, direction: null, children: [words("Get it")] };
     const tool = toolOf("paragraph");

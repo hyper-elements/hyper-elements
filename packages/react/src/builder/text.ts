@@ -148,7 +148,7 @@ export type TextToolName = "text" | "paragraph" | "heading" | "button";
 export function richText(values: Record<string, unknown>, tool: TextToolName, dir: string): RichText {
   const text = typeof values.text === "string" ? values.text : undefined;
   if (typeof values.textJson !== "string" || (tool === "text" && text)) return { html: text ?? "" };
-  const { html, marked, unread, lost, tags } = textJsonHtml(values.textJson);
+  const { html, marked, unread, lost, tags } = textJsonHtml(values.textJson, dir);
   const kept = lost.length ? { lost } : {};
   const labeled = Object.keys(tags).length ? { tags } : {};
   // A node the editor saves that isn't read is never dropped: its `text` (the editor's own export of it), else its
@@ -245,9 +245,9 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
  * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name, which
  * the HTML marks where it's read from rich text.
  * `listIndent` is a list's indent where its style gives none: the browser's 40px, or a List's own 24px in a table cell
- * toDesign() wrote, whose rich text can't say it.
+ * toDesign() wrote, whose rich text can't say it. `dir` is the direction of the text around it.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = 40 } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = 40, dir = "ltr" } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
@@ -291,7 +291,7 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     const markup = html.slice(match.index!, end.end);
     if (tag === "p") read(markup, () => readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell));
     else if (tag[0] === "h") read(markup, () => readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
-    else read(markup, () => readList(tag, match[3], inner, runs, fontSize, left, listIndent));
+    else read(markup, () => readList(tag, match[3], inner, runs, fontSize, left, listIndent, dir));
     at = end.end;
   }
   inline += html.slice(at);
@@ -396,10 +396,10 @@ export function closing(html: string, tag: string, from: number): { start: numbe
  * A `<ul>` or `<ol>` as a List: its padding its indent (the browser's 40px), its items' margin above its gap, its
  * margins the browser's but where its style says otherwise; an item's direction and alignment its own. An item
  * showing no marker that holds only a list (how the builder's editor nests one) is that list, in the item before it.
- * Its markers (CSS's list-style-type) and direction its own. What a List doesn't hold (other markers, other
+ * Its markers (CSS's list-style-type) and direction its own, `around` the direction it takes without one. What a List doesn't hold (other markers, other
  * attributes) is said in `left`.
  */
-function readList(tag: string, attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], given = 40): TextPart {
+function readList(tag: string, attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], given: number, around: string): TextPart {
   const d = declarations(styleOf(attrs));
   const indent = px(d["padding-left"] ?? d.padding ?? `${given}px`);
   if (indent === undefined) left.push(`a list's indent ${d["padding-left"]}`);
@@ -426,6 +426,9 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
     const li = declarations(styleOf(match[3]));
     const dir = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(match[3])?.[1].toLowerCase();
     if (Object.keys(li).some((name) => !["margin-top", "text-align", "list-style-type"].includes(name)) || attributeNames(match[3]).some((name) => name !== "dir")) left.push("a list item with attributes of its own");
+    // The direction it's in: its own, its list's, or what its list is in.
+    const inherited = direction ?? around;
+    const here = dir ?? inherited;
     // Its words and the lists in it, in their order.
     const children: Child[] = [];
     let rest = body;
@@ -438,7 +441,7 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
         rest = "";
         break;
       }
-      children.push(readList(tag, nested[2], rest.slice(nested.index + nested[0].length, close.start), runs, fontSize, left, given).node);
+      children.push(readList(tag, nested[2], rest.slice(nested.index + nested[0].length, close.start), runs, fontSize, left, given, here).node);
       rest = rest.slice(close.end);
     }
     if (rest) children.push(...runs(rest));
@@ -447,7 +450,9 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
       const only = children.filter((child) => typeof child !== "string" || child.trim());
       const before = items[items.length - 1];
       if (li["list-style-type"] === "none" && only.length === 1 && typeof only[0] !== "string" && only[0].type === "List" && before) {
-        before.children = [...(before.children ?? []), only[0]];
+        // (In the direction it was in, where the item it's nested in now has another.)
+        const nested = here !== ((before.props?.dir as string | undefined) ?? inherited) && only[0].props?.dir === undefined ? { ...only[0], props: { ...only[0].props, dir: here } } : only[0];
+        before.children = [...(before.children ?? []), nested];
         continue;
       }
       left.push(`a list item's marker ${li["list-style-type"]}`);
@@ -455,8 +460,8 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
     const space = px(li["margin-top"] ?? "0px") ?? 0;
     if (items.length) gap ??= space;
     const align = li["text-align"];
-    // Its direction where it isn't its list's (the editor sets both).
-    items.push({ type: "ListItem", ...(dir && dir !== (direction ?? "ltr") ? { props: { dir } } : {}), ...(align ? { style: { textAlign: align } } : {}), children });
+    // Its direction where it isn't the one it would take (the editor sets its list's and its own).
+    items.push({ type: "ListItem", ...(dir && dir !== inherited ? { props: { dir } } : {}), ...(align ? { style: { textAlign: align } } : {}), children });
   }
   const own: Record<string, Json> = {};
   if (indent !== undefined && indent !== 24) own.indent = indent;

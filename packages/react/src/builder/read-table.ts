@@ -160,7 +160,7 @@ export function readTable(values: Values, context: Context): Node[] {
   const cellOf = (cell: Values, part: Part, rowLine: number, last: boolean): { node: Node; line: number; unset: boolean } => {
     const json = str(cell.textJson);
     const text = str(cell.text);
-    const rich = json === undefined ? undefined : textJsonHtml(json);
+    const rich = json === undefined ? undefined : textJsonHtml(json, context.dir);
     // A cell's text its rich text doesn't hold is what the editor shows: on loading a design it makes the cell's rich
     // text again from a `text` it isn't the export of.
     const read = rich === undefined || (text !== undefined && shownOf(text) !== shownOf(rich.html)) ? { html: text ?? "", marked: undefined, unread: [] as string[], lost: [] as string[], tags: {} } : rich;
@@ -168,7 +168,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (rich === read && rich.lost.length) context.say(`a table cell's rich text: ${rich.lost.join("; ")}: left out`);
     // Its gap, where toDesign() wrote its blocks.
     const writtenGap = px(cell.gap);
-    const { parts, left } = readText(context.safe(read.marked ?? read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true, tags: read.tags, ...(writtenGap === undefined ? {} : { listIndent: 24 }) });
+    const { parts, left } = readText(context.safe(read.marked ?? read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true, tags: read.tags, dir: context.dir, ...(writtenGap === undefined ? {} : { listIndent: 24 }) });
     if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`);
     // (A merge tag in its words is a MergeTag, written as it is; a cell holds no Html block for one that can't be.)
     if (tagInAttribute(read.html)) context.say(`a table cell's link ${ESCAPED}`, "builder/written-otherwise");

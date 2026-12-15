@@ -114,7 +114,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       if (node.type === "List") {
         // A list's indent and gap are no part of the builder's rich text: hidden properties.
         const space = { indent: cssPx(typeof node.style?.indent === "number" ? node.style.indent : 24), gap: cssPx(typeof node.style?.gap === "number" ? node.style.gap : 0) };
-        const textJson = listJson(node, lost);
+        const textJson = listJson(node, lost, own.text.textAlign);
         said();
         return place.put(block(tool, hiding), merge(merge(values, extra), { ...space, textJson }));
       }

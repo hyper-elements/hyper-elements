@@ -342,7 +342,7 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
         const dir = (node.props?.dir ?? cell.props.dir) as string | undefined;
         if (node.type === "List") {
           if (Object.keys(around).length) lost.push("the text styles of a list in a table cell that aren't its cell's fields");
-          return { node, dir, around: {} };
+          return { node, dir, align: text.textAlign, inherited: cell.text.textAlign, around: {} };
         }
         const align = text.textAlign !== cell.text.textAlign ? text.textAlign : undefined;
         if (node.type === "Heading") {

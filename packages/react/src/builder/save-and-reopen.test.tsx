@@ -3,8 +3,9 @@
  * in the HTML and in the plain text, or `report` says what isn't.
  */
 import { describe, expect, it } from "vitest";
+import { JSDOM } from "jsdom";
 import type { ReactElement } from "react";
-import { Button, Column, Email, Grid, Heading, Link, Rect, render, Row, Section, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Column, Email, Grid, Heading, Link, List, ListItem, Page, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
 import { fromDesign, toDesign } from "./index";
 
 type Tool = { type: string; values: Record<string, any> };
@@ -17,7 +18,7 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 async function savedAndReopened(element: ReactElement, options?: Parameters<typeof toDesign>[1]) {
   const before = await render(element, options);
   const saved = toDesign(element, options);
-  const opened = fromDesign(saved.design);
+  const opened = fromDesign(saved.design, element.type === Page ? { displayMode: "web" } : {});
   const after = await render(opened.element as ReactElement);
   return { before, saved, opened, after, tools: contents(saved.design) };
 }
@@ -171,5 +172,121 @@ describe("a display condition", () => {
       { assets }
     );
     expect(contents(out.design).map((tool) => [tool.type, tool.values.displayCondition])).toEqual([["image", members]]);
+  });
+});
+
+/** Each word an HTML email or page shows (one a block), with what the elements around it say of it: the nearest one's. */
+const drawn = (html: string, ...of: Array<"dir" | "text-align" | "font-size" | "color" | "background-color">) => {
+  const { document } = new JSDOM(html).window;
+  const shown: string[][] = [];
+  const texts = document.createTreeWalker(document.body, 4 /* text */);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const text = node.textContent!.trim();
+    if (!text || node.parentElement!.closest("style, [aria-hidden]")) continue;
+    const nearest = (name: string) => {
+      for (let at: Element | null = node.parentElement; at; at = at.parentElement) {
+        const value = name === "dir" ? at.getAttribute("dir") : (at as HTMLElement).style.getPropertyValue(name);
+        if (value) return value;
+      }
+      return "";
+    };
+    shown.push([text, ...of.map(nearest)]);
+  }
+  return shown;
+};
+
+describe("a list's direction", () => {
+  const item = (text: string, props: object = {}) => <ListItem {...props}>{text}</ListItem>;
+  const cell = (list: ReactElement, props: object = {}) => (
+    <Table>
+      <TableRow>
+        <TableCell {...props}>
+          <Text>Words</Text>
+          {list}
+        </TableCell>
+      </TableRow>
+    </Table>
+  );
+  const around = { ltr: { dir: "ltr" }, rtl: { dir: "rtl" } } as const;
+  const cases: Array<[string, "ltr" | "rtl", ReactElement, string[][]]> = [
+    ["an ltr list in an rtl design", "rtl", <List dir="ltr">{item("One")}{item("Two")}</List>, [["One", "ltr", "left"], ["Two", "ltr", "left"]]],
+    ["an ltr item of a list with no direction in an rtl design", "rtl", <List>{item("One", around.ltr)}{item("Two")}</List>, [["One", "ltr", "left"], ["Two", "rtl", "right"]]],
+    ["an ltr item of an rtl list", "ltr", <List dir="rtl">{item("One", around.ltr)}{item("Two")}</List>, [["One", "ltr", "left"], ["Two", "rtl", "right"]]],
+    ["an rtl item of an ltr list", "rtl", <List dir="ltr">{item("One", around.rtl)}{item("Two")}</List>, [["One", "rtl", "right"], ["Two", "ltr", "left"]]],
+    ["an ltr list in an rtl one's item", "ltr", <List dir="rtl"><ListItem>One<List dir="ltr">{item("Two")}</List></ListItem></List>, [["One", "rtl", "right"], ["Two", "ltr", "left"]]],
+    ["a list with no direction in an ltr item of an rtl one", "rtl", <List><ListItem dir="ltr">One<List>{item("Two")}</List></ListItem>{item("Three")}</List>, [["One", "ltr", "left"], ["Two", "ltr", "left"], ["Three", "rtl", "right"]]],
+    ["items in a direction of their own in a centered list", "rtl", <List style={{ textAlign: "center" }}>{item("One", { dir: "ltr", style: { textAlign: "center" } })}{item("Two", around.ltr)}{item("Three")}</List>, [["One", "ltr", "center"], ["Two", "ltr", "left"], ["Three", "rtl", "center"]]],
+    ["an ltr list in a table's cell in an rtl design", "rtl", cell(<List dir="ltr">{item("One")}{item("Two", around.rtl)}</List>), [["Words", "rtl", "right"], ["One", "ltr", "left"], ["Two", "rtl", "right"]]],
+    ["an ltr list in an rtl cell", "ltr", cell(<List dir="ltr">{item("One")}</List>, around.rtl), [["Words", "rtl", "right"], ["One", "ltr", "left"]]],
+  ];
+
+  it.each(cases)("%s is kept, and each item's side, saved and reopened", async (_, dir, list, expected) => {
+    for (const root of [<Email dir={dir}>{list}</Email>, <Page dir={dir}>{list}</Page>]) {
+      const out = await savedAndReopened(root);
+      expect(out.saved.report).toEqual([]);
+      expect(out.opened.report).toEqual([]);
+      expect(drawn(out.after.html, "dir", "text-align")).toEqual(drawn(out.before.html, "dir", "text-align"));
+      // (As a browser reads the Page's lists. An Email's are tables.)
+      if (root.type === Page) expect(drawn(out.after.html, "dir", "text-align")).toEqual(expected);
+      expect(out.after.text).toBe(out.before.text);
+    }
+  });
+});
+
+describe("a size in em or % inside another", () => {
+  const sizes = (html: string) => drawn(html, "font-size").map(([text, size]) => [text, parseFloat(size)]);
+  const big = { fontSize: "2em" } as const;
+
+  it("is of the one around it, not of the block's", async () => {
+    const runs = (
+      <>
+        <Span style={big}>
+          Twice<Span style={{ fontSize: "150%" }}>thrice</Span>
+        </Span>
+        <Span style={{ fontSize: 20 }}>
+          twenty<Span style={{ fontSize: "1.5em" }}>thirty</Span>
+        </Span>
+        <Span style={{ fontSize: "50%" }}>
+          half<Span style={{ fontSize: 18 }}>eighteen</Span>
+        </Span>
+        <Span style={big}>
+          <Link href="https://example.com/a">
+            link<Span style={{ fontSize: "150%" }}>bigger</Span>
+          </Link>
+          <Link href="https://example.com/b" style={{ fontSize: 10 }}>
+            ten<Span style={{ fontSize: "120%" }}>twelve</Span>
+          </Link>
+        </Span>
+      </>
+    );
+    const expected = [["Twice", 32], ["thrice", 48], ["twenty", 20], ["thirty", 30], ["half", 8], ["eighteen", 18], ["link", 32], ["bigger", 48], ["ten", 10], ["twelve", 12]];
+    const blocks: ReactElement[] = [
+      <Text>{runs}</Text>,
+      <Heading level={5}>{runs}</Heading>,
+      <List><ListItem>{runs}</ListItem></List>,
+      <Table><TableRow><TableCell style={{ fontSize: 16 }}>{runs}</TableCell></TableRow></Table>,
+    ];
+    for (const block of blocks) {
+      const out = await savedAndReopened(<Email>{block}</Email>);
+      expect(out.saved.report).toEqual([]);
+      expect(out.opened.report).toEqual([]);
+      expect(sizes(out.before.html)).toEqual(expected);
+      expect(sizes(out.after.html)).toEqual(expected);
+      expect(out.after.text).toBe(out.before.text);
+    }
+  });
+
+  it("is saved in the unit of the one around it, worked out", () => {
+    const saved = toDesign(
+      <Email>
+        <Text>
+          <Span style={{ fontSize: "1.1em" }}><Span style={{ fontSize: "110%" }}>a</Span></Span>
+          <Span style={{ fontSize: "150%" }}><Span style={{ fontSize: "0.333em" }}>b</Span></Span>
+          <Span style={{ fontSize: 15 }}><Span style={{ fontSize: "33%" }}>c</Span></Span>
+        </Text>
+      </Email>
+    );
+    const nodes = JSON.parse(contents(saved.design)[0].values.textJson).root.children[0].children;
+    expect(nodes.map((node: { text: string; style: string }) => [node.text, node.style])).toEqual([["a", "font-size:1.21em"], ["b", "font-size:49.95%"], ["c", "font-size:4.95px"]]);
   });
 });

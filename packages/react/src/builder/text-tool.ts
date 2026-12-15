@@ -16,7 +16,8 @@ import { buttonLink } from "./button-link";
 export function textTool(tool: "paragraph" | "heading", given: Values, context: Context, builderTool: TextToolName = tool): Node[] {
   // A heading the builder saved with no weight of its own, it draws at 400, not as a heading's bold.
   const fields = tool === "heading" && !given.fontWeight ? { ...given, fontWeight: 400 } : given;
-  const rich = richText(fields, builderTool, str(fields.textDirection) ?? context.dir);
+  const blockDir = str(fields.textDirection) ?? context.dir;
+  const rich = richText(fields, builderTool, blockDir);
   const { values: painted, html: plain } = outOfMarkup(rich.marked ?? rich.html);
   const values = { ...fields, ...painted };
   const listed = /^\s*<(ul|ol)\b/i.test(plain);
@@ -30,7 +31,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
-  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags });
+  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags, dir: blockDir });
   const boxed = boxOf(hidden);
   // Text of several blocks, some of them read and the others each holding what it doesn't read: each such block is an
   // Html block of its own markup, the others are read. (Not where what isn't read is the text's as a whole: rich text
@@ -74,7 +75,6 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   }
   // A list's indent and gap, which the builder's rich text doesn't hold, over what its markup is drawn with.
   const listSpace = defined({ indent: hidden.style.indent, gap: hidden.style.gap });
-  const blockDir = str(values.textDirection) ?? context.dir;
   // A list toDesign() wrote has no margins of its own: its rich text can't say so.
   const margined = parts.map((part) => (part.node.type === "List" && listSpace.indent !== undefined ? { ...part, margin: { top: 0, bottom: 0 } } : part));
   const several = margined.length > 1;
@@ -101,15 +101,19 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a
     // Text in its styles.
     const own = part.node.type === "List" || part.node.type === "Heading" ? part.node.type : type;
-    // A paragraph in a direction of its own is aligned as its block is (its block's alignment is the one it inherits).
-    const dir = own === "List" ? undefined : (part.node.props?.dir as string | undefined);
-    const turned: Record<string, Json> = dir && dir !== blockDir && part.node.style?.textAlign === undefined ? { textAlign: (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? "left" } : {};
+    // A paragraph or a list in a direction of its own is aligned as its block is (its block's alignment is the one it
+    // inherits), and so is a list's item, or a list in it.
+    const dir = part.node.props?.dir as string | undefined;
+    const align = (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? "left";
+    const turned: Record<string, Json> = dir && dir !== blockDir && part.node.style?.textAlign === undefined ? { textAlign: align } : {};
     const partStyle = { ...style, ...turned, ...part.node.style, ...(own === "List" && type === "Heading" ? headingAsText(taken, style) : {}), ...(own === "List" ? listSpace : {}) };
     // A paragraph's indent is at the side its line starts.
-    const start = (dir ?? blockDir) === "rtl" ? "right" : "left";
+    const start = startOf(dir ?? blockDir);
     const space = { top: above, bottom: below, [start]: part.indent ?? 0 } as Partial<Sides>;
-    const partProps = own === "List" ? part.node.props : defined({ ...props, ...(part.node.type === "Heading" ? { level: part.node.props!.level } : {}), dir: dir && dir !== blockDir ? dir : props.dir });
-    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
+    // (A list with no direction of its own takes its block's.)
+    const partProps = own === "List" ? defined({ ...part.node.props, dir: dir ?? (blockDir !== context.dir ? blockDir : undefined) }) : defined({ ...props, ...(part.node.type === "Heading" ? { level: part.node.props!.level } : {}), dir: dir && dir !== blockDir ? dir : props.dir });
+    const children = own === "List" ? alignedIn(part.node, align) : part.node.children;
+    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile, children: children && (styled(children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
   });
   if (nodes.some((node) => node.html)) sayMarkupLoses();
   /** A block in a box of its own (its box's padding its own, an indent inside it), its spacing around it. */
@@ -135,6 +139,19 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     }
     const padding = some({ top: containerPadding.top + (space.top ?? 0), right: containerPadding.right + (space.right ?? 0), bottom: containerPadding.bottom + (space.bottom ?? 0), left: containerPadding.left + (space.left ?? 0) });
     return make(node.type, { ...node, style: defined({ ...node.style, padding }), mobile: defined({ ...node.mobile, padding: phonePadding }), hidden: visibility });
+  });
+}
+
+/** The side text in a direction starts at. */
+const startOf = (dir: Json | undefined) => (dir === "rtl" ? "right" : "left");
+
+/** A list's children, those in a direction of their own aligned as the list is (`align`) where that isn't where they start. */
+function alignedIn(node: Node, align: string): Node["children"] {
+  return node.children?.map((child) => {
+    if (typeof child === "string" || (child.type !== "ListItem" && child.type !== "List")) return child;
+    const own = child.style?.textAlign as string | undefined;
+    const turned = own === undefined && child.props?.dir !== undefined && startOf(child.props.dir) !== align;
+    return { ...child, ...(turned ? { style: { ...child.style, textAlign: align } } : {}), children: alignedIn(child, own ?? align) };
   });
 }
 
