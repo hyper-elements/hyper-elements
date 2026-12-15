@@ -840,6 +840,21 @@ describe("the report as data", () => {
     const row = written();
     row.body.rows[0].values.textShadow = "1px 1px red";
     expect(fromDesign(row).issues).toEqual([expect.objectContaining({ path: "rows[0]", field: "textShadow" })]);
+    // A column's own value: its column, not its row, so one value in each of two columns is two issues told apart.
+    const columned = written();
+    const [only] = columned.body.rows;
+    const columnOf = (id: string, values: object) => ({ ...only.columns[0], values: { ...only.columns[0].values, _meta: { htmlID: id, htmlClassNames: "u_column" }, ...values } });
+    columned.body.rows = [{ ...only, cells: [1, 1], columns: [columnOf("u_column_1", { borderRadius: "4em" }), columnOf("u_column_2", { borderRadius: "2em", minWidth: "wide", _override: { mobile: { minWidth: "wider" } } })] }];
+    expect(fromDesign(columned).issues.map(({ code, path, id, field }) => [code, path, id, field])).toEqual([
+      ["builder/left-out", "rows[0].columns[0]", "u_column_1", "borderRadius"],
+      ["builder/left-out", "rows[0].columns[1]", "u_column_2", "minWidth"],
+      ["builder/left-out", "rows[0].columns[1]", "u_column_2", "_override.mobile.minWidth"],
+      ["builder/left-out", "rows[0].columns[1]", "u_column_2", "borderRadius"],
+    ]);
+    // A row of one column says it at the column too.
+    const single = written();
+    single.body.rows[0].columns[0].values = { ...single.body.rows[0].columns[0].values, borderRadius: "4em" };
+    expect(fromDesign(single).issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0]", id: single.body.rows[0].columns[0].values._meta.htmlID, field: "borderRadius", message: 'its border radius "4em" isn\'t one Elements draws: left out' }]);
     // A style in a text, which makes the text an Html block of its markup: the CSS property.
     const paragraph = toolOf("paragraph");
     paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "text-shadow: 1px 1px 2px #000;" }]);
