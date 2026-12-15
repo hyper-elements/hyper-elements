@@ -1269,6 +1269,30 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(pages[1]).toBe("Short one Short two Short three");
   });
 
+  it("splits a paragraph of fewer than four lines that fits a page but not below its Section's padding there", async () => {
+    // Lines of 225px: three fit on A5 (698px of room), not below a Section's 215px of padding.
+    for (const count of [1, 2, 3, 4]) {
+      const { pdf, plan, diagnostics } = await renderPdf(
+        <Document size="A5">
+          <Section style={{ padding: { top: 215 } }}>
+            <Text style={{ fontSize: 150, lineHeight: 1.5 }}>{Array.from({ length: count }, (_, i) => `N${i + 1}`).join("\n")}</Text>
+          </Section>
+        </Document>
+      );
+      expect(diagnostics, `${count} lines`).toEqual([]);
+      expect(plan.pages, `${count} lines`).toHaveLength(count < 3 ? 1 : 2);
+      expect((await words(pdf)).join(" "), `${count} lines`).toBe(Array.from({ length: count }, (_, i) => `N${i + 1}`).join(" "));
+    }
+    // Under something else on its page, it still goes on to the next whole.
+    const { pdf } = await renderPdf(
+      <Document size="A5">
+        <Text>Above</Text>
+        <Text style={{ fontSize: 150, lineHeight: 1.5 }}>{"N1\nN2\nN3"}</Text>
+      </Document>
+    );
+    expect((await words(pdf))[1]).toBe("N1 N2 N3");
+  });
+
   it("goes on with a line a page where not even one fits, and says what's cut off", async () => {
     const design = (
       <Document size="A5" margin={{ top: 388, bottom: 388, left: 48, right: 48 }}>
