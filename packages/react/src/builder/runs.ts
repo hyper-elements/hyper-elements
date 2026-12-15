@@ -48,13 +48,18 @@ function runCss(style: Record<string, Json> | undefined, escaped: (value: string
   return out.join(";");
 }
 
+/** What a node inside a block's text has that the builder's rich text holds for none (its phone styles, its id), in `lost`. */
+export function sayUnheld(node: Node, what: string, lost: string[]): void {
+  if (Object.keys(node.mobile ?? {}).length) lost.push(`phone styles on ${what}`);
+  if (node.id) lost.push(`id on ${what}`);
+}
+
 /** A node's runs as HTML; what it can't hold goes in `lost` ("a link's hover"). */
 export function runsHtml(node: Node, lost: string[] = []): string {
   return (node.children ?? [])
     .map((child) => {
       if (typeof child === "string") return escapeHtml(child);
-      if (Object.keys(child.mobile ?? {}).length) lost.push("phone styles on part of its text");
-      if (child.id) lost.push("id on part of its text");
+      sayUnheld(child, "part of its text", lost);
       if (child.type === "Link" && child.props?.attrs) lost.push("other attributes on a link");
       const css = runCss(child.style);
       const style = css ? ` style="${css}"` : "";
@@ -129,8 +134,7 @@ const textItem = (text: string, style: string, format: number): Item => ({ type:
 function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
   return (node.children ?? []).flatMap((child): Item[] => {
     if (typeof child === "string") return [textItem(child, around, format)];
-    if (Object.keys(child.mobile ?? {}).length) lost.push("phone styles on part of its text");
-    if (child.id) lost.push("id on part of its text");
+    sayUnheld(child, "part of its text", lost);
     if (child.type === "Link" && child.props?.attrs) lost.push("other attributes on a link");
     const { verticalAlign, ...style } = child.style ?? {};
     const own = within(around, runCss(style, unescaped));
@@ -280,6 +284,7 @@ function listItem(node: Node, lost: string[], block: string, align: string, give
     start: numbered && node.props?.start !== undefined ? Number(node.props.start) : 1,
     ...(marker ? { listStyleType: marker } : {}),
     children: items.flatMap((item) => {
+      sayUnheld(item, "a list item", lost);
       if (Object.keys(item.style ?? {}).some((key) => key !== "textAlign")) lost.push("style of a list item's own");
       const aligned = alignOf(item, align);
       if (item.props?.dir !== undefined && !direction(item.props.dir)) lost.push(`a list item's direction "${item.props.dir}"`);
@@ -294,6 +299,9 @@ function listItem(node: Node, lost: string[], block: string, align: string, give
       for (const child of item.children ?? []) {
         if (typeof child !== "string" && child.type === "List") {
           flush();
+          sayUnheld(child, "a list in a list", lost);
+          // (The builder draws each list's indent at the browser's 40px.)
+          if (Object.entries(child.style ?? {}).some(([key, value]) => key !== "textAlign" && !(key === "indent" && value === 40))) lost.push("style of a list in a list");
           parts.push(entry([listItem(child, lost, block, alignOf(child, aligned))], ++value, dir));
           nested = true;
         } else {

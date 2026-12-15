@@ -23,7 +23,7 @@
  */
 import { holdsBlocks, type Border, type BorderSide, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import { leftOut } from "./hide";
-import { cellBlocksJson, cellJson, hides, holdsImage, type CellBlock } from "./runs";
+import { cellBlocksJson, cellJson, hides, holdsImage, sayUnheld, type CellBlock } from "./runs";
 import { builderBorder, builderFont, cssPx, cssSides, fieldLineHeight, type Values } from "./values";
 
 type Sides = { top: number; right: number; bottom: number; left: number };
@@ -336,7 +336,8 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
       partsOf(part.node, part.path).map(({ node, own: block }) => {
         const text = block.text;
         const kept = node.type === "List" ? [] : node.type === "Heading" ? HEADING_KEPT : TEXT_KEPT;
-        for (const key of Object.keys(node.style ?? {})) if (!kept.includes(key)) lost.push(`a ${node.type}'s ${key === "mobile" ? "phone styles" : key === "hover" ? "hover styles" : key} in a table cell`);
+        for (const key of Object.keys(node.style ?? {})) if (!kept.includes(key)) lost.push(`a ${node.type}'s ${key} in a table cell`);
+        sayUnheld(node, `a ${node.type} in a table cell`, lost);
         const around = aroundOf(text, shared, spacedInCells, node.style?.textDecoration ?? cell.style.textDecoration);
         if (text.color !== cell.text.color) around.color = text.color;
         const dir = (node.props?.dir ?? cell.props.dir) as string | undefined;

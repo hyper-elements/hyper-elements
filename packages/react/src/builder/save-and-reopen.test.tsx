@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import type { ReactElement } from "react";
-import { Button, Column, Email, Grid, Heading, Link, List, ListItem, Page, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Column, Document, Email, Grid, Heading, Link, List, ListItem, Page, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
 import { fromDesign, toDesign } from "./index";
 
 type Tool = { type: string; values: Record<string, any> };
@@ -288,5 +288,64 @@ describe("a size in em or % inside another", () => {
     );
     const nodes = JSON.parse(contents(saved.design)[0].values.textJson).root.children[0].children;
     expect(nodes.map((node: { text: string; style: string }) => [node.text, node.style])).toEqual([["a", "font-size:1.21em"], ["b", "font-size:49.95%"], ["c", "font-size:4.95px"]]);
+  });
+});
+
+describe("an id and phone styles inside a table's cell or a list", () => {
+  const phone = { mobile: { fontSize: 30 } };
+  const inCell = (children: ReactElement) => (
+    <Table>
+      <TableRow>
+        <TableCell>{children}</TableCell>
+      </TableRow>
+    </Table>
+  );
+  const item = <ListItem>Words</ListItem>;
+
+  it.each([
+    ["a Text", <Text id="terms" style={phone}>Words</Text>],
+    ["a Heading", <Heading id="terms" style={phone}>Words</Heading>],
+    ["a List", <List id="terms" style={phone}>{item}</List>],
+    ["a list item", <List><ListItem id="terms" style={phone}>Words</ListItem></List>],
+    ["a list in a list", <List><ListItem>Item<List id="terms" style={phone}>{item}</List></ListItem></List>],
+  ])("%s's in a cell are kept, the table an HTML block of its markup, or said where it stays a table", async (what, block) => {
+    const inTable = ["a Text", "a Heading", "a List"].includes(what) ? `${what} in a table cell` : what;
+    for (const root of [<Email>{inCell(block)}</Email>, <Page>{inCell(block)}</Page>]) {
+      const out = await savedAndReopened(root);
+      expect(out.tools.map((tool) => tool.type)).toEqual(["html"]);
+      expect(out.saved.report).toEqual([expect.stringContaining(`the builder's table doesn't draw it as it is (phone styles on ${inTable}, id on ${inTable})`)]);
+      expect(out.opened.report).toEqual([]);
+      for (const { html, text } of [out.before, out.after]) {
+        const at = new JSDOM(html).window.document.querySelector("#terms")!;
+        expect(at.textContent!.replace("•", "").trim()).toBe("Words");
+        expect(html).toMatch(/@media[^{]*\{[\s\S]*font-size:\s*30px/);
+        expect(text.toLowerCase()).toContain("words");
+      }
+    }
+    // A Document's table is still the builder's table: its id is said. (A Document has no phone styles.)
+    const given = block.props.id ? <block.type {...block.props} style={undefined} /> : <List>{what === "a list item" ? <ListItem id="terms">Words</ListItem> : <ListItem>Item<List id="terms">{item}</List></ListItem>}</List>;
+    const saved = toDesign(<Document>{inCell(given)}</Document>);
+    expect(contents(saved.design).map((tool) => tool.type)).toEqual(["table"]);
+    expect(saved.report.filter((line) => !line.startsWith("root: the page"))).toEqual([`root.children[0]: the builder's text holds no id on ${inTable}: left out`]);
+  });
+
+  it("a list's items' and the lists in them, outside a table, are said", () => {
+    const { report } = toDesign(
+      <Email>
+        <List>
+          <ListItem id="one" style={phone}>
+            One
+            <List id="two" style={{ ...phone, color: "#ff0000" }}>{item}</List>
+          </ListItem>
+        </List>
+      </Email>
+    );
+    expect(report).toEqual(["root.children[0]: the builder's text holds no phone styles on a list item, id on a list item, phone styles on a list in a list, id on a list in a list, style of a list in a list: left out"]);
+  });
+
+  it("with neither, the table is the builder's table, with nothing said", async () => {
+    const out = await savedAndReopened(<Email>{inCell(<Text>Words</Text>)}</Email>);
+    expect(out.tools.map((tool) => tool.type)).toEqual(["table"]);
+    expect(out.saved.report).toEqual([]);
   });
 });
