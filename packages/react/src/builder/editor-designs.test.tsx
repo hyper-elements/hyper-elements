@@ -94,7 +94,7 @@ describe("links the editor fills in from their values", () => {
     expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { target: "_blank" } }).report.join("\n")).toContain("its link is empty");
   });
 
-  it("a link type of the embedder's own keeps its URL, a merge tag the email service fills in; a built-in type's empty field is still no link", () => {
+  it("a link type of the embedder's own keeps its URL, a merge tag the email service fills in; an empty URL field is still no link", () => {
     const unsubscribe = { name: "unsubscribe", attrs: { href: "{{unsubscribe_url}}", target: "_blank" }, values: {} };
     const out = button(unsubscribe);
     expect(hrefOf(out)).toBe("{{unsubscribe_url}}");
@@ -111,6 +111,33 @@ describe("links the editor fills in from their values", () => {
       { name: "anchor", attrs: { href: "#{{href}}", target: "_self" }, values: {} },
     ]) {
       expect(button(empty).report.join("\n"), empty.name).toContain("its link is empty");
+    }
+  });
+
+  it("a merge tag as a link's URL stays one in a built-in link type too, and so does a placeholder's name typed into the URL field", () => {
+    const web = { href: "{{href}}", target: "{{target}}" };
+    for (const [link, tag] of [
+      // A merge tag as the URL of a web link, whose own field is empty.
+      [{ name: "web", attrs: { href: "{{unsubscribe_url}}" }, values: { href: "" } }, "{{unsubscribe_url}}"],
+      // A placeholder's name typed into the URL field on purpose: the field has a value, so it's a merge tag.
+      [{ name: "web", attrs: web, values: { href: "{{custom}}", target: "_blank" } }, "{{custom}}"],
+      [{ name: "custom", attrs: { href: "{{custom}}" }, values: { custom: "{{url}}" } }, "{{url}}"],
+    ] as const) {
+      const out = button(link);
+      expect(hrefOf(out), JSON.stringify(link)).toBe(tag);
+      expect(out.report, JSON.stringify(link)).toEqual([]);
+    }
+  });
+
+  it("a placeholder for a URL field ({{href}}, {{url}}, {{custom}}) with no value is no link in an embedder's link type too", () => {
+    for (const link of [
+      { name: "custom", attrs: { href: "{{custom}}" }, values: {} },
+      { name: "track", attrs: { href: "{{url}}" }, values: {} },
+      { name: "track", attrs: { href: "{{href}}" }, values: {} },
+    ]) {
+      const out = button(link);
+      expect(hrefOf(out), JSON.stringify(link)).toBe("#");
+      expect(out.report.join("\n"), JSON.stringify(link)).toContain("its link is empty");
     }
   });
 
