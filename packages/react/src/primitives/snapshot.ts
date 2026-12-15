@@ -111,19 +111,19 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, 
   return undefined;
 }
 
-/** Collected nodes captured as plain data. */
-function captureNodes(nodes: Array<JsonNode | string>, at: string, problems: Diagnostic[]): Array<CapturedNode | string> {
-  return nodes.map((node, index) => (typeof node === "string" ? node : captureNode(node, `${at}[${index}]`, problems)));
+/** Collected nodes captured as plain data. With `level` (data's first is 1), held to a fragment's depth, as reading one is. */
+function captureNodes(nodes: Array<JsonNode | string>, at: string, problems: Diagnostic[], level?: number): Array<CapturedNode | string> {
+  return nodes.map((node, index) => (typeof node === "string" ? node : captureNode(node, `${at}[${index}]`, problems, level)));
 }
 
-function captureNode(node: JsonNode, at: string, problems: Diagnostic[]): CapturedNode {
+function captureNode(node: JsonNode, at: string, problems: Diagnostic[], level?: number): CapturedNode {
   const out = { type: node.type, children: [] } as unknown as CapturedNode;
   for (const key of Object.keys(node)) {
     if (key === "type" || key === "children") continue;
-    const value = owned(node[key], `${at}.${key}`, problems);
+    const value = owned(node[key], `${at}.${key}`, problems, level, level === undefined ? undefined : FRAGMENT_LIMITS.tooDeep);
     if (value !== undefined) (out as unknown as Record<string, Json>)[key] = value;
   }
-  out.children = captureNodes(node.children, `${at}.children`, problems);
+  out.children = captureNodes(node.children, `${at}.children`, problems, level === undefined ? undefined : level + 1);
   return out;
 }
 
@@ -134,7 +134,9 @@ function captureNode(node: JsonNode, at: string, problems: Diagnostic[]): Captur
  * It takes the same content as data (`{ type, props, children }`, or a list of nodes and text), with the same result
  * as from JSX: text joined, blanks dropped, own keys out of props, an Html block's text as its markup, `Document.Page`
  * a DocumentPage. A type Elements doesn't know is kept, for reading it to say so (`node/unknown-type`) where it's
- * used, and each child's index as given is kept (`given`), which diagnostics count by.
+ * used, and each child's index as given is kept (`given`), which diagnostics count by. Data past a fragment's limits
+ * (`describeElements().limits.fragment`) isn't captured: its capture is aborted, with `fragment/too-deep` or
+ * `fragment/too-large`, which `readFragment()` throws.
  */
 export function captureFragment(element: React.ReactElement | FragmentData | readonly FragmentChild[]): FragmentCapture {
   if (!React.isValidElement(element)) {
@@ -172,9 +174,13 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
     });
     return { out, count: flat.length };
   };
-  const nodeOf = (item: FragmentData, path: string): JsonNode => {
+  const nodeOf = (item: FragmentData, path: string, level: number): JsonNode => {
     const type = typeof item.type === "string" && Object.prototype.hasOwnProperty.call(TYPES_OF_TAGS, item.type) ? TYPES_OF_TAGS[item.type]! : String(item.type);
     const node: JsonNode = { type, children: [] };
+    if (level > MAX_DEPTH) {
+      problems.push({ code: FRAGMENT_LIMITS.tooDeep, severity: "error", message: TOO_DEEP, path });
+      return node;
+    }
     const semantic: Record<string, unknown> = {};
     const props = isPlainObject(item.props) ? item.props : {};
     for (const [key, value] of Object.entries(props)) {
@@ -194,18 +200,23 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
     node.children = kept.map(({ child, at }, index) => {
       const childPath = `${path}.children[${index}]`;
       if (at !== index) given[childPath] = at;
-      return typeof child === "string" ? child : nodeOf(child, childPath);
+      return typeof child === "string" ? child : nodeOf(child, childPath, level + 1);
     });
     return node;
   };
   const { out: top, count } = childrenOf(Array.isArray(data) ? (data as readonly FragmentChild[]) : (data as FragmentData));
   const nodes = top.map(({ child, at }, index) => {
     if (at !== index) given[`fragment[${index}]`] = at;
-    return typeof child === "string" ? child : (nodeOf(child, `fragment[${index}]`) as JsonNode | string);
+    return typeof child === "string" ? child : (nodeOf(child, `fragment[${index}]`, 1) as JsonNode | string);
   });
   // How many were given, where the last were dropped or joined: what follows the content is counted past them all.
   if (count !== (top.length ? top[top.length - 1].at + 1 : 0)) given[`fragment[${top.length}]`] = count;
-  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captureNodes(nodes, "fragment", problems), diagnostics: problems, aborted: false, ...(Object.keys(given).length ? { given } : {}) };
+  let capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captureNodes(nodes, "fragment", problems, 1), diagnostics: problems, aborted: false, ...(Object.keys(given).length ? { given } : {}) };
+  // Past a limit, reading it would refuse it, so it isn't captured: one diagnostic says so, at the node too deep is in.
+  const deep = problems.find((d) => d.code === FRAGMENT_LIMITS.tooDeep);
+  const size = deep ? 0 : bytesOf(capture);
+  const limit: Diagnostic | undefined = deep ? { ...deep, path: topOf(deep.path) } : size > MAX_BYTES ? { code: FRAGMENT_LIMITS.tooLarge, severity: "error", message: tooLarge(size), path: "fragment" } : undefined;
+  if (limit) capture = { kind: "hyper-elements.fragment", version: 1, nodes: [], diagnostics: [...problems.filter((d) => d.code !== FRAGMENT_LIMITS.tooDeep), limit], aborted: true };
   givenOn(capture.nodes, capture.given, "fragment");
   Object.defineProperty(capture, DEFINITIONS, { value: Object.freeze([]) });
   produced.add(capture);
@@ -238,6 +249,10 @@ export function fragmentDefinitions(capture: FragmentCapture): readonly CustomDe
 /** The top-level node a place in a fragment is in (`fragment[2]`): where a fragment too deep is said to be, not the whole way down. */
 const topOf = (path: string) => /^fragment\[\d+\]/.exec(path)?.[0] ?? "fragment";
 
+/** A fragment's size: its JSON's, in UTF-8. */
+const bytesOf = (json: unknown) => new TextEncoder().encode(JSON.stringify(json) ?? "").length;
+const tooLarge = (size: number) => `A fragment is at most ${MAX_BYTES} bytes (8 MiB) of JSON; this one is ${size}`;
+
 const fragmentError = (message: string, code = "jsx/fragment", path = "fragment"): never => {
   throw new ElementsError([{ code, severity: "error", message, path }]);
 };
@@ -250,11 +265,11 @@ const fragmentError = (message: string, code = "jsx/fragment", path = "fragment"
 export function readFragment(json: unknown): FragmentCapture {
   let size = 0;
   try {
-    size = new TextEncoder().encode(JSON.stringify(json) ?? "").length;
+    size = bytesOf(json);
   } catch {
     fragmentError("A fragment is JSON");
   }
-  if (size > MAX_BYTES) fragmentError(`A fragment is at most ${MAX_BYTES} bytes (8 MiB) of JSON; this one is ${size}`, FRAGMENT_LIMITS.tooLarge);
+  if (size > MAX_BYTES) fragmentError(tooLarge(size), FRAGMENT_LIMITS.tooLarge);
   if (!isPlainObject(json) || json.kind !== "hyper-elements.fragment") fragmentError('A fragment is { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted }');
   const input = json as Record<string, unknown>;
   if (input.version !== 1) fragmentError(`This Elements reads fragments of version 1, not ${JSON.stringify(input.version)}`);

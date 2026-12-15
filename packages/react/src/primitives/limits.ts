@@ -1,6 +1,7 @@
 /**
- * How large a captured fragment may be: what `readFragment()` and `captureFragment()` refuse, each with a code of its
- * own. No React here: `describeElements()` gives these, and loads none.
+ * How large a captured fragment may be: what `readFragment()` refuses, and `captureFragment()` of data, each with a code
+ * of its own. (JSX is captured whatever its size: it's refused where it's read back.) No React here:
+ * `describeElements()` gives these, and loads none.
  */
 
 /** A fragment's limits, and the code each refusal has. */

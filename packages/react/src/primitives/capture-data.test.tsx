@@ -4,6 +4,7 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
 import { inspect } from "../inspect/index";
+import { FRAGMENT_LIMITS } from "./limits";
 import { captureFragment, Document, Html, Page, readFragment, Section, slotMark, snapshot, Text, validate, type FragmentCapture, type FragmentChild } from "./index";
 
 const compat = { compat: true } as object;
@@ -129,5 +130,69 @@ describe("what a capture dropped is counted", () => {
     const design = snapshot(<Page><Section>{slotMark("content")}</Section></Page>, { fragments: { content: capture(["", null, "oops", { type: "Text", children: ["fine"] }]) } });
     const { diagnostics } = validate(design);
     expect(diagnostics.map((d) => [d.code, d.path, d.location?.indexes])).toEqual([["children/text-not-allowed", "root.children[0].children[2]", [0, 2]]]);
+  });
+});
+
+describe("content given as data is held to a fragment's limits", () => {
+  const { depth, bytes, tooDeep, tooLarge } = FRAGMENT_LIMITS;
+  const said = (capture: FragmentCapture) => capture.diagnostics.map((d) => [d.severity, d.code, d.path]);
+  /** What reading the stored capture says: the same data refused, or read. */
+  const read = (nodes: unknown[]) => {
+    try {
+      readFragment({ kind: "hyper-elements.fragment", version: 1, nodes, diagnostics: [], aborted: false });
+      return undefined;
+    } catch (error) {
+      return (error as { diagnostics: Array<{ code: string }> }).diagnostics.map((d) => d.code);
+    }
+  };
+  const columns = (levels: number, innermost: object = {}) => {
+    let node: { type: string; children: unknown[] } = { type: "Column", children: [], ...innermost };
+    for (let i = 1; i < levels; i++) node = { type: "Column", children: [node] };
+    return node as never;
+  };
+  const lists = (levels: number) => {
+    let value: unknown = 1;
+    for (let i = 0; i < levels; i++) value = [value];
+    return value;
+  };
+
+  it("in depth, its elements and its values, at the level readFragment() stops at", () => {
+    const cases: Array<[data: object, deep: boolean]> = [
+      [columns(depth), false],
+      [columns(depth + 1), true],
+      [columns(500), true],
+      // A node's props are its first level of values.
+      [{ type: "Text", props: { x: lists(depth - 2) }, children: [] }, false],
+      [{ type: "Text", props: { x: lists(depth - 1) }, children: [] }, true],
+      [columns(depth - 1, { props: { x: 1 } }), false],
+      [columns(depth, { props: { x: 1 } }), true],
+    ];
+    for (const [data, deep] of cases) {
+      const capture = captureFragment([{ type: "Text", children: ["first"] }, data] as never);
+      expect(read([data])).toEqual(deep ? [tooDeep] : undefined);
+      expect(said(capture)).toEqual(deep ? [["error", tooDeep, "fragment[1]"]] : []);
+      expect([capture.aborted, capture.nodes.length]).toEqual(deep ? [true, 0] : [false, 2]);
+      // Either way it's stored and read back.
+      expect(readFragment(JSON.parse(JSON.stringify(capture)))).toEqual(capture);
+    }
+  });
+
+  it("in size, at the byte readFragment() stops at", () => {
+    const sized = (size: number) => {
+      const room = size - new TextEncoder().encode(JSON.stringify(captureFragment([{ type: "Text", children: ["é"] }]))).length;
+      return captureFragment([{ type: "Text", children: [`é${"x".repeat(room)}`] }]);
+    };
+    const most = sized(bytes);
+    expect([said(most), most.nodes.length]).toEqual([[], 1]);
+    expect(readFragment(JSON.parse(JSON.stringify(most))).nodes).toHaveLength(1);
+    const over = sized(bytes + 1);
+    expect([said(over), over.nodes, over.aborted]).toEqual([[["error", tooLarge, "fragment"]], [], true]);
+    expect(over.diagnostics[0].message).toContain(`this one is ${bytes + 1}`);
+  });
+
+  it("and a design it's put in says so, without reading it", () => {
+    const { valid, diagnostics } = validate(snapshot(<Page><Section>{slotMark("content")}</Section></Page>, { fragments: { content: captureFragment(columns(depth + 1)) } }));
+    expect(valid).toBe(false);
+    expect(diagnostics.map((d) => [d.code, d.path])).toEqual([[tooDeep, "values.content"]]);
   });
 });
