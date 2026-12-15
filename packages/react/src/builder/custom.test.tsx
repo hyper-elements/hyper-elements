@@ -1866,9 +1866,9 @@ describe("a tool's fields", () => {
     const told = vi.fn();
     const { builder, editors, tools } = fakeBuilder();
     registerTools({ ...builder, invalidateAudits: told }, [Code]);
-    const widget = editors.find((editor) => editor.name === "elements_text__acme_code__price")!.Widget;
+    const first = editors.find((editor) => editor.name === "elements_text__acme_code__price")!.Widget;
     const update = () => {};
-    const draw = (shown: unknown) => {
+    const draw = (shown: unknown, widget = first) => {
       const node = document.createElement("div");
       document.body.append(node);
       node.innerHTML = widget.render(shown, update);
@@ -1894,9 +1894,13 @@ describe("a tool's fields", () => {
     draw("12");
     expect(told).toHaveBeenCalledTimes(3);
     expect(tools[0].validator({ values: { code: "ABC", price: "7.5" } })).toEqual([]);
-    // A builder that can't be told isn't.
-    registerTools(fakeBuilder().builder, [Code]);
-    draw("7.5").input.value = "-5";
+    // Registered in another builder, one that can't be told: its own fields' edits aren't told to the first.
+    const second = fakeBuilder();
+    registerTools(second.builder, [Code]);
+    const { input: its } = draw("7.5", second.editors.find((editor) => editor.name === "elements_text__acme_code__price")!.Widget);
+    its.value = "-5";
+    its.dispatchEvent(new Event("change"));
+    expect(() => second.tools[0].renderer.exporters.email({ code: "ABC", price: "7.5" })).toThrow(`Code's Price holds "-5", which isn't kept`);
     expect(told).toHaveBeenCalledTimes(3);
   });
 
