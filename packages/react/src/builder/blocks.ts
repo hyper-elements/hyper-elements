@@ -14,7 +14,7 @@ import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { htmlProps, textOf } from "./plain-text";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
-import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
+import { DEEPEST, mergeTags, richText, sayRichText, tagsIn, tooDeep, withParagraphMargin } from "./text";
 import { LONG_TAG, TAG_START } from "./text-json";
 import { textTool } from "./text-tool";
 import { sayUnread } from "./unread";
@@ -227,7 +227,7 @@ function withoutDefaultLine(html: string): string {
   if (!html.startsWith(DEFAULT_LINE) || !html.endsWith("</div>")) return html;
   const inner = html.slice(DEFAULT_LINE.length, -"</div>".length);
   let depth = 0;
-  for (const [tag] of inner.matchAll(/<\/?div\b/g)) {
+  for (const [tag] of tagsIn(inner).matchAll(/<\/?div\b/g)) {
     depth += tag === "</div" ? -1 : 1;
     if (depth < 0) return html;
   }

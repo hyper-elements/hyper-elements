@@ -411,6 +411,22 @@ describe("the plain text of what's an HTML block in the builder", () => {
     expect((await render(again.element as ReactElement)).text).toBe(text);
   });
 
+  it.each([
+    ["double quotes", '<a title="Special > Deal" href="https://x.test/new">View offer</a>', "View offer (https://x.test/new)"],
+    ["single quotes", "<a title='Special > Deal' href='https://x.test/new'>View offer</a>", "View offer (https://x.test/new)"],
+    ["a link's URL", '<a href="https://x.test/new?when=a>b">View offer</a>', "View offer (https://x.test/new?when=a>b)"],
+    ["an attribute of its own", '<a data-when="price > 5" href="https://x.test/new">View offer</a>', "View offer (https://x.test/new)"],
+    ["a closing tag in it", '<a title="</a>" href="https://x.test/new">View offer</a>', "View offer (https://x.test/new)"],
+    ["an image's alternate text", '<a href="https://x.test/new"><img alt="Was > now < soon" src="https://x.test/a.png"></a> <b>today</b>', "[Was > now < soon] (https://x.test/new) today"],
+    ["a quote that never closes before it", '<a title="Special>View</a> <b>the rest</b>', "View the rest"],
+  ])("edited in the builder to have a > in a quoted value, is its words and links, none of its markup: %s", async (_, html, says) => {
+    const back = edited(() => `<p>Before</p><p>${html}</p><p>After</p>`);
+    const { text } = await render(back.element as ReactElement);
+    expect(text.trim()).toBe(`Before\n${says}\nAfter`);
+    const again = fromDesign(toDesign(back.element).design);
+    expect((await render(again.element as ReactElement)).text).toBe(text);
+  });
+
   it("is nothing where all its words are taken out", async () => {
     const back = edited(() => '<img src="https://x.test/a.png">');
     expect((await render(back.element as ReactElement)).text.trim()).toBe("");

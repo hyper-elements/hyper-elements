@@ -227,6 +227,80 @@ describe("text the editor shows, where a tool's rich text holds other words", ()
   });
 });
 
+describe("a < or > in a tag's quoted value, in a tool's text", () => {
+  /** A design of the tool with the text given, read; a table's is its one cell's. */
+  const textOf = (type: string, text: string) => {
+    const tool = toolOf(type === "text" ? "paragraph" : type);
+    tool.type = type;
+    if (type === "table") tool.values.table.rows[0].cells = [{ ...tool.values.table.rows[0].cells[0], text, textJson: undefined }];
+    else Object.assign(tool.values, { text, textJson: undefined });
+    return fromDesign(holding(tool));
+  };
+  const tools = ["text", "heading", "button", "table"];
+  const link = (title: string, quote = '"') => `Go <a title=${quote}${title}${quote} href="https://x.test/new">View offer</a> now`;
+
+  it.each(tools)("a link's title in a %s: its words and its link, none of its markup", async (type) => {
+    for (const text of [link("Special > Deal"), link("Special > Deal", "'"), `<p>${link("</p>")}</p>`, `<p>${link("<p>")}</p>`, `<p>${link("<br>")}</p>`]) {
+      const back = textOf(type, text);
+      const out = await render(back.element as ReactElement);
+      const body = new JSDOM(out.html).window.document.body;
+      expect(body.textContent!.replace(/\s+/g, " ").trim(), text).toBe("Go View offer now");
+      // (A button is one link, of its own.)
+      if (type === "button") continue;
+      expect(back.report, text).toEqual([]);
+      expect([...body.querySelectorAll("a")].map((a) => [a.title, a.href]), text).toEqual([[/title=(["'])(.*?)\1/.exec(text)![2], "https://x.test/new"]]);
+      expect(out.text.toLowerCase().replace(/\s+/g, " "), text).toContain("go view offer (https://x.test/new) now");
+    }
+  });
+
+  // Each is read as it is with the value's < and > as entities, which is the same value.
+  it.each([
+    ["a link's URL", '<p>Go <a href="https://x.test/?when=a>b">View offer</a> now</p>'],
+    ["an image's alternate text", '<p>See <img src="https://x.test/a.png" alt="A > B" width="20"> now</p>'],
+    ["a paragraph's own attribute", '<p data-when="a > b" style="text-align:center">One</p><p>Two</p>'],
+    ["a heading's", '<h2 title="a > b">Big</h2><p>Two</p>'],
+    ["a class", '<p>Go <span class="a>b">there</span> now</p>'],
+    ["a link in a list", '<ul><li>One <a title="</li>" href="https://x.test/new">link</a></li><li>Two</li></ul>'],
+    ["a list's markup in a list's link", '<ul><li>One <a title="<ul></ul>" href="https://x.test/new">link</a></li><li>Two</li></ul>'],
+    ["a nested list's, its direction after it", '<ul><li>One<ul title="a > b" dir="rtl"><li>In</li></ul></li></ul>'],
+    ["lines that are each a span", '<span dir="ltr"><b class="</span>">One</b></span><span dir="ltr">Two</span>'],
+    ["a painted span", '<span style="display:block;padding:4px"><b class="</span>">One</b> two</span>'],
+    ["a run with no words, in a paragraph that's nothing then", '<p>One</p><p><span class="<br>"></span></p><p>Two</p>'],
+  ])("in %s", async (_, text) => {
+    const escaped = text.replace(/="([^"]*)"/g, (value) => value.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+    expect(escaped).not.toBe(text);
+    for (const type of tools) {
+      const [raw, same] = [textOf(type, text), textOf(type, escaped)];
+      expect(raw.report, type).toEqual(same.report);
+      const [got, wanted] = [await render(raw.element as ReactElement), await render(same.element as ReactElement)];
+      expect(got.text, type).toBe(wanted.text);
+      // What's kept as markup is kept as it's written.
+      expect(new JSDOM(got.html).window.document.body.innerHTML, type).toBe(new JSDOM(wanted.html).window.document.body.innerHTML);
+    }
+  });
+
+  it("in a heading's rich text: its text with them as they are is the same, so its merge tag keeps its label; and its lines, where it's HTML", () => {
+    const pasted = { type: "custom_node", version: 1, text: "pasted", tagName: "span", style: "", attributes: { class: "a>b" } };
+    const tag = { type: "merge_tag", version: 1, detail: 0, format: 0, mode: "token", style: "", text: "{{first_name}}", properties: { name: "First Name", value: "{{first_name}}", sample: "Ana" } };
+    const tool = toolOf("heading");
+    Object.assign(tool.values, { text: '<span><span class="a>b">pasted</span> {{first_name}}</span>', textJson: lexical([pasted, words(" "), tag]) });
+    expect(read(holding(tool)).root.children[0].children).toEqual([{ type: "Span", props: { attrs: { class: "a>b" } }, children: ["pasted"] }, " ", { type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } }]);
+    Object.assign(tool.values, { text: undefined, textDirection: "ltr", textJson: JSON.stringify({ __html: '<span dir="ltr"><i class="</span>">One</i> two</span>' }) });
+    const { root, report } = read(holding(tool));
+    expect([root.children[0].type, root.children[0].children, report]).toEqual(["Heading", [{ type: "Span", props: { attrs: { class: "</span>" } }, style: { fontStyle: "italic" }, children: ["One"] }, " two"], []]);
+  });
+
+  it("many links beside each other aren't read as nested, and long malformed text is read in one pass", () => {
+    const row = `<p>${link("a > <b>").repeat(100)}</p>`;
+    expect(textOf("text", row).report).toEqual([]);
+    for (const text of ['<a title="'.repeat(40_000), '<a title=">"'.repeat(40_000), `<p><a title="Special>${"word <b>x</b> ".repeat(20_000)}</p>`]) {
+      const started = performance.now();
+      for (const type of ["heading", "table"]) textOf(type, text);
+      expect(performance.now() - started).toBeLessThan(3000);
+    }
+  });
+});
+
 describe("rich text from before the editor's list migration", () => {
   it("a bulletlist and a numberedlist are Lists, as the migration makes them", () => {
     const item = (text: string) => ({ type: "listitem", version: 1, value: 1, format: "", indent: 0, direction: null, children: [words(text)] });

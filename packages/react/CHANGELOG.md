@@ -406,6 +406,13 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **A `>` in a quoted attribute, in markup Elements reads.** The tag was read as ending there, so the rest of it
+  became words: the plain text of an `Html` block holding `<a title="Special > Deal" href="…">View offer</a>` had
+  `Deal" href="…">` in it, and so did its words in a PDF or an image. `fromDesign()` read a tool's text the same way: a
+  button or a table cell showed that piece of markup to readers, the cell's link lost its URL, and a text or a heading
+  became an `Html` block. A tag now ends where a browser ends it, in single or double quotes. An `Html` block with a
+  `<div>` or `</div>` in an attribute no longer gains a `<div>` around it each time a design is saved and reopened.
+  Where a quote never closes, the tag still ends at its first `>`, so the words after it are kept.
 - **A shape in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
   and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
 - **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone

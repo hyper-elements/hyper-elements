@@ -5,7 +5,7 @@
  * can't be in markup: those stay hidden properties. Styles a block's paragraphs don't share aren't read here: they're
  * left to read as its markup.
  */
-import { closing, declarations, styleOf } from "./text";
+import { closing, declarations, styleOf, tagsIn } from "./text";
 import type { Values } from "./values";
 
 const CSS: Record<string, string> = {
@@ -67,7 +67,7 @@ export function outOfMarkup(html: string): { values: Values; html: string } {
   // A heading's: one span around all of it, a block.
   const open = /^\s*<span\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(html);
   if (open && declarations(styleOf(open[1])).display === "block") {
-    const end = closing(html, "span", open[0].length);
+    const end = closing(tagsIn(html), "span", open[0].length);
     const { values, rest } = painted(styleOf(open[1]));
     if (end && !html.slice(end.end).trim() && /^display\s*:\s*block$/i.test(rest.trim())) return { values, html: html.slice(open[0].length, end.start) };
   }

@@ -160,13 +160,15 @@ jobs:
       # (3,193), a MergeTag's tag (1,946), a block's, a Row's and a Section's displayCondition (3,468), a Span's text
       # shadow, attributes, size in em or % and pre-wrap (5,654), a custom element's data-version (610), and a
       # TableCell's Text, Heading and List blocks with its gap (2,658).
+      # 416,000 bytes (415,962 measured, 971 more) for where a tag ends in an Html block's markup: a > in a quoted
+      # value isn't its end, read in one pass.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=415000
+          MAX_SIZE=416000
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -258,12 +260,13 @@ jobs:
       # 681,200 bytes (681,168 measured, 6,687 more) for what those still lost: display conditions too long to be read
       # back as one kept apart, an HTML block's plain text kept with it, and a table cell's lists and
       # headings spaced as the editor draws them.
+      # 682,600 bytes (682,577 measured, 1,409 more) for the same in a tool's text, whose tags are found that way too.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=681200
+          MAX_SIZE=682600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

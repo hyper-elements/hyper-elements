@@ -6,7 +6,7 @@
  * comment, an entity it doesn't know, a `<p>` with the browser's margins, white space between paragraphs, a link's
  * target or an attribute a run doesn't take) is said in `left`, and the block keeps its legacy HTML.
  */
-import { relativeSize, runFontSize, textShadow, type Json } from "@hyper-elements/core";
+import { escapeQuoted, relativeSize, runFontSize, textShadow, type Json } from "@hyper-elements/core";
 import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
 
 const SHADOW = textShadow();
@@ -171,11 +171,12 @@ type Frame = { tag: string; node: RunNode | null; children: Run[]; weight: numbe
  * an image), which legacy draws as the browser does, and leaves out white space between its paragraphs, which it
  * doesn't draw.
  */
-export function parseRuns(html: string, { weight = 400, links = true, builder = false, images = false }: { weight?: number; links?: boolean; builder?: boolean; images?: boolean } = {}): { children: Run[]; left: string[] } {
+export function parseRuns(markup: string, { weight = 400, links = true, builder = false, images = false }: { weight?: number; links?: boolean; builder?: boolean; images?: boolean } = {}): { children: Run[]; left: string[] } {
   const left: string[] = [];
+  const html = escapeQuoted(markup);
   // A comment, a processing instruction or a declaration (`<!-- -->`, `<?php ?>`, `<![CDATA[`, and to the browser `</ b>`
   // too): the browser doesn't show it, or shows it otherwise; it's not read.
-  if (/<[!?]|<\/(?![a-zA-Z])/.test(html)) left.push("a comment or a processing instruction");
+  if (/<[!?]|<\/(?![a-zA-Z])/.test(markup)) left.push("a comment or a processing instruction");
   const lines: Run[][] = [];
   let current: Frame = { tag: "", node: null, children: [], weight };
   const stack: Frame[] = [current];
@@ -201,8 +202,6 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       if (builder) return;
       left.push("white space between paragraphs");
     }
-    // A tag that never ends (`a <b c`): the browser takes what's left for it.
-    if (/<\/?[a-zA-Z]/.test(raw)) left.push("a tag that never ends");
     // White space as written: the browser shows it as it shows legacy's, and its plain text keeps its line breaks.
     const value = decode(raw, left);
     if (value) top().children.push(value);
@@ -290,6 +289,8 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
     const props = Object.keys(more).length ? { props: { attrs: more } } : {};
     stack.push(...opened({ tag, node: Object.keys(style).length || props.props ? { type: "Span", ...props, ...(Object.keys(style).length ? { style } : {}) } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
   }
+  // A tag that never ends (`a <b c`): the browser takes what's left for it.
+  if (/<\/?[a-zA-Z]/.test(markup.slice(markup.lastIndexOf(">") + 1))) left.push("a tag that never ends");
   text(html.slice(last), false);
   while (stack.length > 1) {
     const frame = stack.pop()!;

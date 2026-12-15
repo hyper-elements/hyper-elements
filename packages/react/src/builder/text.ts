@@ -5,7 +5,7 @@
  * its own style gives it some, which are its padding. A `<ul>` or `<ol>` is a List, its padding its indent and its items' margin its gap.
  * What isn't read exactly is said in `left`, and the block is kept as its markup.
  */
-import { LIST_MARKERS, type Child, type Json, type Node } from "@hyper-elements/core";
+import { escapeQuoted, LIST_MARKERS, withoutTags, type Child, type Json, type Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
 import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
@@ -25,6 +25,11 @@ export interface TextPart {
 const TAG = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(\/?)\s*>/g;
 export const styleOf = (attrs: string) => /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs)?.slice(1).find((v) => v !== undefined) ?? "";
 export const declarations = (css: string) => Object.fromEntries(css.split(";").map((d) => d.split(":")).filter((p) => p.length >= 2 && p[0].trim()).map(([name, ...rest]) => [name.trim().toLowerCase(), rest.join(":").trim()]));
+/**
+ * Markup to find its tags in, with TAG or closing(): no `<` or `>` in an attribute's value, every position its own. What's
+ * read or kept is cut from the markup itself.
+ */
+export const tagsIn = (html: string) => escapeQuoted(html, " ", " ");
 /** A tag's attributes, its quoted values whole. */
 const ATTRIBUTES = `(?:[^>"']|"[^"]*"|'[^']*')*`;
 /**
@@ -174,11 +179,12 @@ const LINK_END = "\uE001";
  * its own export with `text` whole.)
  */
 export const shownOf = (html: string) => {
-  const marked = html.replace(/<\s*(?:br|\/?(?:p|div|h[1-6]|ul|ol|li))\b[^>]*>/gi, " ").replace(/<a\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, LINK_START).replace(/<\/a\s*>/gi, LINK_END);
-  const words = decode(marked.replace(/<[^>]*>/g, ""), [])
+  const markup = escapeQuoted(html);
+  const marked = markup.replace(/<\s*(?:br|\/?(?:p|div|h[1-6]|ul|ol|li))\b[^>]*>/gi, " ").replace(/<a\b[^>]*>/gi, LINK_START).replace(/<\/a\s*>/gi, LINK_END);
+  const words = decode(withoutTags(marked), [])
     .replace(new RegExp(`${LINK_START}(\\s+)`, "g"), `$1${LINK_START}`)
     .replace(new RegExp(`(\\s+)${LINK_END}`, "g"), `${LINK_END}$1`);
-  const links = [...html.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)].map((tag) => {
+  const links = [...markup.matchAll(/<a\b([^>]*)>/gi)].map((tag) => {
     const href = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag[1]);
     return href ? decode(href.slice(1).find((value) => value !== undefined)!, []) : "";
   });
@@ -208,12 +214,13 @@ export function sayRichText(rich: RichText, say: Context["say"]): void {
 function unwrapLines(html: string, dir: string): string {
   let out = "";
   let at = 0;
+  const tags = tagsIn(html);
   const OPEN = /<span dir="(ltr|rtl|auto)"(?: style="text-align: (?:left|center|right|justify|start|end);")?>/y;
   while (at < html.length) {
     OPEN.lastIndex = at;
     const open = OPEN.exec(html);
     if (!open || open[1] !== dir) return html;
-    const end = closing(html, "span", OPEN.lastIndex);
+    const end = closing(tags, "span", OPEN.lastIndex);
     if (!end) return html;
     out += html.slice(OPEN.lastIndex, end.start);
     at = end.end;
@@ -228,7 +235,7 @@ const VOID = new Set(["br", "img", "hr", "input", "meta", "link", "wbr", "source
 /** Whether markup nests deeper than DEEPEST (reading it as runs, and drawing them, would run out of stack). */
 export function tooDeep(html: string): boolean {
   let depth = 0;
-  for (const match of html.matchAll(TAG)) {
+  for (const match of tagsIn(html).matchAll(TAG)) {
     if (match[1]) depth = Math.max(0, depth - 1);
     else if (!match[4] && !VOID.has(match[2].toLowerCase()) && ++depth > DEEPEST) return true;
   }
@@ -256,7 +263,8 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     return mergeTags(read.children, pages, tags, html.includes(TAG_START));
   };
   const NONE = { top: 0, bottom: 0 };
-  if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
+  const found = tagsIn(html);
+  if (!blocky(found)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
   const parts: TextPart[] = [];
   let inline = "";
   /**
@@ -276,22 +284,24 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
   };
   // The top level: `<p>`s, headings and lists as blocks, what's between them as lines.
   let at = 0;
-  for (const match of [...html.matchAll(TAG)]) {
+  for (const match of [...found.matchAll(TAG)]) {
     if (match.index! < at) continue;
     const tag = match[2].toLowerCase();
     if (match[1] || !/^(p|ul|ol|h[1-6])$/.test(tag)) continue;
     inline += html.slice(at, match.index);
-    const end = closing(html, tag, match.index! + match[0].length);
+    const from = match.index! + match[0].length;
+    const end = closing(found, tag, from);
     if (end === null) {
       left.push(`a <${tag}> that isn't closed`);
       return { parts, left };
     }
-    const inner = html.slice(match.index! + match[0].length, end.start);
+    const open = html.slice(match.index!, from);
+    const inner = html.slice(from, end.start);
     flush();
     const markup = html.slice(match.index!, end.end);
-    if (tag === "p") read(markup, () => readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell));
-    else if (tag[0] === "h") read(markup, () => readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
-    else read(markup, () => readList(tag, match[3], inner, runs, fontSize, left, listIndent, dir));
+    if (tag === "p") read(markup, () => readParagraph(open, inner, (html) => runs(html, weight, true), fontSize, left, cell));
+    else if (tag[0] === "h") read(markup, () => readHeading(Number(tag[1]), open, inner, runs, fontSize, lineHeight, left));
+    else read(markup, () => readList(tag, open, inner, runs, fontSize, left, listIndent, dir));
     at = end.end;
   }
   inline += html.slice(at);
@@ -383,12 +393,12 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   if (other.length || attributeNames(attrs).some((name) => name !== "dir") || (/\bdir\s*=/.test(attrs) && !dir)) left.push("a paragraph with attributes of its own");
   const children = runs(inner);
   // An empty paragraph is nothing; one with only a line break, a line of its height.
-  if (!children.length && !/<\s*br\b/i.test(inner)) return undefined;
+  if (!children.length && !/<\s*br\b/i.test(tagsIn(inner))) return undefined;
   const node: Node = { type: "Text", ...(dir ? { props: { dir } } : {}), ...(Object.keys(own).length ? { style: own } : {}), children: children.length ? children : ["\u200b"] };
   return { node, margin: margin ?? { top: 0, bottom: 0 }, ...(indent ? { indent } : {}) };
 }
 
-/** Where the element opened before `from` closes (nested ones of its kind skipped), or null. */
+/** Where the element opened before `from` closes (nested ones of its kind skipped), or null. `html` is tagsIn()'s. */
 export function closing(html: string, tag: string, from: number): { start: number; end: number } | null {
   const re = new RegExp(`<\\s*(\\/?)\\s*${tag}\\b[^>]*>`, "gi");
   re.lastIndex = from;
@@ -422,35 +432,40 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
   const items: Node[] = [];
   let gap: number | undefined;
   let at = 0;
-  for (const match of [...inner.matchAll(TAG)]) {
+  const found = tagsIn(inner);
+  for (const match of [...found.matchAll(TAG)]) {
     if (match.index! < at || match[1] || match[2].toLowerCase() !== "li") continue;
-    const end = closing(inner, "li", match.index! + match[0].length);
+    const from = match.index! + match[0].length;
+    const end = closing(found, "li", from);
     if (end === null) {
       left.push("a list item that isn't closed");
       break;
     }
     at = end.end;
-    const body = inner.slice(match.index! + match[0].length, end.start);
-    const li = declarations(styleOf(match[3]));
-    const dir = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(match[3])?.[1].toLowerCase();
-    if (Object.keys(li).some((name) => !["margin-top", "text-align", "list-style-type"].includes(name)) || attributeNames(match[3]).some((name) => name !== "dir")) left.push("a list item with attributes of its own");
+    const open = inner.slice(match.index!, from);
+    const li = declarations(styleOf(open));
+    const dir = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(open)?.[1].toLowerCase();
+    if (Object.keys(li).some((name) => !["margin-top", "text-align", "list-style-type"].includes(name)) || attributeNames(open).some((name) => name !== "dir")) left.push("a list item with attributes of its own");
     // The direction it's in: its own, its list's, or what its list is in.
     const inherited = direction ?? around;
     const here = dir ?? inherited;
     // Its words and the lists in it, in their order.
     const children: Child[] = [];
-    let rest = body;
-    for (let nested = /<\s*(ul|ol)\b([^>]*)>/i.exec(rest); nested; nested = /<\s*(ul|ol)\b([^>]*)>/i.exec(rest)) {
+    let rest = inner.slice(from, end.start);
+    let within = found.slice(from, end.start);
+    for (let nested = /<\s*(ul|ol)\b[^>]*>/i.exec(within); nested; nested = /<\s*(ul|ol)\b[^>]*>/i.exec(within)) {
       children.push(...runs(rest.slice(0, nested.index)));
       const tag = nested[1].toLowerCase();
-      const close = closing(rest, tag, nested.index + nested[0].length);
+      const after = nested.index + nested[0].length;
+      const close = closing(within, tag, after);
       if (!close) {
         left.push("a list that isn't closed");
         rest = "";
         break;
       }
-      children.push(readList(tag, nested[2], rest.slice(nested.index + nested[0].length, close.start), runs, fontSize, left, given, here).node);
+      children.push(readList(tag, rest.slice(nested.index, after), rest.slice(after, close.start), runs, fontSize, left, given, here).node);
       rest = rest.slice(close.end);
+      within = within.slice(close.end);
     }
     if (rest) children.push(...runs(rest));
     if (li["list-style-type"] !== undefined) {

@@ -4,7 +4,7 @@
  * author gave a part, where it's hidden, and a text tool's link style. fromDesign() reads designs with these; today's
  * components' lowering (src/compat) reads them with the same.
  */
-import { markupIn, type Json } from "@hyper-elements/core";
+import { escapeQuoted, markupIn, type Json } from "@hyper-elements/core";
 import type { Run } from "./read-runs";
 import { isLongTag, LONG_TAG, TYPED_TAG } from "./text-json";
 
@@ -202,7 +202,7 @@ export function keptTag(html: string): string | undefined {
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", amp: "&" };
 
 /** Whether an attribute of HTML's tags (a link's URL) holds a merge tag Elements would write escaped. */
-export const tagInAttribute = (html: string): boolean => (html.match(/<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? []).some((tag) => escapedTags(tag).length > 0);
+export const tagInAttribute = (html: string): boolean => (escapeQuoted(html).match(/<[a-zA-Z][^>]*>/g) ?? []).some((tag) => escapedTags(tag).length > 0);
 
 /**
  * Whether text holds what Elements 0.2's lowering kept of an email service's tag, a mark it wrote as `\uFDD0<n>\uFDD1`:
