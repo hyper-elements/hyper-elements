@@ -1994,6 +1994,40 @@ describe("a tool's fields", () => {
     }
   });
 
+  it("holds nothing once a team's control is blank again, as it was given a saved price its prop doesn't take or none, and says again why the saved one isn't taken", () => {
+    const money = defineProperty({ name: "acme.money", base: prop.number });
+    for (const [saved, given, why, says] of [
+      ["-5", { default: 7.5 }, "expected a number from 0, not -5", `its price "-5" isn't one it takes`],
+      ["-5", { required: true }, "expected a number from 0, not -5", `its price "-5" isn't one it takes`],
+      [undefined, { required: true }, undefined, `needs "price"`],
+    ] as const) {
+      const Tag = defineElement({ type: "acme.PriceTag", label: "Tag", props: { price: money({ label: "Price", min: 0, ...(given as { required: true }) }) }, render: (p) => <Text>{`€${p.price}`}</Text> });
+      const { builder, editors, tools } = fakeBuilder();
+      let give: EditorUpdate<typeof money> = () => {};
+      registerTools(builder, [Tag], { editors: { [money.name]: { render: () => "<input>", mount: (_node, _value, update) => void (give = update) } } });
+      const [tool] = tools;
+      const kept: unknown[] = [];
+      const node = document.createElement("div");
+      document.body.append(node);
+      node.innerHTML = editors[0].Widget.render(saved, (value: unknown) => kept.push(value));
+      editors[0].Widget.mount(node, saved, (value: unknown) => kept.push(value));
+      const error = node.querySelector<HTMLElement>("[data-elements-field-error]")!;
+      const values = saved === undefined ? {} : { price: saved };
+      const before = [error.textContent, error.style.display];
+      expect(error.textContent).toBe(why ? `Price: ${why}` : "");
+      give(5, { typing: true });
+      expect(error.style.display).toBe("none");
+      expect(() => tool.renderer.exporters.email(values)).toThrow("it's being typed");
+      // Back to blank, as its user came to it: its input gives no change as they leave it.
+      give(undefined, { typing: true });
+      expect([error.textContent, error.style.display]).toEqual(before);
+      expect(kept).toEqual([]);
+      expect(() => tool.renderer.exporters.email(values)).toThrow(says);
+      expect(tool.validator({ values })).toEqual([expect.objectContaining({ id: "HYPER_ELEMENTS_TOOL_VALUES" })]);
+      node.remove();
+    }
+  });
+
   it("checks a team's own control: given its prop's value only where the prop takes it, and keeping only one it takes", () => {
     const currency = defineProperty({ name: "acme.currency", base: prop.number });
     const Price = defineElement({ type: "acme.Price", label: "Price", props: { price: currency({ label: "Price", min: 0, default: 7.5 }) }, render: (p) => <Text>{p.price}</Text> });
