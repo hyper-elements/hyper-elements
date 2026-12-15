@@ -53,8 +53,10 @@ export function inLanguage(design: unknown, language: string, report: string[]):
     const { _languages: translations, ...own } = values;
     const translation = obj(obj(translations)[language]);
     const given = Object.keys(translation).length > 0;
-    // A text given without rich text of its own is its rich text: the tool's own is the other language's.
-    const read = given ? { ...own, ...(translation.text !== undefined && translation.textJson === undefined ? { textJson: undefined } : {}), ...translation } : own;
+    // A text given without rich text of its own is its rich text, and rich text given without a text its text: the
+    // tool's own is the other language's.
+    const worded = translation.text !== undefined || translation.textJson !== undefined;
+    const read = given ? { ...own, ...(worded ? { text: undefined, textJson: undefined } : {}), ...translation } : own;
     if (!given && WORDED.has(String(tool.type))) note(report, path, `its text isn't in "${language}": it's in the design's own language`, "builder/written-otherwise");
     // The row, its column and the tool, copied on the way down; the rest is the design's.
     const [part, r, c, i] = at;

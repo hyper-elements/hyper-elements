@@ -834,6 +834,29 @@ describe("a design in one of its languages", () => {
     expect(JSON.stringify(design)).toBe(before);
   });
 
+  it.each(["heading", "button", "paragraph", "text"])("reads a %s's translation that's only its rich text, or only its text: the other is the other language's", async (type) => {
+    const tool = toolOf(type === "text" ? "paragraph" : type);
+    tool.type = type;
+    Object.assign(tool.values, {
+      text: "<span>Hello</span>",
+      textJson: lexical([words("Hello")]),
+      _languages: { fr: { textJson: lexical([words("Bonjour, "), { ...words("Ana"), format: 1 }]) }, "pt-BR": { text: "<span>Olá</span>" }, es: { text: "<span>Hola</span>", textJson: lexical([words("Hola")]) } },
+    });
+    for (const [language, text] of [["fr", "Bonjour, Ana"], ["pt-BR", "Olá"], ["es", "Hola"]] as const) {
+      const out = fromDesign(holding(tool), { language });
+      expect(out.report).toEqual([]);
+      const first = await render(out.element as ReactElement);
+      const saved = toDesign(out.element);
+      expect(saved.report).toEqual([]);
+      const again = await render(fromDesign(saved.design).element as ReactElement);
+      for (const { html, text: plain } of [first, again]) {
+        expect(new JSDOM(html).window.document.body.textContent!.trim(), language).toBe(text);
+        // (A heading's words are in capitals in the plain text, and a button's URL after them.)
+        expect(plain.toLowerCase().replace(" (https://example.com)", ""), language).toBe(text.toLowerCase());
+      }
+    }
+  });
+
   it("without one reads the design's own text, and says each tool's translations aren't read", () => {
     const out = fromDesign(translated());
     expect((collectTemplate(out.element).document!.root as any).children[2].children).toEqual(["Text words"]);
