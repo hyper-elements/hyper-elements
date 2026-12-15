@@ -168,6 +168,27 @@ export const PageNumber = defineComponent({
 });
 
 /**
+ * What a ListItem holds, in order: each run of text (and the runs in it) a paragraph of its own, and each List in it,
+ * which ends the paragraph before it. A run of spaces only, beside a List, is no paragraph.
+ */
+export function itemParts<N extends { type: string; children: Array<N | string> }>(item: N): Array<{ text: Array<N | string> } | { list: N }> {
+  const parts: Array<{ text: Array<N | string> } | { list: N }> = [];
+  let text: Array<N | string> = [];
+  const flush = () => {
+    if (text.some((child) => typeof child !== "string" || child.trim() !== "")) parts.push({ text });
+    text = [];
+  };
+  for (const child of item.children) {
+    if (typeof child !== "string" && child.type === "List") {
+      flush();
+      parts.push({ list: child });
+    } else text.push(child);
+  }
+  flush();
+  return parts;
+}
+
+/**
  * A Document's pages: each Document.Page, and the other content between them in runs a PageBreak ends (an empty run
  * is no page, but a document without content has one blank page); its PageHeader and PageFooter, for every page.
  */

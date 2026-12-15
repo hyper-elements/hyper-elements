@@ -4,8 +4,9 @@ import { textDeclarations } from "../shared/css";
 import { link } from "../shared/link";
 import type { Component } from "./context";
 import { box } from "./layout";
+import { flowedLines } from "./Text";
 
-export const Button: Component = ({ node, parent, placement, classes, children }) => {
+export const Button: Component = ({ node, parent, placement, classes, children, render }) => {
   const { class: own, ...attributes } = link(node.props);
   const boxed = box(node, parent.type !== "Row");
   return (
@@ -15,7 +16,7 @@ export const Button: Component = ({ node, parent, placement, classes, children }
       {...attributes}
       style={[placement, { display: "inline-block", textDecoration: node.style.textDecoration ?? "none" }, textDeclarations(node.text, parent.text, ["color"]), { ...boxed, boxSizing: (node.style.boxSizing as string | undefined) ?? boxed.boxSizing }]}
     >
-      {children()}
+      {node.flowed ? flowedLines(node, render) : children()}
     </a>
   );
 };

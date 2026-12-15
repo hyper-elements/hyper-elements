@@ -60,9 +60,16 @@ export interface PlannedPart {
   /** Whether it has its block's top edge (its first part) and its bottom edge (its last). */
   first: boolean;
   last: boolean;
-  /** A block of text's lines on this page, each as it was measured: drawn line by line, they can't break otherwise. */
+  /**
+   * A block of text's lines on this page, each as it was measured: drawn line by line, they can't break otherwise. A
+   * TableCell's, a Button's, a Link's and a ListItem's own text's are theirs (a ListItem's paragraphs, beside the Lists
+   * in it, one after another, a line break between).
+   */
   lines?: PlannedLine[];
-  /** A stack's blocks (or a table's rows, or a Row's columns) on this page, each a part. */
+  /**
+   * A stack's blocks (or a table's rows, or a Row's columns) on this page, each a part; in any other block (a Row at its
+   * middle, a Layer, a ListItem), the blocks in it, where one has lines: drawn in their places in it.
+   */
   children?: PlannedPart[];
   /**
    * A Row's column with nothing on this page (it has ended, or starts on the next): it keeps its room across the Row,
@@ -76,6 +83,12 @@ export interface PlannedPart {
 export interface PlannedPage {
   from: number;
   parts: PlannedPart[];
+  /**
+   * Its PageHeader and its PageFooter, with their lines as measured on it (each with its page numbers): where a browser
+   * breaks one into a line more, the page's content has less room than its PDF's. None where they hold no text.
+   */
+  header?: PlannedPart;
+  footer?: PlannedPart;
   /**
    * What's drawn on it, as a hash (its page model as painted: its content, header and footer with its numbers, its
    * paper): the same where nothing on it changed since the last plan, so a page view keeps the page it drew.
@@ -159,7 +172,7 @@ const plannedPart = (part: unknown): boolean =>
 
 /** Whether a value has a Plan's shape (what paginate() and renderPdf() return): its pages, each with its parts. */
 export const isPlan = (value: unknown): value is Plan =>
-  record(value) && Array.isArray(value.pages) && value.pages.every((page) => record(page) && typeof page.from === "number" && Array.isArray(page.parts) && page.parts.every(plannedPart));
+  record(value) && Array.isArray(value.pages) && value.pages.every((page) => record(page) && typeof page.from === "number" && Array.isArray(page.parts) && page.parts.every(plannedPart) && [page.header, page.footer].every((part) => part === undefined || plannedPart(part)));
 
 /** A part that's its block whole, as written, with nothing of what draws it listed. */
 export const isWhole = (part: PlannedPart) => part.first && part.last && !part.lines && !part.children;

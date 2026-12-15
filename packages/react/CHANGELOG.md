@@ -31,7 +31,8 @@ A Document whose pages fit has the same pages as before, with these changes:
 See "Pages that flow" in `docs/render-pdf.md`.
 
 - **The same pages everywhere:** `renderPdf()` returns its `plan`, and `render(design, { plan })` draws the print
-  HTML with the PDF's pages, each paragraph broken into lines where the PDF breaks it.
+  HTML with the PDF's pages, each line of text broken where the PDF breaks it, the `PageHeader`'s and the
+  `PageFooter`'s too.
 - **A plan without drawing:** `paginate(design)` makes the plan without drawing the PDF. Its text is measured with
   react-pdf's own layout (`@react-pdf/textkit`, a new optional peer).
 - **Where everything landed:** `layoutDocument(design)` gives each page and each block where its PDF lays it out.

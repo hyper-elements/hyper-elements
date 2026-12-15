@@ -14,14 +14,15 @@
  * - Anything else stays whole: an image, a drawing, a Button, a block with a set height. One taller than a page stays
  *   where it starts and is cut off there (it would be on any page).
  * - A heading isn't left last on a page: it goes on with what follows it, and a Section or a Column it opens with it.
- * - A block placed whole carries its lines (a block of text's, as measured) and its blocks (a stack's), so the print HTML
- *   draws each line where the PDF does: a browser's own line breaks can differ by a word.
+ * - A block placed whole carries its lines, as measured (a block of text's; a table cell's, a Button's, a Link's or a
+ *   list item's own text's), and the blocks in it that carry theirs, however deep and whatever holds them, so the print
+ *   HTML draws each line where the PDF does: a browser's own line breaks can differ by a word.
  *
  * What's fitted first: the content (each page takes at least one block, or part of one), then orphans and widows,
  * then keeping a heading with what follows.
  */
 import type { Block, Page, Style } from "./model";
-import type { MeasuredBlock, MeasuredLine, MeasuredPage, PlannedLine, PlannedPage, PlannedPart } from "../plan";
+import { isWhole, type MeasuredBlock, type MeasuredLine, type MeasuredPage, type PlannedLine, type PlannedPage, type PlannedPart } from "../plan";
 
 /** How far past the room a block may end and still fit: the engine lays out in 32-bit floats. */
 const SLACK = 0.01;
@@ -50,8 +51,8 @@ interface Piece {
   row?: boolean;
   /** A Row's column that has ended on a page before: it keeps its room, empty. */
   ended?: boolean;
-  /** A table's row: its cells, which it's drawn with (never split), each with its lines. */
-  cells?: Piece[];
+  /** The blocks in one that stays whole (a Row at its middle, a Layer, a table's row): it's drawn with them, each with its lines. */
+  inside?: Piece[];
 }
 
 const number = (value: unknown): number => (typeof value === "number" ? value : 0);
@@ -59,6 +60,12 @@ const edgeTop = (style: Style) => number(style.paddingTop) + number(style.border
 const edgeBottom = (style: Style) => number(style.paddingBottom) + number(style.borderBottomWidth);
 const gapOf = (style: Style) => number(style.gap);
 const styleOf = (block: Block) => ("style" in block ? block.style : {});
+
+/** The blocks with a path in a block, the nearest ones: through the boxes and links with none it's drawn with. */
+function within(block: Block): Block[] {
+  if (block.kind !== "box" && block.kind !== "link") return [];
+  return block.children.flatMap((child) => (child.path !== undefined ? [child] : within(child)));
+}
 
 /**
  * A block as a piece to place, with what it can be split by; undefined where it wasn't measured (then the page isn't
@@ -69,6 +76,12 @@ function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inR
   if (!measures) return undefined;
   const piece: Piece = { block, measured: measures, whole: true, parts: 0 };
   const splits = (block.kind === "box" || block.kind === "text") && block.style.height === undefined ? block.splits : undefined;
+  // One that stays whole, with the blocks in it, where each was measured.
+  const whole = (): Piece => {
+    const blocks = within(block).map((child) => pieceOf(child, measured, inRow));
+    if (blocks.length && blocks.every((child): child is Piece => child !== undefined)) piece.inside = blocks;
+    return piece;
+  };
   // (One of fewer lines than leave two on each side is split only where it's taller than a page: Planner.lines.)
   if (splits === "lines" && measures.lines && measures.lines.length >= 2) {
     piece.text = { from: 0 };
@@ -79,18 +92,12 @@ function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inR
     for (const child of block.children) {
       const childPiece = pieceOf(child, measured, inRow || splits === "columns");
       // A child that wasn't measured: the stack stays whole.
-      if (!childPiece) return piece;
+      if (!childPiece) return whole();
       children.push(childPiece);
     }
     piece.children = children;
     if (splits === "columns") piece.row = true;
     if (splits === "rows") {
-      // Each row with its cells, where each was measured: placed whole, it lists their lines.
-      for (const row of children) {
-        if (row.block.kind !== "box") continue;
-        const cells = row.block.children.map((cell) => pieceOf(cell, measured, inRow));
-        if (cells.every((cell): cell is Piece => cell !== undefined)) row.cells = cells;
-      }
       // A table's header rows: those it starts with. A table of header rows only has nothing to repeat them over.
       const count = children.findIndex((child) => !(child.block.kind === "box" && child.block.repeat));
       if (count > 0) piece.header = children.slice(0, count);
@@ -99,7 +106,7 @@ function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inR
       const foot = children.findIndex((child, i) => i >= Math.max(count, 0) && child.block.kind === "box" && child.block.foot);
       if (foot > Math.max(count, 0)) piece.footer = children.slice(foot);
     }
-  }
+  } else return whole();
   return piece;
 }
 
@@ -125,17 +132,31 @@ const empty = (piece: Piece): PlannedPart => ({ path: piece.measured.path, part:
 const ended = (piece: Piece): Piece => ({ ...piece, whole: false, ended: true, parts: piece.parts + 1 });
 
 /**
- * A piece placed whole: its block as written, with what draws it where its PDF does. A block of text's lines as
- * measured, a table cell's (its text's), and a stack's blocks and a table row's cells (each whole), so the print HTML
- * draws each line of each paragraph and cell where the PDF does, not where the browser would break it.
+ * A piece placed whole: its block as written, with what draws it where its PDF does. Its lines as measured (its text's,
+ * but an Html block's, whose markup the print HTML writes as it is) and the blocks in it, each whole (a stack's; any
+ * other block's where one has lines in it). So the print HTML draws each line of each text where the PDF does, not where
+ * the browser would break it.
  */
 function entire(piece: Piece): PlannedPart {
   const { block, measured } = piece;
   const part: PlannedPart = { path: measured.path, part: 0, first: true, last: true };
-  const children = piece.children ?? piece.cells;
-  if (children) part.children = children.map(entire);
-  else if (((block.kind === "text" && block.splits === "lines") || block.kind === "box") && block.style.height === undefined && measured.lines?.length) part.lines = measured.lines.map(planned);
+  if (measured.lines?.length && !(block.kind === "text" && block.splits !== "lines")) part.lines = measured.lines.map(planned);
+  if (piece.children) part.children = piece.children.map(entire);
+  else {
+    const inside = (piece.inside ?? []).map(entire);
+    if (!inside.every(isWhole)) part.children = inside;
+  }
   return part;
+}
+
+/**
+ * A page's header or footer, whole, with its lines as measured on that page: undefined where it wasn't measured, or has
+ * none (it's drawn as written).
+ */
+export function linedPart(block: Block | undefined, measured: MeasuredPage): PlannedPart | undefined {
+  const piece = block && pieceOf(block, new Map(measured.blocks.map((inner) => [inner.path, inner])));
+  const part = piece && entire(piece);
+  return part && !isWhole(part) ? part : undefined;
 }
 
 /** What's left of a piece, as its last part: whole as written, or the part of it left (a Row's column that's ended, empty). */

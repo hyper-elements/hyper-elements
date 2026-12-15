@@ -5,9 +5,9 @@
  * link or a drawing, at the width the resolver gave it, so the PDF is laid out as the print HTML is. No engine is
  * named here: an engine's adapter draws what this writes (react-pdf.tsx).
  */
-import { assetParts, documentPages, htmlText, linkParts, pageBox, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
+import { assetParts, documentPages, htmlText, itemParts, linkParts, pageBox, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
 import { imageSize } from "./image-size";
-import { flowPage } from "./flow";
+import { flowPage, linedPart } from "./flow";
 import { Painter } from "./paint";
 import type { MeasuredPage, Plan, PlannedPage } from "../plan";
 import { blocksOf, measure } from "./measure";
@@ -122,6 +122,22 @@ export function planPages(document: DrawnDocument, placed: PlacedPage[], fits = 
     return pages ?? [{ from: i, parts: page.content.map((block) => ({ path: block.path!, part: 0, first: true, last: true })) }];
   });
   return { planned, measured };
+}
+
+/**
+ * Planned pages, each with its header and footer as measured on it: as they're drawn there (`document`, with its page
+ * numbers), from where they were laid out (`placed`; a page that wasn't measured stays without).
+ */
+export function linedAround(planned: PlannedPage[], document: DrawnDocument, placed: ReadonlyArray<PlacedPage | undefined>): PlannedPage[] {
+  return planned.map((page, i) => {
+    const drawn = document.pages[i];
+    const at = placed[i];
+    if (!at || (!drawn?.header && !drawn?.footer)) return page;
+    const [measured] = measure({ ...document, pages: [{ ...drawn, content: [] }] }, [at]);
+    const header = linedPart(drawn.header, measured);
+    const footer = linedPart(drawn.footer, measured);
+    return { ...page, ...(header ? { header } : {}), ...(footer ? { footer } : {}) };
+  });
 }
 
 const gap = (node: ResolvedNode): Style => (typeof node.style.gap === "number" ? { gap: pt(node.style.gap) } : {});
@@ -394,21 +410,10 @@ class Writer {
 
   /** A list item's text and the Lists in it, in their order: each run of text a paragraph, each List under it. */
   itemParts(item: ResolvedNode): Block[] {
-    const parts: Block[] = [];
-    let text: ResolvedNode["children"] = [];
-    const flush = () => {
-      if (text.some((child) => typeof child !== "string" || child.trim() !== "")) parts.push({ kind: "text", style: this.text(item), runs: this.runs({ ...item, children: text }) });
-      text = [];
-    };
-    for (const child of item.children) {
-      if (typeof child !== "string" && child.type === "List") {
-        flush();
-        if (shown(child)) parts.push(this.list(child, {}));
-      } else text.push(child);
-    }
-    flush();
     // Its own text is the item's (`of` it), a paragraph or more beside the Lists in it.
-    return parts.map((part) => (part.kind === "text" ? { ...part, of: item.path } : part));
+    return itemParts(item).flatMap((part): Block[] =>
+      "text" in part ? [{ kind: "text", of: item.path, style: this.text(item), runs: this.runs({ ...item, children: part.text }) }] : shown(part.list) ? [this.list(part.list, {})] : []
+    );
   }
 
   table(node: ResolvedNode, placed: Style): Block {

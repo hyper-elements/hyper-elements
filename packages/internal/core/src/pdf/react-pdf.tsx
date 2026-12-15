@@ -243,8 +243,7 @@ function naturalWidth(line: NonNullable<LaidOutNode["lines"]>[number]): number {
 /** What a block with a path gathers of the texts in it with none: their lines' boxes, and its own texts' lines. */
 interface Gathered {
   boxes: PlacedLine[];
-  lines: NonNullable<PlacedBlock["lines"]>;
-  texts: number;
+  texts: NonNullable<PlacedBlock["textLines"]>;
 }
 
 /**
@@ -259,7 +258,7 @@ function placed(document: LaidOutNode, withEdges: boolean): PlacedPage[] | undef
     const blocks: PlacedBlock[] = [];
     /**
      * `gathering`: the lines of the texts with no path in the block with a path they're in (a part drawn line by line), and
-     * of its own texts (`of` it), how many and their lines as measured.
+     * of its own texts (`of` it), each one's lines as measured.
      */
     const visit = (node: LaidOutNode, top: number, left: number, gathering?: Gathered) => {
       if (!node.box) return;
@@ -283,18 +282,17 @@ function placed(document: LaidOutNode, withEdges: boolean): PlacedPage[] | undef
           placedBlock.lines = lines;
           placedBlock.boxes = boxes;
         } else {
-          gathered = { boxes: [], lines: [], texts: 0 };
+          gathered = { boxes: [], texts: [] };
         }
         blocks.push(placedBlock);
         for (const child of node.children ?? []) visit(child, y, x, gathered);
         if (gathered?.boxes.length && !lines?.length) placedBlock.boxes = gathered.boxes;
-        if (gathered?.texts === 1 && gathered.lines.length && !lines?.length) placedBlock.textLines = gathered.lines;
+        if (gathered?.texts.length && !lines?.length) placedBlock.textLines = gathered.texts;
         return;
       }
       if (node.props?.[OF] !== undefined && gathering) {
         for (const box of boxes ?? []) gathering.boxes.push(box);
-        gathering.texts += 1;
-        for (const line of lines ?? []) gathering.lines.push(line);
+        gathering.texts.push(lines ?? []);
       }
       for (const child of node.children ?? []) visit(child, y, x, gathered);
     };

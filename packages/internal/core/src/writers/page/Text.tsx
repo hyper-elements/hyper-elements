@@ -16,23 +16,24 @@ const blank = (runs: Array<ResolvedNode | string>): boolean => runs.every((run) 
 const px = (points: number) => `${Math.round((points / 0.75) * 1000) / 1000}px`;
 
 /**
- * A block of text cut between pages, or placed whole with its lines (a Plan's part of it, flowed.ts; a TableCell's text
- * too): its lines one under another, each as measured,
- * on a line of its own that doesn't wrap, with the room its spaces between words were given (in px: a point is 4/3 px),
- * and its hyphen where it ends in a broken word (not in a merge tag, drawn whole on its first line). A line with nothing
- * drawn in it (between two line breaks, or spaces only) is as tall as it was measured, as in the PDF: a browser draws a
- * line of nothing 0 tall.
+ * A block of text cut between pages, or placed whole with its lines (a Plan's part of it, flowed.ts; a TableCell's, a
+ * Button's and a Link's text too): its lines one under another, each as measured, on a line of its own that doesn't wrap,
+ * with the room its spaces between words were given (in px: a point is 4/3 px), and its hyphen where it ends in a broken
+ * word (not in a merge tag, drawn whole on its first line). A line with nothing drawn in it (between two line breaks, or
+ * spaces only) is as tall as it was measured, as in the PDF: a browser draws a line of nothing 0 tall. `own`: only the
+ * lines of some of its children (a ListItem's paragraph), which are its text's characters `from` and up `to`.
  */
-export function flowedLines(node: ResolvedNode, render: Props["render"]): Html {
+export function flowedLines(node: ResolvedNode, render: Props["render"], own = { runs: node.children, from: 0, to: Infinity }): Html {
   const { lines: measured, page } = node.flowed!;
+  const lines = measured.filter((line) => line.start >= own.from && line.start <= own.to);
   return (
     <>
-      {measured.map((line) => {
-        const runs = runsBetween(node.children, line.start, line.end, page);
+      {lines.map((line) => {
+        const runs = runsBetween(own.runs, line.start - own.from, line.end - own.from, page);
         return (
           <span style={{ display: "block", whiteSpace: "nowrap", wordSpacing: line.wordSpacing ? px(line.wordSpacing) : undefined, height: blank(runs) ? px(line.height) : undefined }}>
             {runs.map((child) => (typeof child === "string" ? child : render(child, [])))}
-            {line.hyphenated && !insideAtomic(node.children, line.end, page) ? "-" : ""}
+            {line.hyphenated && !insideAtomic(own.runs, line.end - own.from, page) ? "-" : ""}
           </span>
         );
       })}

@@ -169,7 +169,7 @@ Content that doesn't fit its page goes on to the next, with the `PageHeader` and
 
 A Document whose pages fit is drawn once, as written. One that doesn't is drawn a second time, flowed.
 
-For print HTML with the same pages, draw it from the PDF's plan. Each paragraph is broken into lines where the PDF breaks it, so a browser's own line breaks can't leave a line past its page:
+For print HTML with the same pages, draw it from the PDF's plan. Each line of text is broken where the PDF breaks it, in whatever holds it and in the header and footer too, so a browser's own line breaks can't leave a line past its page:
 
 ```tsx
 const { pdf, plan } = await renderPdf(design, { fonts });

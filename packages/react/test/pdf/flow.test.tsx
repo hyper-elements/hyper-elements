@@ -4,7 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
+import { Button, Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
+import type { ReactElement } from "react";
 import type { PlannedPart } from "@hyper-elements/core";
 import { reactPdf, writeDocument } from "@hyper-elements/core/pdf";
 import { createPaginator, designPages, layoutDocument, paginate, renderPdf } from "../../src/pdf";
@@ -443,6 +444,104 @@ describe("a Document's content that doesn't fit its page", () => {
     const { html } = await render(design, { plan });
     const drawn = html.match(/<td id="wrapping"[^>]*>([\s\S]*?)<\/td>/)![1];
     expect(drawn.match(/white-space:nowrap/g)).toHaveLength(cell.lines!.length);
+  });
+
+  it("lists the lines of the text in every block that stays whole, so the print HTML draws each where the PDF does", async () => {
+    const prose = `${sentences(9, "a block that stays whole on its page")} {name} Its end.`;
+    const link = "https://example.test";
+    const image = { src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", width: 400, height: 300 };
+    const blocks: Record<string, ReactElement> = {
+      "a Text": <Text>{prose}</Text>,
+      "a Row with its columns at its middle": <Row style={{ alignItems: "center" }}><Column><Text>{prose}</Text></Column></Row>,
+      "a Row with its columns at its end": <Row style={{ alignItems: "end" }}><Column><Text>{prose}</Text></Column></Row>,
+      "a Row that wraps": <Row style={{ flexWrap: "wrap" }}><Column><Text>{prose}</Text></Column></Row>,
+      "a Row in a Row": <Row><Column><Row><Column><Text>{prose}</Text></Column></Row></Column></Row>,
+      "a List in a Row at its middle": <Row style={{ alignItems: "center" }}><Column style={{ padding: 12 }}><Heading>Title</Heading><List><ListItem>{prose}</ListItem></List></Column></Row>,
+      "a Link": <Link href={link}>{prose}</Link>,
+      "a Link in a Row": <Row style={{ alignItems: "center" }}><Link href={link}>{prose}</Link></Row>,
+      "a Button": <Button href={link} style={{ width: 300 }}>{prose}</Button>,
+      "a Layer's first child": <Layer><Text>{prose}</Text></Layer>,
+      "a Layer's child over it": <Layer style={{ height: 300 }}><Image src={image} alt="Under" /><Text>{prose}</Text></Layer>,
+      "a ListItem": <List><ListItem>{prose}</ListItem></List>,
+      "a ListItem with Lists in it": (
+        <List>
+          <ListItem>
+            {prose}
+            <List type="number"><ListItem>{prose}</ListItem><ListItem>Short</ListItem></List>
+            On page <PageNumber />:<LineBreak />{prose}
+            <List><ListItem>Last</ListItem></List>
+          </ListItem>
+        </List>
+      ),
+      "a TableCell": <Table><TableRow><TableCell>{prose}</TableCell></TableRow></Table>,
+    };
+    const around: Record<string, ReactElement> = {
+      "a PageHeader": <PageHeader><Text>{prose}</Text></PageHeader>,
+      "a PageFooter": <PageFooter><Row><Column><Text>{prose}</Text></Column></Row></PageFooter>,
+    };
+    for (const [name, block] of [...Object.entries(blocks), ...Object.entries(around)]) {
+      const design = (
+        <Document size="A5">
+          {block}
+          {name in around ? <Text>Content</Text> : null}
+        </Document>
+      );
+      const { pdf, plan, diagnostics } = await renderPdf(design);
+      expect(diagnostics, name).toEqual([]);
+      // The PDF's lines, less their markers (which a browser draws, not in its HTML's text).
+      const drawn = (await lines(pdf)).map((line) => line.words.replace(/^(•|\d\.)/, ""));
+      expect(drawn.length, name).toBeGreaterThan(3);
+      const { html } = await render(design, { plan });
+      const printed = [...html.matchAll(/<span style="display:block;white-space:nowrap[^"]*">([^<]*)<\/span>/g)].map((line) => line[1].replace(/\s+/g, ""));
+      expect(printed, name).toEqual(drawn);
+      // Nothing of it lost or added: the words it has as written.
+      const text = (page: string) => page.slice(page.indexOf("<body")).replace(/<[^>]*>/g, "").replace(/\s+/g, "");
+      expect(text(html), name).toBe(text((await render(design)).html));
+      // An Image under a Layer's text stays there.
+      expect(html.includes('alt="Under"'), name).toBe(name === "a Layer's child over it");
+    }
+  });
+
+  it("gives each page's header and footer its lines, with its page numbers, wherever the plan is made", async () => {
+    const design = (
+      <Document size="A5">
+        <PageHeader>
+          <Text>
+            Page <PageNumber /> of <PageNumber total />, {sentences(4, "a header that wraps")}
+          </Text>
+        </PageHeader>
+        <PageFooter>
+          <Link href="https://example.test">{sentences(4, "a footer that wraps")}</Link>
+        </PageFooter>
+        {Array.from({ length: 120 }, (_, i) => (
+          <Text key={i}>{sentences(5, `paragraph ${i + 1}`)}</Text>
+        ))}
+      </Document>
+    );
+    const { plan, pdf } = await renderPdf(design);
+    expect(plan.pages.length).toBeGreaterThan(10);
+    const pages = await words(pdf);
+    const header = (n: number) => `Page ${n} of ${plan.pages.length}, ${sentences(4, "a header that wraps")}`;
+    plan.pages.forEach((page, i) => {
+      const { lines } = page.header!.children![0];
+      expect(lines!.length, `page ${i + 1}`).toBeGreaterThan(1);
+      expect([lines![0].start, lines![lines!.length - 1].end], `page ${i + 1}`).toEqual([0, header(i + 1).length]);
+      expect(page.footer!.children![0].lines!.length, `page ${i + 1}`).toBeGreaterThan(1);
+      expect(pages[i].replace(/\s+/g, ""), `page ${i + 1}`).toContain(header(i + 1).replace(/\s+/g, ""));
+    });
+    expect((await paginate(design)).plan).toEqual(plan);
+    const paginator = await createPaginator();
+    expect(paginator.paginate(design).plan).toEqual(plan);
+    // Without measuring what's on its pages, or for one of them only.
+    expect(paginator.paginate(design, { diagnostics: false }).plan).toEqual(plan);
+    expect(paginator.paginate(design, { diagnostics: false, layout: { pages: [2] } }).plan).toEqual(plan);
+    // The print HTML draws them so on each sheet.
+    const sheets = (await render(design, { plan })).html.split('class="elements-page"').slice(1);
+    expect(sheets).toHaveLength(plan.pages.length);
+    sheets.forEach((sheet, i) => {
+      const [first] = plan.pages[i].header!.children![0].lines!;
+      expect(sheet, `sheet ${i + 1}`).toMatch(new RegExp(`<span style="display:block;white-space:nowrap[^"]*">${header(i + 1).slice(0, first.end)}</span>`));
+    });
   });
 
   it("doesn't send a table's footer row on alone where its bottom border doesn't fit: its last row goes on with it", async () => {

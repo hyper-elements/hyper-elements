@@ -95,7 +95,7 @@ Content that doesn't fit its page goes on to the next, with the Document's `Page
 
 A Document whose pages fit is drawn once, as written; one that doesn't is drawn a second time, flowed, a paragraph split between pages drawn line by line as it was laid out.
 
-The print HTML has the same pages when it's drawn from the PDF's plan, each paragraph broken into lines where the PDF breaks it (a browser's own line breaks could leave a line past its page):
+The print HTML has the same pages when it's drawn from the PDF's plan, each line of text broken where the PDF breaks it, in whatever holds it and in the header and footer too (a browser's own line breaks could leave a line past its page):
 
 ```tsx
 import { render } from "@hyper-elements/react";

@@ -4,9 +4,11 @@
  *
  * - A stack's copy holds its blocks on that page, its top edge (padding, border, corners) on its first part only and
  *   its bottom edge on its last, with no set height. A list's goes on numbering where its last part stopped.
- * - A block of text's copy carries the lines it shows (`lines`), which its writer draws line by line, as measured
- *   (Text.tsx). A line's text is cut from the block's by character, counted as its PDF counts them (src/pdf/runs.ts):
- *   a line break, an image in a line and each character of a merge tag or a page number as written.
+ * - A copy of a block of text, or of one with a text of its own (a TableCell, a Button, a Link, a ListItem), carries the
+ *   lines it shows (`flowed`), which its writer draws line by line, as measured (Text.tsx). A block whole on its page
+ *   that holds such blocks is a copy with theirs in their places, as are the page's header and footer. A line's text is
+ *   cut from the block's by character, counted as its PDF counts them (src/pdf/runs.ts): a line break, an image in a line
+ *   and each character of a merge tag or a page number as written.
  * - The id of a block cut between pages is on its first part only, and a Span's or a Link's cut between lines on the
  *   line it starts on (Document.tsx: a page's on its first sheet).
  * - A Row's column with nothing on a page (it has ended, or starts on the next) is a copy of it with its place across the
@@ -23,6 +25,9 @@ export interface FlowedPage {
   /** The page as written it goes on from (a Document.Page, or a run a PageBreak ends), by its index. */
   from: number;
   content: ResolvedNode[];
+  /** Its PageHeader and PageFooter, each on its PDF's lines; undefined where the plan has none of it. */
+  header?: ResolvedNode;
+  footer?: ResolvedNode;
 }
 
 const shown = (node: ResolvedNode) => !node.hidden?.desktop;
@@ -67,6 +72,10 @@ function sliced(style: Record<string, Json>, first: boolean, last: boolean): Rec
 /** A node and what it holds without their ids, which name what's drawn first: a table's header row on the pages it goes on to. */
 const unnamed = (node: ResolvedNode): ResolvedNode => ({ ...node, id: undefined, children: node.children.map((child) => (typeof child === "string" ? child : unnamed(child))) });
 
+/** A node's children, each of `copies` in its node's place, however deep (a ListItem's are in the Lists in it). */
+const placedIn = (children: ResolvedNode["children"], copies: ReadonlyMap<string, ResolvedNode>): ResolvedNode["children"] =>
+  children.map((child) => (typeof child === "string" ? child : (copies.get(child.path) ?? (child.children.length ? { ...child, children: placedIn(child.children, copies) } : child))));
+
 /** The node a part shows: as written, or a copy of it with the part's blocks or lines; `page`, the numbers it was measured with. */
 function copy(part: PlannedPart, nodes: ReadonlyMap<string, ResolvedNode>, page: { number: number; total: number }, numbered?: Plan["numbered"]): ResolvedNode | undefined {
   const node = nodes.get(part.path);
@@ -75,9 +84,11 @@ function copy(part: PlannedPart, nodes: ReadonlyMap<string, ResolvedNode>, page:
   if (part.empty) return { ...node, id: undefined, style: Object.fromEntries(Object.entries(node.style).filter(([key]) => PLACE.has(key))), children: [] };
   const base: ResolvedNode = { ...node, id: part.first ? node.id : undefined, style: sliced(node.style, part.first, part.last), ...(part.last || node.type === "Table" ? {} : { fills: true as const }) };
   // Its page numbers as it was measured with them: its own (Plan's `numbered`), else its page's.
-  if (part.lines) return { ...base, flowed: { lines: part.lines, page: numbered?.[part.path] ?? page } };
-  if (!part.children) return node;
+  if (part.lines) base.flowed = { lines: part.lines, page: numbered?.[part.path] ?? page };
+  if (!part.children) return part.lines ? base : node;
   const children = part.children.map((child) => copy(child, nodes, page, numbered)).filter((child): child is ResolvedNode => child !== undefined);
+  // All of it on this page: as written, each block its part lists in its place.
+  if (part.first && part.last) return { ...base, children: placedIn(node.children, new Map(children.map((child) => [child.path, child]))) };
   // A table's header rows again on the pages it goes on to, and its footer rows on the pages before its end: drawn
   // without their ids.
   if (node.type === "Table" && (!part.first || !part.last)) return { ...base, children: children.map((row) => ((row.props.header && !part.first) || (row.props.footer && !part.last) ? unnamed(row) : row)) };
@@ -94,14 +105,21 @@ export function flowedPages(root: ResolvedNode, plan: Plan): FlowedPage[] {
   const nodes = byPath(root);
   // The numbers each page as written was measured with: its own, of as many as were written.
   const total = documentPages(root).pages.length;
-  return plan.pages.map(({ from, parts }) => {
+  return plan.pages.map(({ from, parts, header, footer }, index) => {
     const numbers = plan.numbers === undefined ? { number: from + 1, total } : { number: plan.numbers, total: plan.numbers };
-    return { from, content: parts.map((part) => copy(part, nodes, numbers, plan.numbered)).filter((node): node is ResolvedNode => node !== undefined) };
+    // A header's and a footer's: those it's drawn with.
+    const drawn = { number: index + 1, total: plan.pages.length };
+    return {
+      from,
+      content: parts.map((part) => copy(part, nodes, numbers, plan.numbered)).filter((node): node is ResolvedNode => node !== undefined),
+      header: header && copy(header, nodes, drawn),
+      footer: footer && copy(footer, nodes, drawn),
+    };
   });
 }
 
 /** How many characters a run counts for, as the PDF counts them; `numbers`, the page numbers it was measured with. */
-function lengthOf(child: ResolvedNode | string, numbers: { number: number; total: number }): number {
+export function lengthOf(child: ResolvedNode | string, numbers: { number: number; total: number }): number {
   if (typeof child === "string") return child.length;
   if (!shown(child)) return 0;
   switch (child.type) {

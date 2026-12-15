@@ -30,14 +30,15 @@ export const Document: Component = ({ node: root, style, rtl, render, options })
   const box = pageBox(root.props);
   const { margin } = box;
   const written = documentPages(root);
-  const { header, footer } = written;
   // Its pages as written, or as its plan places its blocks (the same pages as its PDF).
-  const pages = options.plan ? flowedPages(root, options.plan).map(({ from, content }) => ({ page: written.pages[from]?.page, children: content })) : written.pages;
+  const pages: Array<{ page?: ResolvedNode; children: ResolvedNode[]; header?: ResolvedNode; footer?: ResolvedNode }> = options.plan
+    ? flowedPages(root, options.plan).map(({ from, content, header, footer }) => ({ page: written.pages[from]?.page, children: content, header, footer }))
+    : written.pages;
   // A Document.Page's id on the first sheet it's drawn on (it goes on to others, from a plan).
   const named = (index: number) => pages.findIndex(({ page }) => page === pages[index].page) === index;
   return (
     <main style={textDeclarations(root.text, undefined)}>
-      {pages.map(({ page, children }, index) =>
+      {pages.map(({ page, children, header = written.header, footer = written.footer }, index) =>
         numbering({ page: index + 1, total: pages.length }, () => {
           // A Document.Page's element is its box: in the block map, where the design has one. Its content goes in the room
           // between the header and the footer, which it never leaves: what doesn't fit is cut there, as in the PDF, not

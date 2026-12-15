@@ -749,20 +749,19 @@ function inOrder(frames: readonly PlacedFrame[], blocks: ReadonlyArray<Block | u
  */
 function placedOf(frames: readonly PlacedFrame[]): PlacedBlock[] {
   const texts = new Map<string, PlacedLine[]>();
-  // Each block's own texts' lines, as measured, and how many texts it has.
-  const owned = new Map<string, { lines: NonNullable<PlacedBlock["lines"]>; texts: number }>();
+  // Each block's own texts' lines, as measured.
+  const owned = new Map<string, NonNullable<PlacedBlock["textLines"]>>();
   for (const frame of frames) {
     if (frame.block.kind !== "text" || frame.path !== undefined || frame.block.of === undefined) continue;
     const { of } = frame.block;
     if (frame.boxes) texts.set(of, [...(texts.get(of) ?? []), ...frame.boxes]);
-    const own = owned.get(of) ?? { lines: [], texts: 0 };
-    owned.set(of, { lines: [...own.lines, ...(frame.lines ?? [])], texts: own.texts + 1 });
+    owned.set(of, [...(owned.get(of) ?? []), frame.lines ?? []]);
   }
   return frames.flatMap(({ path, x, y, width, height, lines, boxes }): PlacedBlock[] => {
     if (path === undefined) return [];
     const own = boxes ?? texts.get(path);
     const text = lines ? undefined : owned.get(path);
-    return [{ path, x, y, width, height, ...(lines ? { lines } : {}), ...(text?.texts === 1 && text.lines.length ? { textLines: text.lines } : {}), ...(own ? { boxes: own } : {}) }];
+    return [{ path, x, y, width, height, ...(lines ? { lines } : {}), ...(text ? { textLines: text } : {}), ...(own ? { boxes: own } : {}) }];
   });
 }
 

@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { ReactElement } from "react";
-import { Column, Document, Heading, LineBreak, Link, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render } from "@hyper-elements/react";
+import { Button, Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render } from "@hyper-elements/react";
 import { renderPdf, type PdfOptions } from "../../../src/pdf";
 
 let browser: Browser;
@@ -57,7 +57,47 @@ async function pdfPages(pdf: Uint8Array): Promise<string[]> {
   return pages;
 }
 
+/** Prose that Chromium breaks into a line more than the PDF does, at the room inside Letter's margins. */
+const wrapping = prose(40, 65)[21];
+const onePixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+/**
+ * That prose in each block that stays whole on its page, just above the footer: broken into a line more, its last line
+ * is cut there. And in a header and a footer, which take that line from the content's room.
+ */
+const whole: Record<string, ReactElement> = {
+  "a Row with its columns at its middle": <Row style={{ alignItems: "center" }}><Column><Text>{wrapping}</Text></Column></Row>,
+  "a Row with its columns at its end": <Row style={{ alignItems: "end" }}><Column><Text>{wrapping}</Text></Column></Row>,
+  "a Row that wraps": <Row style={{ flexWrap: "wrap" }}><Column><Text>{wrapping}</Text></Column></Row>,
+  "a Row in a Row": <Row><Column><Row><Column><Text>{wrapping}</Text></Column></Row></Column></Row>,
+  "a Link": <Link href="https://example.test">{wrapping}</Link>,
+  "a Button": <Button href="https://example.test" style={{ width: "100%" }}>{wrapping}</Button>,
+  "a Layer's first child": <Layer><Text>{wrapping}</Text></Layer>,
+  "a Layer's child over it": <Layer><Image src={{ src: onePixel, width: 720, height: 72 }} alt="" style={{ height: 72 }} /><Text>{wrapping}</Text></Layer>,
+  "a ListItem": <List style={{ indent: 0 }}><ListItem>{wrapping}</ListItem></List>,
+  "a PageHeader": <PageHeader><Text>{wrapping}</Text></PageHeader>,
+  "a PageFooter": <PageFooter><Text>{wrapping}</Text></PageFooter>,
+};
+
 const designs: Record<string, ReactElement> = {
+  ...Object.fromEntries(
+    Object.entries(whole).map(([name, block]) => [
+      `${name}, its lines above a page's footer, on Letter in one font file`,
+      <Document size="Letter" fonts={[liberationFace]} style={{ fontFamily: "Liberation" }}>
+        {name === "a PageFooter" ? null : (
+          <PageFooter>
+            <Text>
+              Page <PageNumber /> of <PageNumber total />
+            </Text>
+          </PageFooter>
+        )}
+        <Text>{Array.from({ length: 36 }, (_, i) => `Line ${i + 1}`).join("\n")}</Text>
+        {block}
+        <Text>LAST</Text>
+        <Text>NEXT</Text>
+      </Document>,
+    ])
+  ),
   "40 paragraphs of prose on Letter, in one font file": (
     <Document size="Letter" fonts={[liberationFace]} style={{ fontFamily: "Liberation" }}>
       {prose(40, 65).map((text, i) => (
@@ -75,7 +115,7 @@ const designs: Record<string, ReactElement> = {
       <Text>{Array.from({ length: 36 }, (_, i) => `Line ${i + 1} of the text above the table`).join("\n")}</Text>
       <Table>
         <TableRow>
-          <TableCell>{prose(40, 65)[21]}</TableCell>
+          <TableCell>{wrapping}</TableCell>
         </TableRow>
         <TableRow>
           <TableCell>NEXT ROW</TableCell>
@@ -141,10 +181,7 @@ const designs: Record<string, ReactElement> = {
 };
 
 /** What a design's PDF is drawn with: the font file its HTML loads. */
-const given: Record<string, PdfOptions> = {
-  "40 paragraphs of prose on Letter, in one font file": { fonts: [{ family: "Liberation", src: liberation }] },
-  "a table cell's lines above a page's footer, on Letter in one font file": { fonts: [{ family: "Liberation", src: liberation }] },
-};
+const given = (name: string): PdfOptions => (name.endsWith("in one font file") ? { fonts: [{ family: "Liberation", src: liberation }] } : {});
 
 /** The designs whose pages end in a block that goes on to the next (a paragraph, a Section, a Row). */
 const continuing = new Set(["a justified paragraph with bold runs", "a table with a header row, in a padded Section", "a Row of Columns taller than a page, centered"]);
@@ -152,9 +189,10 @@ const continuing = new Set(["a justified paragraph with bold runs", "a table wit
 describe("a Document's print HTML drawn from its plan", () => {
   for (const [name, design] of Object.entries(designs)) {
     it(`has its PDF's pages, each with the same words, nothing cut off: ${name}`, async () => {
-      const { pdf, plan, diagnostics } = await renderPdf(design, given[name]);
+      const { pdf, plan, diagnostics } = await renderPdf(design, given(name));
       expect(diagnostics).toEqual([]);
-      const expected = await pdfPages(pdf);
+      // Its words, less a list's markers, which a browser draws itself.
+      const expected = (await pdfPages(pdf)).map((page) => page.replace(/•/g, ""));
       expect(expected.length).toBeGreaterThan(1);
       const { html } = await render(design, { plan });
       const page = await browser.newPage();

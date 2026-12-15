@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, LAYOUT_VERSION, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
+import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, LAYOUT_VERSION, linedAround, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
 import type { FontFace, Plan } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -107,7 +107,7 @@ export async function paginate(element: ReactElement | Snapshot, options: PdfOpt
     ({ pages, plan } = flowed(planned, measuredFrom, laid, next.reserve, next.numbered));
     placed = await measure(pages);
   }
-  return { plan: hashed(plan, pages), diagnostics: said({ ...planned, pages }, placed) };
+  return { plan: hashed(lined(plan, pages, placed), pages), diagnostics: said({ ...planned, pages }, placed) };
 }
 
 export interface PaginatorOptions extends PdfOptions {
@@ -229,11 +229,12 @@ function paginateWith(layout: Layout, setup: Setup, element: ReactElement | Snap
   // Each page's room, where a header or footer has page numbers: its header and footer alone measured (they set it).
   const rooms = (): ReadonlyArray<PlacedPage | undefined> | undefined =>
     pages === document.written ? undefined : check ? placed : numberedAround(document.written) ? measure({ ...pages, pages: pages.pages.map((page) => ({ ...page, content: [] })) }) : undefined;
+  let around = rooms();
   // The pages as written that were measured: the Document's, or, planned again, with its page numbers the widest.
   let measuredFrom = document.written;
   let numbering: Numbering = {};
   for (let again = 0; again < 3 && pages !== document.written; again++) {
-    const next = renumbering(numbering, measuredFrom, pages, plan, laid, rooms());
+    const next = renumbering(numbering, measuredFrom, pages, plan, laid, around);
     if (!next) break;
     numbering = next;
     const rewritten = writeDocument(document.root, document.context, next.reserve, next.numbered);
@@ -243,8 +244,11 @@ function paginateWith(layout: Layout, setup: Setup, element: ReactElement | Snap
     measuredFrom = rewritten;
     ({ pages, plan } = flowed(document, rewritten, laid, next.reserve, next.numbered));
     placed = measured();
+    around = rooms();
   }
-  plan = hashed(plan, pages, fonts);
+  // Each page's header and footer on its lines: with its page numbers where they have any, else as on the page as written.
+  const asWritten = laid;
+  plan = hashed(lined(plan, pages, around ?? plan.pages.map(({ from }) => asWritten[from])), pages, fonts);
   const guesses = guessedOf(guessed);
   if (!check && !lines && !svg) return { plan, diagnostics: guesses };
   const diagnostics = [...(check ? said({ ...document, pages }, placed as PlacedPage[] | undefined) : []), ...guesses];
@@ -314,6 +318,9 @@ function measureSome(measure: (document: DrawnDocument) => PlacedPage[] | undefi
   which.forEach((i, k) => (out[i] = some[k]));
   return out;
 }
+
+/** A plan with each page's header and footer on their lines, from where they were laid out on it. */
+const lined = (plan: Plan, pages: DrawnDocument, placed: ReadonlyArray<PlacedPage | undefined> | undefined): Plan => (placed ? { ...plan, pages: linedAround(plan.pages, pages, placed) } : plan);
 
 /** A plan with each page's hash: what's drawn on it, in its font files (core's pageHash(), fontsKey()). */
 function hashed(plan: Plan, pages: DrawnDocument, fonts = fontsKey(pages.fonts)): Plan {
@@ -518,7 +525,7 @@ async function draw(element: ReactElement | Snapshot, options: PdfOptions) {
     ({ pages, plan } = flowed(planned, measuredFrom, laid, next.reserve, next.numbered));
     ({ pdf, placed } = await reactPdf(pages));
   }
-  return { root: planned.root, pages, placed, plan: hashed(plan, pages), pdf, diagnostics: said({ ...planned, pages }, placed) };
+  return { root: planned.root, pages, placed, plan: hashed(lined(plan, pages, placed), pages), pdf, diagnostics: said({ ...planned, pages }, placed) };
 }
 
 export interface TemplateAssets {
