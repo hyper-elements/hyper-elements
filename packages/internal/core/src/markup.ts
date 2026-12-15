@@ -5,7 +5,8 @@
  * its words as written.
  */
 
-const DROPPED = /<(style|script|head|title|template)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi;
+/** What no words are in. */
+export const DROPPED = /<(style|script|head|title|template)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi;
 /** Tags that end a line (a block, a cell's row, a line break). */
 const LINE = /<\s*(br|\/?(p|div|h[1-6]|li|ul|ol|tr|table|blockquote|section|article|header|footer|pre))\b[^>]*>/gi;
 /** The end of a table's cell: its words and the next cell's are apart. */

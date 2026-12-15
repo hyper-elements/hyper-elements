@@ -11,6 +11,7 @@ import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
 import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
 import { intoMarkup } from "./paint";
+import { textOf } from "./plain-text";
 import { builderTableNode, TABLE_FIELDS, tableValues } from "./table";
 import { withParagraphMargin } from "./text";
 import { builderBorder, builderFont, builderLink, cssLineHeight, cssPx, cssSides, encode, fieldLineHeight, type Values } from "./values";
@@ -261,10 +262,12 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       };
       return place.put(block("video", hiding), merge(values, hiddenOf("video", node)));
     }
-    case "Html":
+    case "Html": {
       place.sayLeftOut("html", node, path, ["props.html"]);
       if (place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_IN_DOCUMENTS}`);
-      return place.put(block("html", hiding), merge({ html: inText(withParagraphMargin(String(node.props?.html ?? ""), "margin-top:1em;margin-bottom:1em"), place.textAround(path)), containerPadding: cssSides(around), ...id }, hiddenOf("html", node)));
+      const html = inText(withParagraphMargin(String(node.props?.html ?? ""), "margin-top:1em;margin-bottom:1em"), place.textAround(path));
+      return place.put(block("html", hiding), merge({ html, containerPadding: cssSides(around), ...id }, { ...hiddenOf("html", node), ...(node.props?.text !== undefined ? { textOf: textOf(html) } : {}) }));
+    }
     case "PageBreak":
       return place.put(block("page_break"));
     case "Table": {

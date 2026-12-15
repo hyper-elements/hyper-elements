@@ -322,6 +322,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "[A ferry with a red funnel on the waves, under a low sun, drawn in six kinds of shape]",
+           "textOf": "cd4b321a",
            "_override": {
             "mobile": {
              "containerPadding": "16px 32px 28px"

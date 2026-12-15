@@ -909,6 +909,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "When\n\nThursday 20 November, 6 to 9pm\n\nWhere\n\nThe Saltworks, 2 Quay Lane\nHarwich CO12 3HH\n\nGetting here\n\nSix minutes’ walk from Harwich Town station. The last train to London is at 22:04.\n\nAccess\n\nStep-free throughout, with an accessible toilet on the ground floor.",
+           "textOf": "978768ae",
            "_override": {
             "mobile": {
              "containerPadding": "24px 48px 0px"
@@ -1214,7 +1216,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "22 Nov\n2pm\n\nInes in conversation with Dafydd Rees, who has kept the Harwich tide gauge for thirty years.\n\n7 Dec\n10am\n\nA drawing walk along the estuary at low tide. Bring boots; we’ll bring the paper.\n\n15 Jan\n6pm\n\nA late opening, and the last chance to see the drawings together.",
+           "textOf": "2ea9c382"
           }
          }
         ],

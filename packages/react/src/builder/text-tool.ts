@@ -8,6 +8,7 @@ import { Heading as HeadingDefinition, type Json, type Node } from "@hyper-eleme
 import { color, fontWeight, font, hidden as hiddenOn, keptTag, linkStyleOf, sides, some, styled, type Sides, type Values } from "./read-values";
 import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
+import { htmlProps } from "./plain-text";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
 import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 import { buttonLink } from "./button-link";
@@ -71,7 +72,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   if (left.length && !byBlock) {
     context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
     sayMarkupLoses();
-    return [placed(make("Html", { id, props: { html: markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level) } }), containerPadding, undefined, phonePadding, visibility)];
+    return [placed(make("Html", { id, props: htmlProps(markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level), context.document) }), containerPadding, undefined, phonePadding, visibility)];
   }
   // A list's indent and gap, which the builder's rich text doesn't hold, over what its markup is drawn with.
   const listSpace = defined({ indent: hidden.style.indent, gap: hidden.style.gap });
@@ -96,7 +97,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup");
       // Its margins, where they're read, are the space around it: none of its own in its markup.
       const own = unread.some((what) => what.endsWith("margins")) ? part.block!.html : withoutOwnMargin(part.block!.html);
-      return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(own, "margin:0")), values, level) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
+      return { node: make("Html", { props: htmlProps(markup(context.safe(withParagraphMargin(own, "margin:0")), values, level), context.document) }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
     }
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a
     // Text in its styles.

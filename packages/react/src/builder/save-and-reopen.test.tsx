@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import type { ReactElement } from "react";
-import { Button, Column, Document, Email, Grid, Heading, Link, List, ListItem, Page, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Column, defineElement, Document, Email, Grid, Heading, Html, Image, Layer, Link, List, ListItem, MergeTag, Page, prop, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
 import { fromDesign, toDesign } from "./index";
 
 type Tool = { type: string; values: Record<string, any> };
@@ -194,6 +194,137 @@ const drawn = (html: string, ...of: Array<"dir" | "text-align" | "font-size" | "
   }
   return shown;
 };
+
+describe("the plain text of what's an HTML block in the builder", () => {
+  const url = "https://x.test/u?a=1&b=2";
+  const unsubscribe = <Link href={url}>Unsubscribe</Link>;
+  const offer = (props: object) => (
+    <Table>
+      <TableRow>
+        <TableCell><Text {...props}>Offer</Text></TableCell>
+        <TableCell>Bye {unsubscribe}</TableCell>
+      </TableRow>
+    </Table>
+  );
+  const picture = { src: "https://x.test/a.png", width: 100, height: 50 };
+  const Card = defineElement({
+    type: "acme.Card",
+    label: "Card",
+    props: { href: prop.link({ label: "Link", required: true }) },
+    render: ({ href }) => (
+      <Column style={{ padding: 12 }}>
+        <Text>In a card</Text>
+        <Link href={href}><Image src={picture} alt="A card" /></Link>
+      </Column>
+    ),
+  });
+  const cases: Array<[string, ReactElement, string]> = [
+    ["a table with an id in a cell", offer({ id: "offer" }), "Offer | Bye Unsubscribe (https://x.test/u?a=1&b=2)"],
+    ["a table with phone styles in a cell", offer({ style: { mobile: { fontSize: 30 } } }), "Offer | Bye Unsubscribe (https://x.test/u?a=1&b=2)"],
+    ["a table with an image in a cell", <Table><TableRow><TableCell><Image src={picture} alt="A picture" /></TableCell><TableCell>{unsubscribe}</TableCell></TableRow></Table>, "[A picture] | Unsubscribe (https://x.test/u?a=1&b=2)"],
+    ["an image in text", <Text>Look <Image src={picture} alt="A picture" style={{ width: 20 }} /> and {unsubscribe}</Text>, "Unsubscribe (https://x.test/u?a=1&b=2)"],
+    ["words hidden on phones", <Text>Hello <Span hidden={{ mobile: true }}>there</Span> {unsubscribe}</Text>, "Unsubscribe (https://x.test/u?a=1&b=2)"],
+    ["a Link around an image and words", <Link href={url}><Image src={picture} alt="A picture" /> Words</Link>, " Words (https://x.test/u?a=1&b=2)"],
+    ["a Layer", <Layer style={{ width: 300, height: 120 }}><Image src={picture} alt="Behind" /><Column style={{ padding: 8 }}><Text>Over it {unsubscribe}</Text></Column></Layer>, "Unsubscribe (https://x.test/u?a=1&b=2)"],
+    ["a custom element", <Card href={url} />, "[A card] (https://x.test/u?a=1&b=2)"],
+    ["a merge tag and a link whose words are its URL", <Text>Hello <MergeTag name="first_name" />, <Link href="https://x.test">https://x.test</Link> <Span hidden={{ desktop: true }}>{unsubscribe}</Span></Text>, "Unsubscribe (https://x.test/u?a=1&b=2)"],
+    ["a list in a table, with its own indent", <Table><TableRow><TableCell><List style={{ indent: 30 }}><ListItem>One</ListItem><ListItem>{unsubscribe}</ListItem></List></TableCell></TableRow></Table>, "Unsubscribe (https://x.test/u?a=1&b=2)"],
+  ];
+  const links = (html: string) => [...new JSDOM(html).window.document.querySelectorAll("a[href]")].map((link) => [link.getAttribute("href"), link.textContent!.trim()]);
+
+  for (const [name, Root] of [["an Email", Email], ["a Page", Page]] as const) {
+    it.each(cases)(`%s's is as it was in ${name}, opened again and again`, async (_, block, says) => {
+      const design = <Root><Text>Before</Text>{block}<Text>After</Text></Root>;
+      const out = await savedAndReopened(design);
+      expect(out.tools.map((tool) => tool.type)).toContain("html");
+      expect(out.before.text).toContain(says);
+      let [saved, opened, after] = [out.saved.design as unknown, out.opened, out.after];
+      for (let trip = 0; trip < 3; trip++) {
+        expect(after.text).toBe(out.before.text);
+        expect([words(after.html), links(after.html)]).toEqual([words(out.before.html), links(out.before.html)]);
+        expect(opened.report).toEqual([]);
+        // As a database keeps it.
+        saved = JSON.parse(JSON.stringify(toDesign(opened.element).design));
+        opened = fromDesign(saved as never, Root === Page ? { displayMode: "web" } : {});
+        after = await render(opened.element as ReactElement);
+      }
+    });
+  }
+
+  /** The table's design, its HTML block edited in the builder. */
+  const edited = (edit: (html: string) => string) => {
+    const design = structuredClone(toDesign(<Email>{offer({ id: "offer" })}</Email>).design);
+    const [tool] = contents(design);
+    tool.values.html = edit(tool.values.html);
+    return fromDesign(design);
+  };
+
+  it("is the new HTML's words and links where it's edited in the builder, never the old ones, and that's said", async () => {
+    const back = edited((html) => html.replaceAll("https://x.test/u", "https://x.test/new").replace("Offer", "New offer"));
+    expect(back.report).toEqual(["rows[0].columns[0].contents[0]: its HTML was edited in the builder, and its plain text was the old HTML's: it's the new one's words and links"]);
+    const { html, text } = await render(back.element as ReactElement);
+    for (const written of [html.replaceAll("&amp;", "&"), text]) {
+      expect(written).toContain("https://x.test/new?a=1&b=2");
+      expect(written).not.toContain("https://x.test/u");
+    }
+    expect(text).toContain("New offer");
+    expect(text).toContain("Unsubscribe (https://x.test/new?a=1&b=2)");
+    // Saved and opened again, it's that HTML's.
+    const again = fromDesign(toDesign(back.element).design);
+    expect(again.report).toEqual([]);
+    expect((await render(again.element as ReactElement)).text).toBe(text);
+  });
+
+  it("is nothing where all its words are taken out", async () => {
+    const back = edited(() => '<img src="https://x.test/a.png">');
+    expect((await render(back.element as ReactElement)).text.trim()).toBe("");
+  });
+
+  it("given by its author, is kept as given, and not over other HTML", async () => {
+    const design = <Email><Html html={'<a href="https://x.test/u">Unsubscribe</a>'} text="Unsubscribe here: https://x.test/u" /></Email>;
+    const out = await savedAndReopened(design);
+    expect([out.saved.report, out.opened.report, out.after]).toEqual([[], [], out.before]);
+    const other = structuredClone(out.saved.design);
+    contents(other)[0].values.html = '<a href="https://x.test/new">Unsubscribe</a>';
+    const back = fromDesign(other);
+    expect(back.report).toEqual([expect.stringContaining("its HTML was edited in the builder")]);
+    expect((await render(back.element as ReactElement)).text.trim()).toBe("Unsubscribe (https://x.test/new)");
+    // A design saved before toDesign() wrote which HTML it's of has it as it is.
+    const old = structuredClone(out.saved.design);
+    delete contents(old)[0].values.textOf;
+    expect((await render(fromDesign(old).element as ReactElement)).text).toBe(out.before.text);
+  });
+
+  it("isn't written where its markup's words are all of it, nor in a Document, whose PDF draws the block's words", () => {
+    const layer = (children: ReactElement) => <Layer style={{ width: 300, height: 120 }}><Image src={picture} alt="" />{children}</Layer>;
+    expect(contents(toDesign(<Email>{layer(<Text>Words</Text>)}</Email>).design)[0].values).not.toHaveProperty("text");
+    expect(contents(toDesign(<Email>{layer(<Text>{unsubscribe}</Text>)}</Email>).design)[0].values).toMatchObject({ text: `Unsubscribe (${url})`, textOf: expect.stringMatching(/^[0-9a-f]{8}$/) });
+    expect(contents(toDesign(<Document>{layer(<Text>{unsubscribe}</Text>)}</Document>).design)[0].values).not.toHaveProperty("text");
+  });
+
+  it("of the builder's text kept as markup on opening has its links' URLs and its images' alternate text too", async () => {
+    const paragraph = (text: string) => {
+      const design = structuredClone(toDesign(<Email><Text>Words</Text></Email>).design);
+      const [tool] = contents(design);
+      Object.assign(tool.values, { text, textJson: undefined });
+      return fromDesign(design);
+    };
+    const markup = (inner: string) => `<p>Words</p><blockquote>${inner}</blockquote>`;
+    for (const [inner, says] of [
+      ['Bye <a href="https://x.test/u?a=1&amp;b=2">Unsubscribe</a>', `Bye Unsubscribe (${url})`],
+      ["<a href='https://x.test'><b>https://x.test</b></a> <a href=\"https://x.test/empty\"></a>end", "https://x.test end"],
+      ['<a href="https://x.test/u"><img src="https://x.test/a.png" alt="A &amp; B"></a>', "[A & B] (https://x.test/u)"],
+    ]) {
+      const back = paragraph(markup(inner));
+      expect(back.code).toContain("<Html");
+      const { text } = await render(back.element as ReactElement);
+      expect(text.replace(/\s+/g, " ")).toContain(says);
+      expect(text).not.toContain("x.test/empty");
+      const again = fromDesign(toDesign(back.element).design);
+      expect((await render(again.element as ReactElement)).text).toBe(text);
+    }
+  });
+});
 
 describe("a list's direction", () => {
   const item = (text: string, props: object = {}) => <ListItem {...props}>{text}</ListItem>;

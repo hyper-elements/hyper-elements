@@ -17,5 +17,6 @@ export * from "./resolve";
 export * from "./registry";
 export * from "./expand";
 export * from "./markup";
+export { fnv1a } from "./writers/shared/classes";
 export * from "./writers";
 export * from "./theme";

@@ -12,6 +12,7 @@ import { readTable } from "./read-table";
 import { color, ESCAPED, escapedTags, fontWeight, font, hidden as hiddenOn, keptTag, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
+import { htmlProps, textOf } from "./plain-text";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
 import { LONG_TAG, TAG_START } from "./text-json";
@@ -233,9 +234,18 @@ function withoutDefaultLine(html: string): string {
   return depth === 0 ? inner : html;
 }
 
-function html(values: Values, context: Context): Node[] {
+function html({ textOf: kept, ...values }: Values, context: Context): Node[] {
   const hidden = readHidden("html", "Html", values, context.say);
-  const node = make("Html", { id: context.id(values), props: { html: context.safe(withParagraphMargin(typeof values.html === "string" ? withoutDefaultLine(values.html) : "", "margin:0")), ...hidden.props } });
+  const given = typeof values.html === "string" ? values.html : "";
+  const markup = context.safe(withParagraphMargin(withoutDefaultLine(given), "margin:0"));
+  let props: Record<string, Json> = { html: markup, ...hidden.props };
+  // Its plain text is of the HTML it was saved with: HTML edited since has its own.
+  if (kept === textOf(given)) props.text = String(values.text ?? "");
+  else if (kept !== undefined) {
+    props = htmlProps(markup, context.document);
+    context.say("its HTML was edited in the builder, and its plain text was the old HTML's: it's the new one's words and links", "builder/written-otherwise");
+  }
+  const node = make("Html", { id: context.id(values), props });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 

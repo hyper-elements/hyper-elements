@@ -498,7 +498,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
-           "text": "Markup, written as it is."
+           "text": "Markup, written as it is.",
+           "textOf": "bc536ef8"
           }
          },
          {
