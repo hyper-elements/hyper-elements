@@ -1445,6 +1445,15 @@ describe("registerTools", () => {
       // An object with something in it, in another shape than the builder's: an image's URL as `src`, a link's as `url`.
       ["photo", { src: "https://example.com/a.png" }],
       ["href", { name: "web", values: { url: "https://example.com/new" } }],
+      // Where it goes, held where a link's URL isn't read from: beside an empty one, or in a list or a text in place of
+      // its values.
+      ["href", { name: "web", url: "", values: { href: "https://example.org/new" } }],
+      ["href", { url: "", attrs: { href: "https://example.org/new" } }],
+      ["href", { name: "web", href: "https://example.org/new", values: { href: "" } }],
+      ["href", { name: "web", values: ["https://example.org/new"] }],
+      ["href", { name: "web", values: "https://example.org/new", attrs: {} }],
+      ["href", { name: "web", values: { href: "" }, attrs: "https://example.org/new" }],
+      ["photo", { url: "", src: "https://example.org/new.png" }],
     ] as const) {
       const values = { [key]: saved };
       expect(tool.validator({ values }), key).toEqual([expect.objectContaining({ description: expect.stringContaining(`its ${key} ${JSON.stringify(saved)} isn't one it takes (it isn't a`) })]);
@@ -1464,6 +1473,11 @@ describe("registerTools", () => {
       { font: { label: "", value: "" } },
       { href: { name: "web", values: { href: "", target: "_blank" } } },
       { href: { name: "web", values: { href: "", target: "_blank" }, attrs: { target: "_blank" } } },
+      // As the builder saves one, with its type's template of a URL; and as it gives one to what it exports.
+      { href: { name: "web", values: { href: "", target: "_blank" }, attrs: { href: "{{href}}", target: "{{target}}" } } },
+      { href: { name: "web", url: "", values: { href: "", target: "_blank" }, attrs: { href: "{{href}}", target: "{{target}}" } } },
+      { href: { url: "", target: "_blank" } },
+      { href: { name: "web", values: { href: null }, attrs: null } },
       { photo: "" },
     ]) {
       expect(tool.validator({ values }), JSON.stringify(values)).toEqual([]);

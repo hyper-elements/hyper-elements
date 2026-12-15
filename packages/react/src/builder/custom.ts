@@ -207,15 +207,28 @@ export interface Refused {
 /** Whether a part of a value the builder keeps holds nothing: none, or an empty text. */
 const blank = (value: unknown): boolean => value === undefined || value === null || value === "";
 
-/** Whether an object holds something besides a target: a part of a link that isn't where it opens. */
-const holdsMore = (part: unknown): boolean => Object.entries(obj(part)).some(([key, value]) => key !== "target" && !blank(value));
+/**
+ * Whether a part of a link (its `values`, or its `attrs`) holds nothing but where it opens: none, or an object whose
+ * every other value is empty, or is the placeholder (`{{href}}`, an anchor's `#{{href}}`) of one of its `values` that is.
+ * A list or a text in its place may hold where the link goes, so it isn't nothing.
+ */
+function nowhere(part: unknown, values: Values): boolean {
+  if (blank(part)) return true;
+  if (typeof part !== "object" || Array.isArray(part)) return false;
+  const unfilled = (value: unknown) => {
+    const name = typeof value === "string" ? /^#?\{\{(\w+)\}\}$/.exec(value)?.[1] : undefined;
+    return name !== undefined && (name === "href" || Object.hasOwn(values, name)) && blank(values[name]);
+  };
+  return Object.entries(part as Values).every(([key, value]) => key === "target" || blank(value) || unfilled(value));
+}
 
 /**
  * Whether a field's value is what the builder keeps for one its user emptied: nothing for its prop. That's its editor's
  * own shape with nothing in it (a link's `{ name, values: { href: "" } }`, an image's `{ url: "" }`, a font's
  * `{ value: "" }`), or an empty text. A value of another shape (a number for an image, a link's href that's `false`, an
- * image's `{ src }`, a link's `{ values: { url } }`) isn't: it's refused, and said, not read as the prop not given.
- * What the builder keeps beside a value (an image's size, a link's target) doesn't make it another shape.
+ * image's `{ src }`, a link's `{ values: { url } }`, an empty URL beside one in another place) isn't: it's refused, and
+ * said, not read as the prop not given. What the builder keeps beside a value (an image's size, a link's target)
+ * doesn't make it another shape.
  */
 function emptied(spec: Spec, kept: unknown): boolean {
   if (kept === "") return true;
@@ -224,12 +237,12 @@ function emptied(spec: Spec, kept: unknown): boolean {
   switch (spec.kind.editor) {
     case "link":
       // The builder's link holds what it links to in its values (a web link's href, an email link's address) or its
-      // attributes: emptied, nothing's there but where it opens.
-      return webLink(kept) === null && ("url" in held ? blank(held.url) : !holdsMore(held.values) && !holdsMore(held.attrs));
+      // attributes, or (as it's given to an export) in its `url`: emptied, none of them has it.
+      return webLink(kept) === null && blank(held.url) && blank(held.href) && nowhere(held.values, obj(held.values)) && nowhere(held.attrs, obj(held.values));
     case "image":
       // The builder's image editor keeps its URL in `url`, emptied too, beside what it knew of the image (its size, an
       // upload's name): one without it is emptied only where it holds nothing at all.
-      return Object.hasOwn(held, "url") ? blank(held.url) : Object.values(held).every(blank);
+      return Object.hasOwn(held, "url") ? blank(held.url) && blank(held.src) : Object.values(held).every(blank);
     case "fontFamily":
       return held.value === "";
     default:
