@@ -166,6 +166,9 @@ function valueOf(draft: Draft, path: string, where: string[], item = false): Val
       const saved = checkValue(draft.spec, draft.saved);
       return saved.ok ? { ok: true, value: draft.saved as Json } : { ok: false, message: at(saved.message), path, held: draft.saved };
     }
+    // A link emptied is a link to nothing, as one that's a prop of its own is: left out, its element would draw the one
+    // it has for none given. One its item needs is asked for, and so is an item that's a link itself.
+    if (draft.held === "" && draft.spec.kind.editor === "link" && !draft.spec.required && !item) return { ok: true, value: { href: "" } };
     const choices = choicesOf(draft.spec);
     const held = asked(draft.spec) ? (draft.held === "true" ? true : draft.held === "false" ? false : undefined) : choices ? (draft.held === "" ? undefined : choices[Number(draft.held)]) : draft.held;
     const checked = checkValue(draft.spec, held);

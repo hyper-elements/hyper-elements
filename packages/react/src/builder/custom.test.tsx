@@ -2807,6 +2807,70 @@ describe("a list's field", () => {
     expect(tool.renderer.exporters.email({ ...block, entries: kept[0] })).toContain("Shipping?");
   });
 
+  it("keeps a link its user emptied in an item, an object or a block a link to nothing, and leaves out one never given", () => {
+    vi.useFakeTimers();
+    const entry = () => ({ name: prop.text({ label: "Name" }), href: prop.link({ label: "Link" }), more: prop.link({ label: "More", default: "https://example.com/more" }), buy: prop.link({ label: "Buy", required: true }) });
+    const Links = defineElement({
+      type: "acme.Links",
+      label: "Links",
+      props: { rows: prop.list(prop.object(entry(), { label: "Row" }), { label: "Rows" }), lead: prop.object(entry(), { label: "Lead" }), parts: prop.blocks({ row: prop.object(entry(), { label: "Row" }) }, { label: "Parts" }), urls: prop.list(prop.link({ label: "URL" }), { label: "URLs" }) },
+      render: (p) => <Column>{[...(p.rows ?? []), ...(p.parts ?? []), ...(p.lead ? [p.lead] : [])].map((row, index) => <Button key={index} href={row.href ?? "https://example.com/fallback"}>{row.name ?? "Visit"}</Button>)}</Column>,
+    });
+    const { builder, editors, tools } = fakeBuilder();
+    registerTools(builder, [Links]);
+    const open = (key: string, value: unknown) => {
+      const widget = editors.find((editor) => editor.name === `elements_list__acme_links__${key}`)!.Widget;
+      const kept: unknown[] = [];
+      const node = document.createElement("div");
+      document.body.append(node);
+      const update = (next: unknown) => void kept.push(next);
+      node.innerHTML = widget.render(value, update);
+      widget.mount(node, value, update);
+      const part = (name: string) => [...node.querySelectorAll<HTMLInputElement>("input[data-path]")].find((input) => input.getAttribute("data-path")!.endsWith(name))!;
+      return { kept, part, error: () => node.querySelector("[data-elements-field-error]")!.textContent };
+    };
+    const saved = { name: "Mug", href: { href: "https://example.com/mug", target: "_blank" }, more: "https://example.com/mug/more", buy: "https://example.com/buy" };
+    for (const [key, value, as] of [
+      ["rows", [saved], (row: unknown) => [row]],
+      ["lead", saved, (row: unknown) => row],
+      ["parts", [{ type: "row", ...saved }], (row: object) => [{ type: "row", ...row }]],
+    ] as const) {
+      const { kept, part, error } = open(key, value);
+      type(part("/href"), "");
+      vi.advanceTimersByTime(1);
+      expect(last(kept), key).toEqual(as({ ...saved, href: { href: "" } }));
+      // One with a default is a link to nothing too, not its default again.
+      type(part("/more"), "");
+      vi.advanceTimersByTime(1);
+      expect(last(kept), key).toEqual(as({ ...saved, href: { href: "" }, more: { href: "" } }));
+      expect(part("/more").value).toBe("");
+      const html = tools[0].renderer.exporters.email({ [key]: last(kept) });
+      expect(html, key).toContain('href=""');
+      expect(html, key).not.toContain("https://example.com/fallback");
+      // One its item needs is still asked for.
+      type(part("/buy"), "");
+      vi.advanceTimersByTime(1);
+      expect(kept, key).toHaveLength(2);
+      expect(error(), key).toMatch(/Buy: is needed$/);
+      document.body.innerHTML = "";
+    }
+    // Never given, or typed and blank again before it's kept: left out, as it was, so its element falls back.
+    const none = open("rows", [{ name: "Mug", buy: "https://example.com/buy" }]);
+    type(none.part("/href"), "https://example.com/new");
+    type(none.part("/href"), "");
+    type(none.part("/name"), "Cup");
+    vi.advanceTimersByTime(1);
+    expect(none.kept).toEqual([[{ name: "Cup", more: "https://example.com/more", buy: "https://example.com/buy" }]]);
+    expect(tools[0].renderer.exporters.email({ rows: none.kept[0] })).toContain("https://example.com/fallback");
+    document.body.innerHTML = "";
+    // An item that's a link itself is something: emptied, it's asked for, to be filled in or removed.
+    const urls = open("urls", ["https://example.com/a"]);
+    type(urls.part(""), "");
+    vi.advanceTimersByTime(1);
+    expect(urls.kept).toEqual([]);
+    expect(urls.error()).toBe("URLs: item 1: is needed");
+  });
+
   it("picks a part's choice by the value it is, of two with one text: 1 is 1, and \"1\" is \"1\"", () => {
     const Sizes = defineElement({ type: "acme.Sizes", label: "Sizes", props: { rows: prop.list(prop.object({ size: prop.choice([1, "1"], { label: "Size", required: true }) }, { label: "Row" }), { label: "Rows" }) }, render: () => <Text>Sizes</Text> });
     const { builder, editors } = fakeBuilder();
