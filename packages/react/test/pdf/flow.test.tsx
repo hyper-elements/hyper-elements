@@ -576,6 +576,49 @@ describe("a Document's content that doesn't fit its page", () => {
     }
   });
 
+  it("keeps a table's footer rows together, under a row of it, so no page has its header and footer rows only", async () => {
+    const table = (products: number, footers: number, more: { tall?: number } = {}) => (
+      <Table style={{ border: { bottom: "4px solid #000000" } }}>
+        <TableRow header>
+          <TableCell>Name</TableCell>
+        </TableRow>
+        {Array.from({ length: products }, (_, i) => (
+          <TableRow key={i}>
+            <TableCell>{Array.from({ length: i === 0 ? (more.tall ?? 1) : 1 }, () => `Product ${i + 1}`).join("\n")}</TableCell>
+          </TableRow>
+        ))}
+        {Array.from({ length: footers }, (_, i) => (
+          <TableRow key={`footer${i}`} footer>
+            <TableCell>{`Total ${i + 1}`}</TableCell>
+          </TableRow>
+        ))}
+      </Table>
+    );
+    const above = (count: number) => <Text>{Array.from({ length: count }, (_, i) => `Line ${i + 1}`).join("\n")}</Text>;
+    const named = (what: string, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `${what} ${from + i}`).join(" ");
+    const cases: Array<[string, ReactElement, string[]]> = [
+      ["26 products and two footer rows", table(26, 2), [`Name ${named("Product", 1, 25)} Total 1 Total 2`, "Name Product 26 Total 1 Total 2"]],
+      ["25 products and three footer rows", table(25, 3), [`Name ${named("Product", 1, 24)} Total 1 Total 2 Total 3`, "Name Product 25 Total 1 Total 2 Total 3"]],
+      ["one product under 26 lines", <>{above(26)}{table(1, 1)}</>, [named("Line", 1, 26), "Name Product 1 Total 1"]],
+      ["one product and two footer rows under 25 lines", <>{above(25)}{table(1, 2)}</>, [named("Line", 1, 25), "Name Product 1 Total 1 Total 2"]],
+      // Both fit under the lines: they stay there.
+      ["one product under 25 lines", <>{above(25)}{table(1, 1)}</>, [`${named("Line", 1, 25)} Name Product 1 Total 1`]],
+      // A row too tall for the footer rows to go under it: it stays, and they go on together, with the rows after it…
+      ["a tall product in a padded Section", <Section style={{ padding: { top: 54 } }}>{table(3, 2, { tall: 24 })}</Section>, [`Name${" Product 1".repeat(24)}`, "Name Product 2 Product 3 Total 1 Total 2"]],
+      // …or, with none after it, on their own under the header row: there's no other row to go with them.
+      ["a product as tall as a page", table(1, 2, { tall: 27 }), [`Name${" Product 1".repeat(27)}`, "Name Total 1 Total 2"]],
+    ];
+    for (const [name, content, expected] of cases) {
+      const design = <Document size="A5">{content}</Document>;
+      const { pdf, plan, diagnostics } = await renderPdf(design);
+      expect(diagnostics, name).toEqual([]);
+      expect(await words(pdf), name).toEqual(expected);
+      // The print HTML's sheets hold the same.
+      const sheets = (await render(design, { plan })).body.match(/<section [\s\S]*?<\/section>/g)!;
+      expect(sheets.map((sheet) => sheet.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()), name).toEqual(expected);
+    }
+  });
+
   it("draws a table's header row again on each page of the print HTML, its ids on the first page only", async () => {
     const design = (
       <Document>
