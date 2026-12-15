@@ -96,7 +96,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     if (!arrange) return walk(given, path, self, depth, under, environment, undefined, own);
     // Its own children keep their places in the template, wherever it puts them.
     const origins = new Map<Node, string>();
-    given.children?.forEach((child, index) => isNode(child) && origins.set(child, `${path}.children[${givenIndex(child, index)}]`));
+    given.children?.forEach((child, index, children) => isNode(child) && origins.set(child, `${path}.children[${givenIndex(children, index)}]`));
     return walk(arrange(given, { responsive: !!(under ?? rootDefinition)?.responsive }), path, self, depth, under, environment, origins, own);
   };
 
@@ -104,9 +104,9 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
   const walk = (node: Node, path: string, self: string, depth: number, under: ComponentDefinition | undefined, environment: ThemeEnvironment | undefined, origins?: Map<Node, string>, own?: Record<string, string>): Node => {
     const definition = registry.get(node.type)!;
     const inside = rootInside(definition, under, node !== document.root);
-    const children = node.children?.map((child, index) => {
+    const children = node.children?.map((child, index, given) => {
       if (!isNode(child)) return child;
-      const at = origins ? (origins.get(child) ?? self) : `${path}.children[${givenIndex(child, index)}]`;
+      const at = origins ? (origins.get(child) ?? self) : `${path}.children[${givenIndex(given, index)}]`;
       const childDefinition = registry.get(child.type);
       if (childDefinition && isCustom(childDefinition)) return expandOne(child, childDefinition, definition, at, depth, inside, at, environment) ?? null;
       if (origins && !origins.has(child)) return walk(child, self, self, depth, inside, environment, origins);

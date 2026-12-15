@@ -622,14 +622,14 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
   const out: Child[] = [];
   input.forEach((child, index) => {
     // Counted as given: a child read again (a document read already) keeps the index it was first given at.
-    const given = givenIndex(child, index);
+    const given = givenIndex(input, index);
     const at = `${path}[${given}]`;
     if (typeof child === "string") {
       if (!child) return;
       if (definition.children.text) {
         const last = out[out.length - 1];
         if (typeof last === "string") out[out.length - 1] = last + child;
-        else out.push(child);
+        else setGivenIndex(out, out.push(child) - 1, given);
       } else if (child.trim()) {
         d.error("children/text-not-allowed", `Text can't go straight in a ${definition.type}: put it in a Text or Heading`, at, id);
       }
@@ -641,8 +641,7 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
     if (definition.type === "Document" && (node.type === "PageHeader" || node.type === "PageFooter") && out.some((other) => typeof other !== "string" && other.type === node.type)) {
       d.error("children/one-only", `A Document has one ${node.type}, drawn on every page: this is a second (put what both hold in one)`, at, node.id);
     }
-    out.push(node);
-    setGivenIndex(node, given, out.length - 1);
+    setGivenIndex(out, out.push(node) - 1, given);
   });
   return out;
 }

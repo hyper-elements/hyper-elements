@@ -1,23 +1,41 @@
 /**
- * Where each node was among its parent's children as given, where reading moved it: text joined, blanks and what
+ * Where each child was among its parent's children as given, where reading moved it: text joined, blanks and what
  * couldn't be read dropped. Diagnostics count children as given, so a path names the child the author wrote, in every
  * stage, and leaving an element out (a render that leaves out what has errors) moves no other element's path.
+ *
+ * Every copy of core in a process shares one map, as each built entry has its own copy: a design the main entry captured
+ * counts the same in `@hyper-elements/react/inspect` and `/template`.
  */
-const GIVEN = new WeakMap<object, number>();
+type Given = WeakMap<object, number | Map<number, number>>;
+const KEY = Symbol.for("hyper-elements.given-indexes");
+/** An element's index by its node, which keeps it in any list; a text's, which has no identity, by the list it's in and its place there. */
+const GIVEN: Given = ((globalThis as Record<symbol, unknown>)[KEY] ??= new WeakMap()) as Given;
 
-/** A child's index as given: where it was before a read moved it, or `at`, where it is. */
-export function givenIndex(child: unknown, at: number): number {
-  return typeof child === "object" && child !== null ? (GIVEN.get(child) ?? at) : at;
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+
+/** The index as given of the child now at `at`: where it was before a read moved it, or `at`. */
+export function givenIndex(children: readonly unknown[], at: number): number {
+  const child = children[at];
+  const given = isObject(child) ? GIVEN.get(child) : (GIVEN.get(children) as Map<number, number> | undefined)?.get(at);
+  return typeof given === "number" ? given : at;
 }
 
-/** A node read from a child given at `given`, now at `at`. */
-export function setGivenIndex(node: object, given: number, at: number): void {
-  if (given !== at) GIVEN.set(node, given);
-  else GIVEN.delete(node);
+/** Says the child now at `at` was given at `given`. */
+export function setGivenIndex(children: readonly unknown[], at: number, given: number): void {
+  const child = children[at];
+  if (isObject(child)) {
+    if (given !== at) GIVEN.set(child, given);
+    else GIVEN.delete(child);
+    return;
+  }
+  const texts = GIVEN.get(children) as Map<number, number> | undefined;
+  if (given === at) texts?.delete(at);
+  else if (texts) texts.set(at, given);
+  else GIVEN.set(children, new Map([[at, given]]));
 }
 
-/** A copy of a node keeps its place as given. */
+/** A copy of a node, or of a list of children, keeps what's known of it. */
 export function keepGivenIndex(from: object, to: object): void {
   const given = GIVEN.get(from);
-  if (given !== undefined) GIVEN.set(to, given);
+  if (given !== undefined) GIVEN.set(to, typeof given === "number" ? given : new Map(given));
 }

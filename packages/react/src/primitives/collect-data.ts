@@ -3,7 +3,7 @@
  * diagnostics are joined with core's. `@hyper-elements/react/inspect` imports these, and no React; it reaches the
  * collecting render (which needs React) through `collector()`, registered by the main entry's collect.tsx.
  */
-import type { Diagnostic } from "@hyper-elements/core";
+import { givenIndex, type Diagnostic } from "@hyper-elements/core";
 import type { CollectedTemplate } from "./collect";
 
 /** The brand every copy of Elements recognizes a snapshot by (`snapshot()`): its collected design is under it. */
@@ -57,7 +57,7 @@ export interface JsonNode {
 /** Each bound node's template field, by its path as collected (the paths diagnostics name). */
 export function boundFields(node: JsonNode, path: string, out: Map<string, string>): Map<string, string> {
   if (typeof node.field === "string") out.set(path, node.field);
-  node.children.forEach((child, index) => typeof child !== "string" && boundFields(child, `${path}.children[${index}]`, out));
+  node.children.forEach((child, index, children) => typeof child !== "string" && boundFields(child, `${path}.children[${givenIndex(children, index)}]`, out));
   return out;
 }
 

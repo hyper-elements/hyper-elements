@@ -42,8 +42,10 @@ export interface FragmentCapture {
   /** Nothing was collected, for a reason its diagnostics give. */
   aborted: boolean;
   /**
-   * Captured from data: each node's index among its parent's children as given, by its path in the capture
+   * Captured from data: each child's index among its parent's children as given, by its path in the capture
    * ("fragment[0].children[2]"), where joining text and dropping blanks moved it. Diagnostics count children as given.
+   * Where the last of the content was dropped, the place after its last node says how many children were given, which
+   * what follows the content in a design is counted past: `["a", null]` is `{ "fragment[1]": 2 }`.
    */
   given?: { [path: string]: number };
 }
@@ -156,7 +158,7 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
   const problems: Diagnostic[] = [];
   const given: Record<string, number> = {};
   /** Children as given, flattened, with each one's index as given: blanks dropped, numbers as text, adjacent text joined. */
-  const childrenOf = (list: FragmentChild | readonly FragmentChild[] | undefined): Array<{ child: FragmentData | string; at: number }> => {
+  const childrenOf = (list: FragmentChild | readonly FragmentChild[] | undefined): { out: Array<{ child: FragmentData | string; at: number }>; count: number } => {
     const flat: FragmentChild[] = [];
     const spread = (item: FragmentChild | readonly FragmentChild[] | undefined) => (Array.isArray(item) ? (item as readonly FragmentChild[]).forEach(spread) : flat.push(item as FragmentChild));
     spread(list);
@@ -168,7 +170,7 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
       if (typeof text === "string" && typeof last?.child === "string") last.child += text;
       else out.push({ child: text as FragmentData | string, at });
     });
-    return out;
+    return { out, count: flat.length };
   };
   const nodeOf = (item: FragmentData, path: string): JsonNode => {
     const type = typeof item.type === "string" && Object.prototype.hasOwnProperty.call(TYPES_OF_TAGS, item.type) ? TYPES_OF_TAGS[item.type]! : String(item.type);
@@ -182,7 +184,7 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
       else semantic[key] = value;
     }
     // Its children: the node's own, or its props' (as React.createElement takes them).
-    const children = childrenOf(item.children !== undefined ? item.children : (props.children as FragmentChild | undefined));
+    const children = childrenOf(item.children !== undefined ? item.children : (props.children as FragmentChild | undefined)).out;
     if (type === "Html") {
       // An Html block's text is its markup, as React writes it.
       for (const { child } of children) if (typeof child === "string") semantic.html = `${typeof semantic.html === "string" ? semantic.html : ""}${escapeText(child)}`;
@@ -196,28 +198,33 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
     });
     return node;
   };
-  const top = childrenOf(Array.isArray(data) ? (data as readonly FragmentChild[]) : (data as FragmentData));
+  const { out: top, count } = childrenOf(Array.isArray(data) ? (data as readonly FragmentChild[]) : (data as FragmentData));
   const nodes = top.map(({ child, at }, index) => {
     if (at !== index) given[`fragment[${index}]`] = at;
     return typeof child === "string" ? child : (nodeOf(child, `fragment[${index}]`) as JsonNode | string);
   });
-  const captured = captureNodes(nodes, "fragment", problems);
-  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captured, diagnostics: problems, aborted: false, ...(Object.keys(given).length ? { given } : {}) };
-  givenOn(capture.nodes, capture.given);
+  // How many were given, where the last were dropped or joined: what follows the content is counted past them all.
+  if (count !== (top.length ? top[top.length - 1].at + 1 : 0)) given[`fragment[${top.length}]`] = count;
+  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captureNodes(nodes, "fragment", problems), diagnostics: problems, aborted: false, ...(Object.keys(given).length ? { given } : {}) };
+  givenOn(capture.nodes, capture.given, "fragment");
   Object.defineProperty(capture, DEFINITIONS, { value: Object.freeze([]) });
   produced.add(capture);
   return capture;
 }
 
-/** The nodes of a capture told where each was given, where it was moved: what reading them counts by. */
-function givenOn(nodes: Array<CapturedNode | string>, given: FragmentCapture["given"], at = "fragment", offset = 0): void {
-  nodes.forEach((node, index) => {
-    if (typeof node === "string") return;
-    const path = at === "fragment" ? `fragment[${index}]` : `${at}.children[${index}]`;
-    const was = given?.[path];
-    setGivenIndex(node, (was ?? index) + offset, index + offset);
-    givenOn(node.children, given, path);
+/** A fragment's children at a path in it ("fragment", a node's) told where each was given: what reading them counts by. */
+function givenOn(children: Array<CapturedNode | string>, given: FragmentCapture["given"], path: string): void {
+  children.forEach((child, index) => {
+    const at = path === "fragment" ? `fragment[${index}]` : `${path}.children[${index}]`;
+    setGivenIndex(children, index, given?.[at] ?? index);
+    if (typeof child !== "string") givenOn(child.children, given, at);
   });
+}
+
+/** How many children a fragment's content was given as: its nodes, and what was dropped or joined among them. */
+function givenCount(nodes: Array<CapturedNode | string>, given: FragmentCapture["given"]): number {
+  const last = nodes.length ? givenIndex(nodes, nodes.length - 1) + 1 : 0;
+  return Math.max(given?.[`fragment[${nodes.length}]`] ?? 0, last);
 }
 
 /** Captures this copy made or read, so a snapshot takes them as they are (with their definitions); others are read again. */
@@ -290,7 +297,7 @@ export function readFragment(json: unknown): FragmentCapture {
     }
   }
   const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted: input.aborted as boolean, ...(given && Object.keys(given).length ? { given } : {}) };
-  givenOn(capture.nodes, capture.given);
+  givenOn(capture.nodes, capture.given, "fragment");
   // Read: a snapshot takes it as it is, as it takes a capture made here.
   produced.add(capture);
   return capture;
@@ -343,15 +350,40 @@ function findMarks(node: CapturedNode, path: string, out: Map<string, Array<{ pa
   });
 }
 
-/** Adjacent strings joined, as reading the tree would; each node keeps its index as given, which diagnostics count by. */
+/** Adjacent strings joined, as reading the tree would; each child keeps its index as given, which diagnostics count by. */
 function joinText(children: Array<CapturedNode | string>): Array<CapturedNode | string> {
   const out: Array<CapturedNode | string> = [];
   children.forEach((child, index) => {
     if (typeof child === "string" && typeof out[out.length - 1] === "string") out[out.length - 1] += child;
     else {
-      if (typeof child !== "string") setGivenIndex(child, givenIndex(child, index), out.length);
-      out.push(child);
+      const given = givenIndex(children, index);
+      setGivenIndex(out, out.push(child) - 1, given);
     }
+  });
+  return out;
+}
+
+/**
+ * A node's children with each slot's content in place of its mark, counted as given: the content's from the mark's
+ * place, and what follows past everything its slot was given, what capturing it dropped or joined too.
+ */
+function spliced(children: Array<CapturedNode | string>, slots: ReadonlyMap<number, FragmentCapture>): Array<CapturedNode | string> {
+  const out: Array<CapturedNode | string> = [];
+  let past = 0;
+  children.forEach((child, index) => {
+    const at = index + past;
+    const fragment = slots.get(index);
+    if (!fragment) {
+      setGivenIndex(out, out.push(child) - 1, at);
+      return;
+    }
+    const nodes = fragment.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
+    givenOn(nodes, fragment.given, "fragment");
+    past += givenCount(nodes, fragment.given) - 1;
+    nodes.forEach((node, i) => {
+      const given = at + givenIndex(nodes, i);
+      setGivenIndex(out, out.push(node) - 1, given);
+    });
   });
   return out;
 }
@@ -385,18 +417,13 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
   for (const slot of marks.keys()) {
     if (!fragments.has(slot)) diagnostics.push({ code: "jsx/slot-mark", severity: "error", message: `The mark for the slot ${slot || "(unnamed)"} has no content: snapshot() is given none for it`, path: "jsx" });
   }
-  // Splice each slot's content in at its mark, the last mark in a parent first so the earlier ones' indexes hold.
-  const byParent = new Map<CapturedNode, Array<{ slot: string; index: number }>>();
-  for (const [slot, at] of marks) if (fragments.has(slot)) for (const { parent, index } of at) byParent.set(parent, [...(byParent.get(parent) ?? []), { slot, index }]);
-  for (const [parent, list] of byParent) {
-    for (const { slot, index } of list.sort((a, b) => b.index - a.index)) {
-      const fragment = fragments.get(slot)!;
-      const nodes = fragment.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
-      parent.children.splice(index, 1, ...nodes);
-      // Its nodes counted as given in it, from the mark's place.
-      givenOn(nodes, fragment.given, "fragment", index);
-    }
+  // Splice each slot's content in at its mark.
+  const byParent = new Map<CapturedNode, Map<number, FragmentCapture>>();
+  for (const [slot, at] of marks) {
+    const fragment = fragments.get(slot);
+    if (fragment) for (const { parent, index } of at) byParent.set(parent, (byParent.get(parent) ?? new Map()).set(index, fragment));
   }
+  for (const [parent, slots] of byParent) parent.children = spliced(parent.children, slots);
   const joinAll = (node: CapturedNode) => {
     node.children = joinText(node.children);
     for (const child of node.children) if (typeof child !== "string") joinAll(child);

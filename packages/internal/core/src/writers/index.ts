@@ -1,7 +1,7 @@
 import { checkDocument } from "../normalize";
 import { checkTargetExpanded, LAYOUT_VERSION, resolveExpanded, type ResolvedDocument, type ResolvedNode } from "../resolve";
 import { ElementsError, type Diagnostic, type DiagnosticCause } from "../diagnostics";
-import { givenIndex, keepGivenIndex } from "../given";
+import { givenIndex, keepGivenIndex, setGivenIndex } from "../given";
 import { acceptPlugins, pluginChecks, pluginOutputChecks, type ElementsPlugin, type PluginsOption } from "../plugins";
 import { expandDocument } from "../expand";
 import { registryOf, type ComponentsOption } from "../registry";
@@ -343,7 +343,7 @@ function leaveOut(input: unknown, path: string): { input: unknown; type: string;
   const into = (node: Record<string, unknown>, depth: number): Record<string, unknown> | undefined => {
     const children = node.children;
     if (!Array.isArray(children)) return undefined;
-    const position = children.findIndex((child, index) => givenIndex(child, index) === indexes[depth]);
+    const position = children.findIndex((_, index) => givenIndex(children, index) === indexes[depth]);
     const child: unknown = children[position];
     if (!isRecord(child)) return undefined;
     let replaced: unknown;
@@ -356,6 +356,8 @@ function leaveOut(input: unknown, path: string): { input: unknown; type: string;
     }
     const copy = { ...node, children: children.map((other, index) => (index === position ? replaced : other)) };
     keepGivenIndex(node, copy);
+    keepGivenIndex(children, copy.children);
+    setGivenIndex(copy.children, position, indexes[depth]);
     return copy;
   };
   const root = into(input.root, 0);

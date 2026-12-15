@@ -15,7 +15,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 function childAt(node: unknown, index: number): unknown {
   const children = isRecord(node) ? node.children : undefined;
   if (!Array.isArray(children)) return undefined;
-  const position = children.findIndex((child, at) => givenIndex(child, at) === index);
+  const position = children.findIndex((_, at) => givenIndex(children, at) === index);
   return position < 0 ? undefined : children[position];
 }
 

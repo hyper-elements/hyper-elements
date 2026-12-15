@@ -3,7 +3,7 @@
  * any stage, and leaving an element out (validating past an error) moves no other's.
  */
 import { describe, expect, it } from "vitest";
-import { checkDocument } from "../src";
+import { checkDocument, givenIndex, keepGivenIndex, setGivenIndex } from "../src";
 import { checkTemplate, renderTemplate, validateTemplate } from "../src/writers";
 
 const image = (width: number) => ({ type: "Image", props: { src: { src: "https://example.com/a.png", width: 100, height: 50 }, alt: "" }, style: { width } });
@@ -32,5 +32,27 @@ describe("paths count children as given", () => {
     expect(checked.omitted.map((o) => o.path)).toEqual(["root.children[0]"]);
     expect(paths(checked.diagnostics, "layout/overflow")).toEqual(["root.children[2]"]);
     expect(checked.prepared.resolved?.root.children).toHaveLength(1);
+  });
+});
+
+describe("where a child was given", () => {
+  it("is a node's own, in any list, and a text's by its list and place", () => {
+    const node = { type: "Text" };
+    const list = ["a", node, "b"];
+    setGivenIndex(list, 0, 2);
+    setGivenIndex(list, 1, 4);
+    expect(list.map((_, at) => givenIndex(list, at))).toEqual([2, 4, 2]);
+    expect(givenIndex([node], 0)).toBe(4);
+    expect(givenIndex([...list], 0)).toBe(0);
+    const copy = [...list];
+    keepGivenIndex(list, copy);
+    setGivenIndex(copy, 0, 0);
+    expect([givenIndex(list, 0), givenIndex(copy, 0)]).toEqual([2, 0]);
+  });
+
+  it("is kept for a text read already: it's where its first part was", () => {
+    const read = checkDocument(page([{ type: "Text", children: [{ type: "Span", children: ["x"] }, "", "a", "b"] }])).document!;
+    const { children } = read.root.children![0] as { children: unknown[] };
+    expect(children.map((_, at) => givenIndex(children, at))).toEqual([0, 2]);
   });
 });

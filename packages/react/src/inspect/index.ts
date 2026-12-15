@@ -12,6 +12,7 @@
  */
 import {
   componentRoots,
+  givenIndex,
   located,
   Registry,
   ThemeEnvironment,
@@ -131,8 +132,8 @@ export function inspect(element: ReactElement | Snapshot): Inspection {
       given: given(node),
       problems: diagnostics.filter((diagnostic) => on(diagnostic.path, path)),
     });
-    (Array.isArray(node.children) ? node.children : []).forEach((child, index) => {
-      if (child && typeof child === "object") visit(child, `${path}.children[${index}]`);
+    (Array.isArray(node.children) ? node.children : []).forEach((child, index, children) => {
+      if (child && typeof child === "object") visit(child, `${path}.children[${givenIndex(children, index)}]`);
     });
   };
   // The tree as collected, not as read: reading leaves out an element its root doesn't take (and merges text), and

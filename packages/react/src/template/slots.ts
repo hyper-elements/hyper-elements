@@ -6,6 +6,8 @@
  * or bindings of its own.
  */
 import type { CustomDefinition, Diagnostic, Json, Kind, PropSpec, RootName } from "@hyper-elements/core";
+// Not the engine's entry: this one leaves that to the main entry, and would hold a copy of it.
+import { givenIndex } from "@hyper-elements/core/given";
 import type { CapturedNode, FragmentCapture } from "@hyper-elements/react";
 import { describeElements } from "@hyper-elements/react/inspect";
 import React from "react";
@@ -284,9 +286,9 @@ export function preflight(context: PreflightContext, capture: FragmentCapture, h
       for (const key of ["tokens", "theme"] as const) if (node[key] !== undefined) out.push(problem("template/slot-tokens", `A slot's content can't set ${key}: they'd change what the theme's tokens mean inside it`, `${path}.${key}`));
       out.push(...styleProblems(node, path, context, custom ? definitions.get(node.type) ?? slot.customs.get(node.type) : undefined));
     }
-    node.children.forEach((child, i) => typeof child !== "string" && visit(child, `${path}.children[${i}]`, hiddenAt));
+    node.children.forEach((child, i, children) => typeof child !== "string" && visit(child, `${path}.children[${givenIndex(children, i)}]`, hiddenAt));
   };
-  host.node.children.forEach((child, i) => typeof child !== "string" && visit(child, `${host.path}.children[${i}]`, { mobile: false, desktop: false }));
+  host.node.children.forEach((child, i, children) => typeof child !== "string" && visit(child, `${host.path}.children[${givenIndex(children, i)}]`, { mobile: false, desktop: false }));
   for (const [type, { min, max }] of Object.entries(slot.count)) {
     const n = counts.get(type) ?? 0;
     if ((min !== undefined && n < min) || (max !== undefined && n > max)) {

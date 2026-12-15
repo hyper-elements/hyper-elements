@@ -22,4 +22,6 @@ export default defineConfig([
   { ...shared, entry: { index: 'src/index.ts' }, clean: true },
   { ...shared, entry: { pdf: 'src/pdf/index.ts' } },
   { ...shared, entry: { image: 'src/image/index.ts' } },
+  // Where each child was given, on its own: for an entry that holds no other code of core's (`/template`).
+  { ...shared, entry: { given: 'src/given.ts' } },
 ]);

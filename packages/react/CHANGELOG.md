@@ -27,8 +27,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `props.attrs.href`.
 - `captureFragment()` also takes data, `{ type, props, children }` or a list of them, as an editor holds a design,
   and gives the capture JSX gives: text joined, blanks dropped, `id`, `style` and `hidden` out of props, an `Html`
-  block's text as its markup, `Document.Page` as a `DocumentPage`. Where joining or dropping moved a node, the capture
-  keeps where it was given (`given`), so diagnostics count children as the data gave them.
+  block's text as its markup, `Document.Page` as a `DocumentPage`. Where joining or dropping moved a child, the capture
+  keeps where it was given (`given`), so diagnostics, their `location` and `inspect()` count children as the data gave
+  them, in the content and in what follows it in the design.
 - A fragment deeper than 64 levels is `fragment/too-deep` and one over 8 MiB is `fragment/too-large`, where both
   were `jsx/fragment`. The depth's message names the fragment, not the whole path to the limit.
 - Every element that draws a box writes its `id` there. The root's goes on its own box, not on `<body>`, which some
