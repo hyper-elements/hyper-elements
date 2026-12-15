@@ -5,7 +5,7 @@
  * Html block of its markup.
  */
 import { Heading as HeadingDefinition, type Json, type Node } from "@hyper-elements/core";
-import { color, fontWeight, font, hidden as hiddenOn, linkStyleOf, serviceTag, sides, some, styled, type Sides, type Values } from "./read-values";
+import { color, fontWeight, font, hidden as hiddenOn, keptTag, linkStyleOf, sides, some, styled, type Sides, type Values } from "./read-values";
 import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
@@ -17,7 +17,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   // A heading the builder saved with no weight of its own, it draws at 400, not as a heading's bold.
   const fields = tool === "heading" && !given.fontWeight ? { ...given, fontWeight: 400 } : given;
   const rich = richText(fields, builderTool, str(fields.textDirection) ?? context.dir);
-  const { values: painted, html: plain } = outOfMarkup(rich.html);
+  const { values: painted, html: plain } = outOfMarkup(rich.marked ?? rich.html);
   const values = { ...fields, ...painted };
   const listed = /^\s*<(ul|ol)\b/i.test(plain);
   const level = tool === "heading" ? Number(/^h([1-6])$/.exec(String(values.headingType ?? "h1"))?.[1] ?? 1) : undefined;
@@ -50,11 +50,12 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
         )
       : undefined
   );
-  const byBlock =
-    parts.some((part, i) => !unread(part) || buttons[i]) && (parts.length > 1 || buttons[0] !== undefined) && !boxed && !rich.markup && !serviceTag(html, true) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
-  if (rich.markup) left.push(rich.markup);
   // An email service's tag ({% if %}, <%name%>) is written as it is for the service to fill in, as today's writers do.
-  if (serviceTag(html, true)) left.push("an email service's tag, kept as written");
+  const tag = keptTag(html);
+  const byBlock =
+    parts.some((part, i) => !unread(part) || buttons[i]) && (parts.length > 1 || buttons[0] !== undefined) && !boxed && !rich.markup && !tag && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
+  if (rich.markup) left.push(rich.markup);
+  if (tag) left.push(tag);
   const containerPadding = sides(values.containerPadding ?? "10px") ?? ZERO;
   const phonePadding = sides(obj(obj(values._override).mobile).containerPadding);
   const id = context.id(values);

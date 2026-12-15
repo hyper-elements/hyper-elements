@@ -9,11 +9,12 @@ import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDef
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
 import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
-import { color, fontWeight, font, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
+import { color, ESCAPED, escapedTags, fontWeight, font, hidden as hiddenOn, keptTag, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
+import { LONG_TAG } from "./text-json";
 import { textTool } from "./text-tool";
 import { sayUnread } from "./unread";
 import { conditioned, readCondition } from "./condition";
@@ -27,11 +28,12 @@ export type { Context, Slot };
  * where it opens somewhere other than its own window, the URL alone otherwise. None where it has no URL; where it holds what a link here
  * can't (a class, attributes of its own, a click handler, another target), that's said and it's left out.
  */
-function link(value: unknown, say: (message: string) => void, what = "its link"): Json | undefined {
+function link(value: unknown, say: Context["say"], what = "its link"): Json | undefined {
   const read = webLink(value);
   if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`);
   if (!read) return undefined;
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
+  if (escapedTags(href).length) say(`${what} ${ESCAPED}`, "builder/written-otherwise");
   const given = obj(value);
   const target = str(obj(given.values).target) || str(obj(given.attrs).target) || ("url" in given ? str(given.target) : undefined);
   // ("_self" is where a link opens with no target.)
@@ -66,20 +68,22 @@ function button(values: Values, context: Context): Node[] {
   if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset");
   const rich = richText(values, "button", str(values.textDirection) ?? context.dir);
   sayRichText(rich, context.say);
-  const labelHtml = context.safe(rich.html);
+  const labelHtml = context.safe(rich.marked ?? rich.html);
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
   if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`);
-  tagged(rich.html, "its label", context.say);
+  // (A merge tag in its words is a MergeTag, written as it is.)
+  const tag = keptTag(rich.html);
+  if (tag) context.say(tag.startsWith(LONG_TAG) ? `its label has ${LONG_TAG}: it's written as its text, escaped` : `its label ${ESCAPED}`, "builder/written-otherwise");
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
-  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags) });
+  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags, rich.marked !== undefined) });
   return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
 /** Says where text holds an email service's tag (<%name%>, {% if %}), which Elements writes escaped: the service can't fill it in. */
 function tagged(text: string, what: string, say: Context["say"]): void {
-  if (serviceTag(text)) say(`${what} has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in`, "builder/written-otherwise");
+  if (serviceTag(text)) say(`${what} ${ESCAPED}`, "builder/written-otherwise");
 }
 
 /** A button's width (its `size`): px or a share, where it isn't its own size. */

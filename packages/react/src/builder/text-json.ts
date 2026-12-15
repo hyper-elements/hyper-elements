@@ -23,11 +23,11 @@
  * - a run's code format (16), which the editor's export doesn't write: its words.
  *
  * A checklist's checked items, which Elements' List doesn't hold, are said in `lost`, as are the label and sample of a
- * merge tag that isn't read as a MergeTag (one holding markup is its text), and of one whose name or tag another has
- * with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
+ * merge tag that isn't read as a MergeTag (one holding markup, or longer than a MergeTag takes, is its text), and of one
+ * whose name or tag another has with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
  * `unread`. Pure: the JSON isn't changed.
  */
-import { markupIn } from "@hyper-elements/core";
+import { markupIn, MergeTag } from "@hyper-elements/core";
 import { generateHtmlFromTextJson } from "./lexical";
 
 /** What isn't Lexical's JSON or an HTML passthrough, as `unread` says it. */
@@ -62,10 +62,37 @@ export type TagLabels = { label?: string; sample?: string };
 /** A merge tag written as Elements reads one (`{{name}}`), its name. */
 export const MERGE_TAG_NAME = /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/;
 
-const TAG_NAME = MERGE_TAG_NAME;
+/**
+ * A merge tag as its MergeTag's props: its name (`{{name}}`), or itself, in another syntax or with a fallback or
+ * filters. None for what a MergeTag doesn't take, which stays text: one holding markup, or longer than it takes.
+ */
+export function mergeTagOf(written: string): { name: string } | { tag: string } | undefined {
+  const name = MERGE_TAG_NAME.exec(written)?.[1];
+  if (name !== undefined) return MergeTag.props.name.kind.parse(name).ok ? { name } : undefined;
+  return MergeTag.props.tag.kind.parse(written).ok ? { tag: written } : undefined;
+}
+
+/** A `{{ … }}`, as a regular expression. */
+export const TYPED_TAG = String.raw`\{\{(?:(?!\{\{|\}\})[\s\S])*\}\}`;
+/** What's said of a merge tag a MergeTag doesn't take for its length. */
+export const LONG_TAG = "a merge tag longer than a MergeTag takes (a name of 200 characters, a tag of 1000)";
+/** Whether a merge tag is one a MergeTag doesn't take only for its length. */
+export const isLongTag = (written: string) => !markupIn(written) && !mergeTagOf(written);
+
+/**
+ * Where each of the editor's merge tags starts and ends in its words (`marked`), so the same characters typed beside
+ * it stay text: two characters no text holds. (The last plane's private use, where icon fonts have none. The generator
+ * writes Unicode's noncharacters as U+FFFD.)
+ */
+export const TAG_START = "\u{10FFF0}";
+export const TAG_END = "\u{10FFF1}";
+const TAG_MARKS = new RegExp(`${TAG_START}|${TAG_END}`, "g");
+export const unmarked = (text: string) => text.replace(TAG_MARKS, "");
 
 export interface TextJsonHtml {
   html: string;
+  /** The HTML with each of the editor's merge tags that's read as a MergeTag marked, where it has any. */
+  marked?: string;
   /**
    * Each merge tag's label and sample (where it has either), by its name; and each merge tag in another syntax or with
    * a fallback or filters (`*|FNAME|*`, `{{ name | default: "x" }}`), by its tag, which is read as a MergeTag's tag.
@@ -96,20 +123,22 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       if (type === "merge_tag") {
         const properties = Object.fromEntries(own(item.properties));
         const written = text(item.text) ?? text(properties.value) ?? "";
-        // A tag in another syntax, or with a fallback or filters, is a MergeTag's tag, by its text; one holding markup
-        // is its text.
+        // A tag in another syntax, or with a fallback or filters, is a MergeTag's tag, by its text; one a MergeTag
+        // doesn't take (holding markup, too long) is its text.
         // (Not a bare word, which text around it may hold too.)
-        const tag = TAG_NAME.exec(written)?.[1] ?? (/[^\w\s.-]/.test(written) && !markupIn(written) ? written : undefined);
+        const taken = mergeTagOf(written);
+        const tag = taken && ("name" in taken ? taken.name : /[^\w\s.-]/.test(written) ? written : undefined);
         // Its label is what the editor shows; one that's its name or tag says nothing more (toDesign() writes that where it has a sample only).
         const labels: TagLabels = { ...(text(properties.name) && properties.name !== tag ? { label: properties.name as string } : {}), ...(text(properties.sample) ? { sample: properties.sample as string } : {}) };
-        if (tag && !TAG_NAME.test(written) && !tags[tag]) tags[tag] = {};
-        if (Object.keys(labels).length) {
+        if (tag && taken && "tag" in taken && !tags[tag]) tags[tag] = {};
+        if (isLongTag(written)) lost.add(`the label and sample of ${LONG_TAG}, which is read as its text`);
+        else if (Object.keys(labels).length) {
           if (!tag) lost.add("the labels and samples of its merge tags holding markup, which are read as their text");
           else if (!Object.keys(tags[tag] ?? {}).length) tags[tag] = labels;
           else if (tags[tag].label !== labels.label || tags[tag].sample !== labels.sample) lost.add("a merge tag's label or sample other than the first's of its name or tag");
         }
         // Its text in its bold, italic, underline and strike (its export writes those), and its style.
-        return { type: "extended-text", text: written, format: Number(item.format) & 15, style: item.style };
+        return { type: "extended-text", text: tag ? `${TAG_START}${written}${TAG_END}` : written, format: Number(item.format) & 15, style: item.style };
       }
       // A tab: its character, in its run's format and style.
       if (type === "tab") return { type: "extended-text", version: 1, detail: 0, format: item.format ?? 0, mode: "normal", style: item.style ?? "", text: "\t" };
@@ -162,7 +191,7 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       return `${open}${added[kind][at[kind]++] ?? ""}`;
     });
     html = html.replace(/(\d+)/g, (_, i: string) => custom[Number(i)] ?? "");
-    return { html, unread: [...unread], lost: [...lost], tags };
+    return { html: unmarked(html), ...(html.includes(TAG_START) ? { marked: html } : {}), unread: [...unread], lost: [...lost], tags };
   } catch {
     // JSON that isn't, or nested too deep to walk: as the generator reads it.
     return generated(textJson);

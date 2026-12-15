@@ -385,6 +385,127 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     expect(out.root.children[0].children.map((child: { props?: unknown }) => child.props ?? child)).toEqual([{ name: "first_name", label: "First Name" }, " ", { name: "first_name", label: "First Name" }]);
   });
 
+  describe("a merge tag beside others, in a link, or too long", () => {
+    /** The design read and rendered as an Email, then saved with toDesign(), reopened and rendered again: the same Email. */
+    async function readSavedAndReopened(design: unknown, saidOnSaving: unknown[] = []) {
+      const opened = fromDesign(design);
+      const first = await render(opened.element as ReactElement);
+      const saved = toDesign(opened.element);
+      expect(saved.report).toEqual(saidOnSaving);
+      const again = await render(fromDesign(saved.design).element as ReactElement);
+      expect(again.html).toBe(first.html);
+      // (A heading's words are in capitals in the plain text, a tag that's only its text with them.)
+      if (!saidOnSaving.length) expect(again.text).toBe(first.text);
+      return { report: opened.report, root: collectTemplate(opened.element).document!.root as any, html: first.html, text: first.text, saved: saved.design };
+    }
+    /** A tool of the type with the text given, as rich text (its nodes) or as markup. */
+    const textIn = (type: string, text: string | unknown[]) => {
+      const tool = toolOf(type === "text" ? "paragraph" : type);
+      tool.type = type;
+      delete tool.values.text;
+      delete tool.values.textJson;
+      tool.values[typeof text === "string" ? "text" : "textJson"] = typeof text === "string" ? text : lexical(text);
+      return holding(tool);
+    };
+    const cellHolding = (values: Record<string, unknown>) => {
+      const tool = toolOf("table");
+      const cells = tool.values.table.rows[0].cells;
+      cells[0] = { ...cells[0], textJson: undefined, ...values };
+      return holding(tool);
+    };
+    const smart = (text: string, name = text) => ({ ...mergeTag({ name, value: text }), text });
+
+    it.each(["paragraph", "heading", "button"])("the same characters typed beside the editor's merge tag stay text, in a %s", async (type) => {
+      // (A heading's and a button's text are saved as markup, which holds a tag in this syntax as its text only.)
+      const saidOnSaving = type === "paragraph" ? [] : [expect.stringContaining("merge tag in another syntax than {{ }} in a heading or a button, which is its text there: left out")];
+      const out = await readSavedAndReopened(textIn(type, [words("Type [unsubscribe] to leave, or "), smart("[unsubscribe]", "Unsubscribe"), words(". Not [unsubscribe].")]), saidOnSaving);
+      expect(out.report).toEqual([]);
+      expect(out.root.children[0].children).toEqual(["Type [unsubscribe] to leave, or ", { type: "MergeTag", props: { tag: "[unsubscribe]", label: "Unsubscribe" } }, ". Not [unsubscribe]."]);
+      expect(out.html).toContain("Type [unsubscribe] to leave, or [unsubscribe]. Not [unsubscribe].");
+      expect(out.text.toLowerCase()).toContain("type [unsubscribe] to leave, or [unsubscribe]. not [unsubscribe].");
+    });
+
+    it("and in a table cell, and beside one in a style of its own; saved, one of them is the editor's merge tag", async () => {
+      const typed = [words("Type [unsubscribe], or "), { ...smart("[unsubscribe]"), style: "color: #ff0000" }];
+      const cell = await readSavedAndReopened(cellHolding({ textJson: lexical(typed), text: undefined }));
+      expect(cell.report).toEqual([]);
+      expect(cell.root.children[0].children[0].children[0].children).toEqual(["Type [unsubscribe], or ", expect.objectContaining({ type: "Span", children: [{ type: "MergeTag", props: { tag: "[unsubscribe]" } }] })]);
+      const text = await readSavedAndReopened(textIn("paragraph", typed));
+      const nodes = JSON.parse(contents(text.saved)[0].values.textJson).root.children[0].children;
+      expect(nodes.map((node: { type: string; text: string }) => [node.type, node.text])).toEqual([["extended-text", "Type [unsubscribe], or "], ["merge_tag", "[unsubscribe]"]]);
+    });
+
+    it("a {{name}} typed beside the editor's merge tag of that name has none of its label", async () => {
+      const out = await readSavedAndReopened(textIn("paragraph", [words("{{first_name}} is "), mergeTag({ name: "First Name", value: "{{first_name}}", sample: "Ana" })]));
+      expect(out.report).toEqual([]);
+      expect(out.root.children[0].children).toEqual([{ type: "MergeTag", props: { name: "first_name" } }, " is ", { type: "MergeTag", props: { name: "first_name", label: "First Name", sample: "Ana" } }]);
+    });
+
+    it("one with quotes in a link's URL is kept as written, not escaped, so the service still reads it", async () => {
+      const url = "{{ unsubscribe_url | default: 'https://example.com/u' }}";
+      const link = { type: "link", version: 1, format: "", indent: 0, direction: null, url, target: null, rel: null, title: null, children: [words("Unsubscribe")] };
+      const designs = { "its text": textIn("paragraph", `<p>Hi {{ name | default: "friend" }}, <a href="${url}">Unsubscribe</a></p>`), "its rich text": textIn("paragraph", [words("Hi "), link]), "an older text tool": textIn("text", `<p><a href="${url}">Unsubscribe</a></p>`) };
+      for (const [from, design] of Object.entries(designs)) {
+        const out = await readSavedAndReopened(design);
+        expect(out.html, from).toContain(`href="${url}"`);
+        expect(out.html, from).not.toContain("&#39;");
+        expect(out.text, from).toContain("Unsubscribe");
+        expect(out.report, from).toEqual([expect.stringMatching(/^rows\[0\]\.columns\[0\]\.contents\[0\]: its text has what a Text doesn't hold \(an email service's tag, kept as written\): it's an Html block of its markup$/)]);
+      }
+      // One with nothing to escape is a Link, as before.
+      const plain = await readSavedAndReopened(textIn("paragraph", '<p><a href="{{unsubscribe_url}}">Unsubscribe</a></p>'));
+      expect(plain.report).toEqual([]);
+      expect(plain.root.children[0].children).toEqual([{ type: "Link", props: { href: "{{unsubscribe_url}}" }, children: ["Unsubscribe"] }]);
+      // A button's link and a table cell's have no markup to be kept as: it's said.
+      const button = toolOf("button");
+      button.values.href = { name: "web", values: { href: url, target: "_self" } };
+      const said = "has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in";
+      expect((await readSavedAndReopened(holding(button))).report).toEqual([`rows[0].columns[0].contents[0]: its link ${said}`]);
+      expect((await readSavedAndReopened(cellHolding({ text: `<p><a href="${url}">Unsubscribe</a></p>` }))).report).toEqual([`rows[0].columns[0].contents[0]: a table cell's link ${said}`]);
+    });
+
+    it("a button's label with a fallback in quotes is a MergeTag, written as it is: nothing said", async () => {
+      const out = await readSavedAndReopened(textIn("button", 'Hi {{ name | default: "you" }}'));
+      expect(out.report).toEqual([]);
+      expect(out.root.children[0].children).toEqual(["Hi ", { type: "MergeTag", props: { tag: '{{ name | default: "you" }}' } }]);
+      expect(out.html).toContain('Hi {{ name | default: "you" }}');
+    });
+
+    it("one longer than a MergeTag takes is kept as it's written, and said", async () => {
+      const tag = `{{ name | default: "${"x".repeat(1001)}" }}`;
+      const long = "a merge tag longer than a MergeTag takes (a name of 200 characters, a tag of 1000)";
+      const path = "rows[0].columns[0].contents[0]";
+      // As text, typed as rich text, and as the editor's merge tag.
+      for (const text of [`Hi ${tag}!`, [words(`Hi ${tag}!`)], [words("Hi "), smart(tag, "Name"), words("!")]]) {
+        for (const type of ["paragraph", "heading"]) {
+          const out = await readSavedAndReopened(textIn(type, text));
+          expect(new JSDOM(out.html).window.document.body.textContent).toContain(`Hi ${tag}!`);
+          expect(out.text).toContain(`Hi ${tag}!`);
+          expect(out.report.at(-1)).toBe(`${path}: its text has what a ${type === "heading" ? "Heading" : "Text"} doesn't hold (${long}, kept as written): it's an Html block of its markup`);
+        }
+      }
+      // A button's label and a table cell hold no markup: its text.
+      const label = await readSavedAndReopened(textIn("button", `Hi ${tag}!`));
+      expect(label.root.children[0].children).toEqual([`Hi ${tag}!`]);
+      expect(label.report).toEqual([`${path}: its label has ${long}: it's written as its text, escaped`]);
+      const cell = await readSavedAndReopened(cellHolding({ text: `<p>Hi ${tag}!</p>` }));
+      expect(cell.root.children[0].children[0].children[0].children).toEqual([`Hi ${tag}!`]);
+      expect(cell.report).toEqual([`${path}: a table cell's text has ${long}: it's written as its text, escaped`]);
+      // The editor's in another syntax is its text, its label said; a name too long is too.
+      const other = `*|${"X".repeat(1001)}|*`;
+      const fname = await readSavedAndReopened(textIn("paragraph", [words("Hi "), smart(other, "Name")]));
+      expect(fname.root.children[0].children).toEqual([`Hi ${other}`]);
+      expect(fname.report).toEqual([`${path}: the label and sample of ${long}, which is read as its text: left out`]);
+      const name = await readSavedAndReopened(textIn("paragraph", `Hi {{${"a".repeat(201)}}}`));
+      expect(name.text).toBe(`Hi {{${"a".repeat(201)}}}`);
+      expect(name.report).toEqual([expect.stringContaining(`${long}, kept as written`)]);
+      // As long as it takes, it's one.
+      const most = `{{ name | default: "${"x".repeat(1000 - 24)}" }}`;
+      expect(most.length).toBe(1000);
+      expect((await readSavedAndReopened(textIn("paragraph", `Hi ${most}`))).root.children[0].children).toEqual(["Hi ", { type: "MergeTag", props: { tag: most } }]);
+    });
+  });
+
   it("says a checklist's checked items are left out: it's read as a List", () => {
     const tool = toolOf("paragraph");
     const item = (text: string, checked: boolean) => ({ type: "extended-listitem", version: 1, value: 1, checked, format: "", indent: 0, direction: null, children: [words(text)] });

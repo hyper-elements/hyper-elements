@@ -6,6 +6,7 @@
  */
 import { markupIn, type Json } from "@hyper-elements/core";
 import type { Run } from "./read-runs";
+import { isLongTag, LONG_TAG, TYPED_TAG } from "./text-json";
 
 export type Values = Record<string, any>;
 
@@ -178,14 +179,30 @@ function filledLink(template: string, values: Record<string, any>): string {
 /**
  * Whether text holds an email service's tag that the new engine would write otherwise than legacy: <%name%>, a Liquid
  * tag ({% if orders > 1 %}), or a merge tag holding what it escapes ({{ a > b }}, {{ name | default: "x" }}). A plain
- * merge tag ({{name}}) is written as it is. `mergeTags`: text read into runs, where a merge tag holding no markup is a
- * MergeTag's tag, written as it is (its HTML's entities are its characters).
+ * merge tag ({{name}}) is written as it is.
  */
-export function serviceTag(text: string, mergeTags = false): boolean {
-  const own = (tag: string) => mergeTags && !markupIn(tag.replace(/&(lt|gt|quot|#39|apos|amp);/g, (_, name: string) => ENTITIES[name]));
-  return text.includes("<%") || text.includes("{%") || [...text.matchAll(/\{\{[^}]*[<>&"'][^}]*\}\}/g)].some(([tag]) => !own(tag));
+export const serviceTag = (text: string): boolean => text.includes("<%") || text.includes("{%") || escapedTags(text).length > 0;
+
+/** What's said of an email service's tag Elements writes escaped. */
+export const ESCAPED = "has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in";
+/** The merge tags in text that Elements would write escaped as text, or as a URL: those holding a quote, an ampersand or an angle bracket. */
+export const escapedTags = (text: string): string[] => text.match(/\{\{[^}]*[<>&"'][^}]*\}\}/g) ?? [];
+
+/**
+ * Why HTML read into runs is kept as its markup for a tag it holds, where it is. A merge tag in its words, in any
+ * syntax, is a MergeTag, written as it is, where a MergeTag takes it. Not one holding markup, nor one too long; nor one
+ * in a tag's attribute (a link's URL), which is no MergeTag and would be written escaped; nor another tag of the
+ * service's ({% if %}, <%name%>).
+ */
+export function keptTag(html: string): string | undefined {
+  const merged = (html.match(new RegExp(TYPED_TAG, "g")) ?? []).map((tag) => tag.replace(/&(lt|gt|quot|#39|apos|amp);/g, (_, name: string) => ENTITIES[name]));
+  if (html.includes("<%") || html.includes("{%") || merged.some((tag) => markupIn(tag)) || tagInAttribute(html)) return "an email service's tag, kept as written";
+  return merged.some(isLongTag) ? `${LONG_TAG}, kept as written` : undefined;
 }
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", amp: "&" };
+
+/** Whether an attribute of HTML's tags (a link's URL) holds a merge tag Elements would write escaped. */
+export const tagInAttribute = (html: string): boolean => (html.match(/<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? []).some((tag) => escapedTags(tag).length > 0);
 
 /**
  * Whether text holds what Elements 0.2's lowering kept of an email service's tag, a mark it wrote as `\uFDD0<n>\uFDD1`:

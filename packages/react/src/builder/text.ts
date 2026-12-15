@@ -5,11 +5,11 @@
  * its own style gives it some, which are its padding. A `<ul>` or `<ol>` is a List, its padding its indent and its items' margin its gap.
  * What isn't read exactly is said in `left`, and the block is kept as its markup.
  */
-import { LIST_MARKERS, markupIn, type Child, type Json, type Node } from "@hyper-elements/core";
+import { LIST_MARKERS, type Child, type Json, type Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
 import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
-import { MERGE_TAG_NAME, textJsonHtml, type TagLabels } from "./text-json";
+import { mergeTagOf, TAG_END, TAG_START, textJsonHtml, TYPED_TAG, unmarked, type TagLabels } from "./text-json";
 
 export interface TextPart {
   /** A Text's runs, or a List. */
@@ -105,28 +105,32 @@ function margins(d: Record<string, string>, given: number, fontSize: number): { 
 /**
  * Text with merge tags as MergeTags, each with its label and sample from `tags` (the editor's, by name or tag): a
  * `{{name}}` by its name; a `{{ … }}` with a fallback or filters, and a merge tag of the editor's in another syntax
- * (`*|FNAME|*`, a key of `tags` that isn't a name), by its tag, where it holds no markup. A Document's page tokens as
- * PageNumbers, where `pages`.
+ * (`*|FNAME|*`, a key of `tags` that isn't a name), by its tag, where a MergeTag takes it (it holds no markup and isn't
+ * too long). `marked`: the runs mark where the editor's are, so only those have its labels, and the same characters typed
+ * beside one are text. A Document's page tokens as PageNumbers, where `pages`.
  */
-export function mergeTags(runs: Run[], pages: boolean, tags: Record<string, TagLabels> = {}): Child[] {
+export function mergeTags(runs: Run[], pages: boolean, tags: Record<string, TagLabels> = {}, marked = false): Child[] {
   const others = Object.keys(tags).filter((key) => !/^[\w.-]+$/.test(key) && !key.startsWith("{{"));
-  const found = new RegExp([String.raw`\{\{(?:(?!\{\{|\}\})[\s\S])*\}\}`, ...others.map((tag) => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))].join("|"), "g");
+  const editors = marked ? [`${TAG_START}((?:(?!${TAG_START}|${TAG_END})[\\s\\S])*)${TAG_END}`] : others.map((tag) => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const found = new RegExp([...editors, TYPED_TAG].join("|"), "g");
   return runs.flatMap((run): Child[] => {
-    if (typeof run !== "string") return [{ ...(run as Node), ...(run.children ? { children: mergeTags(run.children, pages, tags) } : {}) }];
+    if (typeof run !== "string") return [{ ...(run as Node), ...(run.children ? { children: mergeTags(run.children, pages, tags, marked) } : {}) }];
     const out: Child[] = [];
     let last = 0;
     for (const match of run.matchAll(found)) {
-      const tag = match[0];
-      const name = MERGE_TAG_NAME.exec(tag)?.[1];
-      // A `{{ … }}` holding markup stays text.
-      if (!name && markupIn(tag)) continue;
-      if (match.index! > last) out.push(run.slice(last, match.index));
-      const labels = Object.hasOwn(tags, name ?? tag) ? tags[name ?? tag] : {};
-      if (name && pages && (name === "page_number" || name === "page_count")) out.push({ type: "PageNumber", ...(name === "page_count" ? { props: { total: true } } : {}) });
-      else out.push({ type: "MergeTag", props: { ...(name ? { name } : { tag }), ...labels } });
-      last = match.index! + tag.length;
+      const editors = marked ? match[1] : undefined;
+      const tag = mergeTagOf(editors ?? match[0]);
+      // One a MergeTag doesn't take stays text.
+      if (!tag) continue;
+      if (match.index! > last) out.push(unmarked(run.slice(last, match.index)));
+      const name = "name" in tag ? tag.name : undefined;
+      const key = "name" in tag ? tag.name : tag.tag;
+      const labels = (!marked || editors !== undefined) && Object.hasOwn(tags, key) ? tags[key] : {};
+      if (pages && (name === "page_number" || name === "page_count")) out.push({ type: "PageNumber", ...(name === "page_count" ? { props: { total: true } } : {}) });
+      else out.push({ type: "MergeTag", props: { ...tag, ...labels } });
+      last = match.index! + match[0].length;
     }
-    if (last < run.length) out.push(run.slice(last));
+    if (last < run.length) out.push(unmarked(run.slice(last)));
     return out;
   });
 }
@@ -144,7 +148,7 @@ export type TextToolName = "text" | "paragraph" | "heading" | "button";
 export function richText(values: Record<string, unknown>, tool: TextToolName, dir: string): RichText {
   const text = typeof values.text === "string" ? values.text : undefined;
   if (typeof values.textJson !== "string" || (tool === "text" && text)) return { html: text ?? "" };
-  const { html, unread, lost, tags } = textJsonHtml(values.textJson);
+  const { html, marked, unread, lost, tags } = textJsonHtml(values.textJson);
   const kept = lost.length ? { lost } : {};
   const labeled = Object.keys(tags).length ? { tags } : {};
   // A node the editor saves that isn't read is never dropped: its `text` (the editor's own export of it), else its
@@ -155,7 +159,8 @@ export function richText(values: Record<string, unknown>, tool: TextToolName, di
   // A heading's or a button's text its rich text doesn't hold is what the editor shows: on loading a design it drops
   // rich text its `text` isn't the export of (one an older editor changed, or rich text it never wrote).
   if ((tool === "heading" || tool === "button") && text !== undefined && shownOf(text) !== shownOf(html)) return { html: text };
-  return { html: tool === "heading" || tool === "button" ? unwrapLines(html, dir) : html, ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept, ...labeled };
+  const lines = (written: string) => (tool === "heading" || tool === "button" ? unwrapLines(written, dir) : written);
+  return { html: lines(html), ...(marked === undefined ? {} : { marked: lines(marked) }), ...(unread.length ? { markup: `rich text nodes Elements doesn't read (${nodes}), left out of it` } : {}), ...kept, ...labeled };
 }
 
 /** Where a link starts and ends among shownOf()'s words: characters no text holds. */
@@ -183,6 +188,8 @@ export const shownOf = (html: string) => {
 /** A tool's text as HTML, what's said about it, and why it's kept as markup, where it is. */
 export interface RichText {
   html: string;
+  /** The HTML with each of the editor's merge tags marked, where its rich text has any: what its runs are read from. */
+  marked?: string;
   said?: string;
   markup?: string;
   /** What its rich text holds that Elements doesn't, left out. */
@@ -235,7 +242,8 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
  * one: its line height without a unit the multiple CSS makes it, and its font size (px) and color its own. `images` reads an image
- * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name.
+ * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name, which
+ * the HTML marks where it's read from rich text.
  * `listIndent` is a list's indent where its style gives none: the browser's 40px, or a List's own 24px in a table cell
  * toDesign() wrote, whose rich text can't say it.
  */
@@ -245,7 +253,7 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
   const runs = (inner: string, bold = weight, image = false): Child[] => {
     const read = parseRuns(inner, { weight: bold, links, builder: true, images: images && image });
     left.push(...read.left);
-    return mergeTags(read.children, pages, tags);
+    return mergeTags(read.children, pages, tags, html.includes(TAG_START));
   };
   const NONE = { top: 0, bottom: 0 };
   if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
@@ -258,7 +266,7 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
   const read = (markup: string, part: () => TextPart | undefined) => {
     const from = left.length;
     const got = part();
-    const block = { html: markup, left: left.slice(from) };
+    const block = { html: unmarked(markup), left: left.slice(from) };
     if (got) parts.push({ ...got, block });
     else if (block.left.length && !cell) parts.push({ node: { type: "Text", children: [] }, margin: NONE, block });
   };
