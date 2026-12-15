@@ -4,8 +4,8 @@
  * `containerPadding` and its place's alignment in its `textAlign`.
  */
 import { phoneSidesDiffer } from "./spacing";
-import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
-import { conditionOn, wrapsBlocks } from "./columns";
+import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type DisplayCondition, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { wrapsBlocks } from "./columns";
 import { sides } from "./read-values";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
@@ -28,7 +28,9 @@ export interface Place {
   report: string[];
   put<T extends { values: Values }>(made: T, values?: Values): T;
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
-  locked(node: Node, path: string, why: string, around: Sides): Block;
+  /** An HTML block of a node's own markup, under its display condition, or under `condition`, around it: its own is then in the markup. */
+  locked(node: Node, path: string, why: string, around: Sides, condition?: DisplayCondition): Block;
+  /** A stack's blocks, each in its display condition (around one of its own): the builder has none for a Column. */
   stack(node: Node, path: string, around: Sides): Block[];
   /** The text styles a block takes from its parents that the root's don't give it. */
   textAround(path: string): Record<string, Json>;
@@ -293,8 +295,6 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         if (phone.length) place.report.push(`${path}: the builder has no phone values for a plain ${node.type} (${phone.join(", ")}): left out`);
         const blocks = place.stack(node, path, around);
         if (node.hidden) for (const made of blocks) made.hiding = { ...made.hiding, hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
-        // Its display condition, each block's (around one of its own): the builder has none for a Column.
-        conditionOn(blocks, node.displayCondition);
         // Its phone padding at its sides, where it's another than its padding's, in each block's phone padding (its
         // ends are given on each device as its padding's are, spacing.ts).
         if (phoneSidesDiffer(node)) {

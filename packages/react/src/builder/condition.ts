@@ -9,6 +9,12 @@ import type { ReportCode } from "./report";
 /** The longest of each part Elements takes (normalize.ts). */
 const LONGEST = { before: 2000, after: 2000, label: 500, description: 2000, type: 100 } as const;
 
+/** Why Elements doesn't write a condition's tag as it is, where it doesn't. */
+const problemOf = (key: "before" | "after", tag: unknown) => (typeof tag !== "string" ? "isn't text" : tag.length > LONGEST[key] ? `is longer than ${LONGEST[key]} characters` : markupIn(tag));
+
+/** Whether a condition is one `readCondition()` reads as it is: toDesign() writes no other (each is, until two are made one). */
+export const readsBack = ({ before, after }: DisplayCondition): boolean => !problemOf("before", before) && !problemOf("after", after);
+
 /**
  * A display condition as Elements', or none: none set (null, as the builder's default), or one Elements can't write
  * as it is, said. A tag missing is an empty one, as the exporters write it.
@@ -24,7 +30,7 @@ export function readCondition(value: unknown, say: (message: string, code?: Repo
   const out: DisplayCondition = { before: "", after: "" };
   for (const key of ["before", "after"] as const) {
     const tag = given[key] ?? "";
-    const problem = typeof tag !== "string" ? "isn't text" : tag.length > LONGEST[key] ? `is longer than ${LONGEST[key]} characters` : markupIn(tag);
+    const problem = problemOf(key, tag);
     if (problem) {
       say(`its display condition's ${key} ${problem}, which Elements doesn't write as it is: left out, so it's shown to everyone`, "builder/markup");
       return undefined;

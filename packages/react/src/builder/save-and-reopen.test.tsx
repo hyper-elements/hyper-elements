@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import type { ReactElement } from "react";
-import { Button, Column, defineElement, Document, Email, Grid, Heading, Html, Image, Layer, Link, List, ListItem, MergeTag, Page, prop, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Column, defineElement, Document, Email, Grid, Heading, Html, Image, Layer, Link, List, ListItem, MergeTag, Page, PageHeader, prop, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
 import { fromDesign, toDesign } from "./index";
 
 type Tool = { type: string; values: Record<string, any> };
@@ -159,6 +159,142 @@ describe("a display condition", () => {
     );
     expect(inside.conditions).toEqual([["html", members]]);
     expect(count(inside.tools[0].values.html, vip.before)).toBe(1);
+  });
+
+  /** A condition whose tags are `before` and `after` characters long, the audience it's for in them. */
+  const long = (name: string, before: number, after = 20) => {
+    const tag = (mark: string, length: number) => `{{${mark}${name} ${"x".repeat(length - name.length - 6)}}}`;
+    return { before: tag("#", before), after: tag("/", after), label: name };
+  };
+  /** What a reader in `audiences` is sent, in the HTML and in the plain text. */
+  const sentTo = ({ html, text }: { html: string; text: string }, audiences: string[]) =>
+    [words(html), text].map((written) => {
+      let out = written;
+      for (const name of ["one", "two", "three"]) out = out.replace(new RegExp(`\\{\\{#${name} x*\\}\\}([\\s\\S]*?)\\{\\{/${name} x*\\}\\}`, "g"), audiences.includes(name) ? "$1" : "");
+      // (A box's lines are Dividers in the builder, "---" in the plain text.)
+      return out.replace(/---|\s+/g, " ").replace(/ +/g, " ").trim();
+    });
+  /** Saved and reopened, twice: each reader is sent the same words, and no condition written is one the reader drops. */
+  async function keptFor(element: ReactElement) {
+    const first = await savedAndReopened(element);
+    const second = await savedAndReopened(first.opened.element as ReactElement);
+    for (const { saved, opened, after } of [first, second]) {
+      for (const audiences of [[], ["one"], ["two"], ["three"], ["one", "two"], ["one", "three"], ["two", "three"], ["one", "two", "three"]]) {
+        const readers = sentTo(after, audiences);
+        expect(readers, audiences.join()).toEqual(sentTo(first.before, audiences));
+        expect(readers.join(" ")).not.toMatch(/\{\{/);
+      }
+      expect(opened.report).toEqual([]);
+      const rows = (saved.design as any).body.rows;
+      for (const { values } of [...rows, ...contents(saved.design)]) {
+        for (const tag of ["before", "after"]) expect(values.displayCondition?.[tag].length ?? 0).toBeLessThanOrEqual(2000);
+      }
+    }
+    const rows = (first.saved.design as any).body.rows;
+    return { ...first, levels: rows.map((row: any) => [row.values.displayCondition?.label ?? null, ...row.columns.flatMap((column: any) => column.contents.map((tool: Tool) => [tool.type, tool.values.displayCondition?.label ?? null]))]) };
+  }
+
+  it("a builder's row's and its paragraph's stay apart where the row has a padding of its own on phones", async () => {
+    for (const [outer, inner] of [[long("one", 1112), long("two", 1097)], [long("one", 30), long("two", 30)]]) {
+      const { design } = toDesign(<Email><Text>Everyone</Text><Section displayCondition={outer}><Text displayCondition={inner}>Members only</Text></Section></Email>) as { design: any };
+      design.body.rows[1].values._override = { mobile: { padding: "15px" } };
+      const opened = fromDesign(design);
+      expect(opened.report).toEqual([]);
+      const out = await keptFor(opened.element as ReactElement);
+      expect(out.levels).toEqual([[null, ["paragraph", null]], ["one", ["paragraph", "two"]]]);
+      expect(out.saved.report).toEqual([]);
+      const [, row] = (out.saved.design as any).body.rows;
+      expect([row.values.displayCondition, row.columns[0].contents[0].values.displayCondition]).toEqual([outer, inner]);
+    }
+  });
+
+  it("a plain Column's directly in the root, a Section, a header or a footer is its row's, where what's in it has its own", async () => {
+    const column = (
+      <Column displayCondition={long("one", 1500)} style={{ padding: 8, gap: 4 }}>
+        <Text>One</Text>
+        <Column><Text displayCondition={long("two", 1500)}>One and two</Text></Column>
+      </Column>
+    );
+    const inRoot = await keptFor(<Email><Text>Before</Text>{column}<Text>After</Text></Email>);
+    expect(inRoot.levels).toEqual([[null, ["paragraph", null]], ["one", ["paragraph", null], ["paragraph", "two"]], [null, ["paragraph", null]]]);
+    const inSection = await keptFor(<Email><Section style={{ backgroundColor: "#eeeeee", padding: 20, border: "1px solid #cccccc" }}><Text>Before</Text>{column}</Section></Email>);
+    expect(inSection.levels).toEqual([[null, ["paragraph", null]], ["one", ["paragraph", null], ["paragraph", "two"]]]);
+    // The Section's border is around both its rows, as one.
+    expect((inSection.saved.design as any).body.rows.map((row: any) => [row.values.sectionBorder.borderTopWidth, row.values.sectionBorder.borderBottomWidth])).toEqual([["1px", undefined], [undefined, "1px"]]);
+    // With lines above and below it: its three rows are in it, its text's own is its own.
+    const lines = await keptFor(<Email><Column displayCondition={long("one", 1500)} style={{ border: { top: "1px solid #ccc", bottom: "1px solid #ccc" } }}><Text displayCondition={long("two", 1500)}>One and two</Text></Column></Email>);
+    expect(lines.levels).toEqual([["one", ["divider", null]], ["one", ["paragraph", "two"]], ["one", ["divider", null]]]);
+    for (const out of [inRoot, inSection, lines]) expect(out.saved.report).toEqual([]);
+    // In a Document's header, where fromDesign() reads a row's as a Column's.
+    const header = (saved: unknown) => (saved as any).body.headers.map((row: any) => [row.values.displayCondition?.label, ...row.columns[0].contents.map((tool: Tool) => tool.values.displayCondition?.label)]);
+    const document = toDesign(<Document><PageHeader>{column}</PageHeader><Text>Page</Text></Document>);
+    expect(header(document.design)).toEqual([["one", undefined, "two"]]);
+    const opened = fromDesign(document.design, { displayMode: "document" });
+    expect(opened.report).toEqual([]);
+    expect(header(toDesign(opened.element).design)).toEqual([["one", undefined, "two"]]);
+  });
+
+  describe("two that are one in the builder are one up to the 2000 characters the reader takes, and apart from 2001", () => {
+    const why = "the display conditions on it and around it are longer together than Elements reads back (2000 characters): it's an HTML block of its own markup in the builder (it can be moved, not edited)";
+    /** Places a condition goes around another with one place in the builder for both, and the levels they're on apart. */
+    const places: Record<string, { design: (outer: object, inner: object) => ReactElement; one: unknown; apart: unknown; path: string }> = {
+      "a Column's in a Row and its Text's": {
+        design: (outer, inner) => <Email><Row><Column><Text>Everyone</Text></Column><Column displayCondition={outer as never}><Text>One</Text><Text displayCondition={inner as never}>One and two, <Link href="https://x.test/two">two</Link></Text></Column></Row></Email>,
+        one: [[null, ["paragraph", null], ["paragraph", "one"], ["paragraph", "one"]]],
+        apart: [[null, ["paragraph", null], ["paragraph", "one"], ["html", "one"]]],
+        path: "root.children[0].children[1].children[1]",
+      },
+      "a Section's and its Row's": {
+        design: (outer, inner) => <Email><Section displayCondition={outer as never}><Text>One</Text><Row displayCondition={inner as never}><Column><Text>One and two</Text></Column><Column><Text displayCondition={long("three", 30)}>All three</Text></Column></Row><Text>One again</Text></Section></Email>,
+        one: [["one", ["paragraph", null]], ["one", ["paragraph", null], ["paragraph", "three"]], ["one", ["paragraph", null]]],
+        apart: [["one", ["paragraph", null], ["html", "two"], ["paragraph", null]]],
+        path: "root.children[0].children[1]",
+      },
+      "a Section's and its Grid's": {
+        design: (outer, inner) => <Email><Section displayCondition={outer as never}><Grid columns={2} displayCondition={inner as never}><Text>One and two</Text><Text>Both</Text><Text>And both</Text></Grid></Section></Email>,
+        one: [["one", ["paragraph", null], ["paragraph", null]], ["one", ["paragraph", null]]],
+        apart: [["one", ["html", "two"]]],
+        path: "root.children[0].children[0]",
+      },
+      "a Section's and its box's": {
+        design: (outer, inner) => <Email><Section displayCondition={outer as never}><Column style={{ backgroundColor: "#eeeeee" }} displayCondition={inner as never}><Text displayCondition={long("three", 30)}>All three</Text></Column></Section></Email>,
+        one: [["one", ["paragraph", "three"]]],
+        apart: [["one", ["html", "two"]]],
+        path: "root.children[0].children[0]",
+      },
+      "a plain Column's and its Row's": {
+        design: (outer, inner) => <Email><Column displayCondition={outer as never}><Row displayCondition={inner as never}><Column><Text>One and two</Text></Column><Column><Text>Both</Text></Column></Row></Column></Email>,
+        one: [["one", ["paragraph", null], ["paragraph", null]]],
+        apart: [["one", ["html", "two"]]],
+        path: "root.children[0].children[0]",
+      },
+    };
+    for (const [name, { design, one, apart, path }] of Object.entries(places)) {
+      it.each([
+        ["opening", 2000, 1000, 1000, 20, 20],
+        ["opening", 2001, 1001, 1000, 20, 20],
+        ["closing", 2000, 30, 30, 1000, 1000],
+        ["closing", 2001, 30, 30, 1000, 1001],
+      ])(`${name}, the %s tags %i characters`, async (_, length, outerBefore, innerBefore, outerAfter, innerAfter) => {
+        const out = await keptFor(design(long("one", outerBefore, outerAfter), long("two", innerBefore, innerAfter)));
+        expect(out.levels).toEqual(length === 2000 ? one : apart);
+        expect(out.saved.report).toEqual(length === 2000 ? [] : [`${path}: ${why}`]);
+      });
+    }
+
+    it("three of 2000 each, one in another", async () => {
+      const [one, two, three] = [long("one", 2000, 2000), long("two", 2000, 2000), long("three", 2000, 2000)];
+      await keptFor(<Email><Section displayCondition={one}><Column displayCondition={two}><Text displayCondition={three}>All three</Text><Text>One and two</Text></Column></Section></Email>);
+      await keptFor(<Email><Section displayCondition={one}><Column displayCondition={two}><Row><Column displayCondition={three}><Text>All three</Text></Column><Column><Text>One and two</Text></Column></Row></Column></Section></Email>);
+      await keptFor(<Email><Row displayCondition={one}><Column displayCondition={two}><Column displayCondition={three}><Text>All three</Text></Column><Text>One and two</Text></Column></Row></Email>);
+      await keptFor(<Email><Column displayCondition={one}><Column displayCondition={two}><Column displayCondition={three}><Text>All three</Text></Column><Text>One and two</Text></Column></Column></Email>);
+    });
+
+    it("in a Page, whose markup holds none, says the inner one is left out", () => {
+      const { report } = toDesign(<Page><Row><Column displayCondition={long("one", 1500)}><Text displayCondition={long("two", 1500)}>One and two</Text></Column></Row></Page>);
+      const path = "root.children[0].children[0].children[0]";
+      expect(report).toEqual([`${path}: ${why}`, `${path}: the display conditions in it are left out: only an Email's markup holds them`]);
+    });
   });
 
   it("an Svg's is on the image of its file", async () => {
