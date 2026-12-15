@@ -106,6 +106,7 @@ function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; na
         props: { src: { src: pictureUrl(baseUrl, picture.name), width: picture.width, height: picture.height }, alt: alt ?? "" },
         style: { width: picture.width },
         ...(child.hidden ? { hidden: child.hidden } : {}),
+        ...(child.displayCondition ? { displayCondition: child.displayCondition } : {}),
       };
       placed.add(at);
       report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${picture.name}, which render() returns), edited in code`);
@@ -246,8 +247,10 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
       const leftOut = !stacked && sideBySide ? [...(own.mobile?.width !== undefined ? ["mobile.width"] : []), ...(shareOfRow ? ["mobile.maxWidth"] : [])] : [];
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);
       // Hidden where it is as the builder's block too, so the space around it goes with it (its markup hides it as well):
-      // as laid out, where what a custom element renders is hidden too.
-      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path, direction), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
+      // as laid out, where what a custom element renders is hidden too. Its display condition is only the block's, whose
+      // tags the builder writes around it: in the markup as well, they'd be written twice.
+      const { displayCondition: _condition, ...unconditional } = node;
+      return put({ ...lockedHtml(unconditional, width, root, components, around, inheritedText(path, direction), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,
@@ -298,15 +301,18 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     return made;
   };
 
-  /** The root's children, or a Section's: Rows, Grids and boxes as rows of their own, runs of blocks as one-column rows. */
-  const rows = (children: Child[], stackNode: ResolvedNode, band: Values, pad: Sides, section?: Node): Row[] => {
+  /**
+   * The root's children, or a Section's: Rows, Grids and boxes as rows of their own, runs of blocks as one-column rows.
+   * `sectionHiding`: where each of them is hidden, and its display condition, as what's around them is (the Section's,
+   * and a plain Column's holding Rows).
+   */
+  const rows = (children: Child[], stackNode: ResolvedNode, band: Values, pad: Sides, section?: Node, sectionHiding: Values = section ? hiddenWhere(section) : {}): Row[] => {
     const out: Row[] = [];
     let run: Child[] = [];
     const gap = gapOf(stackNode);
-    // A Section's border, as the part of it around each of its rows; its hiding, each row's.
+    // A Section's border, as the part of it around each of its rows.
     const border = (section?.style?.border ?? {}) as Record<string, Json>;
     const count = Math.max(1, countRows(children));
-    const sectionHiding = section ? hiddenWhere(section) : {};
     const bandHidden = (r: number): Values => {
       const lines = { left: border.left, right: border.right, ...(r === 0 ? { top: border.top } : {}), ...(r === count - 1 ? { bottom: border.bottom } : {}) };
       const own = Object.fromEntries(Object.entries(lines).filter(([, line]) => line !== undefined));
@@ -340,10 +346,10 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
         }
         lineRow(lines.bottom, { ...o, top: 0 }, child, path);
       } else if (child.type === "Column" && !hasBox(child) && hasLayout(child)) {
-        // A plain stack holding Rows: its children are rows of their own, its padding around them.
+        // A plain stack holding Rows: its children are rows of their own, its padding around them, its display condition each's.
         flush(false);
         const o = outer();
-        out.push(...rows(childrenOf(child, path), at(path), band, add(o, padding(child)), section));
+        out.push(...rows(childrenOf(child, path), at(path), band, add(o, padding(child)), section, within(hiddenWhere(child), sectionHiding)));
       } else if (child.type === "Row" && unsized(child, path)) {
         // Children that take their own width (a line of links) have no share a builder column can hold.
         run.push({ child, path });

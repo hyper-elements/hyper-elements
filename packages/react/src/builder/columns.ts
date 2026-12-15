@@ -46,6 +46,12 @@ export const within = (own: Values, around: Values): Values => {
   const condition = nested(around.displayCondition as DisplayCondition | undefined, own.displayCondition as DisplayCondition | undefined);
   return { ...own, ...around, ...(condition ? { displayCondition: condition } : {}) };
 };
+/** A Column's display condition on each of its blocks, around one of their own: the builder has none for a column. */
+export function conditionOn(blocks: Block[], condition: DisplayCondition | undefined): void {
+  if (condition) for (const made of blocks) made.hiding = { ...made.hiding, displayCondition: nested(condition, made.hiding.displayCondition) };
+}
+/** What a Column draws with nothing in it. */
+const drawnAlone = (node: Node) => [node.style?.backgroundColor, node.style?.border, node.mobile?.border].some((value) => value !== undefined);
 /** Only where a node is hidden, for the rows inside it: one shown everywhere leaves their own hiding as it is. */
 export const hiddenWhere = (node: Node) => Object.fromEntries(Object.entries(hiding(node)).filter(([, hidden]) => hidden));
 
@@ -115,6 +121,12 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     if (isColumn && !arranged) sayLeftOut("column", child, childPath, ["style.padding", "mobile.padding", "style.backgroundColor", "style.border", "mobile.border", "style.borderRadius", "style.width", "style.flex", "style.gap", "style.alignItems", ...TEXT_FOLDED]);
     const columnOwn = isColumn ? at(childPath) : own;
     const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(child, childPath, own, ZERO, place, room));
+    if (isColumn && child.displayCondition) {
+      conditionOn(contents, child.displayCondition);
+      // What its blocks can't hold of it: what the column draws itself, and all of it where it has none.
+      if (!contents.length) place.report.push(`${childPath}: the builder has no display condition for a column, and this one has no blocks to give it to: left out`);
+      else if (drawnAlone(child)) place.report.push(`${childPath}: the builder has no display condition for a column: its blocks have it, and its background and border show whatever it says`);
+    }
     const element = columnWith(
       {
         padding: cssSides(columnPadding),

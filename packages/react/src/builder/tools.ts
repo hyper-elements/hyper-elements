@@ -5,7 +5,7 @@
  */
 import { phoneSidesDiffer } from "./spacing";
 import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
-import { nested, wrapsBlocks } from "./columns";
+import { conditionOn, wrapsBlocks } from "./columns";
 import { sides } from "./read-values";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
@@ -166,8 +166,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         place.sayLeftOut("paragraph", { type: "Link", style: { ...node.style, color: undefined, textDecoration: undefined } as never, props: {} }, path, ["style.flex"]);
         const textJson = paragraphJson(holder, lost, "");
         said();
-        const hiddenHolder = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined };
-        return place.put(block("paragraph", hiddenHolder), { ...textFields(parent), textAlign: alignIn(parent), textJson, containerPadding: cssSides(around) });
+        return place.put(block("paragraph", hiding), { ...textFields(parent), textAlign: alignIn(parent), textJson, containerPadding: cssSides(around) });
       }
       if (linked && (images.length !== 1 || (node.children ?? []).some((c) => typeof c === "string" && c.trim()))) {
         return place.locked(node, path, "a Link around more than an Image isn't a tool of the builder's", around);
@@ -292,7 +291,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         const blocks = place.stack(node, path, around);
         if (node.hidden) for (const made of blocks) made.hiding = { ...made.hiding, hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
         // Its display condition, each block's (around one of its own): the builder has none for a Column.
-        if (node.displayCondition) for (const made of blocks) made.hiding = { ...made.hiding, displayCondition: nested(node.displayCondition, made.hiding.displayCondition) };
+        conditionOn(blocks, node.displayCondition);
         // Its phone padding at its sides, where it's another than its padding's, in each block's phone padding (its
         // ends are given on each device as its padding's are, spacing.ts).
         if (phoneSidesDiffer(node)) {
