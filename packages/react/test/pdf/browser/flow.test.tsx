@@ -13,8 +13,9 @@ import { dirname, join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { ReactElement } from "react";
-import { Button, Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render } from "@hyper-elements/react";
+import { Button, Column, Document, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render, type RenderOptions } from "@hyper-elements/react";
 import { renderPdf, type PdfOptions } from "../../../src/pdf";
+import { png } from "../png";
 
 let browser: Browser;
 beforeAll(async () => {
@@ -180,6 +181,38 @@ const designs: Record<string, ReactElement> = {
   ),
 };
 
+/** A design's PDF and its print HTML drawn from its plan, printed: each page's words, and the words of the HTML that aren't seen whole. */
+async function compared(design: ReactElement, pdfOptions: PdfOptions = {}, options: RenderOptions = {}) {
+  const { pdf, plan } = await renderPdf(design, pdfOptions);
+  const { html } = await render(design, { ...options, plan });
+  const page = await browser.newPage();
+  await page.emulateMedia({ media: "print" });
+  await page.setContent(html);
+  await page.evaluate(() => document.fonts.ready);
+  // A word is hidden where a box of it isn't inside its page, and inside each box around it that cuts what leaves it.
+  const hidden = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const sheet of document.querySelectorAll(".elements-page")) {
+      const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const clips = [sheet];
+        for (let box = node.parentElement!; box !== sheet; box = box.parentElement!) if (getComputedStyle(box).overflow !== "visible") clips.push(box);
+        for (const match of node.textContent!.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, match.index!);
+          range.setEnd(node, match.index! + match[0].length);
+          const inside = (rect: DOMRect) => clips.every((clip) => ((room) => rect.left >= room.left - 0.5 && rect.right <= room.right + 0.5 && rect.top >= room.top - 0.5 && rect.bottom <= room.bottom + 0.5)(clip.getBoundingClientRect()));
+          if (![...range.getClientRects()].every(inside)) out.push(match[0]);
+        }
+      }
+    }
+    return out;
+  });
+  const printed = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  await page.close();
+  return { hidden, pdf: await pdfPages(pdf), printed: await pdfPages(new Uint8Array(printed)), plan, html };
+}
+
 /** What a design's PDF is drawn with: the font file its HTML loads. */
 const given = (name: string): PdfOptions => (name.endsWith("in one font file") ? { fonts: [{ family: "Liberation", src: liberation }] } : {});
 
@@ -202,10 +235,10 @@ describe("a Document's print HTML drawn from its plan", () => {
       await page.evaluate(() => document.fonts.ready);
       const sheets = await page.evaluate(() =>
         [...document.querySelectorAll(".elements-page")].map((sheet) => {
-          // The room its content is clipped to (its header, if it has one, is before it).
-          const room = [...sheet.children].find((child) => getComputedStyle(child).overflow === "hidden") as HTMLElement;
+          // The room its content has: the box that fills what its header and its footer leave.
+          const room = [...sheet.children].find((child) => getComputedStyle(child).flexGrow === "1") as HTMLElement;
           const last = room.lastElementChild!;
-          // Each word it shows: drawn whole inside the room (or the sheet, a header's and a footer's), not clipped off it.
+          // Each word it shows: drawn whole inside the room (or the sheet, a header's and a footer's), not past it.
           const shown: string[] = [];
           const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
           for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -219,7 +252,7 @@ describe("a Document's print HTML drawn from its plan", () => {
             }
           }
           // How far above the room's foot its last block ends.
-          return { words: shown.join(""), overflow: room.scrollHeight - room.clientHeight, short: room.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom };
+          return { words: shown.join(""), grown: sheet.getBoundingClientRect().height - parseFloat(getComputedStyle(sheet).minHeight), pushed: 48 - sheet.lastElementChild!.getBoundingClientRect().height, short: room.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom };
         })
       );
       const printed = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1").match(/\/Type\s*\/Page\b/g)?.length;
@@ -228,7 +261,9 @@ describe("a Document's print HTML drawn from its plan", () => {
       expect(printed).toBe(expected.length);
       sheets.forEach((sheet, i) => {
         expect(words(sheet.words), `page ${i + 1}'s words`).toBe(expected[i]);
-        expect(sheet.overflow, `page ${i + 1}'s content past its room`).toBeLessThanOrEqual(1);
+        // As tall as its paper, its footer above the whole of its bottom margin: the content took no room but its own.
+        expect(sheet.grown, `page ${i + 1} past its paper's foot`).toBeLessThanOrEqual(0.5);
+        expect(sheet.pushed, `page ${i + 1}'s footer down into its margin`).toBeLessThanOrEqual(1);
         // A part that goes on to the next page fills the rest of its page, as its PDF's does.
         if (continuing.has(name) && i < sheets.length - 1) expect(sheet.short, `page ${i + 1}'s part that goes on, short of the room's foot`).toBeLessThanOrEqual(1);
       });
@@ -268,6 +303,191 @@ describe("a Document's print HTML drawn from its plan", () => {
       const lines = await page.locator("#letter").evaluate((paragraph) => [...paragraph.children].slice(0, 3).map((line) => line.getBoundingClientRect().top));
       await page.close();
       expect(lines[2] - lines[0], what).toBeCloseTo(48, 1);
+    }
+  });
+
+  const numbered = (
+    <PageFooter>
+      <Text style={{ fontSize: 10, textAlign: "right" }}>
+        Page <PageNumber /> of <PageNumber total />
+      </Text>
+    </PageFooter>
+  );
+  const filed: PdfOptions = { fonts: [{ family: "Liberation", src: liberation }] };
+  const liberated = { fonts: [liberationFace], style: { fontFamily: "Liberation" } };
+  const sentences = (count: number) => Array.from({ length: count }, (_, i) => `Sentence ${i + 1} of the paragraph runs on with several more ordinary words to fill out its line.`).join(" ");
+
+  /** Texts a browser would draw wider or taller than the PDF, left to itself. */
+  const otherwise: Record<string, [ReactElement, PdfOptions?]> = {
+    ...Object.fromEntries(
+      ["Verdana, sans-serif", "Georgia, serif", "Menlo, monospace", "'Helvetica Neue', Arial"].map((fontFamily) => [
+        `a font with no file, drawn in a standard one: ${fontFamily}`,
+        [
+          <Document style={{ fontFamily }}>
+            {numbered}
+            <Text>{sentences(80)}</Text>
+          </Document>,
+        ],
+      ])
+    ),
+    "a font whose file is given, named second": [
+      <Document fonts={[liberationFace]} style={{ fontFamily: "Verdana, Liberation" }}>
+        {numbered}
+        <Text>{sentences(80)}</Text>
+      </Document>,
+      filed,
+    ],
+    "images in lines of text and of cells": [
+      <Document {...liberated}>
+        {numbered}
+        <Table>
+          {Array.from({ length: 60 }, (_, i) => (
+            <TableRow key={i}>
+              <TableCell>
+                <Image src={{ src: png(24, 24), width: 24, height: 24 }} alt="" /> Product {i + 1}
+              </TableCell>
+              <TableCell>{i % 10 ? `${i + 1}` : <Image src={{ src: png(120, 60), width: 120, height: 60 }} alt="" style={{ width: 60 }} />}</TableCell>
+            </TableRow>
+          ))}
+        </Table>
+        <Text>
+          {Array.from({ length: 24 }, (_, i) => [
+            <Span key={i}>{`run ${i + 1} of the text `}</Span>,
+            <Link key={`link ${i}`} href="https://example.test">
+              <Image src={{ src: png(40, 40), width: 40, height: 40 }} alt="" />
+            </Link>,
+            " ",
+          ])}
+        </Text>
+      </Document>,
+      filed,
+    ],
+    "capitalized words after punctuation, some broken between lines": [
+      <Document size="A5" {...liberated}>
+        {numbered}
+        <Text style={{ textTransform: "capitalize" }}>
+          {Array.from({ length: 60 }, (_, i) => `¿qué? «hola» (nota) ¡vale! "cita" extraordinariamente${i + 1} y más. `).join("")}
+        </Text>
+      </Document>,
+      filed,
+    ],
+    "an Html block's paragraphs, headings and lists": [
+      <Document size="A5" margin={36} {...liberated}>
+        {numbered}
+        <Html html="<p>First paragraph</p><p>Second paragraph</p><ul><li>One</li><li>Two</li></ul>" />
+        {Array.from({ length: 60 }, (_, i) => (
+          <Text key={i}>After {i + 1}</Text>
+        ))}
+      </Document>,
+      filed,
+    ],
+    "no margins, and no footer": [
+      <Document margin={0} {...liberated}>
+        <Text>{sentences(300)}</Text>
+      </Document>,
+      filed,
+    ],
+  };
+  for (const [name, [design, options]] of Object.entries(otherwise)) {
+    it(`prints its PDF's pages, each with the same words, none hidden, where a browser would draw it wider or taller: ${name}`, async () => {
+      const { hidden, pdf, printed } = await compared(design, options);
+      expect(pdf.length).toBeGreaterThan(1);
+      expect(hidden).toEqual([]);
+      const marked = (pages: string[]) => pages.map((page) => page.replace(/•/g, ""));
+      expect(marked(printed)).toEqual(marked(pdf));
+    });
+  }
+
+  it("hides nothing of what it can't fit on its PDF's pages: it goes down into the margin, then on to another sheet", async () => {
+    const tagged = (
+      <Document {...liberated}>
+        {numbered}
+        <Text>{Array.from({ length: 60 }, (_, i) => [`Dear customer number ${i + 1}, your account `, <MergeTag key={i} name="account_number" />, " is due on ", <MergeTag key={`due ${i}`} name="due_date" />, ". "])}</Text>
+      </Document>
+    );
+    // The tag whole, once, though its PDF breaks it between lines; and as long as the sending service's is.
+    for (const mergeTag of [undefined, (name: string) => `{{ customer.${name} | default: "not known" }}`]) {
+      const { hidden, printed, plan, html } = await compared(tagged, filed, { mergeTag });
+      expect(plan.pages.some(({ parts }) => parts[0].lines!.some((line) => line.hyphenated))).toBe(true);
+      expect(hidden).toEqual([]);
+      const written = words(mergeTag?.("account_number") ?? "{{account_number}}");
+      expect(words(html.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"')).split(written)).toHaveLength(61);
+      const read = printed.map((page) => page.replace(/Page\dof\d$/, "")).join("");
+      for (let i = 1; i <= 60; i++) expect(read).toContain(`Dearcustomernumber${i},youraccount${written}isdueon`);
+    }
+    // What its PDF cuts off, a block that stays whole and is taller than a page, is all there too.
+    const { hidden, pdf, printed } = await compared(
+      <Document {...liberated}>
+        {numbered}
+        <Row style={{ alignItems: "center" }}>
+          <Column>
+            <Text>{sentences(120)}</Text>
+          </Column>
+        </Row>
+        <Text>AFTER</Text>
+      </Document>,
+      filed
+    );
+    expect(hidden).toEqual([]);
+    expect(pdf.join("")).not.toContain("Sentence120of");
+    for (let i = 1; i <= 120; i++) expect(printed.join("")).toContain(`Sentence${i}of`);
+    expect(printed.join("")).toContain("AFTER");
+  });
+
+  it("leaves a box as wide as its text as wide as it is without a plan", async () => {
+    const design = (
+      <Document {...liberated}>
+        <Row style={{ gap: 8 }}>
+          <Column style={{ flex: "none" }}>
+            <Text id="column">As wide as its text</Text>
+          </Column>
+          <Column>
+            <Text>Beside it</Text>
+          </Column>
+        </Row>
+        <Button id="button" href="https://example.test">
+          As wide as its text
+        </Button>
+      </Document>
+    );
+    const { plan } = await renderPdf(design, filed);
+    const widths = async (options: RenderOptions) => {
+      const page = await browser.newPage();
+      await page.setContent((await render(design, options)).html);
+      await page.evaluate(() => document.fonts.ready);
+      const out = await page.evaluate(() => ["column", "button"].map((id) => document.getElementById(id)!.getBoundingClientRect().width));
+      await page.close();
+      return out;
+    };
+    expect(await widths({ plan })).toEqual(await widths({}));
+  });
+
+  it("shows a numbered list's markers whole, in the margin too: from a plan or not, left to right or right to left", async () => {
+    const design = (dir: "ltr" | "rtl") => (
+      <Document dir={dir} {...liberated}>
+        <List type="number" style={{ indent: 0 }}>
+          {Array.from({ length: 12 }, (_, i) => (
+            <ListItem key={i}>Item</ListItem>
+          ))}
+        </List>
+      </Document>
+    );
+    for (const dir of ["ltr", "rtl"] as const) {
+      const { plan } = await renderPdf(design(dir), filed);
+      for (const options of [{}, { plan }]) {
+        const page = await browser.newPage({ viewport: { width: 794, height: 600 } });
+        await page.emulateMedia({ media: "print" });
+        await page.setContent((await render(design(dir), options)).html);
+        await page.evaluate(() => document.fonts.ready);
+        // The margin beside the twelfth item, where its marker is: something is drawn in it.
+        const { y, height } = (await page.locator("li").nth(11).boundingBox())!;
+        const strip = { x: dir === "rtl" ? 794 - 48 : 0, y, width: 48, height };
+        const marked = await page.screenshot({ clip: strip });
+        await page.addStyleTag({ content: "li{list-style:none}" });
+        const bare = await page.screenshot({ clip: strip });
+        await page.close();
+        expect(marked.equals(bare), `${dir}, ${options.plan ? "from a plan" : "as written"}`).toBe(false);
+      }
     }
   });
 });

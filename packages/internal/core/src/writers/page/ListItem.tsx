@@ -8,14 +8,14 @@ import { lengthOf } from "./flowed";
 import { flowedLines } from "./Text";
 
 /** An item drawn from a Document's plan: each paragraph of its text on its PDF's lines, and the Lists in it, in their order. */
-const flowed = ({ node, render }: Props) => {
+const flowed = ({ node, render, rtl }: Props) => {
   let from = 0;
   return (
     <>
       {itemParts(node).map((part) => {
         if ("list" in part) return render(part.list, []);
         const to = from + part.text.reduce((sum: number, run) => sum + lengthOf(run, node.flowed!.page), 0);
-        const lines = flowedLines(node, render, { runs: part.text, from, to });
+        const lines = flowedLines({ node, render, rtl }, { runs: part.text, from, to });
         from = to + 1;
         return lines;
       })}

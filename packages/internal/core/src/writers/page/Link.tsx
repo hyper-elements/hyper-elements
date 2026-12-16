@@ -5,13 +5,13 @@ import { link } from "../shared/link";
 import type { Component } from "./context";
 import { flowedLines } from "./Text";
 
-export const Link: Component = ({ node, style, parent, placement, classes, children, render }) => (
+export const Link: Component = ({ node, style, parent, placement, classes, children, render, rtl }) => (
   <a
     id={node.id}
     class={classes()}
     {...link(node.props)}
     style={[placement, textDeclarations(node.text, parent.text, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }]}
   >
-    {node.flowed ? flowedLines(node, render) : children()}
+    {node.flowed ? flowedLines({ node, render, rtl }) : children()}
   </a>
 );

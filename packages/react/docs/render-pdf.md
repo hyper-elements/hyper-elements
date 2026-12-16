@@ -107,6 +107,13 @@ const { html } = await render(design, { plan }); // the same pages, the same wor
 // Or the plan alone, without drawing the PDF: const { plan } = await paginate(design, { fonts });
 ```
 
+In that print HTML:
+
+- **Fonts:** text is drawn in the font its PDF measured it with. Where no file is given for its `fontFamily`, that's a standard font (Helvetica, Times or Courier, or one as wide), not the family it names.
+- **Merge tags:** a `MergeTag` is filled in after the pages are planned, so the browser breaks the lines of a text that has one.
+- **`Html` blocks:** paragraphs and headings have no margins of the browser's own, as in the PDF. Give them the margins you want.
+- **What still doesn't fit** isn't hidden: the page grows into its bottom margin, then past it, and prints on another sheet.
+
 `paginate()` measures the pages with react-pdf's own text layout (`@react-pdf/textkit`, the same package react-pdf draws with) and its layout's arithmetic, without drawing them: the plan is the one `renderPdf()` makes from the PDF it draws, line for line. `renderPdf()` draws first: a Document that fits is drawn once, as it always was.
 
 A paginator measures a block it doesn't follow exactly (text laid over a Layer that wraps, or that's cut off in one with `justifyItems`, an image whose file it can't read) as a guess, and says so with a `pdf/measure` warning naming it: a page view keeps working, its pages from that block on maybe not the PDF's. `paginate()` and `renderPdf()` measure it exactly, by drawing.

@@ -9,6 +9,8 @@
  *   that holds such blocks is a copy with theirs in their places, as are the page's header and footer. A line's text is
  *   cut from the block's by character, counted as its PDF counts them (src/pdf/runs.ts): a line break, an image in a line
  *   and each character of a merge tag or a page number as written.
+ * - A text with a merge tag in it is cut where its pages are, and the browser breaks its lines: the tag's value is
+ *   another length than the tag, which its PDF draws as it's written.
  * - The id of a block cut between pages is on its first part only, and a Span's or a Link's cut between lines on the
  *   first line with something of it (Document.tsx: a page's on its first sheet).
  * - A Row's column with nothing on a page (it has ended, or starts on the next) is a copy of it with its place across the
@@ -20,6 +22,7 @@ import { documentPages } from "../../document";
 import type { Json } from "../../model";
 import { isWhole, type Plan, type PlannedPart } from "../../plan";
 import type { ResolvedNode } from "../../resolve";
+import { asWritten, capitalized } from "./measured";
 
 export interface FlowedPage {
   /** The page as written it goes on from (a Document.Page, or a run a PageBreak ends), by its index. */
@@ -35,14 +38,31 @@ const shown = (node: ResolvedNode) => !node.hidden?.desktop;
 /** A Row's column's styles that place it across the Row (writers/page/layout.tsx's rowPlacement), all an empty part keeps. */
 const PLACE = new Set(["width", "flex", "minWidth", "maxWidth"]);
 
-function byPath(root: ResolvedNode): Map<string, ResolvedNode> {
-  const out = new Map<string, ResolvedNode>();
+/** A Document's nodes by their paths, and the paths of those in a box as wide as its text. */
+interface Nodes {
+  at: ReadonlyMap<string, ResolvedNode>;
+  tight: ReadonlySet<string>;
+}
+
+/** Whether a node is as wide as its text: a Button, a Link, a Row's child with no share of it, a Layer's with a widest only (layout.tsx). */
+const tight = (node: ResolvedNode, parent: ResolvedNode): boolean =>
+  node.type === "Button" ||
+  node.type === "Link" ||
+  (node.style.width === undefined && ((parent.type === "Row" && (node.style.flex === "none" || node.style.flex === 0)) || (parent.type === "Layer" && node.style.maxWidth !== undefined)));
+
+function nodesOf(root: ResolvedNode): Nodes {
+  const at = new Map<string, ResolvedNode>();
+  const inTight = new Set<string>();
   const visit = (node: ResolvedNode) => {
-    out.set(node.path, node);
-    for (const child of node.children) if (typeof child !== "string") visit(child);
+    at.set(node.path, node);
+    for (const child of node.children) {
+      if (typeof child === "string") continue;
+      if (inTight.has(node.path) || tight(child, node)) inTight.add(child.path);
+      visit(child);
+    }
   };
   visit(root);
-  return out;
+  return { at, tight: inTight };
 }
 
 type Sides<T> = Partial<Record<"top" | "right" | "bottom" | "left", T>>;
@@ -76,15 +96,21 @@ const unnamed = (node: ResolvedNode): ResolvedNode => ({ ...node, id: undefined,
 const placedIn = (children: ResolvedNode["children"], copies: ReadonlyMap<string, ResolvedNode>): ResolvedNode["children"] =>
   children.map((child) => (typeof child === "string" ? child : (copies.get(child.path) ?? (child.children.length ? { ...child, children: placedIn(child.children, copies) } : child))));
 
+/** Whether runs have a merge tag among them (in a Span or a Link too; not in a ListItem's Lists, whose items have their own lines). */
+const tagged = (runs: ResolvedNode["children"]): boolean => runs.some((run) => typeof run !== "string" && shown(run) && (run.type === "MergeTag" || (run.type !== "List" && tagged(run.children))));
+
 /** The node a part shows: as written, or a copy of it with the part's blocks or lines; `page`, the numbers it was measured with. */
-function copy(part: PlannedPart, nodes: ReadonlyMap<string, ResolvedNode>, page: { number: number; total: number }, numbered?: Plan["numbered"]): ResolvedNode | undefined {
-  const node = nodes.get(part.path);
+function copy(part: PlannedPart, nodes: Nodes, page: { number: number; total: number }, numbered?: Plan["numbered"]): ResolvedNode | undefined {
+  let node = nodes.at.get(part.path);
   if (!node || isWhole(part)) return node;
+  const wraps = part.lines !== undefined && tagged(node.children);
+  // Drawn line by line, its capitals are its PDF's.
+  if (part.lines && !wraps) node = asWritten({ ...node, children: capitalized(node.children, node) });
   // A Row's column with nothing on this page: its place across the Row (its width or share), and nothing drawn.
   if (part.empty) return { ...node, id: undefined, style: Object.fromEntries(Object.entries(node.style).filter(([key]) => PLACE.has(key))), children: [] };
   const base: ResolvedNode = { ...node, id: part.first ? node.id : undefined, style: sliced(node.style, part.first, part.last), ...(part.last || node.type === "Table" ? {} : { fills: true as const }) };
   // Its page numbers as it was measured with them: its own (Plan's `numbered`), else its page's.
-  if (part.lines) base.flowed = { lines: part.lines, page: numbered?.[part.path] ?? page };
+  if (part.lines) base.flowed = { lines: part.lines, page: numbered?.[part.path] ?? page, ...(wraps ? { tagged: true as const } : {}), ...(nodes.tight.has(part.path) ? { tight: true as const } : {}) };
   if (!part.children) return part.lines ? base : node;
   const children = part.children.map((child) => copy(child, nodes, page, numbered)).filter((child): child is ResolvedNode => child !== undefined);
   // All of it on this page: as written, each block its part lists in its place.
@@ -102,7 +128,7 @@ function copy(part: PlannedPart, nodes: ReadonlyMap<string, ResolvedNode>, page:
 
 /** A Document's pages as its plan places its blocks. */
 export function flowedPages(root: ResolvedNode, plan: Plan): FlowedPage[] {
-  const nodes = byPath(root);
+  const nodes = nodesOf(root);
   // The numbers each page as written was measured with: its own, of as many as were written.
   const total = documentPages(root).pages.length;
   return plan.pages.map(({ from, parts, header, footer }, index) => {
@@ -166,7 +192,7 @@ function cut(children: Runs, from: number, to: number, next: number, numbers: Nu
     if (typeof child === "string") {
       if (at > from && start < to) out.push(child.slice(Math.max(0, from - start), to - start));
     } else if (atomic(child)) {
-      if (at > start && start >= from && start < to) out.push(child);
+      if (at > start && start >= from && start < to) out.push(child.type === "Image" ? { ...child, inLine: true } : child);
     } else if (at >= from && shown(child)) {
       const inside = cut(child.children, from - start, to - start, next - start, numbers);
       if (inside.length) out.push({ ...child, id: drawn(child.children, from - start, numbers) ? undefined : child.id, children: inside });
@@ -192,7 +218,7 @@ function drawn(children: Runs, before: number, numbers: Numbers): boolean {
 }
 
 /** Whether a block of text's character `offset` is a line break. */
-function breakAt(children: Runs, offset: number, numbers: Numbers): boolean {
+export function breakAt(children: Runs, offset: number, numbers: Numbers): boolean {
   let at = 0;
   for (const child of children) {
     const start = at;

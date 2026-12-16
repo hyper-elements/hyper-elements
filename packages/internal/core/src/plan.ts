@@ -110,6 +110,12 @@ export interface Plan {
    */
   numbered?: Record<string, { number: number; total: number }>;
   /**
+   * The font families its text was measured in from their files, in lowercase: text in any other was measured in the
+   * standard PDF font closest to it, as its PDF draws it. The print HTML draws each text in the family it was measured
+   * in, so its lines are as wide as they were measured.
+   */
+  fonts?: string[];
+  /**
    * The Document it was planned from: a hash of it as laid out (designPrint()). render(design, { plan }) draws a plan
    * only for the Document it was made from, so a page view's plan a keystroke old isn't drawn against what's changed.
    */
@@ -172,7 +178,7 @@ const plannedPart = (part: unknown): boolean =>
 
 /** Whether a value has a Plan's shape (what paginate() and renderPdf() return): its pages, each with its parts. */
 export const isPlan = (value: unknown): value is Plan =>
-  record(value) && Array.isArray(value.pages) && value.pages.every((page) => record(page) && typeof page.from === "number" && Array.isArray(page.parts) && page.parts.every(plannedPart) && [page.header, page.footer].every((part) => part === undefined || plannedPart(part)));
+  record(value) && (value.fonts === undefined || (Array.isArray(value.fonts) && value.fonts.every((font) => typeof font === "string"))) && Array.isArray(value.pages) && value.pages.every((page) => record(page) && typeof page.from === "number" && Array.isArray(page.parts) && page.parts.every(plannedPart) && [page.header, page.footer].every((part) => part === undefined || plannedPart(part)));
 
 /** A part that's its block whole, as written, with nothing of what draws it listed. */
 export const isWhole = (part: PlannedPart) => part.first && part.last && !part.lines && !part.children;

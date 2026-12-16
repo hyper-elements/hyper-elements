@@ -106,7 +106,7 @@ export function flowDocument(root: ResolvedNode, context: WriteContext, document
     const content = parts.map((part) => numbered(painter.part(part), write.page));
     return { ...page, content, header: header && write.block(header, root), footer: footer && write.block(footer, root) };
   });
-  return { document: { ...document, pages }, plan: { pages: planned, ...(reserve !== undefined ? { numbers: reserve } : {}), ...(texts?.size ? { numbered: Object.fromEntries(texts) } : {}) }, measured };
+  return { document: { ...document, pages }, plan: { pages: planned, fonts: [...context.families], ...(reserve !== undefined ? { numbers: reserve } : {}), ...(texts?.size ? { numbered: Object.fromEntries(texts) } : {}) }, measured };
 }
 
 /**

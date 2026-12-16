@@ -68,9 +68,12 @@ export interface ResolvedNode {
   /**
    * In a Document's print HTML drawn from a Plan: the lines of its text (a block of text's, a TableCell's, a Button's, a
    * Link's, a ListItem's) its part shows, as measured and drawn line by line, and the page numbers its characters were
-   * counted with (writers/page/flowed.ts).
+   * counted with (writers/page/flowed.ts). `tagged`: its text has a merge tag in it, whose value is as long as it is, so
+   * the browser breaks its lines; `tight`: it's in a box as wide as its text.
    */
-  flowed?: { lines: PlannedLine[]; page: { number: number; total: number } };
+  flowed?: { lines: PlannedLine[]; page: { number: number; total: number }; tagged?: true; tight?: true };
+  /** In a line of text drawn from a Plan: an Image drawn in the line, as its PDF draws it, not on a line of its own. */
+  inLine?: true;
   /**
    * In a Document's print HTML drawn from a Plan: a part of a block that goes on to the next page, which fills the rest
    * of its page, as a box broken between pages does in a browser (grown down its stack, stretched across its Row).

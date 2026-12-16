@@ -7,7 +7,7 @@ import { textDeclarations } from "../shared/css";
 import type { Component } from "./context";
 import { flowedLines } from "./Text";
 
-export const TableCell: Component = ({ node, style, parent: row, classes, children, render }) => {
+export const TableCell: Component = ({ node, style, parent: row, classes, children, render, rtl }) => {
   const Cell = row.props.header ? "th" : "td";
   const span = Number(node.props.colSpan);
   return (
@@ -24,7 +24,7 @@ export const TableCell: Component = ({ node, style, parent: row, classes, childr
         { textDecoration: style.textDecoration },
       ]}
     >
-      {node.flowed ? flowedLines(node, render) : children()}
+      {node.flowed ? flowedLines({ node, render, rtl }) : children()}
     </Cell>
   );
 };

@@ -25,6 +25,7 @@ import { Divider } from "./Divider";
 import { Heading } from "./Heading";
 import { HtmlBlock } from "./Html";
 import { Image } from "./Image";
+import { inMeasuredFonts } from "./measured";
 import { LineBreak } from "./LineBreak";
 import { Link } from "./Link";
 import { List } from "./List";
@@ -149,7 +150,9 @@ function write(node: ResolvedNode, parent: ResolvedNode, placement: Declarations
 }
 
 export function renderPage(resolved: ResolvedDocument, options: PageOptions & PartOptions & { blockMap?: boolean } = {}): PageHtml {
-  const root = resolved.root;
+  // Only a Document has a plan. Drawn from it, its text is in the fonts it was measured in.
+  if (options.plan && resolved.root.type !== "Document") options = { ...options, plan: undefined };
+  const root = options.plan ? inMeasuredFonts(resolved.root, options.plan) : resolved.root;
   const fonts = fontFaces(root, { swap: true });
   const document = root.type === "Document";
   const writer = document ? Document : root.type === "Canvas" ? Canvas : Page;
@@ -165,7 +168,7 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   // A Canvas and a Document are of a fixed size, whatever the window: no phone layout.
   const fixed = !root.definition.responsive;
   const phoneWidth = options.phoneBelow ?? pagePhoneWidth(root);
-  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth + 1}px)`), document ? documentCss(root) : ""].join("");
+  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth + 1}px)`), document ? documentCss(root, options.plan !== undefined) : ""].join("");
   const head = [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',

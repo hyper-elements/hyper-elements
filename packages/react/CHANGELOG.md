@@ -29,13 +29,13 @@ A Document whose pages fit has the same pages as before, with these changes:
 - An Image with no width given, and no size in its `src`, is drawn as wide as its file, no wider than its parent, as
   the print HTML draws it. It drew nothing.
 - An SVG image in a line of text leaves its room empty instead of showing its alt text.
-- The print HTML clips a page's content above its footer.
 
 See "Pages that flow" in `docs/render-pdf.md`.
 
 - **The same pages everywhere:** `renderPdf()` returns its `plan`, and `render(design, { plan })` draws the print
   HTML with the PDF's pages, each line of text broken where the PDF breaks it, the `PageHeader`'s and the
-  `PageFooter`'s too.
+  `PageFooter`'s too, in the font the PDF measured it with. What still doesn't fit (a merge tag's long value) makes its
+  page taller; it isn't hidden. Print HTML drawn without a plan is as it was.
 - **A plan without drawing:** `paginate(design)` makes the plan without drawing the PDF. Its text is measured with
   react-pdf's own layout (`@react-pdf/textkit`, a new optional peer).
 - **Where everything landed:** `layoutDocument(design)` gives each page and each block where its PDF lays it out.

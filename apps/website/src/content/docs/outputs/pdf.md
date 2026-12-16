@@ -176,6 +176,13 @@ const { pdf, plan } = await renderPdf(design, { fonts });
 const { html } = await render(design, { plan });
 ```
 
+In that print HTML:
+
+- **Fonts:** text is drawn in the font its PDF measured it with. Where no file is given for its `fontFamily`, that's a standard font (Helvetica, Times or Courier, or one as wide), not the family it names.
+- **Merge tags:** a [`MergeTag`](/docs/elements/mergetag) is filled in after the pages are planned, so the browser breaks the lines of a text that has one.
+- **`Html` blocks:** paragraphs and headings have no margins of the browser's own, as in the PDF. Give them the margins you want.
+- **What still doesn't fit** isn't hidden: the page grows into its bottom margin, then past it, and prints on another sheet.
+
 `paginate(design, { fonts })` gives the plan alone, measured without drawing the PDF: install `@react-pdf/textkit` beside `@react-pdf/renderer` for that (without it, `paginate()` draws the PDF to measure it). A plan is drawn only for the Document it was made from: `render()` draws one made from another version of it, or one without its `design`, as written, with a `render/plan` warning. Something that isn't a plan is a `render/plan` error.
 
 ### Pages as a Document is edited

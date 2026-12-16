@@ -519,7 +519,7 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(short.lines).toHaveLength(1);
     const { html } = await render(design, { plan });
     const drawn = html.match(/<td id="wrapping"[^>]*>([\s\S]*?)<\/td>/)![1];
-    expect(drawn.match(/white-space:nowrap/g)).toHaveLength(cell.lines!.length);
+    expect(drawn.match(/<span style="display:block/g)).toHaveLength(cell.lines!.length);
   });
 
   it("lists the lines of the text in every block that stays whole, so the print HTML draws each where the PDF does", async () => {
@@ -568,7 +568,7 @@ describe("a Document's content that doesn't fit its page", () => {
       const drawn = (await lines(pdf)).map((line) => line.words.replace(/^(•|\d\.)/, ""));
       expect(drawn.length, name).toBeGreaterThan(3);
       const { html } = await render(design, { plan });
-      const printed = [...html.matchAll(/<span style="display:block;white-space:nowrap[^"]*">([^<]*)<\/span>/g)].map((line) => line[1].replace(/\s+/g, ""));
+      const printed = [...html.matchAll(/<span style="display:block[^"]*">([^<]*)<\/span>/g)].map((line) => line[1].replace(/\s+/g, ""));
       expect(printed, name).toEqual(drawn);
       // Nothing of it lost or added: the words it has as written.
       const text = (page: string) => page.slice(page.indexOf("<body")).replace(/<[^>]*>/g, "").replace(/\s+/g, "");
@@ -616,7 +616,7 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(sheets).toHaveLength(plan.pages.length);
     sheets.forEach((sheet, i) => {
       const [first] = plan.pages[i].header!.children![0].lines!;
-      expect(sheet, `sheet ${i + 1}`).toMatch(new RegExp(`<span style="display:block;white-space:nowrap[^"]*">${header(i + 1).slice(0, first.end)}</span>`));
+      expect(sheet, `sheet ${i + 1}`).toMatch(new RegExp(`<span style="display:block[^"]*">${header(i + 1).slice(0, first.end)}</span>`));
     });
   });
 
@@ -1415,7 +1415,7 @@ describe("a Document's content that doesn't fit its page", () => {
       pdfLines.push([...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row.replace(/\s+/g, "")));
     }
     const { body } = await render(design, { plan });
-    const htmlLines = body.match(/<section [\s\S]*?<\/section>/g)!.map((page) => [...page.matchAll(/<span style="display:block;white-space:nowrap[^"]*">([\s\S]*?)<\/span>/g)].map((line) => line[1].replace(/<[^>]+>/g, "").replace(/\s+/g, "")));
+    const htmlLines = body.match(/<section [\s\S]*?<\/section>/g)!.map((page) => [...page.matchAll(/<span style="display:block[^"]*">([\s\S]*?)<\/span>/g)].map((line) => line[1].replace(/<[^>]+>/g, "").replace(/\s+/g, "")));
     expect(htmlLines).toEqual(pdfLines);
   });
 
