@@ -244,9 +244,10 @@ export function frozenCopy<T>(value: T): T {
  * page's own host where the page is https, and on cdn.example.com where it's http; `new URL()` alone puts the `//` in.
  */
 function badPictureAddress(src: string): boolean {
-  // A browser drops control characters in front of an address, and tabs and line breaks in it: `ht\ntps:/a.png` has a scheme.
+  // As a URL parser reads it: tabs and line breaks dropped (`ht\ntps:/a.png` has a scheme), spaces and control characters
+  // trimmed from the ends. Any other inside it stays: `https:\u0001//host` has no `//` after its scheme.
   // eslint-disable-next-line no-control-regex
-  const address = src.replace(/[\u0000-\u001f]/g, "").trim();
+  const address = src.replace(/[\t\n\r]/g, "").replace(/^[\u0000- ]+|[\u0000- ]+$/g, "");
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(address)?.[1]?.toLowerCase();
   const hosted = (base?: string) => {
     try {

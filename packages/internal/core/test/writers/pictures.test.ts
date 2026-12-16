@@ -644,6 +644,28 @@ describe("a picture linked where a host says (assets.url)", () => {
     }
   });
 
+  it("drops from an address what a URL parser drops, and nothing else: tabs and line breaks anywhere, control characters and spaces at its ends", () => {
+    const good = "https://cdn.example.com/a.png";
+    const shown = (src: string) => images(renderTemplate(email([card()]), { assets: { url: () => src } }).html)[0]!.src;
+    for (const control of ["\u0001", "\u0008", "\u000b", "\u000c", "\u001b", "\u001f"]) {
+      // Inside it, a URL parser keeps it: there's no // after the scheme, or no host it reads.
+      for (const bad of [`https:${control}//cdn.example.com/a.png`, `https:/${control}/cdn.example.com/a.png`, `https://${control}cdn.example.com/a.png`, `https://cdn.exa${control}mple.com/a.png`, `//cdn.exa${control}mple.com/a.png`]) {
+        expect(() => new URL(bad, "http://editor.example.com/"), JSON.stringify(bad)).toThrow();
+        const error = thrown(() => renderTemplate(email([{ type: "Text", children: ["x"] }, card()]), { assets: { url: () => bad } }));
+        expect(error.diagnostics.map((d) => [d.code, d.path]), JSON.stringify(bad)).toEqual([["render/assets", "root.children[1]"]]);
+      }
+      // At either end it's dropped, spaces beside it too: the image shown is the one named.
+      for (const src of [`${control}${good}`, `${good}${control}`, ` ${control} ${good} ${control} `]) {
+        expect([new URL(src).href, shown(src)], JSON.stringify(src)).toEqual([good, good]);
+      }
+    }
+    for (const dropped of ["\t", "\n", "\r", "\r\n"]) {
+      for (const src of [`${dropped}${good}${dropped}`, `ht${dropped}tps://cdn.example.com/a.png`, `https:${dropped}//cdn.example.com/a.png`, `https:/${dropped}/cdn.example.com/a.png`, `https://cdn.exa${dropped}mple.com/a${dropped}.png`]) {
+        expect([new URL(src).href, shown(src)], JSON.stringify(src)).toEqual([good, good]);
+      }
+    }
+  });
+
   it("takes url or baseUrl, not both, url as a function, and a drawer render() can use", () => {
     const url = () => "https://x.example.com/a.png";
     for (const [bad, said] of [
