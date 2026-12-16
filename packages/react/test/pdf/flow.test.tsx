@@ -413,6 +413,32 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(measured.svg![0]).not.toMatch(/(height|width)="-/);
   });
 
+  it("stays on its page where its header and its footer leave it no room, or next to none, and says so once: no page after it has any either", async () => {
+    const body = Array.from({ length: 40 }, (_, i) => <Text key={i}>{sentences(6, `paragraph ${i + 1}`)}</Text>);
+    // Inside A5's margins, 698px: taller than it, and 4px short of it.
+    for (const height of [400, 347]) {
+      const design = (
+        <Document size="A5">
+          <PageHeader style={{ padding: { bottom: height - 24 } }}>
+            <Text>Header</Text>
+          </PageHeader>
+          {body}
+          <PageFooter style={{ padding: { top: height - 24 } }}>
+            <Text>
+              Page <PageNumber /> of <PageNumber total />
+            </Text>
+          </PageFooter>
+        </Document>
+      );
+      const { pdf, plan, diagnostics } = await renderPdf(design);
+      expect(await words(pdf), `${height}px`).toHaveLength(1);
+      expect(diagnostics.map(({ code }) => code), `${height}px`).toEqual(["document/overflow"]);
+      expect(diagnostics[0].message).toMatch(/^Page 1's header and footer take all of its height, so its content has no room and is cut off/);
+      expect((await paginate(design)).plan, `${height}px`).toEqual(plan);
+      expect((await createPaginator()).paginate(design).plan.pages, `${height}px`).toHaveLength(1);
+    }
+  });
+
   it("lays out each page's blocks in the same order with or without drawing it: each block before the blocks in it", async () => {
     const design = (
       <Document>

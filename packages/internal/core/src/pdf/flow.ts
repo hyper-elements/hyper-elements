@@ -29,6 +29,11 @@ import { isWhole, type MeasuredBlock, type MeasuredLine, type MeasuredPage, type
 
 /** How far past the room a block may end and still fit: the engine lays out in 32-bit floats. */
 const SLACK = 0.01;
+/**
+ * The least room a page needs for its content to go on to more pages, in points: with less, beside a header and a footer
+ * that take the page, no page after it would show any of it either, so it's all on the one page, which says it's cut off.
+ */
+export const LEAST_ROOM = 6;
 /** Lines a block of text keeps on each side of a page's end. */
 const ORPHANS = 2;
 const WIDOWS = 2;
@@ -395,8 +400,8 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number, whole
     if (!piece) return undefined;
     pieces.push(piece);
   }
-  if (whole) return [{ from, parts: pieces.map(entire) }];
   const room = measured.room.bottom - measured.room.top;
+  if (whole || room < LEAST_ROOM) return [{ from, parts: pieces.map(entire) }];
   // The page's content as a stack of its own: its gap between, no edges.
   const top = measured.room.top;
   const bottom = Math.max(top, ...pieces.map((piece) => piece.measured.y + piece.measured.height));

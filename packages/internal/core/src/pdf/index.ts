@@ -15,6 +15,7 @@ export { fontsKey, pageHash } from "./page-hash";
 export { agrees as textkitAgrees, createLayout, LineCache, reactPdfLayout, type Layout, type Textkit } from "./react-pdf-measure";
 export { base64, fingerprint, sha256 } from "./bytes";
 export { flowDocument, linedAround, planPages, thumbnailOf, writeDocument, type WriteContext } from "./write";
+export { LEAST_ROOM } from "./flow";
 export { blocksOf, measure } from "./measure";
 export { drawnOffsets, lineEnds, runsText } from "./runs";
 export type { LineEdges } from "./carets";
