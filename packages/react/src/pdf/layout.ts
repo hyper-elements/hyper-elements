@@ -130,7 +130,7 @@ export function documentLayout(root: ResolvedNode, pages: Page[], placed: Placed
         const own = texts?.(block.path, i, part === undefined || (part.first && part.last));
         const text = own?.text;
         const at = own?.at ?? ((offset: number) => offset);
-        const lineBoxes = text !== undefined ? documentLines(text, block, part, at) : undefined;
+        const lineBoxes = own && documentLines(own, block, part);
         return {
           path: block.path,
           ...(node?.id ? { id: node.id } : {}),

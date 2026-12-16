@@ -4,8 +4,8 @@
  * word is broken; they're matched against the runs' text as drawn (transformed), and each line's end taken back to its
  * character in the runs' own text, where they're cut: an uppercase "Straße" is drawn "STRASSE", one character longer.
  * Where they don't match (a run the engine draws otherwise, a line that ends inside what one character became) the block
- * isn't split. A line with words written right to left is reported as it's drawn, its characters in the order they're
- * seen and its brackets mirrored: it's matched by its characters, in any order.
+ * isn't split. A line with words written right to left, or in a text that runs right to left, is reported as it's drawn, its
+ * characters in the order they're seen and its brackets mirrored: it's matched by its characters, in any order.
  */
 import type { Run, Style } from "./model";
 
@@ -152,9 +152,14 @@ function sameCharacters(a: string, b: string): boolean {
   return true;
 }
 
-/** Each line's end in `text`, from the lines' characters as laid out; undefined where they don't match it. */
-export function lineEnds(text: string, lines: readonly string[]): LineEnd[] | undefined {
+/**
+ * Each line's end in `text`, from the lines' characters as laid out; undefined where they don't match it. `rtl`: its text
+ * runs right to left, so a line of it is reordered as drawn with no right-to-left letter in it too ("Acme Inc." has its
+ * full stop on its left).
+ */
+export function lineEnds(text: string, lines: readonly string[], rtl = false): LineEnd[] | undefined {
   const ends: LineEnd[] = [];
+  const reordered = (slice: string) => rtl || RIGHT_TO_LEFT.test(slice);
   let at = 0;
   for (const line of lines) {
     let hyphenated = false;
@@ -164,9 +169,9 @@ export function lineEnds(text: string, lines: readonly string[]): LineEnd[] | un
     } else if (line.endsWith("-") && text.startsWith(line.slice(0, -1), at)) {
       hyphenated = true;
       length -= 1;
-    } else if (RIGHT_TO_LEFT.test(text.slice(at, at + length)) && sameCharacters(line, text.slice(at, at + length))) {
+    } else if (reordered(text.slice(at, at + length)) && sameCharacters(line, text.slice(at, at + length))) {
       // Its words reordered, as drawn.
-    } else if (line.includes("-") && RIGHT_TO_LEFT.test(text.slice(at, at + length - 1)) && sameCharacters(line.replace("-", ""), text.slice(at, at + length - 1))) {
+    } else if (line.includes("-") && reordered(text.slice(at, at + length - 1)) && sameCharacters(line.replace("-", ""), text.slice(at, at + length - 1))) {
       hyphenated = true;
       length -= 1;
     } else return undefined;
@@ -185,7 +190,7 @@ export function lineEnds(text: string, lines: readonly string[]): LineEnd[] | un
  */
 export function runsLineEnds(runs: Run[], style: Style, lines: readonly string[]): LineEnd[] | undefined {
   const drawn = drawnText(runs, style);
-  const ends = drawn && lineEnds(drawn.text, lines);
+  const ends = drawn && lineEnds(drawn.text, lines, style.direction === "rtl");
   if (!drawn || !ends) return undefined;
   const out: LineEnd[] = [];
   for (const { end, next, hyphenated } of ends) {

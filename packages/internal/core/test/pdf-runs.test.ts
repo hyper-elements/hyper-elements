@@ -107,6 +107,16 @@ describe("a block of text's runs", () => {
     ]);
   });
 
+  it("match a line with no right-to-left letter in a text that runs right to left: its last mark is drawn first", () => {
+    const rtl = { direction: "rtl" };
+    expect(runsLineEnds(["Acme Inc. 100 (EUR)"], rtl, [".Acme Inc ", "(100 (EUR"])).toEqual([
+      { end: 10, next: 10, hyphenated: false },
+      { end: 19, next: 19, hyphenated: false },
+    ]);
+    // Only there: elsewhere, a line with its characters in another order isn't its text.
+    expect(runsLineEnds(["Acme Inc."], {}, [".Acme Inc"])).toBeUndefined();
+  });
+
   it("cut at a character, each run's style kept on both sides", () => {
     expect(splitRuns(runs, 8)).toEqual([
       ["Start ", { kind: "span", style: { fontWeight: 700 }, runs: ["bo"] }],

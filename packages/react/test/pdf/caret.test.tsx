@@ -173,6 +173,30 @@ describe("a paginator's layout with its lines", () => {
     expect(split.some((box) => box.x + box.width <= pd.x + 0.01) && split.some((box) => box.x >= pd.x + pd.width - 0.01)).toBe(true);
   });
 
+  it("puts a caret in text with no right-to-left letter in a Document that runs right to left, its last mark drawn first", async () => {
+    const texts = ["Acme Inc.", "Questions?", "Acme Inc", "Total (EUR): 100."];
+    const layout = await laidOut(
+      <Document dir="rtl" style={{ fontFamily: "Liberation" }}>
+        {texts.map((text) => (
+          <Text key={text}>{text}</Text>
+        ))}
+        <List>
+          <ListItem>Paid in full.</ListItem>
+        </List>
+      </Document>
+    );
+    const nodes = lined(layout);
+    expect(nodes.map((node) => node.text)).toEqual([...texts, "Paid in full."]);
+    const [inc] = nodes;
+    const [line] = inc.lineBoxes;
+    expect([line.start, line.end]).toEqual([0, 9]);
+    // Its words left to right; its full stop, which runs right to left, on their left: the caret after it furthest left.
+    const at = (offset: number, affinity: "before" | "after" = "after") => caretBox(layout, { path: inc.path, offset, affinity })!.x;
+    expect(at(1)).toBeGreaterThan(at(0));
+    expect(at(9, "before")).toBeCloseTo(line.x, 1);
+    expect(at(0)).toBeGreaterThan(line.x);
+  });
+
   it("puts a caret in text with a soft hyphen, which isn't in its text as drawn: each character where it's drawn", async () => {
     const design = (text: string) => (
       <Document style={{ fontFamily: "Liberation" }}>
