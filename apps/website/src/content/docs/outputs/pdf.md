@@ -27,6 +27,7 @@ const Invoice = () => (
         <TableCell style={{ textAlign: "right" }}>$48.00</TableCell>
       </TableRow>
     </Table>
+    <Text id="total" style={{ fontWeight: 700, textAlign: "right" }}>Total: $48.00</Text>
     <PageBreak />
     <Heading level={2}>Terms</Heading>
     <Text>Payment is due in 30 days.</Text>
@@ -38,13 +39,14 @@ const Invoice = () => (
   </Document>
 );
 
-const { pdf, diagnostics } = await renderPdf(<Invoice />, {
+const files = {
   fonts: [
     { family: "Inter", src: await readFile("fonts/Inter-Regular.ttf") },
     { family: "Inter", src: await readFile("fonts/Inter-Bold.ttf"), weight: 700 },
   ],
   images: { "https://cdn.acme.com/logo.png": await readFile("images/logo.png") },
-});
+};
+const { pdf, diagnostics } = await renderPdf(<Invoice />, files);
 for (const { code, message } of diagnostics) console.warn(code, message);
 await writeFile("invoice.pdf", pdf);
 ```
@@ -280,9 +282,11 @@ function partOf(path: string) {
 ```tsx
 import { layoutDocument } from "@hyper-elements/react/pdf";
 
-const { nodes } = await layoutDocument(<Invoice />, { fonts });
+// The Invoice and its files, from the top of this page.
+const { nodes } = await layoutDocument(<Invoice />, files);
 const total = nodes.find((node) => node.id === "total");
-if (total?.page !== 1 || total.cut) throw new Error("The total isn't on page 1");
+if (!total) throw new Error('The Invoice has no block with the id "total"');
+if (total.page !== 1 || total.cut) throw new Error("The total isn't whole on page 1");
 ```
 
 It draws the PDF to measure it, so it takes as long as `renderPdf()`.
