@@ -47,6 +47,8 @@ See "Pages that flow" in `docs/render-pdf.md`.
   - It can give each page as an SVG drawn where the PDF draws it (`svg`), and each line's box and its carets
     (`layout`).
   - `caretAt()`, `caretBox()`, `selectionBoxes()` and `fontFaces()` read and draw them.
+  - In a classic script or Worker, or a Worker made from a blob, it takes one bundler setting: see "Pages as a Document
+    is edited" in `docs/render-pdf.md`.
 - **`document/overflow` names only what's cut off.** `validate()`, a template's `check()` and the CLI's `check` no longer
   report a long Document whose PDF goes on to the next page (a template that requires `document/overflow` refused it):
   they report a block that stays whole and looks taller than a page. `render()` without a plan still reports each page

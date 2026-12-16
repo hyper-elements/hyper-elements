@@ -198,6 +198,22 @@ const { plan } = paginator.paginate(design, { diagnostics: false });
 
 It runs in Node, in a browser and in a Worker, to the same plan in each. On a laptop, a 28-page report is paginated again in about 7ms after a keystroke (12ms with its diagnostics). It needs `@react-pdf/textkit`.
 
+In a browser, load it as an ES module from a URL, as most bundlers build it. In a classic script, a classic Worker or a Worker made from a blob, react-pdf's PDF library stops as it loads (`Failed to construct 'URL'`, or "cannot locate its sRGB ICC profile"): it makes a URL from `import.meta.url`, and there's none to use. Have your bundler give it one. Any address will do, since the file it names is read only for PDF/A:
+
+```ts
+import { build } from "esbuild";
+
+await build({
+  entryPoints: ["page-view.ts"],
+  bundle: true,
+  format: "iife",
+  outfile: "page-view.js",
+  define: { "import.meta.url": '"https://pdf.invalid/"' },
+});
+```
+
+That replaces every `import.meta.url` in the bundle, so if your own code uses it, bundle the paginator apart, such as in a Worker of its own.
+
 ### Lines and carets
 
 A paginator's `paginate(design, { layout: true })` also gives its `layout`: `layoutDocument()`'s pages and nodes, each text node with its `text` (without soft hyphens) and its `lineBoxes`, each line's characters in that text, its box, its baseline, and where a caret goes between its characters. `caretAt()`, `caretBox()` and `selectionBoxes()` read it:

@@ -133,10 +133,26 @@ const paginator = await createPaginator({ fonts });
 const { plan } = paginator.paginate(design, { diagnostics: false });
 ```
 
-- **Anywhere:** it runs in Node, in a browser and in a Worker, with react-pdf's browser build (which bundlers pick); it uses nothing of Node's. A Document is paginated to the same plan in each.
+- **Anywhere:** it runs in Node, in a browser and in a Worker, with react-pdf's browser build (which bundlers pick); it uses nothing of Node's. A Document is paginated to the same plan in each. A classic script or Worker, or one from a blob, takes a bundler setting (below).
 - **Fast:** on a laptop, a 28-page report is paginated again in about 7ms after a keystroke (12ms with its diagnostics), where `paginate()` takes about 65ms.
 - **Its fonts:** text in a font it wasn't given is drawn in a standard PDF font, as `renderPdf()` draws it. Make another paginator for other fonts.
 - `cacheSize` sets how many blocks of text it keeps laid out (10,000 by default).
+
+In a browser, load it as an ES module from a URL, as most bundlers build it. In a classic script, a classic Worker or a Worker made from a blob, react-pdf's PDF library stops as it loads (`Failed to construct 'URL'`, or "cannot locate its sRGB ICC profile"): it makes a URL from `import.meta.url`, and there's none to use. Have your bundler give it one. Any address will do, since the file it names is read only for PDF/A:
+
+```ts
+import { build } from "esbuild";
+
+await build({
+  entryPoints: ["page-view.ts"],
+  bundle: true,
+  format: "iife",
+  outfile: "page-view.js",
+  define: { "import.meta.url": '"https://pdf.invalid/"' },
+});
+```
+
+That replaces every `import.meta.url` in the bundle, so if your own code uses it, bundle the paginator apart, such as in a Worker of its own.
 
 ## Where each line is, and where a caret goes
 
