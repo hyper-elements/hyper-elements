@@ -155,7 +155,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "[Trail runner]\n\nTrail runner\n\n$120\n\nBuy Trail runner (https://example.com/trail)",
+           "textOf": "d4e02b7f"
           }
          }
         ],
@@ -192,7 +194,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "[City walker]\n\nCity walker\n\n$95\n\nBuy City walker (https://example.com/city)",
+           "textOf": "0bdb8514"
           }
          }
         ],

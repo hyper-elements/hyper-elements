@@ -59,6 +59,7 @@ function arrangeGrid(node: Node, { responsive }: { responsive: boolean } = { res
     style: { ...box, ...(rowGap !== undefined ? { gap: rowGap } : {}) },
     ...(mobileBox || mobileRowGap !== undefined ? { mobile: { ...mobileBox, ...(mobileRowGap !== undefined ? { gap: mobileRowGap } : {}) } } : {}),
     ...(node.hidden ? { hidden: node.hidden } : {}),
+    ...(node.displayCondition ? { displayCondition: node.displayCondition } : {}),
     children: rows,
   };
 }

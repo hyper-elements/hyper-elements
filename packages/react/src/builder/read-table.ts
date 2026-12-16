@@ -10,11 +10,11 @@
  */
 import type { Json, Node } from "@hyper-elements/core";
 import { readHidden } from "./hide";
-import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
+import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, ESCAPED, keptTag, px, sides, tagInAttribute, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque, writtenId } from "./table";
 import { readText, shownOf } from "./text";
-import { textJsonHtml } from "./text-json";
+import { LONG_TAG, textJsonHtml } from "./text-json";
 
 type Text = { fontFamily: string; fontSize: number; fontWeight: number; color: string; textAlign: string; lineHeight: Json; letterSpacing: number };
 
@@ -153,54 +153,90 @@ export function readTable(values: Values, context: Context): Node[] {
     return make("TableRow", { id: idOf(row.id), props: defined({ header: kind === "header" || undefined, footer: kind === "footer" || undefined }), style, children: cells.map((cell) => cell.node) });
   };
 
+  /** A cell's padding with the space above its first block and below its last added, to hundredths of a px, as toDesign() takes it off. */
+  const withEdges = (pad: Sides, edges: { top: number; bottom: number }): Sides => (edges.top || edges.bottom ? { ...pad, top: Math.round((pad.top + edges.top) * 100) / 100, bottom: Math.round((pad.bottom + edges.bottom) * 100) / 100 } : pad);
+
   /** A cell as a TableCell (its words, and its own fields and line height where they aren't its row's), and its line's height. */
   const cellOf = (cell: Values, part: Part, rowLine: number, last: boolean): { node: Node; line: number; unset: boolean } => {
     const json = str(cell.textJson);
     const text = str(cell.text);
-    const rich = json === undefined ? undefined : textJsonHtml(json);
+    const rich = json === undefined ? undefined : textJsonHtml(json, context.dir);
     // A cell's text its rich text doesn't hold is what the editor shows: on loading a design it makes the cell's rich
     // text again from a `text` it isn't the export of.
-    const read = rich === undefined || (text !== undefined && shownOf(text) !== shownOf(rich.html)) ? { html: text ?? "", unread: [] as string[], lost: [] as string[], tags: {} } : rich;
+    const read = rich === undefined || (text !== undefined && shownOf(text) !== shownOf(rich.html)) ? { html: text ?? "", marked: undefined, unread: [] as string[], lost: [] as string[], tags: {} } : rich;
     if (read.unread.length) context.say(`a table cell's rich text has nodes Elements doesn't read (${read.unread.join(", ")}): left out`);
     if (rich === read && rich.lost.length) context.say(`a table cell's rich text: ${rich.lost.join("; ")}: left out`);
-    const { parts, left } = readText(context.safe(read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true, tags: read.tags });
+    // Its gap, where toDesign() wrote its blocks.
+    const writtenGap = px(cell.gap);
+    const { parts, left } = readText(context.safe(read.marked ?? read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true, tags: read.tags, dir: context.dir, ...(writtenGap === undefined ? {} : { listIndent: 24 }) });
     if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`);
+    // (A merge tag in its words is a MergeTag, written as it is; a cell holds no Html block for one that can't be.)
+    if (tagInAttribute(read.html)) context.say(`a table cell's link ${ESCAPED}`, "builder/written-otherwise");
+    if (keptTag(read.html)?.startsWith(LONG_TAG)) context.say(`a table cell's text has ${LONG_TAG}: it's written as its text, escaped`, "builder/written-otherwise");
     const children: NonNullable<Node["children"]> = [];
-    const first = parts[0]?.node.style ?? {};
-    // Its paragraphs are lines: a cell holds words, not blocks, so a paragraph's own spacing, indent, alignment or line
-    // height (but the first's alignment and line height, the cell's) has no place.
-    const spaced = parts.some((piece, i) => piece.margin.top || piece.margin.bottom || piece.indent || (i > 0 && !same(piece.node.style ?? {}, first)));
-    if (spaced) context.say("a table cell's paragraphs are lines of the cell: their own spacing, indent, alignment and line height are left out");
-    // Its paragraphs' direction is the cell's, where they share one.
-    const dirs = [...new Set(parts.map((piece) => piece.node.props?.dir as string | undefined))];
-    if (dirs.length > 1) context.say("a table cell's paragraphs in directions of their own are lines of the cell, in the first's direction", "builder/written-otherwise");
-    const dir = dirs[0];
-    // An empty cell's paragraph (`<p><br></p>`, as the builder writes one) holds nothing: its line height and direction
-    // are still the cell's. Its rich text, where it has one, says which: an empty paragraph, or a line break alone, which
-    // is the LineBreak it was.
-    const placeholder = parts.length === 1 && same(parts[0].node.children, ["​"]);
-    const shown = placeholder ? [] : parts;
-    if (placeholder && json !== undefined && !emptyParagraph(json)) children.push({ type: "LineBreak" });
-    shown.forEach((piece, i) => {
-      if (i) children.push({ type: "LineBreak" });
-      if (piece.node.type !== "Text") context.say(`a ${piece.node.type === "List" ? "list" : "heading"} in a table cell, which a TableCell doesn't hold: its words are lines of the cell`, "builder/written-otherwise");
-      children.push(...words(piece.node));
-    });
+    // Its paragraphs, lists and headings are blocks, stacked with its gap, each in its own alignment, size and direction:
+    // where toDesign() wrote them (its gap, a hidden property), where one is a list or a heading or has a background of
+    // its own, and where its paragraphs differ (spacing, indent, alignment, size, color or direction). Paragraphs that
+    // don't are lines of its words, as it reads in the builder, their size, color and alignment the cell's.
+    const differs = (piece: (typeof parts)[number], i: number) => piece.margin.top || piece.margin.bottom || piece.indent || (i > 0 && (!same(piece.node.style ?? {}, parts[0].node.style ?? {}) || piece.node.props?.dir !== parts[0].node.props?.dir));
+    const stacked = parts.length > 0 && (writtenGap !== undefined || parts.some((piece) => piece.node.type !== "Text" || piece.node.style?.backgroundColor !== undefined) || (parts.length > 1 && parts.some(differs)));
+    const first = stacked ? {} : (parts[0]?.node.style ?? {});
+    let dir = stacked ? undefined : (parts[0]?.node.props?.dir as string | undefined);
+    let gap: number | undefined;
+    // The space the builder draws above its first block and below its last (a list's margins): the cell's padding.
+    let edges = { top: 0, bottom: 0 };
+    if (stacked) {
+      if (writtenGap !== undefined) gap = writtenGap || undefined;
+      else {
+        // The space between two blocks is the larger of their margins, as a browser collapses them.
+        const gaps = parts.slice(1).map((piece, i) => Math.max(parts[i].margin.bottom, piece.margin.top));
+        gap = gaps[0] || undefined;
+        if (gaps.some((each) => each !== gaps[0])) context.say(`a table cell's blocks are spaced apart differently (${gaps.map((each) => `${each}px`).join(", ")}): each by the first's space, its gap`, "builder/written-otherwise");
+        edges = { top: parts[0].margin.top, bottom: parts[parts.length - 1].margin.bottom };
+      }
+      if (parts.some((piece) => piece.indent)) context.say("a table cell's paragraphs' indent: left out");
+      // Its direction, where each block has one, is the first's: a block in another keeps its own.
+      const dirOf = (node: Node) => node.props?.dir as string | undefined;
+      const lifted = parts.every((piece) => dirOf(piece.node) !== undefined) ? dirOf(parts[0].node) : undefined;
+      children.push(...parts.map(({ node }) => (lifted !== undefined && dirOf(node) === lifted ? withoutDir(node) : node)));
+      dir = lifted;
+    } else {
+      // An empty cell's paragraph (`<p><br></p>`, as the builder writes one) holds nothing: its line height and direction
+      // are still the cell's. Its rich text, where it has one, says which: an empty paragraph, or a line break alone,
+      // which is the LineBreak it was.
+      const placeholder = parts.length === 1 && same(parts[0].node.children, ["​"]);
+      if (placeholder && json !== undefined && !emptyParagraph(json)) children.push({ type: "LineBreak" });
+      if (parts.length === 1 && (parts[0].margin.top || parts[0].margin.bottom || parts[0].indent)) context.say("a table cell's paragraph's own spacing and indent are left out");
+      (placeholder ? [] : parts).forEach((piece, i) => {
+        if (i) children.push({ type: "LineBreak" });
+        children.push(...(piece.node.children ?? []));
+      });
+    }
     const line = first.lineHeight;
     // Words with no line height of their own in a header or a footer: at the page's (the row's or the cell's, as its row says).
     const unset = part.unset !== undefined && line === undefined && holdsWords({ type: "TableCell", children });
     const drawn = unset ? part.unset : line;
-    // Its own size, its paragraph's; its line at its largest words' size (a multiple is each run's size's).
+    // Its own size, its paragraph's; its line at its largest words' size (a multiple is each run's size's). Its blocks:
+    // each one's lines (a list's, one an item), with the gap between them.
     const size = typeof first.fontSize === "number" ? first.fontSize : part.text.fontSize;
-    const linePx = Math.max(drawn === undefined && size === part.text.fontSize ? rowLine : lineHeightPx(drawn ?? table.lineHeight, size), lineHeightPx(drawn ?? table.lineHeight, largest(children, size)));
+    const lineOf = (node: Node, height: Json | undefined, at: number) => Math.max(height === undefined && at === part.text.fontSize ? rowLine : lineHeightPx(height ?? table.lineHeight, at), lineHeightPx(height ?? table.lineHeight, largest(node.children ?? [], at)));
+    const linePx = stacked
+      ? parts.reduce((sum, piece) => {
+          const own = piece.node.style ?? {};
+          const at = typeof own.fontSize === "number" ? own.fontSize : size;
+          const lines = piece.node.type === "List" ? Math.max(1, (piece.node.children ?? []).length) : 1;
+          return sum + lines * lineOf(piece.node, (own.lineHeight as Json | undefined) ?? (unset ? part.unset : undefined), at);
+        }, (gap ?? 0) * (parts.length - 1) + edges.top + edges.bottom)
+      : lineOf({ type: "TableCell", children }, drawn, size);
     const style = defined({
       fontSize: unless(size, part.text.fontSize),
-      color: unless(textColor(cell.color), part.text.color),
+      color: unless((first.color as string | undefined) ?? textColor(cell.color), part.text.color),
       textAlign: unless((first.textAlign as string | undefined) ?? str(cell.textAlign), part.text.textAlign),
+      gap,
       // Its line height where it isn't its row's (a multiple and px each as they're given).
       lineHeight: line !== undefined && !same(line, part.text.lineHeight) ? line : undefined,
       verticalAlign: unless(str(cell.verticalAlign) ?? part.verticalAlign, "top"),
-      padding: unless((sides(cell.padding) ?? part.padding) as Json, padding as Json),
+      padding: unless(withEdges(sides(cell.padding) ?? part.padding, edges) as Json, padding as Json),
       backgroundColor: opaque(cell.backgroundColor),
       border: borderOf(cell, last, textColor(cell.color) ?? part.text.color),
     });
@@ -336,13 +372,14 @@ export function readTable(values: Values, context: Context): Node[] {
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
+/** A node without its direction. */
+function withoutDir(node: Node): Node {
+  const { dir: _dir, ...props } = node.props ?? {};
+  const { props: _props, ...rest } = node;
+  return Object.keys(props).length ? { ...rest, props } : rest;
+}
+
 /** The largest font size of these runs and what's in them, `size` where none has its own. */
 function largest(children: Node["children"], size: number): number {
   return Math.max(size, ...(children ?? []).flatMap((child) => (typeof child === "string" ? [] : [largest(child.children, typeof child.style?.fontSize === "number" ? child.style.fontSize : size)])));
-}
-
-/** A part of a cell's text as its words: a Text's runs, a List's items each a line, a Heading's runs. */
-function words(node: Node): NonNullable<Node["children"]> {
-  if (node.type !== "List") return node.children ?? [];
-  return (node.children ?? []).flatMap((item, i) => [...(i ? [{ type: "LineBreak" }] : []), ...(typeof item === "string" ? [item] : words(item))]);
 }

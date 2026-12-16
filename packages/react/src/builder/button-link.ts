@@ -1,0 +1,107 @@
+/**
+ * A paragraph holding only a link drawn as a button, as the builder's editor keeps one a user styled so (its padding,
+ * or `display: inline-block`, with a background, a border and corners): a Button, which every client draws as one.
+ * A link in text can't hold a box (classic Outlook draws no padding or background on one), so Elements has no such
+ * styles on a Link. Its words, link, title, label and more attributes are the Button's; its paragraph's alignment its
+ * place. What a Button doesn't hold (a shadow, a transition, a margin) is said, left out; a gradient is drawn in its
+ * first color.
+ */
+import { border as borderKind, Link, parseColor, type Json, type Node } from "@hyper-elements/core";
+import { decode } from "./read-runs";
+import { ALIGN, px, sides, type Sides } from "./read-values";
+import { ZERO } from "./reading";
+import { declarations, styleOf, type TextPart } from "./text";
+
+const BORDER = borderKind();
+/** What a Button's text holds besides words. */
+const BUTTON_RUNS = new Set(["Span", "MergeTag", "LineBreak"]);
+/** The paragraph's text styles a Button takes: what its words are drawn in (its color is the link's). */
+const WORDS = new Set(["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform"]);
+/** A color in a gradient: its first stop's. */
+const STOP = /(#[0-9a-f]{3,8}\b|(?:rgb|rgba|hsl|hsla)\([^)]*\)|\b[a-z]+\b)/gi;
+
+/** A gradient's first color, where it has one. */
+function firstColor(gradient: string): string | undefined {
+  const inside = /gradient\(([\s\S]*)\)/i.exec(gradient)?.[1] ?? "";
+  for (const match of inside.matchAll(STOP)) {
+    const parsed = parseColor(match[1]);
+    if (parsed.ok && match[1].toLowerCase() !== "to") return parsed.value;
+  }
+  return undefined;
+}
+
+/** Whether a link shows words: text that isn't only spaces (a non-breaking or a zero-width one too), or a merge tag. */
+const labelled = (node: Node): boolean => (node.children ?? []).some((run) => (typeof run === "string" ? /[^\s\u200B-\u200D\u2060]/.test(run) : run.type === "MergeTag" || labelled(run)));
+
+export interface ButtonLink {
+  node: Node;
+  /** The link's style a Button doesn't hold, as CSS. */
+  lost: string[];
+  /** A gradient background, drawn in its first color. */
+  gradient?: string;
+}
+
+/**
+ * The paragraph's Button, where it holds only a link drawn as a box, and nothing else it doesn't read. `text` is the
+ * paragraph's text styles (its size and line height, which a Button has its own of), `align` its alignment.
+ */
+export function buttonLink(part: TextPart, text: Record<string, Json>, align: string | undefined): ButtonLink | undefined {
+  const runs = (part.node.children ?? []).filter((run) => typeof run !== "string" || run.trim() !== "");
+  const link = runs[0];
+  if (!part.block || part.node.type === "List" || runs.length !== 1 || typeof link === "string" || link.type !== "Link") return undefined;
+  if ((link.children ?? []).some((run) => typeof run !== "string" && !BUTTON_RUNS.has(run.type))) return undefined;
+  // One with no words draws an empty box: a Button of it would be no more, and its URL alone in the plain text.
+  if (!labelled(link)) return undefined;
+  const tag = /<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(part.block.html);
+  const css = tag ? decode(styleOf(tag[1]), []) : "";
+  const own = Object.entries(declarations(css));
+  // A box: padding, or displayed as one.
+  if (!own.some(([name, value]) => /^padding(-(top|right|bottom|left))?$/.test(name) || (name === "display" && (value === "inline-block" || value === "block")))) return undefined;
+  // What the paragraph has that isn't read is all its link's style.
+  const unread = new Set(own.map(([name, value]) => `${name}: ${value}`));
+  if (!part.block.left.every((what) => unread.has(what))) return undefined;
+  const box: Record<string, Json> = {};
+  const lost: string[] = [];
+  let padding: Sides | undefined;
+  let gradient: string | undefined;
+  for (const [name, value] of own) {
+    // What the link's style is read as already (its color, its font, its underline).
+    if (!part.block.left.includes(`${name}: ${value}`)) continue;
+    const side = /^padding-(top|right|bottom|left)$/.exec(name)?.[1] as keyof Sides | undefined;
+    const graded = /gradient\(/i.test(value);
+    const plain = parseColor(value);
+    if (name === "padding" && sides(value)) padding = sides(value);
+    else if (side && px(value) !== undefined) padding = { ...(padding ?? ZERO), [side]: px(value)! };
+    else if (name === "display" && (value === "inline-block" || value === "block")) continue;
+    else if ((name === "background" || name === "background-image") && graded && firstColor(value)) {
+      box.backgroundColor = firstColor(value)!;
+      gradient = value;
+    } else if ((name === "background" || name === "background-color") && plain.ok) box.backgroundColor = plain.value;
+    else if (name === "border-radius" && px(value) !== undefined) box.borderRadius = px(value)!;
+    else if (name === "border" && BORDER.parse(value).ok) box.border = (BORDER.parse(value) as { value: Json }).value;
+    else lost.push(`${name}: ${value}`);
+  }
+  // The link's run style over the paragraph's text: drawn as the link was, in a Button's box (none where it had none).
+  const { textDecoration = (Link.defaultStyle as Record<string, Json>).textDecoration, ...run } = (link.style ?? {}) as Record<string, Json>;
+  const words = Object.fromEntries(Object.entries(text).filter(([key]) => WORDS.has(key)));
+  const place = ALIGN[align ?? "left"];
+  const hover = link.hover?.color !== undefined ? { color: link.hover.color } : undefined;
+  const node: Node = {
+    type: "Button",
+    props: link.props ?? {},
+    style: {
+      ...words,
+      color: (Link.defaultStyle as Record<string, Json>).color,
+      backgroundColor: "transparent",
+      padding: padding ?? ZERO,
+      borderRadius: 0,
+      ...run,
+      ...(textDecoration !== "none" ? { textDecoration } : {}),
+      ...box,
+      ...(place && place !== "start" ? { alignSelf: place } : {}),
+    } as Record<string, Json>,
+    ...(hover ? { hover } : {}),
+    children: link.children ?? [],
+  };
+  return { node, lost, ...(gradient ? { gradient } : {}) };
+}

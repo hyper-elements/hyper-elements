@@ -1262,7 +1262,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "2\n\nA field guide to winter squash (https://pith.example/112/squash)\n\nTwelve of them, from crown prince to delicata: which to roast, which to soup, and which to leave on the windowsill until March.\n\n3\n\nWhy your loaf costs £6 (https://pith.example/112/loaf)\n\nWe followed a sourdough from a Hackney bakery back to the field, and counted every penny on the way.\n\n4\n\nReaders’ kitchens: a tenement in Leith (https://pith.example/112/leith)\n\nTwo burners, one window, and the best kedgeree Joanna’s neighbours have eaten.",
+           "textOf": "113e367e"
           }
          }
         ],
@@ -1332,6 +1334,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "The recipe\n\nPEARS POACHED IN PERRY, WITH BAY AND BLACK PEPPER\n\nServes 4 · An hour, mostly waiting\n\nYou’ll need\n\n- 4 firm pears\n- 500 ml dry perry\n- 100 g golden caster sugar\n- 3 bay leaves\n- 10 black peppercorns\n- Thick cream, to serve\n\nMethod\n\n1. Peel the pears, leaving their stalks on, and stand them in a pan that just holds them.\n2. Pour over the perry, add the sugar, bay and pepper, and bring to a bare simmer.\n3. Cover with a circle of paper and poach for 40 minutes, until a knife slides in.\n4. Lift out the pears, boil the liquor to a syrup, and spoon it over them, warm, with the cream.",
+           "textOf": "f63aec2b",
            "_override": {
             "mobile": {
              "containerPadding": "32px 48px 0px"

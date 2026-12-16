@@ -36,7 +36,7 @@ import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
 import { attrs, css, escapeText, styleAttr } from "../shared/css";
 import { fontFaces } from "../shared/fonts";
-import { emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
+import { displayCondition, emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
 import { Button } from "./Button";
 import { Column } from "./Column";
@@ -59,7 +59,8 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { mobileTextOf, phoneText, type MobileText } from "./styles";
+import { asWritten, mobileTextOf, phoneText, type MobileText } from "./styles";
+import { relativeSize } from "../../kinds";
 
 export type { EmailOptions } from "./context";
 
@@ -99,17 +100,24 @@ interface Place {
   inline: boolean;
   /** The parent's text runs right to left. */
   rtl: boolean;
+  /** `false`: the parent writes its display condition. */
+  condition?: false;
+  /** Inside a Span with `whiteSpace: "pre-wrap"`: its text's spaces and line breaks are written to show as they are. */
+  preWrap?: boolean;
 }
 
 /** What a node's component gets. */
 function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartOptions): Props {
-  const mobileText = mobileTextOf(node, place.mobile);
+  const mobileText = mobileTextOf(node, place.mobile, place.parent.text.fontSize);
   // Inside text, CSS carries the text's phone styles down to its runs: a run writes only its own, its line
-  // height from the text's phone line height where it has one (as on desktop, the run's size times the text's).
+  // height from the text's phone line height where it has one (as on desktop, the run's size times the text's). A
+  // size relative to the text's is written in px, so it's the run's own on phones too.
   const ownText = mobileTextOf(node, {});
+  if (mobileText.fontSize !== undefined && (relativeSize(node.style.fontSize) !== undefined || relativeSize(node.mobile?.fontSize) !== undefined)) ownText.fontSize = mobileText.fontSize;
   if (ownText.fontSize !== undefined && mobileText.lineHeight !== undefined) ownText.lineHeight = mobileText.lineHeight;
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl }, options);
+  const preWrap = node.style.whiteSpace === undefined ? !!place.preWrap : node.style.whiteSpace === "pre-wrap";
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl, condition: how.condition, preWrap }, options);
   return {
     node,
     style: node.style,
@@ -118,7 +126,7 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     fill: place.fill,
     inline: place.inline,
     phoneText: phoneText(node, place.inline ? ownText : mobileText),
-    text: () => <>{node.children.map((child) => (typeof child === "string" ? child : render(child, { inline: true })))}</>,
+    text: () => <>{node.children.map((child) => (typeof child !== "string" ? render(child, { inline: true }) : preWrap ? asWritten(child) : child))}</>,
     rtl,
     render,
     options,
@@ -138,7 +146,9 @@ function write(node: ResolvedNode, place: Place, options: EmailOptions & PartOpt
   }
   const component = BLOCKS[node.type];
   if (!component) throw new Error(`[Elements] The email exporter can't render a ${node.type} here (in a ${place.parent.type})`);
-  return markBlock(component(propsOf(node, place, options)), node);
+  const html = markBlock(component(propsOf(node, place, options)), node);
+  // A Section writes its own, around the row of the body table it is (text can't go between rows).
+  return place.condition === false || node.type === "Section" ? html : displayCondition(node, html);
 }
 
 export interface EmailHtml {

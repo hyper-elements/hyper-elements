@@ -5,18 +5,21 @@
  * Html block of its markup.
  */
 import { Heading as HeadingDefinition, type Json, type Node } from "@hyper-elements/core";
-import { color, fontWeight, font, hidden as hiddenOn, linkStyleOf, serviceTag, sides, some, styled, type Sides, type Values } from "./read-values";
+import { color, fontWeight, font, hidden as hiddenOn, keptTag, linkStyleOf, sides, some, styled, type Sides, type Values } from "./read-values";
 import { readHidden } from "./hide";
 import { outOfMarkup } from "./paint";
+import { htmlProps } from "./plain-text";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
 import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
+import { buttonLink } from "./button-link";
 
 /** A text or heading tool: a Text or Heading (a `<p>`, or a list, each a block of its own). */
 export function textTool(tool: "paragraph" | "heading", given: Values, context: Context, builderTool: TextToolName = tool): Node[] {
   // A heading the builder saved with no weight of its own, it draws at 400, not as a heading's bold.
   const fields = tool === "heading" && !given.fontWeight ? { ...given, fontWeight: 400 } : given;
-  const rich = richText(fields, builderTool, str(fields.textDirection) ?? context.dir);
-  const { values: painted, html: plain } = outOfMarkup(rich.html);
+  const blockDir = str(fields.textDirection) ?? context.dir;
+  const rich = richText(fields, builderTool, blockDir);
+  const { values: painted, html: plain } = outOfMarkup(rich.marked ?? rich.html);
   const values = { ...fields, ...painted };
   const listed = /^\s*<(ul|ol)\b/i.test(plain);
   const level = tool === "heading" ? Number(/^h([1-6])$/.exec(String(values.headingType ?? "h1"))?.[1] ?? 1) : undefined;
@@ -29,24 +32,37 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
-  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags });
+  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags, dir: blockDir });
   const boxed = boxOf(hidden);
   // Text of several blocks, some of them read and the others each holding what it doesn't read: each such block is an
   // Html block of its own markup, the others are read. (Not where what isn't read is the text's as a whole: rich text
   // nodes it doesn't read, an email service's tag, a tag that isn't closed; nor in a box of its own, its paragraphs
   // painted. Where no block is read, the text is one Html block, as it was.)
   const unread = (part: (typeof parts)[number]) => (part.block?.left.length ?? 0) > 0;
-  const byBlock = parts.length > 1 && parts.some((part) => !unread(part)) && !boxed && !rich.markup && !serviceTag(html) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
-  if (rich.markup) left.push(rich.markup);
+  // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
+  const links = linkStyleOf(values);
+  // A paragraph holding only a link drawn as a button is a Button, read (button-link.ts).
+  const lineHeight = (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5;
+  const buttons = parts.map((part) =>
+    unread(part) && !boxed && !rich.markup
+      ? buttonLink(
+          { ...part, node: { ...part.node, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) } },
+          { ...style, ...part.node.style, fontSize, lineHeight },
+          (part.node.style?.textAlign as string | undefined) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined)
+        )
+      : undefined
+  );
   // An email service's tag ({% if %}, <%name%>) is written as it is for the service to fill in, as today's writers do.
-  if (serviceTag(html)) left.push("an email service's tag, kept as written");
+  const tag = keptTag(html);
+  const byBlock =
+    parts.some((part, i) => !unread(part) || buttons[i]) && (parts.length > 1 || buttons[0] !== undefined) && !boxed && !rich.markup && !tag && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
+  if (rich.markup) left.push(rich.markup);
+  if (tag) left.push(tag);
   const containerPadding = sides(values.containerPadding ?? "10px") ?? ZERO;
   const phonePadding = sides(obj(obj(values._override).mobile).containerPadding);
   const id = context.id(values);
   const props = defined({ ...(level && level !== 1 ? { level } : {}), dir: str(values.textDirection), ...hidden.props });
   const visibility = { ...hiddenOn(values), ...hidden.hidden };
-  // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
-  const links = linkStyleOf(values);
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
     if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out");
@@ -56,11 +72,10 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   if (left.length && !byBlock) {
     context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
     sayMarkupLoses();
-    return [placed(make("Html", { id, props: { html: markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level) } }), containerPadding, undefined, phonePadding, visibility)];
+    return [placed(make("Html", { id, props: htmlProps(markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level), context.document) }), containerPadding, undefined, phonePadding, visibility)];
   }
   // A list's indent and gap, which the builder's rich text doesn't hold, over what its markup is drawn with.
   const listSpace = defined({ indent: hidden.style.indent, gap: hidden.style.gap });
-  const blockDir = str(values.textDirection) ?? context.dir;
   // A list toDesign() wrote has no margins of its own: its rich text can't say so.
   const margined = parts.map((part) => (part.node.type === "List" && listSpace.indent !== undefined ? { ...part, margin: { top: 0, bottom: 0 } } : part));
   const several = margined.length > 1;
@@ -69,26 +84,37 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     const above = i === 0 ? part.margin.top : Math.max(part.margin.top, margined[i - 1].margin.bottom);
     const below = i === margined.length - 1 ? part.margin.bottom : 0;
     const unread = part.block?.left ?? [];
+    const button = buttons[i];
+    if (byBlock && button) {
+      context.say(`its text's ${ordinal(i + 1)} block, a paragraph, holds only a link drawn as a button: it's a Button`, "builder/written-otherwise");
+      if (button.gradient) context.say(`its text's ${ordinal(i + 1)} block's link has a gradient background (${button.gradient}): its Button's is its first color, ${String(button.node.style!.backgroundColor)}`, "builder/written-otherwise");
+      if (button.lost.length) context.say(`its text's ${ordinal(i + 1)} block's link has what a Button doesn't hold (${button.lost.join(", ")}): left out`, "builder/left-out");
+      return { node: several ? button.node : { ...button.node, id }, space: { top: above, bottom: below } as Partial<Sides>, html: false, box: true };
+    }
     if (byBlock && unread.length) {
       // Its markup (its indent in it), its margins around it.
       const which = part.node.type === "List" ? "list" : part.node.type === "Heading" ? "heading" : "paragraph";
       context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup");
       // Its margins, where they're read, are the space around it: none of its own in its markup.
       const own = unread.some((what) => what.endsWith("margins")) ? part.block!.html : withoutOwnMargin(part.block!.html);
-      return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(own, "margin:0")), values, level) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
+      return { node: make("Html", { props: htmlProps(markup(context.safe(withParagraphMargin(own, "margin:0")), values, level), context.document) }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
     }
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a
     // Text in its styles.
     const own = part.node.type === "List" || part.node.type === "Heading" ? part.node.type : type;
-    // A paragraph in a direction of its own is aligned as its block is (its block's alignment is the one it inherits).
-    const dir = own === "List" ? undefined : (part.node.props?.dir as string | undefined);
-    const turned: Record<string, Json> = dir && dir !== blockDir && part.node.style?.textAlign === undefined ? { textAlign: (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? "left" } : {};
+    // A paragraph or a list in a direction of its own is aligned as its block is (its block's alignment is the one it
+    // inherits), and so is a list's item, or a list in it.
+    const dir = part.node.props?.dir as string | undefined;
+    const align = (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? "left";
+    const turned: Record<string, Json> = dir && dir !== blockDir && part.node.style?.textAlign === undefined ? { textAlign: align } : {};
     const partStyle = { ...style, ...turned, ...part.node.style, ...(own === "List" && type === "Heading" ? headingAsText(taken, style) : {}), ...(own === "List" ? listSpace : {}) };
     // A paragraph's indent is at the side its line starts.
-    const start = (dir ?? blockDir) === "rtl" ? "right" : "left";
+    const start = startOf(dir ?? blockDir);
     const space = { top: above, bottom: below, [start]: part.indent ?? 0 } as Partial<Sides>;
-    const partProps = own === "List" ? part.node.props : defined({ ...props, ...(part.node.type === "Heading" ? { level: part.node.props!.level } : {}), dir: dir && dir !== blockDir ? dir : props.dir });
-    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
+    // (A list with no direction of its own takes its block's.)
+    const partProps = own === "List" ? defined({ ...part.node.props, dir: dir ?? (blockDir !== context.dir ? blockDir : undefined) }) : defined({ ...props, ...(part.node.type === "Heading" ? { level: part.node.props!.level } : {}), dir: dir && dir !== blockDir ? dir : props.dir });
+    const children = own === "List" ? alignedIn(part.node, align) : part.node.children;
+    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile, children: children && (styled(children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
   });
   if (nodes.some((node) => node.html)) sayMarkupLoses();
   /** A block in a box of its own (its box's padding its own, an indent inside it), its spacing around it. */
@@ -98,21 +124,35 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   if (several) {
     // One block (its id, its padding, where it's hidden), as an html or table tool's: each part in it with its own
     // spacing (its margins and indent), in a Column where it's in a box of its own or an Html block.
-    const children = nodes.map(({ node, space, html: kept }, i) => {
+    const children = nodes.map(({ node, space, html: kept, box }, i) => {
       const margins = { ...ZERO, top: space.top ?? 0, bottom: space.bottom ?? 0 };
-      if (kept || inBox(i)) return placed(kept ? node : indentedIn(node, space), margins, undefined, undefined, undefined);
+      // (A Button's padding is its own: its place's spacing is a Column's around it.)
+      if (kept || box || inBox(i)) return placed(kept || box ? node : indentedIn(node, space), margins, undefined, undefined, undefined);
       return make(node.type, { ...node, style: defined({ ...node.style, padding: some({ top: space.top ?? 0, right: space.right ?? 0, bottom: space.bottom ?? 0, left: space.left ?? 0 }) }) });
     });
     return [make("Column", { id, style: defined({ padding: some(containerPadding) }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: visibility, children })];
   }
-  return nodes.map(({ node, space }, i) => {
-    if (inBox(i)) {
+  return nodes.map(({ node, space, box }, i) => {
+    if (box || inBox(i)) {
       // Its place's spacing (its margins and its block's padding) is a Column's around it.
       const around = { ...containerPadding, top: containerPadding.top + (space.top ?? 0), bottom: containerPadding.bottom + (space.bottom ?? 0) };
-      return placed(indentedIn(node, space), around, undefined, phonePadding, visibility);
+      return placed(box ? node : indentedIn(node, space), around, undefined, phonePadding, visibility);
     }
     const padding = some({ top: containerPadding.top + (space.top ?? 0), right: containerPadding.right + (space.right ?? 0), bottom: containerPadding.bottom + (space.bottom ?? 0), left: containerPadding.left + (space.left ?? 0) });
     return make(node.type, { ...node, style: defined({ ...node.style, padding }), mobile: defined({ ...node.mobile, padding: phonePadding }), hidden: visibility });
+  });
+}
+
+/** The side text in a direction starts at. */
+const startOf = (dir: Json | undefined) => (dir === "rtl" ? "right" : "left");
+
+/** A list's children, those in a direction of their own aligned as the list is (`align`) where that isn't where they start. */
+function alignedIn(node: Node, align: string): Node["children"] {
+  return node.children?.map((child) => {
+    if (typeof child === "string" || (child.type !== "ListItem" && child.type !== "List")) return child;
+    const own = child.style?.textAlign as string | undefined;
+    const turned = own === undefined && child.props?.dir !== undefined && startOf(child.props.dir) !== align;
+    return { ...child, ...(turned ? { style: { ...child.style, textAlign: align } } : {}), children: alignedIn(child, own ?? align) };
   });
 }
 

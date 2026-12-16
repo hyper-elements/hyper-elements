@@ -67,6 +67,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "Casa Albero (https://casaalbero.example) House (https://casaalbero.example/house) Rooms (https://casaalbero.example/rooms) Year (https://casaalbero.example/year) Travel (https://casaalbero.example/travel) Book a stay (https://casaalbero.example/book)",
+           "textOf": "e4e9c6f9",
            "_override": {
             "mobile": {
              "containerPadding": "20px 48px"
@@ -284,7 +286,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "Book a stay (https://casaalbero.example/book)\n\nSee the rooms (https://casaalbero.example/rooms)",
+           "textOf": "2ad5ef81"
           }
          }
         ],
@@ -885,6 +889,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "La Torre Up the tower’s own stair, with windows on all four sides.\n\n€320\n\nsleeps 2\n\nIl Frantoio The old olive press room, vaulted, and cool all summer.\n\n€260\n\nsleeps 2 or 3\n\nLa Limonaia The lemon house, opening onto the garden and the pool.\n\n€240\n\nsleeps 2\n\nIl Fienile The hayloft, under the beams, with a bath by the window.\n\n€220\n\nsleeps 2\n\nLa Loggia Off the loggia, looking west over the valley to the sea.\n\n€200\n\nsleeps 2\n\nLe Stalle The old stables: two rooms, for a family.\n\n€180\n\nsleeps 4",
+           "textOf": "dccadc14",
            "_override": {
             "mobile": {
              "containerPadding": "20px 48px 0px"
@@ -1112,7 +1118,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "Spring March to May Wild asparagus in the hedges, the first swims, and the hills green for a few weeks. Summer June to August Long days, the pool, and supper outside under the pergola until the swifts go to bed.",
+           "textOf": "0b1054cf"
           }
          }
         ],
@@ -1149,7 +1157,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "Autumn September to November The harvest. Pick with us for a morning, and take home a litre of oil from your trees. Winter December to February We close in January and February: the house rests, and so do we.",
+           "textOf": "856cab7d"
           }
          }
         ],
@@ -1469,6 +1479,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "Casa Albero, Via di Vallebuia 14, 55100 Lucca, Italy stay@casaalbero.example (mailto:stay@casaalbero.example) · +39 0583 000 412",
+           "textOf": "a702f35b",
            "_override": {
             "mobile": {
              "containerPadding": "32px 48px 40px"

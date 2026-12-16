@@ -122,6 +122,34 @@ export function length<const U extends LengthUnit = "px">(
   });
 }
 
+/** A run's font size as a document holds it: px as a number, or relative to the text around it ("1.5em", "150%"). */
+export type RunFontSize = number | `${number}em` | `${number}%`;
+export type RunFontSizeInput = Px | RunFontSize;
+
+const RELATIVE = new RegExp(`^(${NUMBER})(em|%)$`);
+
+/** A relative font size's factor ("1.5em" and "150%" are 1.5), or undefined for any other value. */
+export function relativeSize(value: unknown): number | undefined {
+  const match = typeof value === "string" ? RELATIVE.exec(value.trim()) : null;
+  return match ? Number(match[1]) / (match[2] === "%" ? 100 : 1) : undefined;
+}
+
+/** A font size of 1px or more, or one relative to the text around it in em or % (more than 0). */
+export function runFontSize(): Kind<RunFontSizeInput, RunFontSize> {
+  const accepts = 'a font size: a number of px, or in em or % of the text around it ("1.5em", "150%")';
+  return kind<RunFontSizeInput, RunFontSize>({
+    name: "length",
+    editor: "length",
+    accepts,
+    parse(input) {
+      const factor = relativeSize(input);
+      if (factor !== undefined) return factor > 0 ? ok(String(input).trim() as RunFontSize) : fail(`must be more than 0, not ${show(input)}`);
+      return readLength(input)?.unit === "px" ? px(input, 1, "A font size") : fail(`expected ${accepts}, not ${show(input)}`);
+    },
+    jsonSchema: () => ({ anyOf: [{ type: "number", minimum: 1 }, { type: "string", pattern: `^${NUMBER}(px|em|%)?$` }] }),
+  });
+}
+
 export function number(options: { min?: number; max?: number; integer?: boolean } = {}): Kind<number, number> {
   const { min = -Infinity, max = Infinity, integer = false } = options;
   const accepts = `${integer ? "an integer" : "a number"}${Number.isFinite(min) ? ` from ${min}` : ""}${Number.isFinite(max) ? ` to ${max}` : ""}`;
@@ -393,19 +421,44 @@ export function enumOf<const V extends readonly (string | number)[]>(given: V): 
 }
 
 /** Text, at most `maxLength` long; with a `pattern`, text it finds something in (`mismatch` says what's missing). */
-export function text(given: { maxLength?: number; pattern?: RegExp; mismatch?: string } = {}): Kind<string, string> {
+/**
+ * What a value an Email writes as it's given (a MergeTag's tag, a display condition's) can't hold: a `<` that starts a
+ * tag (a letter, `/`, `!` or `?` after it), a `<` last (the start of a tag with what's written after it), or a NUL
+ * (which some readers drop, joining what's around it). A `<` before anything else is text (`{% if x < 5 %}`, `x<5`).
+ */
+export function markupIn(value: string): string | undefined {
+  if (value.includes("\u0000")) return "holds a NUL character";
+  const tag = /<[A-Za-z/!?]/.exec(value);
+  if (tag) return `holds markup: "${tag[0]}" starts a tag`;
+  if (value.endsWith("<")) return 'ends with "<", which starts a tag with what\'s written after it';
+  return undefined;
+}
+/** markupIn() as a JSON Schema pattern: no `<` that starts a tag, none last, no NUL. */
+const NO_MARKUP = String.raw`^(?![\s\S]*<[A-Za-z/!?])(?![\s\S]*<$)[^\u0000]*$`;
+
+/**
+ * Text. `markup: false`: text an Email writes as it's given, which can't hold markup (markupIn()); every other output
+ * escapes it.
+ */
+export function text(given: { maxLength?: number; pattern?: RegExp; mismatch?: string; markup?: false } = {}): Kind<string, string> {
   const options = Object.freeze({ ...given });
   return kind({
     name: "text",
     editor: "text",
-    accepts: "text",
+    accepts: options.markup === false ? "text, no markup" : "text",
     parse(input) {
       if (typeof input !== "string") return fail(`expected text, not ${show(input)}`);
       if (options.maxLength !== undefined && input.length > options.maxLength) return fail(`is longer than ${options.maxLength} characters`);
       if (options.pattern && !options.pattern.test(input)) return fail(options.mismatch ?? `doesn't match ${options.pattern.source}`);
+      const markup = options.markup === false ? markupIn(input) : undefined;
+      if (markup) return fail(`${markup}: it's written as it is, so it can't hold markup`);
       return ok(input);
     },
-    jsonSchema: () => ({ type: "string", ...(options.maxLength !== undefined ? { maxLength: options.maxLength } : {}), ...(options.pattern ? { pattern: options.pattern.source } : {}) }),
+    jsonSchema: () => ({
+      type: "string",
+      ...(options.maxLength !== undefined ? { maxLength: options.maxLength } : {}),
+      ...(options.pattern ? { pattern: options.pattern.source } : options.markup === false ? { pattern: NO_MARKUP } : {}),
+    }),
   });
 }
 
@@ -914,6 +967,42 @@ export function fontWeight(): Kind<FontWeightInput, number> {
 }
 
 export type LineHeightInput = number | `${number}px` | `${number}%` | "normal";
+/** One shadow: its offsets and blur in px, and its color (black where it's not given). */
+const SHADOW_LENGTH = new RegExp(`^${NUMBER}(px)?$`);
+
+/**
+ * A text shadow as CSS writes one: two or three lengths in px (its offsets and blur) and a color, before or after
+ * them, several separated by commas; or "none". Held as CSS writes it, each length in px.
+ */
+export function textShadow(): Kind<string, string> {
+  const accepts = 'a text shadow, as CSS writes one ("1px 1px 2px #000000", several separated by commas), or "none"';
+  return kind<string, string>({
+    name: "textShadow",
+    editor: "text",
+    accepts,
+    parse(input) {
+      if (typeof input !== "string") return fail(`expected ${accepts}, not ${show(input)}`);
+      const value = input.trim();
+      if (value === "none") return ok(value);
+      const shadows: string[] = [];
+      // Commas inside a color's parentheses (rgb(0, 0, 0)) aren't between shadows.
+      for (const shadow of value.split(/,(?![^(]*\))/)) {
+        const parts = shadow.trim().match(/[a-z]+\([^)]*\)|[^\s]+/gi) ?? [];
+        const lengths = parts.filter((part) => SHADOW_LENGTH.test(part));
+        const colors = parts.filter((part) => !SHADOW_LENGTH.test(part));
+        const colorFirst = colors.length === 1 && parts[0] === colors[0];
+        if (lengths.length < 2 || lengths.length > 3 || colors.length > 1 || (colors.length === 1 && !colorFirst && parts[parts.length - 1] !== colors[0])) return fail(`expected ${accepts}, not ${show(input)}`);
+        if (Number.parseFloat(lengths[2] ?? "0") < 0) return fail(`a shadow's blur can't be less than 0, not ${show(input)}`);
+        const color = colors.length ? parseColor(colors[0]) : ok("#000000");
+        if (!color.ok) return fail(`${show(colors[0])} isn't a color, in ${show(input)}`);
+        shadows.push([...lengths.map((length) => `${Number.parseFloat(length)}px`), color.value].join(" "));
+      }
+      return ok(shadows.join(", "));
+    },
+    jsonSchema: () => ({ type: "string" }),
+  });
+}
+
 /** A multiple of the font size (1.5), or a fixed height in px ("24px"). */
 export type LineHeight = number | `${number}px` | "normal";
 

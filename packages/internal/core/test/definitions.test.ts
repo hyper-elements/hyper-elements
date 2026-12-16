@@ -4,6 +4,7 @@ import {
   COMPONENTS,
   describeComponent,
   describeComponents,
+  escapeQuoted,
   htmlText,
   markupText,
   parseDocument,
@@ -49,6 +50,49 @@ describe("property discovery", () => {
     expect(markupText("&copy; &#8364;5 &unknown;")).toBe("© €5 &unknown;");
     expect(htmlText({ props: { html: "<b>Sale</b>", text: " Sale today " } })).toBe("Sale today");
     expect(htmlText({ props: { html: "<b>Sale</b>" } })).toBe("Sale");
+  });
+
+  it.each([
+    ["double quotes", '<a title="Special > Deal" href="https://x.test/new">View offer</a> now', "View offer now"],
+    ["single quotes", "<a title='Special > Deal' href='https://x.test/new'>View offer</a> now", "View offer now"],
+    ["the other kind of quote in them", `<a title="it's > 5" href='a"b>c'>View offer</a> now`, "View offer now"],
+    ["spaces and a line around its =", '<a title\n = "Special > Deal" >View offer</a> now', "View offer now"],
+    ["an attribute straight after another", '<a href="u"title="Special > Deal">View offer</a> now', "View offer now"],
+    ["a block and a cell in a value", '<a title="<p>One</p></td>">View offer</a> now', "View offer now"],
+    ["a block's own", '<p data-when="a > b">View offer</p>now', "View offer\nnow"],
+    ["a closing tag's", '<b>View offer</b title="a > b"> now', "View offer now"],
+    ["a style sheet's and a script's", '<style media="a > b">p{}</style><script data-a="a > b">if (a > b) c()</script>View offer', "View offer"],
+  ])("ends a tag after its quoted values, a > in them theirs: %s", (_, html, words) => {
+    expect(markupText(html)).toBe(words);
+  });
+
+  it.each([
+    // The first > ends it, as it did: nothing else does.
+    ["a quote that never closes", '<a title="Special>View offer</a> and <b>the rest</b>', "View offer and the rest"],
+    ["one after a value with a >", '<a title="a > b">One</a> <a title="Special>View offer</a> and the rest', "One View offer and the rest"],
+    ["an apostrophe in a value without quotes", "<a href=/don't>It's here</a>, isn't it", "It's here, isn't it"],
+    ["quotes between tags", 'x = "<b>bold</b>" and <i>y</i> = \'>\'', 'x = "bold" and y = \'>\''],
+    ["a tag that never ends", 'Words <a title="Special', 'Words <a title="Special'],
+  ])("keeps the words after malformed markup: %s", (_, html, words) => {
+    expect(markupText(html)).toBe(words);
+  });
+
+  it("leaves markup with no < or > in a quoted value as it is, and keeps every position where it's asked to", () => {
+    for (const html of ["", "a < b > c", '<p class=x><a href="/?a=1&amp;b=2" title=\'it is\'>x</a><br/></p>', "<!doctype html><!-- it's --><p>x</p>", '<a title="Special>x</a>']) expect(escapeQuoted(html)).toBe(html);
+    expect(escapeQuoted('<a title="<b>" href=x>y</a>')).toBe('<a title="&lt;b&gt;" href=x>y</a>');
+    expect(escapeQuoted('<a title="<b>" href=x>y</a>', " ", " ")).toBe('<a title=" b " href=x>y</a>');
+  });
+
+  it.each([
+    ["quotes that never close", '<a title="'.repeat(40_000)],
+    ["tags only a quoted > ends", '<a title=">"'.repeat(40_000)],
+    ["a quote that never closes, and words", `<a title="Special>${"word <b>x</b> ".repeat(40_000)}`],
+    ["a tag of many attributes that never ends", `<a ${'b="c" '.repeat(80_000)}`],
+    ["a value of spaces", `<a b = ${" ".repeat(400_000)}`],
+  ])("reads long malformed markup in one pass: %s", (_, html) => {
+    const started = performance.now();
+    markupText(html);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("names only paths each component has in its editor groups", () => {

@@ -43,6 +43,12 @@ describe("describeElements()", () => {
     expect(describeElement("acme.Card", { elements: [Card], root: "Page" })!.properties.map((p) => p.path)).toEqual(["props.title", "style.flex"]);
   });
 
+  it("says what a TableCell holds in place of text: Text, Heading and List blocks, which reach every root a Table does", () => {
+    expect(describeElement("TableCell")!.children).toEqual({ text: true, categories: ["inline"], types: ["Image"], blocks: ["Text", "Heading", "List"] });
+    expect(describeElement("Text")!.children.blocks).toEqual([]);
+    expect(describeElement("Heading", { root: "Canvas" })!.roots).toEqual(["Canvas"]);
+  });
+
   it("keeps the names before: describeComponents() gives the same list as `components`, and takes `components`", () => {
     const Card = component({ type: "acme.Card", label: "Card", props: { title: prop.text({ label: "Title" }) }, render: ({ title }) => <Text>{title}</Text> });
     const { components, ...rest } = describeComponents({ root: "Email", components: [Card] });

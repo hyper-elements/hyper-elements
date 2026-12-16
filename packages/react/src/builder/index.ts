@@ -10,6 +10,7 @@ import { printTemplate, toElement } from "./print";
 import { readDesign, type DisplayMode } from "./read";
 import { checkTemplate } from "./check";
 import { uniqueIds } from "./ids";
+import { inLanguage } from "./language";
 import { issuesOf, type ReportCode, type ReportIssue } from "./report";
 import { writeDesign, type Design, type DesignResult } from "./write";
 
@@ -62,11 +63,20 @@ export interface FromDesignOptions {
    * kept as it is: give one where a design can hold untrusted content.
    */
   toSafeHtml?: (html: string) => string;
+  /**
+   * The language to read the design in, one its tools have text in (`"fr"`, as the builder names it): each tool's text
+   * in that language, and whatever else it translates. A tool with words and none in it keeps the design's own, and
+   * `report` says so. One the design has no text in throws a TypeError naming those it has. Without one, the design's
+   * own text is read, and `report` says a tool's translations aren't. A template is one language: read each into a
+   * template of its own.
+   */
+  language?: string;
 }
 
 /** The builder's design JSON (made by toDesign() or in the builder) as a template in the new components. */
-export function fromDesign(design: unknown, options: FromDesignOptions = {}): TemplateResult {
+export function fromDesign(given: unknown, options: FromDesignOptions = {}): TemplateResult {
   const report: string[] = [];
+  const design = options.language === undefined ? given : inLanguage(given, options.language, report);
   const read = uniqueIds(readDesign(design, options.displayMode, report, options.toSafeHtml));
   const checked = report.length;
   const root = checkTemplate(read, report);

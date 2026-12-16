@@ -18,7 +18,7 @@ describe("describe", () => {
     const ran = await cli(dir, ["describe", "--json"]);
     expect(ran.code, ran.stderr).toBe(0);
     expect(lines(ran)).toEqual([JSON.parse(JSON.stringify(describeElements()))]);
-    expect(lines(ran)[0].version).toBe(2);
+    expect(lines(ran)[0].version).toBe(3);
   });
 
   it("gives an Elements from before describeElements() in the same shape: its list as `elements`", async () => {

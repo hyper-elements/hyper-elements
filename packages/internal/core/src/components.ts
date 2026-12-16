@@ -4,7 +4,7 @@
  * canvases and shapes follow in their own steps.
  */
 import { defineComponent, prop, type ComponentDefinition, type CompositeEditor, type SupportByTarget } from "./define";
-import { attributes, asset, boolean, breakpoints, enumOf, fit, insets, length, line, link, number, text, video } from "./kinds";
+import { attributes, asset, boolean, breakpoints, enumOf, fit, insets, length, line, link, number, runFontSize, text, textShadow, video } from "./kinds";
 import type { Json } from "./model";
 import { blockOverflow, boxStyle, css, inheritedTextStyle, layoutStyle, pick, placementStyle, textStyle } from "./styles";
 import { Menu, Social } from "./composites";
@@ -243,10 +243,25 @@ export const Span = defineComponent({
   label: "Span",
   description: "Styled text inside text; raised or lowered (superscript, subscript) with verticalAlign.",
   categories: ["inline"],
-  props: {},
+  props: {
+    attrs: prop(attributes(), { support: WRITTEN, editable: false, label: "More attributes", description: "More attributes for it: a class, a `data-` attribute." }),
+  },
   style: {
     ...RUN_STYLE,
+    fontSize: {
+      ...textStyle.fontSize,
+      kind: runFontSize(),
+      description: 'In px, or in em or % of the text around it ("1.5em"), which it follows. An Email writes it in px, worked out from that text\'s size, on phones too.',
+    },
     lineHeight: { ...textStyle.lineHeight, description: "Raised or lowered, it has none of its own (it doesn't push its line apart) unless it sets one." },
+    textShadow: { kind: textShadow(), label: "Text shadow", group: "Effects", support: { email: css, web: css } },
+    whiteSpace: {
+      kind: enumOf(["normal", "pre-wrap"]),
+      label: "White space",
+      group: "Typography",
+      description: '"pre-wrap": its spaces, tabs and line breaks shown as written. An Email writes its spaces as non-breaking ones and its line breaks as <br>, which every client shows.',
+      support: { email: { level: "full", source: "writer" }, web: css },
+    },
     verticalAlign: {
       kind: enumOf(["baseline", "super", "sub"]),
       label: "Raise or lower",
@@ -403,10 +418,15 @@ export const LineBreak = defineComponent({
 export const MergeTag = defineComponent({
   type: "MergeTag",
   label: "Merge tag",
-  description: "A value the sending service fills in (a name, a link), written in the service's own syntax.",
+  description: "A value the sending service fills in (a name, a link), written in the service's own syntax. It takes a name or a tag.",
   categories: ["inline"],
   props: {
-    name: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Name", required: true }),
+    name: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Name", description: "The value's name, written in the render's mergeTag syntax ({{name}} where it isn't set)." }),
+    tag: prop(text({ maxLength: 1000, markup: false }), {
+      support: WRITTEN,
+      label: "Tag",
+      description: 'The tag in the sending service\'s own syntax, with its fallback or filters ({{ name | default: "friend" }}, *|FNAME|*, %%name%%): an Email writes it as it is, so it can\'t hold markup; other outputs write it as text.',
+    }),
     // Data for editors, never written (each output shows them as asked: not at all).
     label: prop(text({ maxLength: 200 }), { support: WRITTEN, label: "Label", description: "What an editor shows in its place (\"First name\"). Never written: the tag is." }),
     sample: prop(text({ maxLength: 1000 }), { support: WRITTEN, label: "Sample", description: "An example of its value (\"Ana\"), for an editor or a preview to show. Never written: the tag is." }),
@@ -415,7 +435,11 @@ export const MergeTag = defineComponent({
   children: {},
   sizing: "none",
   targets: { email: {}, web: {} },
+  oneOf: ["name", "tag"],
 });
+
+/** The markers a List takes: three symbols, then six counters, as CSS's `list-style-type` names them. */
+export const LIST_MARKERS = ["disc", "circle", "square", "decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman", "lower-greek"] as const;
 
 export const List = defineComponent({
   type: "List",
@@ -425,6 +449,12 @@ export const List = defineComponent({
   props: {
     type: prop(enumOf(["bullet", "number"]), { support: WRITTEN, label: "Type", default: "bullet" }),
     start: prop(number({ min: 0, integer: true }), { support: WRITTEN, label: "Starts at", description: "The first item's number, in a numbered list.", default: 1 }),
+    marker: prop(enumOf(LIST_MARKERS), {
+      support: WRITTEN,
+      label: "Marker",
+      description: 'What marks each item, as CSS\'s list-style-type: a disc, circle or square, or a number in decimal, letters (lower-alpha, upper-alpha), roman numerals (lower-roman, upper-roman) or Greek letters (lower-greek). Its type\'s where it\'s not set: a bullet list\'s disc, a numbered list\'s decimal.',
+    }),
+    dir: prop(enumOf(["ltr", "rtl", "auto"]), { support: WRITTEN, label: "Text direction", description: "Its items' direction, where it differs from the design's: rtl puts its markers on the right." }),
   },
   style: {
     ...inheritedTextStyle,
@@ -437,7 +467,7 @@ export const List = defineComponent({
   children: { types: ["ListItem"] },
   sizing: "stretch",
   targets: { email: {}, web: {} },
-  editor: { groups: [{ title: "List", paths: ["props.type", "props.start", "style.gap", "style.indent"] }, TEXT_EDITOR, SPACING_EDITOR] },
+  editor: { groups: [{ title: "List", paths: ["props.type", "props.marker", "props.start", "style.gap", "style.indent"] }, TEXT_EDITOR, SPACING_EDITOR] },
 });
 
 export const ListItem = defineComponent({
@@ -493,7 +523,7 @@ export const TableRow = defineComponent({
 export const TableCell = defineComponent({
   type: "TableCell",
   label: "Table cell",
-  description: "A cell of a TableRow: text, and images. Its width sets its column's.",
+  description: "A cell of a TableRow: its text, or its blocks stacked with its gap. Its width sets its column's.",
   categories: [],
   props: {
     colSpan: prop(number({ min: 1, integer: true }), { support: WRITTEN, label: "Columns", description: "How many columns it spans.", default: 1 }),
@@ -504,12 +534,14 @@ export const TableCell = defineComponent({
     ...pick(boxStyle, "padding", "backgroundColor", "border"),
     width: { kind: length(["px", "%"]), label: "Width", description: "Its column's width (of a cell spanning one column).", support: { email: { level: "full", source: "writer" }, web: css } },
     verticalAlign: { kind: enumOf(["top", "middle", "bottom"]), label: "Vertical alignment", support: { email: { level: "full", source: "writer" }, web: css } },
+    // Desktop only: a page's phone styles are the cell's own, where a gap would do nothing.
+    gap: { kind: length(["px"]), label: "Gap", description: "Space between its blocks, where it holds Text, Heading and List blocks.", support: { email: { level: "full", source: "writer" }, web: css } },
   },
-  children: { text: true, categories: ["inline"], types: ["Image"] },
+  children: { text: true, categories: ["inline"], types: ["Image"], blocks: ["Text", "Heading", "List"] },
   sizing: "none",
   conditionSupport: { mobile: { border: { email: { level: "none", shows: "its desktop border", source: "writer" } } } },
   targets: { email: {}, web: {} },
-  editor: { groups: [{ title: "Cell", paths: ["props.colSpan", "style.width", "style.verticalAlign"] }, TEXT_EDITOR, { title: "Box", paths: ["style.padding", "style.backgroundColor", "style.border"] }] },
+  editor: { groups: [{ title: "Cell", paths: ["props.colSpan", "style.width", "style.verticalAlign", "style.gap"] }, TEXT_EDITOR, { title: "Box", paths: ["style.padding", "style.backgroundColor", "style.border"] }] },
 });
 
 export const Video = defineComponent({

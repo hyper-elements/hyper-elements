@@ -47,7 +47,8 @@ export const HIDDEN: Readonly<Record<string, readonly Hidden[]>> = {
   menu: own("style.lineHeight", "style.textTransform"),
   social: [],
   video: own("props.thumbnail", "props.title", "style.width", "style.maxWidth"),
-  html: own("props.text"),
+  // `textOf` says which HTML its plain text is of (plain-text.ts): no prop of the Html's.
+  html: own("props.text", "props.textOf"),
   page_break: [],
   // A Table: the border around it, its width, how its cells' borders meet and its line between rows. The builder's table
   // has had a field for each since its line between rows, so they're drawn there too, under these same keys; their phone

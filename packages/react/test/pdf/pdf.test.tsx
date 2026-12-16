@@ -396,6 +396,49 @@ describe("renderPdf", () => {
     expect(validate(<Email><Button href="https://x.test" style={{ hover: { backgroundColor: "#333333" } }}>Go</Button></Email>).diagnostics.filter((d) => d.code.startsWith("pdf/"))).toEqual([]);
   });
 
+  it("draws a run sized in em in px of its text's size and pre-wrap's words, and says a text shadow isn't drawn", async () => {
+    const template = (
+      <Document>
+        <Text style={{ fontSize: 16 }}>
+          Base <Span style={{ fontSize: "1.5em", textShadow: "1px 1px 2px #000000" }}>larger</Span> <Span style={{ whiteSpace: "pre-wrap" }}>{"spaced  out"}</Span>
+        </Text>
+      </Document>
+    );
+    const { pdf, diagnostics } = await renderPdf(template);
+    const said = [["pdf/unsupported", "root.children[0].children[1].style.textShadow", "A text shadow isn't possible in a PDF: its text shows without it"]];
+    expect(diagnostics.filter((d) => d.code.startsWith("pdf/")).map((d) => [d.code, d.path, d.message])).toEqual(said);
+    expect(validate(template).diagnostics.filter((d) => d.code.startsWith("pdf/")).map((d) => [d.code, d.path, d.message])).toEqual(said);
+    const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+    const items = (await (await document.getPage(1)).getTextContent()).items.filter((item): item is { str: string; transform: number[] } & typeof item => "str" in item && item.str.trim() !== "");
+    const size = (word: string) => items.find((item) => item.str.includes(word))!.transform[0];
+    expect(size("larger") / size("Base")).toBeCloseTo(1.5);
+    expect((await read(pdf)).pages[0].words).toMatch(/Base larger spaced\s+out/);
+  });
+
+  it("draws a TableCell's blocks stacked with its gap, each in its own alignment", async () => {
+    const template = (
+      <Document>
+        <Table>
+          <TableRow>
+            <TableCell style={{ gap: 8 }}>
+              <Text>First</Text>
+              <Text style={{ textAlign: "right" }}>Second</Text>
+            </TableCell>
+            <TableCell>Words</TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    const { pdf } = await renderPdf(template);
+    const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+    const items = (await (await document.getPage(1)).getTextContent()).items.filter((item): item is { str: string; transform: number[] } & typeof item => "str" in item && item.str.trim() !== "");
+    const at = (word: string) => items.find((item) => item.str.includes(word))!.transform;
+    // A line of 24px and the gap, 8px, in points; the second at the cell's right, the first at its left.
+    expect(at("First")[5] - at("Second")[5]).toBeCloseTo(24, 0);
+    expect(at("Second")[4]).toBeGreaterThan(at("First")[4] + 100);
+    expect(at("Words")[5]).toBeCloseTo(at("First")[5], 0);
+  });
+
   it("says a page whose content can't fit is cut off, an estimate till text is measured (and validate() says it too)", async () => {
     const long = (
       <Document>
@@ -681,6 +724,29 @@ describe("renderPdf", () => {
       const { fnArray, argsArray } = await page.getOperatorList();
       const fills = fnArray.flatMap((fn, i) => (fn === OPS.setFillRGBColor ? [String(argsArray[i])] : []));
       expect(fills).toContain("#ff0000");
+    });
+
+    it("draws a List's marker in its style, and an rtl List's on the right", () => {
+      const write = (sample: ReactElement) => {
+        const { root, diagnostics } = prepare(<Document>{sample}</Document>);
+        expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+        return writeDocument(root!, { families: new Set(), fonts: [], image: (src) => src, date: new Date(0) });
+      };
+      const roman = (
+        <List type="number" marker="upper-roman" start={3} dir="rtl">
+          <ListItem>a</ListItem>
+          <ListItem>b</ListItem>
+        </List>
+      );
+      expect(words(write(roman))).toBe("III.aIV.b");
+      expect(JSON.stringify(write(roman))).toContain('"flexDirection":"row-reverse"');
+      const square = (
+        <List marker="square">
+          <ListItem>a</ListItem>
+        </List>
+      );
+      expect(words(write(square))).toBe("▪a");
+      expect(JSON.stringify(write(square))).not.toContain("row-reverse");
     });
   });
 

@@ -6,7 +6,11 @@
  * What a part's rows share is the table's fields for that part (its header's, its content's, its footer's): their text
  * styles, background, padding and vertical alignment, from the part's first row (the content's from the Table). A
  * cell's own, where it differs: its color, alignment, padding and background in its cell's fields; its other text
- * styles in its rich text, its line height in its paragraph's style. A cell across columns is one cell of the
+ * styles in its rich text, its line height in its paragraph's style. A cell of Text, Heading and List blocks is a
+ * paragraph, a heading or a list in its rich text for each, with what each doesn't share with the cell (a Text's
+ * size, line height, color and background in its paragraph's style, its other text styles in its runs), and its gap a
+ * hidden property (`gap`), which says its rich text is blocks; a cell spaced as the builder's editor draws its lists and
+ * headings (`editorSpace`) has none, its padding less what the editor puts in it. A cell across columns is one cell of the
  * builder's, with its `colSpan`; a row's and a cell's id are theirs in the builder's too.
  *
  * Its lines are the builder's as it draws them: the same lines around every cell are its border, the line between
@@ -18,9 +22,10 @@
  * Document's is always the builder's table (the builder doesn't draw an HTML block in a document), what it draws
  * otherwise said.
  */
-import type { Border, BorderSide, Json, Node, ResolvedNode } from "@hyper-elements/core";
+import { holdsBlocks, type Border, type BorderSide, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import { leftOut } from "./hide";
-import { cellJson, hides, holdsImage } from "./runs";
+import { cellBlocksJson, cellJson, hides, holdsImage, sayUnheld, type CellBlock } from "./runs";
+import { EDITOR_INDENT, editorMargin } from "./text";
 import { builderBorder, builderFont, cssPx, cssSides, fieldLineHeight, type Values } from "./values";
 
 type Sides = { top: number; right: number; bottom: number; left: number };
@@ -55,7 +60,29 @@ const share = (n: number) => Math.round(n * 100) / 100;
 
 /** What a row or a cell has that the builder's table holds, by path. */
 const ROW_FIELDS = ["props.header", "props.footer", "style.backgroundColor", "style.height", "style.color", "style.fontFamily", "style.fontSize", "style.fontWeight", "style.fontStyle", "style.lineHeight", "style.letterSpacing", "style.textAlign", "style.textTransform"];
-const CELL_FIELDS = [...ROW_FIELDS.slice(2), "props.colSpan", "props.dir", "style.padding", "style.border", "style.width", "style.verticalAlign", "style.textDecoration"];
+const CELL_FIELDS = [...ROW_FIELDS.slice(2), "props.colSpan", "props.dir", "style.padding", "style.border", "style.width", "style.verticalAlign", "style.textDecoration", "style.gap"];
+
+/** The lists in a block, itself included. */
+const listsIn = (node: Node): Node[] => [...(node.type === "List" ? [node] : []), ...(node.children ?? []).flatMap((child) => (typeof child === "string" ? [] : listsIn(child)))];
+/** A list's indent where it has none of its own (its definition's). */
+const LIST_INDENT = 24;
+
+/**
+ * The space above a cell's first block and below its last where its blocks are spaced as the builder's editor draws
+ * them in a table's cell: its lists and headings with the browser's margins between them and what's beside them (the
+ * larger of two, as they collapse), which are the cell's gap, and around them, in the cell's padding; its lists, and
+ * those in them, at the browser's indent. None where it's spaced otherwise, or of paragraphs alone, which have none.
+ */
+function editorSpace(cell: ResolvedNode, blocks: Part[]): { top: number; bottom: number } | undefined {
+  const margins = blocks.map(({ node, own }) => editorMargin(node.type, own.text.fontSize, Number(node.props?.level ?? 1)));
+  if (!margins.some((margin) => margin > 0)) return undefined;
+  const gap = typeof cell.style.gap === "number" ? cell.style.gap : 0;
+  if (margins.slice(1).some((margin, i) => Math.max(margins[i], margin) !== gap)) return undefined;
+  if (blocks.some(({ node }) => listsIn(node).some((list) => (list.style?.indent ?? LIST_INDENT) !== EDITOR_INDENT))) return undefined;
+  const pad = paddingOf(cell);
+  const edges = { top: margins[0], bottom: margins[margins.length - 1] };
+  return pad.top >= edges.top && pad.bottom >= edges.bottom ? edges : undefined;
+}
 
 /**
  * Whether a node holds words: text that isn't only spaces that collapse (a non-breaking space doesn't: it's a word), a
@@ -67,6 +94,25 @@ export const holdsWords = (node: Node): boolean => (node.children ?? []).some((c
 const holdsSize = (node: Node): boolean => (node.children ?? []).some((child) => typeof child !== "string" && (child.style?.fontSize !== undefined || holdsSize(child)));
 
 /** A line height as CSS: a multiple without a unit ("normal" is Elements' 1.2), px as it is. */
+/**
+ * The text styles of a cell's words, or a block's in it, that its part's fields don't hold: its rich text's. (Only the
+ * content has a letter spacing of its own: a header's or a footer's is the cell's.)
+ */
+function aroundOf(text: ResolvedNode["text"], shared: { text: ResolvedNode["text"] }, spacedInCells: boolean, decoration: Json | undefined): Record<string, Json> {
+  const around: Record<string, Json> = {};
+  if (text.fontWeight !== shared.text.fontWeight) around.fontWeight = text.fontWeight;
+  if (text.fontFamily !== shared.text.fontFamily) around.fontFamily = String(text.fontFamily);
+  if (text.fontStyle !== "normal") around.fontStyle = text.fontStyle;
+  if (text.textTransform !== "none") around.textTransform = text.textTransform;
+  if (decoration !== undefined) around.textDecoration = decoration;
+  if ((text.letterSpacing ?? 0) !== (spacedInCells ? 0 : (shared.text.letterSpacing ?? 0))) around.letterSpacing = text.letterSpacing;
+  return around;
+}
+
+/** What a Text's and a Heading's own style in a table cell can be in its rich text. */
+const TEXT_KEPT = ["textAlign", "fontSize", "lineHeight", "backgroundColor", "color", "fontWeight", "fontFamily", "fontStyle", "textTransform", "letterSpacing", "textDecoration"];
+const HEADING_KEPT = TEXT_KEPT.filter((key) => key !== "backgroundColor");
+
 const cssLineHeightOf = (value: ResolvedNode["text"]["lineHeight"]): string => (typeof value === "number" ? String(value) : value === "normal" ? "1.2" : value);
 
 /** A color's alpha, from 0 (clear) to 1: transparent, rgba(…), hsla(…), #rgba, #rrggbbaa; any other color's is 1. */
@@ -200,6 +246,7 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
     (parent.children ?? []).flatMap((child, i) => (typeof child === "string" ? [] : [{ node: child, own: place.at(`${at}.children[${i}]`), path: `${at}.children[${i}]` }]));
   const rows = partsOf(node, path);
   const cellsOf = (row: Part) => partsOf(row.node, row.path);
+  const spaceOf = (cell: Part) => (holdsBlocks(cell.own) ? editorSpace(cell.own, partsOf(cell.node, cell.path)) : undefined);
   if (!rows.length) return "a table with no rows isn't one the builder's table holds";
   if (rows.flatMap(cellsOf).some((cell) => holdsImage(cell.node))) return "an Image in a table cell isn't something the builder's table holds";
   // An Email or a Page can hide a row, a cell or words in a cell on phones or on desktops (a Document can't), which the
@@ -299,30 +346,59 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
     const last = row === rows[rows.length - 1];
     const id = idOf(row, "a row");
     const background = (cell?: ResolvedNode) => opaque(cell?.style.backgroundColor) ?? paintOf(row);
-    const paint = (cell?: ResolvedNode): Values => {
+    const paint = (cell?: ResolvedNode, space = { top: 0, bottom: 0 }): Values => {
       const out: Values = {};
       const color = background(cell);
       if ((color ?? "") !== (shared.background ?? "")) out.backgroundColor = color ?? "transparent";
-      const pad = cell ? paddingOf(cell) : padding;
+      const given = cell ? paddingOf(cell) : padding;
+      const pad = { ...given, top: share(given.top - space.top), bottom: share(given.bottom - space.bottom) };
       if (cssSides(pad) !== cssSides(padding)) out.padding = cssSides(pad);
       const vertical = (cell?.style.verticalAlign as string | undefined) ?? "top";
       if (vertical !== "top") out.verticalAlign = vertical;
       return out;
     };
+    /**
+     * A cell's blocks as its rich text writes them: each one's styles where they aren't its part's (its size, its line
+     * height) or its cell's. Its lists' indent is `indent`, which fromDesign() reads them at: any other is lost.
+     */
+    const blocksOf = (part: Part, cell: ResolvedNode, shared: Shared, spacedInCells: boolean, indent: number): CellBlock[] =>
+      partsOf(part.node, part.path).map(({ node, own: block }) => {
+        const text = block.text;
+        const kept = node.type === "List" ? ["indent"] : node.type === "Heading" ? HEADING_KEPT : TEXT_KEPT;
+        if (listsIn(node).some((list) => (list.style?.indent ?? LIST_INDENT) !== indent)) lost.push("a List's indent in a table cell");
+        for (const key of Object.keys(node.style ?? {})) if (!kept.includes(key)) lost.push(`a ${node.type}'s ${key} in a table cell`);
+        sayUnheld(node, `a ${node.type} in a table cell`, lost);
+        const around = aroundOf(text, shared, spacedInCells, node.style?.textDecoration ?? cell.style.textDecoration);
+        if (text.color !== cell.text.color) around.color = text.color;
+        const dir = (node.props?.dir ?? cell.props.dir) as string | undefined;
+        if (node.type === "List") {
+          // Its size and its line height are its part's: a header's or a footer's, which has no line height field, at the page's.
+          const height = spacedInCells ? (place.at("root").type === "Page" ? 1.5 : "normal") : shared.text.lineHeight;
+          if (Object.keys(around).length || text.fontSize !== shared.text.fontSize || !same(text.lineHeight, height)) lost.push("the text styles of a list in a table cell that aren't its cell's fields");
+          return { node, dir, align: text.textAlign, inherited: cell.text.textAlign, around: {} };
+        }
+        const align = text.textAlign !== cell.text.textAlign ? text.textAlign : undefined;
+        if (node.type === "Heading") {
+          const { fontWeight: _weight, color: _color, ...rest } = around;
+          // (A multiple as a percentage, which the builder's heading reads.)
+          const height = typeof text.lineHeight === "number" ? `${Math.round(text.lineHeight * 10000) / 100}%` : cssPx(text.lineHeightPx);
+          const style = [`font-size:${cssPx(text.fontSize)}`, `font-weight:${text.fontWeight}`, `line-height:${height}`, align && `text-align:${align}`, text.color !== cell.text.color && `color:${text.color}`].filter(Boolean).join(";");
+          return { node, dir, style, around: rest };
+        }
+        const { color: _color, ...words } = around;
+        const size = text.fontSize !== shared.text.fontSize ? text.fontSize : undefined;
+        const height = spacedInCells || size !== undefined || holdsSize(node) || !same(text.lineHeight, shared.text.lineHeight) ? cssLineHeightOf(text.lineHeight) : undefined;
+        const background = opaque(block.style.backgroundColor);
+        const style = [size !== undefined && `font-size:${cssPx(size)}`, height && `line-height:${height}`, text.color !== cell.text.color && `color:${text.color}`, background && `background-color:${background}`].filter(Boolean).join(";") || undefined;
+        return { node, align, dir, style, around: words };
+      });
     let column = 0;
     const cells = cellsOf(row).map((part) => {
       const { node: cellNode, own: cell } = part;
       const text = cell.text;
       // Its own size is its paragraph's, so its lines are as tall as its words', not its part's size's.
       const fontSize = text.fontSize !== shared.text.fontSize ? text.fontSize : undefined;
-      const around: Record<string, Json> = {};
-      if (text.fontWeight !== shared.text.fontWeight) around.fontWeight = text.fontWeight;
-      if (text.fontFamily !== shared.text.fontFamily) around.fontFamily = String(text.fontFamily);
-      if (text.fontStyle !== "normal") around.fontStyle = text.fontStyle;
-      if (text.textTransform !== "none") around.textTransform = text.textTransform;
-      if (cell.style.textDecoration !== undefined) around.textDecoration = cell.style.textDecoration as Json;
-      // Only the content has a letter spacing and a line height of its own: a header's or a footer's is the cell's.
-      if ((text.letterSpacing ?? 0) !== (spacedInCells ? 0 : (shared.text.letterSpacing ?? 0))) around.letterSpacing = text.letterSpacing;
+      const around = aroundOf(text, shared, spacedInCells, cell.style.textDecoration);
       // Its line height as it's given, a multiple (without a unit) or px, where it isn't its part's field's, or a font size
       // of its own (its runs' or the cell's) is in it: the field's percentage is a length its words inherit, a multiple
       // each one's size multiplies, as Elements' does.
@@ -331,7 +407,14 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
       const span = spanOf(cell);
       // A cell across columns is as wide as they are together.
       const width = share(Array.from({ length: span }, (_, i) => widthOf(column + i)).reduce((sum, w) => sum + w, 0));
-      const values: Values = { textJson: cellJson(cellNode, lost, around, { fontSize, lineHeight, dir: cell.props.dir as string | undefined }), width, ...paint(cell), ...idOf(part, "a cell") };
+      // Its blocks, where it holds them, each in its rich text with what it doesn't share with the cell, and its gap: a
+      // hidden property, which also says its rich text is blocks.
+      // (Spaced as the builder's editor draws them, it's none: the builder draws the space, and it's read from there.)
+      const blocks = holdsBlocks(cell);
+      const space = spaceOf(part);
+      const textJson = blocks ? cellBlocksJson(blocksOf(part, cell, shared, spacedInCells, space ? EDITOR_INDENT : LIST_INDENT), lost) : cellJson(cellNode, lost, around, { fontSize, lineHeight, dir: cell.props.dir as string | undefined });
+      const values: Values = { textJson, width, ...paint(cell, space), ...idOf(part, "a cell") };
+      if (blocks && !space) values.gap = cssPx(typeof cell.style.gap === "number" ? cell.style.gap : 0);
       if (span > 1) values.colSpan = span;
       if (span > 1000) say(part.path, "a cell across more than 1000 columns is across 1000 in the builder's table, which has no more", "a cell across more than 1000 columns");
       if (text.color !== shared.text.color) values.color = text.color;
@@ -413,6 +496,9 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
     // A column of its own px beside a free one keeps its width in a narrower window, as Elements lays it out; the
     // builder's columns are shares of the table. (Where every column has a width, Elements draws them as shares too.)
     if (own.columnSizes?.includes("px")) why.push("a column of a fixed width");
+    // A cell's gap between its blocks is a hidden property, which the builder's table doesn't draw, unless it's the
+    // space its editor puts there.
+    if (rows.flatMap(cellsOf).some((cell) => holdsBlocks(cell.own) && !spaceOf(cell) && typeof cell.own.style.gap === "number" && cell.own.style.gap > 0)) why.push("a cell's gap between its blocks");
     if ([own, ...rows.map((row) => row.own), ...rows.flatMap(cellsOf).map((cell) => cell.own)].some((part) => halfClear(part.style.backgroundColor))) why.push("a half-transparent background");
     if (why.length) return `the builder's table doesn't draw it as it is (${[...new Set(why)].join("; ")})`;
   }

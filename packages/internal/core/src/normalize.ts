@@ -6,8 +6,9 @@
 import { CONDITION_NAMES, CONDITIONS, shownAnywhere } from "./conditions";
 import { rootInside, type ComponentDefinition, type RootName, type StyleSpecs } from "./define";
 import { Diagnostics, ElementsError, type Diagnostic } from "./diagnostics";
-import { type Child, type ElementsDocument, type Json, type Node } from "./model";
-import { CUSTOM_TYPE, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
+import { type Child, type DisplayCondition, type ElementsDocument, type Json, type Node } from "./model";
+import { object, text } from "./kinds";
+import { CUSTOM_TYPE, CUSTOM_VERSION, isCustom, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
 import { a, nearest, show } from "./nearest";
 import { COMPONENTS } from "./components";
 import { aliasHint, holdsToken, readScope, readTheme, resolveValue, scopePaths, themedStyle, themeNames, ThemeEnvironment, type Problem, type ThemeData } from "./theme";
@@ -18,7 +19,7 @@ export interface CheckResult {
   diagnostics: Diagnostic[];
 }
 
-const NODE_KEYS = ["id", "type", "field", "props", "style", "mobile", "hover", "hidden", "children", "variant", "tokens", "theme"];
+const NODE_KEYS = ["id", "type", "field", "props", "style", "mobile", "hover", "hidden", "displayCondition", "children", "variant", "tokens", "theme"];
 /** The body text styles a box passes down, each with the role a theme sets it with. */
 const BODY_ROLES = { color: ["color", "colors.foreground"], fontFamily: ["font", "fonts.body"], fontSize: ["size", "fontSizes.body"], lineHeight: ["line height", "lineHeights.body"] } as const;
 type InheritedKey = keyof typeof BODY_ROLES;
@@ -159,8 +160,11 @@ function sharesOutput(definition: ComponentDefinition, root: ComponentDefinition
 
 function allowedIn(parent: ComponentDefinition, child: ComponentDefinition): boolean {
   const rule = parent.children;
-  return !!rule.types?.includes(child.type) || child.categories.some((category) => rule.categories?.includes(category));
+  return !!rule.types?.includes(child.type) || !!rule.blocks?.includes(child.type) || child.categories.some((category) => rule.categories?.includes(category));
 }
+
+/** "Text, Heading and List": a list of types, as a sentence says it. */
+const listed = (types: readonly string[]) => (types.length > 1 ? `${types.slice(0, -1).join(", ")} and ${types[types.length - 1]}` : types.join(""));
 
 /** Where each component's props and styles are listed: the guide the package ships. */
 const GUIDE = "@hyper-elements/react/GUIDE.md";
@@ -231,7 +235,8 @@ function placementMessage(parent: ComponentDefinition, child: ComponentDefinitio
   if (child.categories.includes("section")) return `A ${child.type} goes directly in an Email or Page, not in a ${parent.type}`;
   if (child.categories.includes("root")) return `A ${child.type} is a root: it can't be inside a ${parent.type}`;
   const takes = [...(parent.children.text ? ["text"] : []), ...(parent.children.categories ?? []).map((c) => `${c} elements`), ...(parent.children.types ?? [])];
-  return takes.length ? seeing(`A ${parent.type} takes ${takes.join(", ")}; a ${child.type} can't go in it`, parent.type) : `A ${parent.type} has no children`;
+  const blocks = parent.children.blocks?.length ? `, or ${listed(parent.children.blocks)} blocks` : "";
+  return takes.length ? seeing(`A ${parent.type} takes ${takes.join(", ")}${blocks}; a ${child.type} can't go in it`, parent.type) : `A ${parent.type} has no children`;
 }
 
 function readNode(input: unknown, path: string, parent: ComponentDefinition | null, context: Context): Node | null {
@@ -467,6 +472,10 @@ function readNode(input: unknown, path: string, parent: ComponentDefinition | nu
     const hidden = readHidden(input.hidden, `${path}.hidden`, id, context);
     if (hidden) node.hidden = hidden;
   }
+  if (input.displayCondition !== undefined) {
+    const condition = readDisplayCondition(input.displayCondition, `${path}.displayCondition`, id, parent, context);
+    if (condition) node.displayCondition = condition;
+  }
 
   // What's in a root inside another (a Canvas in an Email) is read under its rules (rootInside).
   const outer = context.root;
@@ -487,6 +496,9 @@ function readProps(input: unknown, definition: ComponentDefinition, path: string
   }
   for (const [key, value] of Object.entries((input as Record<string, unknown> | undefined) ?? {})) {
     if (value === undefined) continue;
+    // The version of a custom element an editor saved it at (the builder's), which is the editor's: no prop of the
+    // element's (defineElement() refuses one by that name), and nothing the design draws.
+    if (key === CUSTOM_VERSION && isCustom(definition)) continue;
     const spec = Object.prototype.hasOwnProperty.call(definition.props, key) ? definition.props[key] : undefined;
     if (!spec) {
       d.error("prop/unknown", unknownProp(definition, key, context?.environment), `${path}.${key}`, id);
@@ -513,6 +525,12 @@ function readProps(input: unknown, definition: ComponentDefinition, path: string
     if (spec.required && !(key in out) && !(isObject(input) && input[key] !== undefined)) {
       d.error("prop/required", `A ${definition.type} needs "${key}" (${spec.kind.accepts})`, `${path}.${key}`, id);
     }
+  }
+  if (definition.oneOf) {
+    const given = definition.oneOf.filter((key) => key in out || (isObject(input) && input[key] !== undefined));
+    const names = definition.oneOf.map((key) => `"${key}"`).join(" or ");
+    if (!given.length) d.error("prop/required", `A ${definition.type} needs ${names}`, `${path}.${definition.oneOf[0]}`, id);
+    else if (given.length > 1) d.error("prop/invalid", `A ${definition.type} takes ${names}, not both`, `${path}.${given[1]}`, id);
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -610,6 +628,37 @@ function readHidden(input: unknown, path: string, id: string | undefined, contex
   return Object.keys(out).length ? out : undefined;
 }
 
+/** A display condition's tags, written as they are, and an editor's data about it. */
+const DISPLAY_CONDITION = object({
+  before: { kind: text({ maxLength: 2000, markup: false }), required: true },
+  after: { kind: text({ maxLength: 2000, markup: false }), required: true },
+  label: { kind: text({ maxLength: 500 }) },
+  description: { kind: text({ maxLength: 2000 }) },
+  type: { kind: text({ maxLength: 100 }) },
+});
+
+/**
+ * A display condition, on what an Email writes as a block: a child of what holds blocks (a root, a Section, a Row, a
+ * Column, a Grid, a Layer). Anywhere else there's no place for its tags around it alone. Kept in every root, for an
+ * editor; only an Email writes it, and other roots say so.
+ */
+function readDisplayCondition(input: unknown, path: string, id: string | undefined, parent: ComponentDefinition | null, context: Context): DisplayCondition | undefined {
+  const { d } = context;
+  if (!parent?.children.categories?.includes("block")) {
+    d.error("displayCondition/not-here", `A display condition goes on a block, a Row or a Section, ${parent ? `not on what a ${parent.type} holds` : "not on the root"}`, path, id);
+    return undefined;
+  }
+  const parsed = DISPLAY_CONDITION.parse(input);
+  if (!parsed.ok) {
+    d.error("displayCondition/invalid", `displayCondition is { before, after, label?, description?, type? }: ${parsed.message}`, path, id);
+    return undefined;
+  }
+  if (context.root && context.root.type !== "Email") {
+    d.warning("displayCondition/not-written", `A display condition is for an Email's sending service: ${a(context.root.type)} leaves it out, and shows this to everyone`, path, id);
+  }
+  return parsed.value as unknown as DisplayCondition;
+}
+
 function readChildren(input: unknown, definition: ComponentDefinition, path: string, id: string | undefined, context: Context): Child[] {
   const { d } = context;
   if (input === undefined) return [];
@@ -618,6 +667,8 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
     return [];
   }
   const out: Child[] = [];
+  // Where each child read is (text run together: where its first part is).
+  const places: string[] = [];
   input.forEach((child, index) => {
     const at = `${path}[${index}]`;
     if (typeof child === "string") {
@@ -625,7 +676,10 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
       if (definition.children.text) {
         const last = out[out.length - 1];
         if (typeof last === "string") out[out.length - 1] = last + child;
-        else out.push(child);
+        else {
+          out.push(child);
+          places.push(at);
+        }
       } else if (child.trim()) {
         d.error("children/text-not-allowed", `Text can't go straight in a ${definition.type}: put it in a Text or Heading`, at, id);
       }
@@ -638,6 +692,33 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
       d.error("children/one-only", `A Document has one ${node.type}, drawn on every page: this is a second (put what both hold in one)`, at, node.id);
     }
     out.push(node);
+    places.push(at);
   });
-  return out;
+  return withBlocks(out, places, definition, id, d);
+}
+
+/**
+ * What a node holding blocks in place of text (a TableCell's Text, Heading and List) holds: its blocks, and what goes
+ * beside them (an Image), the spaces between them (JSX's) left out. Text or an inline element beside them is an error.
+ */
+function withBlocks(children: Child[], places: string[], definition: ComponentDefinition, id: string | undefined, d: Diagnostics): Child[] {
+  const { blocks, types = [] } = definition.children;
+  const isBlock = (child: Child) => typeof child !== "string" && !!blocks?.includes(child.type);
+  if (!blocks?.length || !children.some(isBlock)) return children;
+  const kept: Child[] = [];
+  children.forEach((child, index) => {
+    if (typeof child === "string" && !child.trim()) return;
+    if (typeof child === "string" || (!isBlock(child) && !types.includes(child.type))) {
+      const what = typeof child === "string" ? "this text" : `this ${child.type}`;
+      d.error(
+        "children/not-allowed",
+        seeing(`A ${definition.type} holds text and inline elements, or ${listed(blocks)} blocks, not both: put ${what} in a Text, beside its other blocks`, definition.type),
+        places[index],
+        typeof child === "string" ? id : child.id
+      );
+      return;
+    }
+    kept.push(child);
+  });
+  return kept;
 }

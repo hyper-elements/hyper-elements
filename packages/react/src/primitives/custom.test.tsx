@@ -63,6 +63,18 @@ describe("defineElement(), and component(), its name before", () => {
     expect(validate(<Email><Note title="a" /></Email>).valid).toBe(true);
   });
 
+  it("takes the version an editor saved it at (data-version) and leaves it out, and refuses a prop by that name or displayCondition's", async () => {
+    const Note = defineElement({ type: "acme.Note", label: "Note", props: { title: prop.text({ label: "Title", required: true }) }, render: (props) => <Text>{Object.keys(props).sort().join(" ")}</Text> });
+    expect(validate(<Email><Note title="a" data-version="3" /></Email>).diagnostics.filter((diagnostic) => diagnostic.severity !== "info")).toEqual([]);
+    // What it renders is given its own props only.
+    expect((await render(<Email><Note title="a" data-version="3" /></Email>)).html).toContain(">title</");
+    // A built-in element has no such prop.
+    expect(validate(<Email><Text data-version="3">a</Text></Email>).diagnostics).toEqual([expect.objectContaining({ code: "prop/unknown", path: "root.children[0].props.data-version" })]);
+    for (const name of ["data-version", "displayCondition"]) {
+      expect(() => defineElement({ type: "acme.Clash", label: "Clash", props: { [name]: prop.text({ label: "Clash" }) }, render: () => <Text>a</Text> })).toThrow(`[Elements] acme.Clash can't have a prop named "${name}"`);
+    }
+  });
+
   it("says to render the template when an element is rendered on its own", () => {
     expect(() => renderToStaticMarkup(<ProductCard name="a" photo="https://example.com/a.png" href="#" />)).toThrow("not this element on its own");
   });
@@ -234,6 +246,25 @@ describe("component()", () => {
     const twice = validate(<Page><Product title="one" /><Product title="two" /></Page>);
     expect(twice.diagnostics.map((d) => d.code)).toEqual(["custom/duplicate"]);
     expect(twice.diagnostics[0].message).toMatch(/call it once, at the top of a module/);
+  });
+
+  it("writes its display condition around what it renders, and that one's own inside it", async () => {
+    const Members = defineElement({
+      type: "acme.Members",
+      label: "Members",
+      props: { title: prop.text({ label: "Title", required: true }) },
+      render: ({ title }) => <Text displayCondition={{ before: "{{#member}}", after: "{{/member}}" }}>{title}</Text>,
+    });
+    const { html, text } = await render(
+      <Email>
+        <Members title="Hi" displayCondition={{ before: "{% if vip %}", after: "{% endif %}", label: "VIP" }} />
+        <Members title="Bye" />
+      </Email>
+    );
+    expect(html).toMatch(/\{% if vip %\}\{\{#member\}\}<p [^>]*>Hi<\/p>\{\{\/member\}\}\{% endif %\}/);
+    expect(html).toMatch(/\{\{#member\}\}<p [^>]*>Bye<\/p>\{\{\/member\}\}/);
+    expect(text).toBe("{% if vip %}{{#member}}Hi{{/member}}{% endif %}\n\n{{#member}}Bye{{/member}}");
+    expect(validate(<Email><Members title="Hi" displayCondition={{ before: "<b>", after: "" }} /></Email>).diagnostics.map((d) => d.code)).toEqual(["displayCondition/invalid"]);
   });
 
   it("says how to use it when rendered on its own", () => {

@@ -273,6 +273,23 @@ describe("web HTML", () => {
     expect(body).toContain('<ol start="5" style="margin:0;padding:4px 4px 4px 34px;list-style-type:decimal;box-sizing:border-box"><li style="margin:0">c</li><li style="margin:0;margin-top:6px">d</li></ol>');
   });
 
+  it("writes a MergeTag's tag as text: a page isn't sent", () => {
+    const { body, text } = web(page([{ type: "Text", children: ["Hi ", { type: "MergeTag", props: { tag: '{{ name | default: "a & b" }}' } }, " ", { type: "MergeTag", props: { tag: "x<5" } }] }]), { mergeTag: (name: string) => `<%= ${name} %>` });
+    expect(body).toContain('>Hi {{ name | default: "a &amp; b" }} x&lt;5</p>');
+    expect(text).toBe('Hi {{ name | default: "a & b" }} x<5');
+  });
+
+  it("writes a list's marker as its list-style-type and its direction as dir", () => {
+    const { body } = web(
+      page([
+        { type: "List", props: { type: "number", marker: "lower-roman", dir: "rtl" }, children: [{ type: "ListItem", children: ["a"] }] },
+        { type: "List", props: { marker: "square" }, children: [{ type: "ListItem", children: ["b"] }] },
+      ])
+    );
+    expect(body).toContain('<ol dir="rtl" style="margin:0;padding:0 24px 0 0;list-style-type:lower-roman;');
+    expect(body).toContain('<ul style="margin:0;padding:0 0 0 24px;list-style-type:square;');
+  });
+
   it("puts a list's gap above an item only where an item before it shows, the phone gap on phones", () => {
     const { head, body } = web(page([{ type: "List", style: { gap: 12 }, children: [{ type: "ListItem", hidden: { desktop: true }, children: ["one"] }, { type: "ListItem", children: ["two"] }] }]));
     // Desktop doesn't show "one", so "two" is first there; phones show both.
@@ -642,5 +659,39 @@ describe("web HTML", () => {
   it("places an Image on phones", () => {
     const { head } = web(page([{ type: "Image", props: { src: "https://example.com/a.png" }, style: { width: 100 }, mobile: { alignSelf: "end" } }]));
     expect(head).toContain("align-self:flex-end!important");
+  });
+});
+
+describe("a Span's run styles", () => {
+  it("writes a size in em or % as it's given, so it follows its text's phone size; and a shadow, more attributes and pre-wrap", () => {
+    const { body, head, diagnostics } = web(
+      page([
+        {
+          type: "Text",
+          style: { fontSize: 16 },
+          mobile: { fontSize: 20 },
+          children: [
+            { type: "Span", props: { attrs: { class: "brand", "data-foo": "bar" } }, style: { fontSize: "1.5em", textShadow: "1px 1px 2px #000" }, children: ["big"] },
+            { type: "Span", style: { fontSize: "150%", whiteSpace: "pre-wrap" }, mobile: { fontSize: "2em" }, children: [" a  b\nc"] },
+          ],
+        },
+      ])
+    );
+    expect(diagnostics).toEqual([]);
+    expect(body).toContain('<span class="brand" data-foo="bar" style="font-size:1.5em;text-shadow:1px 1px 2px #000">big</span>');
+    expect(body).toMatch(/<span class="(\w+)" style="font-size:150%;white-space:pre-wrap"> a {2}b\nc<\/span>/);
+    const own = /<span class="(\w+)" style="font-size:150%/.exec(body)![1];
+    expect(head).toContain(`.${own}{font-size:2em!important}`);
+  });
+});
+
+describe("a TableCell holding Text, Heading and List blocks", () => {
+  it("writes them in a column with its gap inside the cell, the cell's text styles carried down to them", () => {
+    const cell = { type: "TableCell", style: { gap: 8, fontSize: 14 }, children: [{ type: "Heading", props: { level: 3 }, children: ["Head"] }, { type: "Text", style: { textAlign: "center" }, children: ["P2"] }] };
+    for (const root of ["Page", "Document"]) {
+      const { body, diagnostics } = web({ root: { type: root, children: [{ type: "Table", children: [{ type: "TableRow", children: [cell, { type: "TableCell", children: ["Words"] }] }] }] } });
+      expect(diagnostics.filter((d) => d.severity !== "info")).toEqual([]);
+      expect(body).toMatch(/<td style="box-sizing:border-box;padding:0;vertical-align:top;font-size:14px"><div style="display:flex;flex-direction:column;gap:8px"><h3 [^>]*>Head<\/h3><p style="margin:0;text-align:center">P2<\/p><\/div><\/td><td [^>]*>Words<\/td>/);
+    }
   });
 });

@@ -6,8 +6,8 @@
  */
 import type { ComponentDefinition, Target } from "./define";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
-import { assetParts, readLength, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
-import { isNode, type ElementsDocument, type Json, type Node } from "./model";
+import { assetParts, readLength, relativeSize, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
+import { isNode, type DisplayCondition, type ElementsDocument, type Json, type Node } from "./model";
 import { pageBox } from "./document";
 import { expandDocument, templatePathsOf, type TemplatePaths } from "./expand";
 import { propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
@@ -46,6 +46,8 @@ export interface ResolvedNode {
   hover?: Record<string, Json>;
   mobile?: Record<string, Json>;
   hidden?: { mobile?: boolean; desktop?: boolean };
+  /** What an Email's sending service shows it on: its tags, written around it. */
+  displayCondition?: DisplayCondition;
   /** On a Page, the theme's tokens its element carries as CSS custom properties (a root's every one, a scope's that differ). */
   customProperties?: Record<string, string>;
   text: ResolvedText;
@@ -198,6 +200,9 @@ function styleOf(node: Node, definition: ComponentDefinition, props: Record<stri
 function textOf(parent: ResolvedText, style: Record<string, Json>): ResolvedText {
   const text = { ...parent } as Record<string, unknown>;
   for (const key of INHERITED) if (style[key] !== undefined) text[key] = style[key];
+  // A size relative to the text around it (a Span's "1.5em"), in px.
+  const factor = relativeSize(style.fontSize);
+  if (factor !== undefined) text.fontSize = Math.round(parent.fontSize * factor * 100) / 100;
   const out = text as unknown as ResolvedText;
   out.lineHeightPx = lineHeightPx(out.lineHeight, out.fontSize);
   return out;
@@ -225,6 +230,7 @@ function resolveNode(node: Node, path: string, parentText: ResolvedText, availab
     ...(node.hover ? { hover: node.hover } : {}),
     ...(node.mobile ? { mobile: node.mobile } : {}),
     ...(node.hidden ? { hidden: node.hidden } : {}),
+    ...(node.displayCondition ? { displayCondition: node.displayCondition } : {}),
     ...(node.customProperties ? { customProperties: node.customProperties } : {}),
     text: directed(textOf(parentText, style), props.dir, node.style?.textAlign),
     available,
@@ -561,11 +567,22 @@ function resolveTable(source: Node, path: string, table: ResolvedNode, context: 
       column += span(resolved);
       resolved.available = width;
       setWidth(resolved, width);
-      resolved.children = resolveChildren(cell, at, resolved, resolved.contentWidth, "text", context);
+      // Its blocks stacked, or its text.
+      const stacked = (cell.children ?? []).some((child) => isNode(child) && !!resolved.definition.children.blocks?.includes(child.type));
+      resolved.children = resolveChildren(cell, at, resolved, resolved.contentWidth, stacked ? "stack" : "text", context);
+      if (!stacked && resolved.style.gap !== undefined) {
+        context.d.warning("style/ignored", `A ${cell.type}'s gap is the space between its blocks: this one holds text, which a gap doesn't space`, `${at}.style.gap`, cell.id);
+      }
     }
     row.children = cells.map(({ resolved }) => resolved);
   }
   return rows.map(({ row }) => row);
+}
+
+/** Whether a node holds blocks in place of text (a TableCell's Text, Heading and List blocks), stacked with its gap. */
+export function holdsBlocks(node: ResolvedNode): boolean {
+  const blocks = node.definition.children.blocks;
+  return !!blocks?.length && node.children.some((child) => typeof child !== "string" && blocks.includes(child.type));
 }
 
 /** Errors for each component the target doesn't render (custom components: for what they're made of). */

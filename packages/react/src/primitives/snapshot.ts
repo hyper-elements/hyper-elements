@@ -24,6 +24,7 @@ export interface CapturedNode {
   mobile?: { [key: string]: Json };
   hover?: { [key: string]: Json };
   hidden?: { mobile?: boolean; desktop?: boolean };
+  displayCondition?: { before: string; after: string; label?: string; description?: string; type?: string };
   variant?: Json;
   tokens?: { [key: string]: Json };
   theme?: { [key: string]: Json };
@@ -43,7 +44,7 @@ export interface FragmentCapture {
 
 /** The custom components a capture made in this process registered, held off its JSON, for a check by identity. */
 const DEFINITIONS = Symbol.for("hyper-elements.fragment.definitions");
-const NODE_KEYS = ["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "variant", "tokens", "theme", "children"];
+const NODE_KEYS = ["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "displayCondition", "variant", "tokens", "theme", "children"];
 const MAX_DEPTH = 64;
 const MAX_BYTES = 8 * 1024 * 1024;
 

@@ -309,6 +309,25 @@ describe("outline()", () => {
     expect(lines.slice(2, 4)).toEqual(["  Column 600px", "    Row 600px: 3 side by side"]);
   });
 
+  it("shows a MergeTag's tag as it's written, and an Email's display conditions by their label, else their tag", () => {
+    const tagged = (Root: typeof Email | typeof Page) =>
+      outline(
+        <Root>
+          <Text displayCondition={{ before: "{% if vip %}", after: "{% endif %}", label: "VIP" }}>
+            Hi <MergeTag tag={'{{ name | default: "friend" }}'} />
+          </Text>
+          <Section displayCondition={{ before: "{{#member}}", after: "{{/member}}" }}>
+            <Text>
+              <MergeTag name="first_name" />
+            </Text>
+          </Section>
+        </Root>
+      ).split("\n");
+    expect(tagged(Email).slice(1)).toEqual(['  Text 600px: if VIP "Hi {{ name | default: "friend" }}"', "  Section 600px: if {{#member}}", '    Text 600px "{{first_name}}"']);
+    // A Page writes none.
+    expect(tagged(Page).slice(1, 3)).toEqual(['  Text 1200px "Hi {{ name | default: "friend" }}"', "  Section 1200px"]);
+  });
+
   it("shows a video's title and link, an Svg's shapes, what shows on phones only, and a Document's pages and header", () => {
     expect(
       outline(

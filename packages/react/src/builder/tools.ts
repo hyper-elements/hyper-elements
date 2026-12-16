@@ -4,13 +4,14 @@
  * `containerPadding` and its place's alignment in its `textAlign`.
  */
 import { phoneSidesDiffer } from "./spacing";
-import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { linkParts, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type DisplayCondition, type Json, type LinkValue, type Node, type ResolvedNode } from "@hyper-elements/core";
 import { wrapsBlocks } from "./columns";
 import { sides } from "./read-values";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
 import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
 import { intoMarkup } from "./paint";
+import { textOf } from "./plain-text";
 import { builderTableNode, TABLE_FIELDS, tableValues } from "./table";
 import { withParagraphMargin } from "./text";
 import { builderBorder, builderFont, builderLink, cssLineHeight, cssPx, cssSides, encode, fieldLineHeight, type Values } from "./values";
@@ -27,7 +28,9 @@ export interface Place {
   report: string[];
   put<T extends { values: Values }>(made: T, values?: Values): T;
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
-  locked(node: Node, path: string, why: string, around: Sides): Block;
+  /** An HTML block of a node's own markup, under its display condition, or under `condition`, around it: its own is then in the markup. */
+  locked(node: Node, path: string, why: string, around: Sides, condition?: DisplayCondition): Block;
+  /** A stack's blocks, each in its display condition (around one of its own): the builder has none for a Column. */
   stack(node: Node, path: string, around: Sides): Block[];
   /** The text styles a block takes from its parents that the root's don't give it. */
   textAround(path: string): Record<string, Json>;
@@ -87,7 +90,7 @@ const TEXT_FIELDS = ["fontFamily", "fontSize", "fontWeight", "color", "textAlign
 export function blockTool(node: Node, path: string, parent: ResolvedNode, around: Sides, place: Place, room?: number): Block | Block[] {
   const own = place.at(path);
   const id = meta(node.id, TOOLS[node.type]);
-  const hiding = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined };
+  const hiding = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined, displayCondition: node.displayCondition };
   const lost: string[] = [];
   const said = () => {
     if (lost.length) place.report.push(`${path}: the builder's text holds no ${[...new Set(lost)].join(", ")}: left out`);
@@ -101,7 +104,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       const box = boxed(node);
       const containerPadding = box ? around : add(padding(node), around);
       const tool = node.type === "Heading" ? "heading" : "paragraph";
-      place.sayLeftOut(tool, node, path, [...TEXT_FIELDS, "style.padding", "mobile.padding", "props.dir", "props.level", "props.type", "props.start", "style.gap", "style.indent"]);
+      place.sayLeftOut(tool, node, path, [...TEXT_FIELDS, "style.padding", "mobile.padding", "props.dir", "props.level", "props.type", "props.start", "props.marker", "style.gap", "style.indent"]);
       const values: Values = {
         ...textFields(own),
         containerPadding: cssSides(containerPadding),
@@ -114,7 +117,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       if (node.type === "List") {
         // A list's indent and gap are no part of the builder's rich text: hidden properties.
         const space = { indent: cssPx(typeof node.style?.indent === "number" ? node.style.indent : 24), gap: cssPx(typeof node.style?.gap === "number" ? node.style.gap : 0) };
-        const textJson = listJson(node, lost);
+        const textJson = listJson(node, lost, own.text.textAlign);
         said();
         return place.put(block(tool, hiding), merge(merge(values, extra), { ...space, textJson }));
       }
@@ -166,8 +169,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         place.sayLeftOut("paragraph", { type: "Link", style: { ...node.style, color: undefined, textDecoration: undefined } as never, props: {} }, path, ["style.flex"]);
         const textJson = paragraphJson(holder, lost, "");
         said();
-        const hiddenHolder = { hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined };
-        return place.put(block("paragraph", hiddenHolder), { ...textFields(parent), textAlign: alignIn(parent), textJson, containerPadding: cssSides(around) });
+        return place.put(block("paragraph", hiding), { ...textFields(parent), textAlign: alignIn(parent), textJson, containerPadding: cssSides(around) });
       }
       if (linked && (images.length !== 1 || (node.children ?? []).some((c) => typeof c === "string" && c.trim()))) {
         return place.locked(node, path, "a Link around more than an Image isn't a tool of the builder's", around);
@@ -193,7 +195,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         ...meta(imageNode.id ?? node.id, "image"),
       };
       const phone = phoneImage(imageNode);
-      const imageHiding = { hideOnMobile: (node.hidden?.mobile || imageNode.hidden?.mobile) || undefined, hideOnDesktop: (node.hidden?.desktop || imageNode.hidden?.desktop) || undefined };
+      const imageHiding = { hideOnMobile: (node.hidden?.mobile || imageNode.hidden?.mobile) || undefined, hideOnDesktop: (node.hidden?.desktop || imageNode.hidden?.desktop) || undefined, displayCondition: node.displayCondition };
       return place.put(block("image", imageHiding), merge(merge(values, phone ? { _override: { mobile: { src: phone } } } : {}), hiddenOf("image", imageNode)));
     }
     case "Divider": {
@@ -262,10 +264,12 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       };
       return place.put(block("video", hiding), merge(values, hiddenOf("video", node)));
     }
-    case "Html":
+    case "Html": {
       place.sayLeftOut("html", node, path, ["props.html"]);
       if (place.at("root").type === "Document") place.report.push(`${path}: an Html block: ${NOT_IN_DOCUMENTS}`);
-      return place.put(block("html", hiding), merge({ html: inText(withParagraphMargin(String(node.props?.html ?? ""), "margin-top:1em;margin-bottom:1em"), place.textAround(path)), containerPadding: cssSides(around), ...id }, hiddenOf("html", node)));
+      const html = inText(withParagraphMargin(String(node.props?.html ?? ""), "margin-top:1em;margin-bottom:1em"), place.textAround(path));
+      return place.put(block("html", hiding), merge({ html, containerPadding: cssSides(around), ...id }, { ...hiddenOf("html", node), ...(node.props?.text !== undefined ? { textOf: textOf(html) } : {}) }));
+    }
     case "PageBreak":
       return place.put(block("page_break"));
     case "Table": {
@@ -290,7 +294,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       if (plain && (!node.hidden || (node.type === "Column" && wrapsBlocks(node)))) {
         if (phone.length) place.report.push(`${path}: the builder has no phone values for a plain ${node.type} (${phone.join(", ")}): left out`);
         const blocks = place.stack(node, path, around);
-        if (node.hidden) for (const made of blocks) made.hiding = { hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
+        if (node.hidden) for (const made of blocks) made.hiding = { ...made.hiding, hideOnMobile: made.hiding.hideOnMobile || node.hidden.mobile || undefined, hideOnDesktop: made.hiding.hideOnDesktop || node.hidden.desktop || undefined };
         // Its phone padding at its sides, where it's another than its padding's, in each block's phone padding (its
         // ends are given on each device as its padding's are, spacing.ts).
         if (phoneSidesDiffer(node)) {

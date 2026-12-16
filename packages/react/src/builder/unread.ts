@@ -11,7 +11,7 @@ import { same } from "./reading";
 
 /** What draws nothing: the editor's own flags, and the earlier adapter's payload (`_elements`); and an anchor, read as its item's id (ids.ts). */
 const NOTHING = ["_meta", "_styleGuide", "_elements", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked", "synced", "sync", "suggestions", "ai_banner", "hideDesktop", "hideMobile", "_override", "anchor"];
-const TEXT = ["text", "textJson", "color", "textAlign", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "linkStyle", "textDirection", "containerPadding"];
+const TEXT = ["displayCondition", "text", "textJson", "color", "textAlign", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "linkStyle", "textDirection", "containerPadding"];
 const TEXT_PHONE = ["containerPadding", "fontSize", "lineHeight", "textAlign", "letterSpacing", "hideMobile"];
 
 /** The values each reader reads (or that draw nothing), by tool: on desktop, and on phones (`_override.mobile`). */
@@ -21,23 +21,23 @@ const READ: Record<string, { values: string[]; phone: string[] }> = {
     values: ["textDirection", "contentWidth", "fontFamily", "fontWeight", "textColor", "backgroundColor", "preheaderText", "accessibilityTitle", "documentSize", "documentOrientation", "documentMargin", "contentVerticalAlign", "borderRadius"],
     phone: [],
   },
-  row: { values: ["columns", "cells", "backgroundColor", "columnsBackgroundColor", "padding", "noStackMobile", "alignItems"], phone: ["padding", "hideMobile", "noStackMobile"] },
+  row: { values: ["displayCondition", "columns", "cells", "backgroundColor", "columnsBackgroundColor", "padding", "noStackMobile", "alignItems"], phone: ["padding", "hideMobile", "noStackMobile"] },
   column: { values: ["backgroundColor", "padding", "border", "borderRadius"], phone: ["padding", "border", "hideMobile"] },
   text: { values: TEXT, phone: TEXT_PHONE },
   heading: { values: [...TEXT, "headingType"], phone: TEXT_PHONE },
   // Its alignment on phones is said where it's read.
   button: { values: [...TEXT, "href", "size", "buttonColors", "border", "padding", "borderRadius", "calculatedWidth", "calculatedHeight"], phone: [...TEXT_PHONE, "padding", "size"] },
-  image: { values: ["src", "textAlign", "altText", "action", "containerPadding"], phone: ["containerPadding", "src", "textAlign", "hideMobile"] },
-  divider: { values: ["width", "border", "textAlign", "containerPadding"], phone: ["containerPadding", "width", "hideMobile"] },
-  menu: { values: ["menu", "linkColor", "padding", "fontFamily", "fontWeight", "textColor", "fontSize", "letterSpacing", "layout", "align", "separator", "containerPadding"], phone: ["containerPadding", "fontSize", "hideMobile"] },
-  social: { values: ["icons", "spacing", "align", "iconSize", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
-  video: { values: ["video", "textAlign", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
-  html: { values: ["html", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
+  image: { values: ["displayCondition", "src", "textAlign", "altText", "action", "containerPadding"], phone: ["containerPadding", "src", "textAlign", "hideMobile"] },
+  divider: { values: ["displayCondition", "width", "border", "textAlign", "containerPadding"], phone: ["containerPadding", "width", "hideMobile"] },
+  menu: { values: ["displayCondition", "menu", "linkColor", "padding", "fontFamily", "fontWeight", "textColor", "fontSize", "letterSpacing", "layout", "align", "separator", "containerPadding"], phone: ["containerPadding", "fontSize", "hideMobile"] },
+  social: { values: ["displayCondition", "icons", "spacing", "align", "iconSize", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
+  video: { values: ["displayCondition", "video", "textAlign", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
+  html: { values: ["displayCondition", "html", "containerPadding"], phone: ["containerPadding", "hideMobile"] },
   // Its columns and rows are counts of its table's; a header and a footer are printed on every page in Elements, so
   // `repeat…OnEachPage` turned off isn't read.
   table: {
     values: [
-      "table", "columns", "rows", "border", "stripedRows", "stripedRowsBackgroundColor", "enableHeader", "enableFooter", "containerPadding",
+      "displayCondition", "table", "columns", "rows", "border", "stripedRows", "stripedRowsBackgroundColor", "enableHeader", "enableFooter", "containerPadding",
       ...["header", "content", "footer"].flatMap((part) => ["FontFamily", "BackgroundColor", "FontWeight", "FontSize", "Color", "TextAlign", "VerticalAlign", "Padding"].map((field) => `${part}${field}`)),
       "contentLineHeight", "contentLetterSpacing",
       // Its own font draws nothing: toDesign() writes it for builders before 1.547.0, which read its weight fields from it.

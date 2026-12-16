@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { renderTemplate } from "../../src/writers";
+import { renderTemplate, validateTemplate } from "../../src/writers";
 
 const email = (children: unknown[], extra: Record<string, unknown> = {}) => ({ root: { type: "Email", props: { width: 600 }, children, ...extra } });
 const render = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
@@ -10,6 +10,7 @@ const OUTLOOK_WIDTH_END = "<!--[if mso]></td></tr></table><![endif]-->";
 
 /** What's inside Outlook's conditional comments, and the HTML everyone else reads. */
 const outlookOnly = (html: string) => [...html.matchAll(/<!--\[if mso\]>([\s\S]*?)<!\[endif\]-->/g)].map((m) => m[1]).join("");
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const notOutlook = (html: string) => html.replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, "");
 
 describe("email HTML", () => {
@@ -395,6 +396,150 @@ describe("email HTML", () => {
     expect(render(quoted, { mergeTag: (name: string) => `<span data-name="${name}">tag</span>` }).body).toContain('<span data-name="a&quot; onmouseover=&quot;x">tag</span>');
   });
 
+  describe("a MergeTag's tag", () => {
+    const TAGS = ['{{ name | default: "you & yours" }}', "*|FNAME|*", "%%name%%", "[unsubscribe]", "{% if x < 5 %}", "x<5", "a > b", "-->", "]]>", "&lt;b&gt;", "<%= name %>"];
+    const tagged = (...tags: string[]) => email([{ type: "Text", children: ["Hi ", ...tags.flatMap((tag) => [{ type: "MergeTag", props: { tag } }, " "]), "!"] }]);
+
+    it("is written as it is, whatever the render's syntax, and in plain text", () => {
+      for (const tag of TAGS) {
+        for (const options of [{}, { mergeTag: (name: string) => `<%= ${name} %>` }]) {
+          const { body, text } = render(tagged(tag), options);
+          expect(body, tag).toContain(`>Hi ${tag} !</p>`);
+          expect(text, tag).toBe(`Hi ${tag} !`);
+        }
+      }
+    });
+
+    it("adds no element or attribute, and is only ever text in the body, never in a comment, a stylesheet or an attribute", () => {
+      const shape = (html: string) => {
+        const dom = new JSDOM(html).window.document;
+        return [...dom.querySelectorAll("*")].map((el) => `${el.tagName}[${[...el.attributes].map((a) => a.name).join(",")}]`).join(" ");
+      };
+      const plain = render(email([{ type: "Text", children: ["Hi ", "x", " !"] }])).html;
+      for (const tag of TAGS) {
+        // Two tags side by side, in a Text hidden on desktop (inside Outlook's [if !mso]), and a Button's label.
+        const { html } = render(
+          email([
+            { type: "Text", children: ["Hi ", { type: "MergeTag", props: { tag } }, { type: "MergeTag", props: { tag } }, " !"] },
+            { type: "Text", hidden: { desktop: true }, children: [{ type: "MergeTag", props: { tag } }] },
+            { type: "Button", props: { href: "https://example.com" }, children: [{ type: "MergeTag", props: { tag } }] },
+          ])
+        );
+        const base = render(
+          email([
+            { type: "Text", children: ["Hi ", "x", " !"] },
+            { type: "Text", hidden: { desktop: true }, children: ["x"] },
+            { type: "Button", props: { href: "https://example.com" }, children: ["x"] },
+          ])
+        ).html;
+        expect(shape(html), tag).toBe(shape(base));
+        const dom = new JSDOM(html).window.document;
+        // The tag as text (an entity in it is a character).
+        const read = JSDOM.fragment(tag).textContent!;
+        const walker = dom.createTreeWalker(dom, 0x80 /* comments */);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) expect(node.nodeValue, tag).not.toContain(read);
+        for (const el of dom.querySelectorAll("*")) for (const attr of el.attributes) expect(attr.value, tag).not.toContain(read);
+        expect([...dom.querySelectorAll("style, title")].map((el) => el.textContent).join(""), tag).not.toContain(read);
+        expect(dom.body.textContent, tag).toContain(`Hi ${read}${read} !`);
+      }
+      expect(shape(plain)).not.toMatch(/svg|math/i);
+    });
+
+    it("refuses markup, a < last and a NUL; takes a name or a tag, not both", () => {
+      const problems = (props: Record<string, unknown>) => validateTemplate(email([{ type: "Text", children: [{ type: "MergeTag", props }] }])).diagnostics.map((d) => [d.code, d.path, d.message]);
+      for (const tag of ["<b>", "</p>", "<!--", "<?x", "a <img src=x onerror=1>", "x<", "a\u0000b"]) {
+        expect(problems({ tag }), JSON.stringify(tag)).toEqual([["prop/invalid", "root.children[0].children[0].props.tag", expect.stringMatching(/^tag: .*it's written as it is, so it can't hold markup$/)]]);
+      }
+      for (const tag of TAGS) expect(problems({ tag }), tag).toEqual([]);
+      expect(problems({})).toEqual([["prop/required", "root.children[0].children[0].props.name", 'A MergeTag needs "name" or "tag"']]);
+      expect(problems({ name: "a", tag: "*|A|*" })).toEqual([["prop/invalid", "root.children[0].children[0].props.tag", 'A MergeTag takes "name" or "tag", not both']]);
+    });
+  });
+
+  describe("a display condition", () => {
+    /** A condition each, `{{#cN}}` and `{{/cN}}`, around words of its own. */
+    const tags = (n: number) => ({ before: `{{#c${n}}}`, after: `{{/c${n}}}`, label: `Condition ${n}`, description: "Not written", type: "custom" });
+    const words = (n: number, extra: Record<string, unknown> = {}) => ({ type: "Text", displayCondition: tags(n), ...extra, children: [`c${n} words`] });
+    const column = (n: number, extra: Record<string, unknown> = {}) => ({ type: "Column", displayCondition: tags(n), ...extra, children: [{ type: "Text", children: [`c${n} words`] }] });
+    const design = email([
+      words(1),
+      { type: "Section", displayCondition: tags(2), style: { padding: 24, backgroundColor: "#eeeeee", border: { width: 1, style: "solid", color: "#000000" } }, children: [{ type: "Text", children: ["c2 words"] }] },
+      { type: "Section", displayCondition: tags(3), hidden: { desktop: true }, children: [{ type: "Text", children: ["c3 words"] }] },
+      // Fluid hybrid (stacked on phones), and cells side by side on phones too.
+      { type: "Row", displayCondition: tags(4), style: { gap: 16 }, children: [column(5), column(6, { hidden: { desktop: true } }), { type: "Column", children: [{ type: "Text", children: ["c4 words"] }] }] },
+      { type: "Row", props: { stackOnMobile: false }, children: [column(7), { type: "Column", children: [words(8), { type: "Button", displayCondition: tags(9), props: { href: "https://example.com" }, children: ["c9 words"] }] }] },
+      { type: "Grid", displayCondition: tags(10), props: { columns: 2 }, children: [{ type: "Text", children: ["c10 words"] }, { type: "Text", children: ["more"] }] },
+      { type: "Menu", displayCondition: tags(11), props: { items: [{ text: "c11 words", href: "https://example.com" }] } },
+      { type: "Layer", style: { height: 200 }, children: [{ type: "Image", props: { src: { src: "https://example.com/a.png", width: 600, height: 200 }, alt: "" }, style: { width: "100%" } }, words(12)] },
+    ]);
+
+    it("writes its tags as they are around everything the Email writes for it, where a browser keeps them", () => {
+      const { html, diagnostics } = render(design);
+      expect(diagnostics.filter((d) => d.code.startsWith("displayCondition"))).toEqual([]);
+      const dom = new JSDOM(html).window.document;
+      const texts: Text[] = [];
+      const walker = dom.createTreeWalker(dom.body, 0x4 /* text */);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as Text);
+      for (let n = 1; n <= 12; n++) {
+        const { before, after } = tags(n);
+        // Nothing between the tags and what they're around: the block's first and last markup.
+        expect(html, `c${n}`).toMatch(new RegExp(`${escape(before)}<[^]*?>${escape(after)}`));
+        // The parser keeps each tag where it's written (a table moves text it can't hold out of it): the two side by
+        // side under one element, around the condition's words (a tag beside another is in one text node with it).
+        const open = texts.filter((t) => t.data.includes(before));
+        const close = texts.filter((t) => t.data.includes(after));
+        expect([open.length, close.length], `c${n}`).toEqual([1, 1]);
+        expect(open[0].parentNode, `c${n}`).toBe(close[0].parentNode);
+        const between: string[] = [];
+        for (let node = open[0].nextSibling; node && node !== close[0]; node = node.nextSibling) between.push(node.textContent ?? "");
+        expect(between.join(""), `c${n}`).toContain(`c${n} words`);
+        expect(dom.body.textContent!.split(`c${n} words`).length - 1, `c${n}`).toBe(1);
+      }
+      // A Row's fluid columns: around Outlook's cell, and the gap before them.
+      expect(html).toMatch(/\{\{#c6\}\}<!--\[if !mso\]><!--><div/);
+      expect(html).toMatch(/\{\{#c5\}\}<!--\[if mso\]><td /);
+      expect(html).toMatch(/<!--\[if mso\]><\/td><!\[endif\]-->\{\{\/c5\}\}/);
+      // Never in a comment, or an attribute.
+      const comments = dom.createTreeWalker(dom, 0x80);
+      for (let node = comments.nextNode(); node; node = comments.nextNode()) expect(node.nodeValue).not.toMatch(/\{\{[#/]c/);
+      for (const el of dom.querySelectorAll("*")) for (const attr of el.attributes) expect(attr.value).not.toMatch(/\{\{[#/]c|Condition|Not written/);
+      expect(html).not.toMatch(/Condition \d|Not written|custom/);
+    });
+
+    it("writes them in plain text, around the block's text", () => {
+      const { text } = render(email([words(1), { type: "Text", children: ["Always"] }, column(2), { type: "Image", displayCondition: tags(3), props: { src: "https://example.com/a.png", alt: "" } }]));
+      expect(text).toBe("{{#c1}}c1 words{{/c1}}\n\nAlways\n\n{{#c2}}c2 words{{/c2}}");
+    });
+
+    it("refuses markup in its tags, and goes only where a block does", () => {
+      const problems = (children: unknown[], root = "Email") => validateTemplate({ root: { type: root, ...(root === "Email" ? { props: { width: 600 } } : {}), children } }).diagnostics.map((d) => [d.code, d.path]);
+      for (const before of ["<b>", "</td>", "<!--", "<?x", "x<", "a\u0000b"]) {
+        expect(problems([{ type: "Text", displayCondition: { before, after: "{% endif %}" }, children: ["a"] }]), JSON.stringify(before)).toEqual([["displayCondition/invalid", "root.children[0].displayCondition"]]);
+      }
+      for (const before of ["{% if x < 5 %}", "-->", "]]>", "&lt;b&gt;", "<%= x %>", "", " {{#a}} "]) {
+        expect(problems([{ type: "Text", displayCondition: { before, after: "x" }, children: ["a"] }]), JSON.stringify(before)).toEqual([]);
+      }
+      expect(problems([{ type: "Text", displayCondition: { before: "{{#a}}" }, children: ["a"] }])).toEqual([["displayCondition/invalid", "root.children[0].displayCondition"]]);
+      expect(problems([{ type: "Text", displayCondition: { before: "a", after: "b", when: "x" }, children: ["a"] }])).toEqual([["displayCondition/invalid", "root.children[0].displayCondition"]]);
+      expect(problems([{ type: "Text", children: [{ type: "Span", displayCondition: tags(1), children: ["a"] }] }])).toEqual([["displayCondition/not-here", "root.children[0].children[0].displayCondition"]]);
+      expect(problems([{ type: "List", children: [{ type: "ListItem", displayCondition: tags(1), children: ["a"] }] }])).toEqual([["displayCondition/not-here", "root.children[0].children[0].displayCondition"]]);
+      expect(validateTemplate(email([], { displayCondition: tags(1) })).diagnostics.map((d) => d.code)).toEqual(["displayCondition/not-here"]);
+    });
+
+    it("is left out of a Page, a Document and a Canvas, which say so", () => {
+      for (const root of ["Page", "Document", "Canvas"]) {
+        const input = { root: { type: root, ...(root === "Canvas" ? { props: { width: 600, height: 200 } } : {}), children: [root === "Canvas" ? { type: "Text", displayCondition: tags(1), children: ["c1 words"] } : words(1)] } };
+        expect(validateTemplate(input).diagnostics.map((d) => [d.code, d.severity, d.path]), root).toEqual([["displayCondition/not-written", "warning", "root.children[0].displayCondition"]]);
+        if (root === "Page") expect(render(input).html).not.toContain("{{#c1}}");
+      }
+    });
+
+    it("says a Layer's Image can't have one: it's the Layer's background", () => {
+      const layer = { type: "Layer", style: { height: 200 }, children: [{ type: "Image", displayCondition: tags(1), props: { src: { src: "https://example.com/a.png", width: 600, height: 200 }, alt: "" }, style: { width: "100%" } }, { type: "Text", children: ["a"] }] };
+      expect(validateTemplate(email([layer])).diagnostics.map((d) => [d.code, d.path])).toEqual([["email/unsupported", "root.children[0].children[0].displayCondition"]]);
+    });
+  });
+
   it("raises and lowers text as <sup> and <sub>, without pushing its line apart", () => {
     const { body } = render(email([{ type: "Text", children: ["Brand", { type: "Span", style: { verticalAlign: "super" }, children: ["®"] }, " H", { type: "Span", style: { verticalAlign: "sub" }, children: ["2"] }, "O"] }]));
     expect(body).toContain('>Brand<sup style="line-height:0">®</sup> H<sub style="line-height:0">2</sub>O</p>');
@@ -583,6 +728,42 @@ describe("email HTML", () => {
     const desktopHidden = render(email([{ type: "List", children: [{ type: "ListItem", children: ["outer", { type: "List", hidden: { desktop: true }, children: [{ type: "ListItem", children: ["inner"] }] }] }] }]));
     const shows = /<!--\[if !mso\]><!--><div class="(e[0-9a-z]{5})" style="display:none"><table role="list"/.exec(desktopHidden.body)![1];
     expect(desktopHidden.head).toContain(`.${shows}{display:block!important}`);
+  });
+
+  it("writes a list's marker as text in its style, and an rtl list's markers on the right, Outlook included", () => {
+    const items = ["a", "b", "c", "d"].map((t) => ({ type: "ListItem", children: [t] }));
+    const markers = (marker: string, extra: Record<string, unknown> = {}) => {
+      const { body } = render(email([{ type: "List", props: { type: "number", marker, ...extra }, children: items }]));
+      return [...body.matchAll(/<td aria-hidden="true"[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]);
+    };
+    expect(markers("lower-roman", { start: 2 })).toEqual(["ii.", "iii.", "iv.", "v."]);
+    expect(markers("upper-roman")).toEqual(["I.", "II.", "III.", "IV."]);
+    expect(markers("lower-alpha", { start: 25 })).toEqual(["y.", "z.", "aa.", "ab."]);
+    expect(markers("upper-alpha")).toEqual(["A.", "B.", "C.", "D."]);
+    expect(markers("lower-greek")).toEqual(["α.", "β.", "γ.", "δ."]);
+    expect(markers("circle")).toEqual(["◦", "◦", "◦", "◦"]);
+    expect(markers("square")).toEqual(["▪", "▪", "▪", "▪"]);
+    // A bullet list with a counting marker counts, from 1.
+    const { body: counted } = render(email([{ type: "List", props: { marker: "decimal" }, children: items.slice(0, 2) }]));
+    expect(counted).toMatch(/>1\.<\/td>[\s\S]*>2\.<\/td>/);
+    // Plain text numbers the same way, and dashes a symbol.
+    expect(render(email([{ type: "List", props: { type: "number", marker: "upper-roman", start: 3 }, children: items.slice(0, 2) }])).text).toBe("III. a\nIV. b");
+    expect(render(email([{ type: "List", props: { marker: "square" }, children: items.slice(0, 1) }])).text).toBe("- a");
+
+    // Right to left: the item's cell, then the marker's, in a table read left to right; set on the List or above it.
+    for (const design of [
+      email([{ type: "List", props: { dir: "rtl" }, children: items.slice(0, 1) }]),
+      email([{ type: "List", children: items.slice(0, 1) }], { props: { width: 600, dir: "rtl" } }),
+    ]) {
+      const { body } = render(design);
+      expect(body).toContain('<table role="list" cellpadding="0" cellspacing="0" border="0" width="100%" dir="ltr"><tr role="listitem"><td valign="top" dir="rtl">');
+      expect(body).toMatch(/<\/td><td aria-hidden="true" width="24" valign="top" dir="rtl" style="[^"]*text-align:left;width:24px;box-sizing:border-box;padding-left:8px">•<\/td><\/tr>/);
+      const cells = new JSDOM(body).window.document.querySelector('tr[role="listitem"]')!.children;
+      expect([...cells].map((cell) => cell.textContent)).toEqual(["a", "•"]);
+    }
+    // An ltr List in an rtl Email keeps its markers on the left.
+    const { body: ltr } = render(email([{ type: "List", props: { dir: "ltr" }, children: items.slice(0, 1) }], { props: { width: 600, dir: "rtl" } }));
+    expect(ltr).toMatch(/<table role="list"[^>]* dir="ltr"><tr role="listitem"><td aria-hidden="true"[^>]*>•<\/td><td valign="top" dir="ltr">/);
   });
 
   it("keeps an item's id and its nested List's apart when the item starts with the List", () => {
@@ -1020,5 +1201,101 @@ describe("email HTML", () => {
     const { body } = render(email([{ type: "Row", props: { stackOnMobile: false, dir: "ltr" }, style: { flexWrap: "wrap" }, children: [{ type: "Link", props: { href: { href: "" }, attrs: { target: "_top" } }, children: [{ type: "Image", props: { src: "https://example.com/a.png" }, style: { width: 10 } }] }] }]));
     expect(body).toContain('dir="ltr"');
     expect(body).toMatch(/<a href="" target="_top"/);
+  });
+});
+
+describe("a Span's run styles: a size relative to its text's, a text shadow, more attributes and pre-wrap", () => {
+  /** The phone rules of the stylesheet, by class. */
+  const phone = (html: string) => Object.fromEntries([...(html.match(/@media \(max-width: \d+px\)\{([\s\S]*?)\}\s*(?:@media|<\/style>)/)?.[1] ?? "").matchAll(/\.(\w+)\{([^}]*)\}/g)].map((m) => [m[1], m[2]]));
+  const classOf = (body: string, words: string) => new RegExp(`class="(?:[\\w-]+ )*(\\w+)"[^>]*>${escape(words)}`).exec(body)?.[1];
+
+  it("writes a size in em or % in px, of its text's size, and on phones of its text's phone size", () => {
+    const { html, body, diagnostics } = render(
+      email([
+        {
+          type: "Text",
+          style: { fontSize: 16, lineHeight: 1.5 },
+          mobile: { fontSize: 20 },
+          children: [
+            { type: "Span", style: { fontSize: "1.5em" }, children: ["big", { type: "Span", style: { fontSize: "150%" }, children: ["bigger"] }] },
+            { type: "Span", style: { fontSize: "1.5em" }, mobile: { fontSize: "2em" }, children: ["twice"] },
+          ],
+        },
+        // Text with no phone size: the run's is its desktop one there too.
+        { type: "Text", style: { fontSize: 10 }, children: [{ type: "Span", style: { fontSize: "50%" }, children: ["small"] }] },
+      ])
+    );
+    expect(diagnostics).toEqual([]);
+    expect(body).toMatch(/<span class="\w+" style="font-size:24px;line-height:36px">big<span class="\w+" style="font-size:36px;line-height:54px">bigger<\/span>/);
+    expect(body).toMatch(/style="font-size:24px;line-height:36px">twice/);
+    expect(body).toMatch(/<span style="font-size:5px;line-height:7.5px">small<\/span>/);
+    const rules = phone(html);
+    expect(rules[classOf(body, "big")!]).toBe("font-size:30px!important;line-height:45px!important");
+    expect(rules[classOf(body, "bigger")!]).toBe("font-size:45px!important;line-height:67.5px!important");
+    // A phone size in em: of the text's phone size.
+    expect(rules[classOf(body, "twice")!]).toBe("font-size:40px!important;line-height:60px!important");
+  });
+
+  it("writes a text shadow and more attributes, and refuses what CSS or HTML would read as more", () => {
+    const { body } = render(email([{ type: "Text", children: [{ type: "Span", props: { attrs: { class: "brand", "data-foo": "bar" } }, style: { textShadow: "1px 1px 2px #000" }, children: ["shadowed"] }] }]));
+    expect(body).toContain('<span class="brand" data-foo="bar" style="text-shadow:1px 1px 2px #000">shadowed</span>');
+    const refused = validateTemplate(email([{ type: "Text", children: [{ type: "Span", props: { attrs: { onclick: "x()" } }, style: { textShadow: "1px 1px red; color: blue", fontSize: "1rem" }, children: ["x"] }] }])).diagnostics;
+    expect(refused.map((d) => [d.code, d.path])).toEqual([
+      ["prop/invalid", "root.children[0].children[0].props.attrs"],
+      ["style/invalid", "root.children[0].children[0].style.textShadow"],
+      ["style/invalid", "root.children[0].children[0].style.fontSize"],
+    ]);
+  });
+
+  it("writes pre-wrap's spaces as non-breaking ones and its line breaks as <br>, in what it holds too", () => {
+    const { body, text } = render(
+      email([{ type: "Text", children: ["a  b ", { type: "Span", style: { whiteSpace: "pre-wrap" }, children: [" c  d\n e\tf ", { type: "Span", style: { fontWeight: 700 }, children: ["g   h"] }, { type: "Span", style: { whiteSpace: "normal" }, children: ["i  j"] }] }] }])
+    );
+    // Text around it as before; a tab stays one, shown by a client that reads white-space; normal inside it, as before.
+    expect(body).toContain('>a  b <span style="white-space:pre-wrap">&nbsp;c&nbsp; d<br>&nbsp;e\tf&nbsp;<span style="font-weight:700">g&nbsp;&nbsp; h</span><span style="white-space:normal">i  j</span></span></p>');
+    expect(text).toBe("a b c d\ne f g hi j");
+  });
+});
+
+describe("a TableCell holding Text, Heading and List blocks", () => {
+  const cellOf = (children: unknown[], style: Record<string, unknown> = {}) => ({ type: "TableCell", style, children });
+  const table = (...rows: unknown[][]) => email([{ type: "Table", children: rows.map((cells, i) => ({ type: "TableRow", props: { header: i === 0 && rows.length > 1 }, children: cells })) }]);
+
+  it("stacks them down a table of its own with its gap, each in its text styles, a header cell's bold", () => {
+    const { body, text, diagnostics } = render(
+      table(
+        [cellOf([{ type: "Heading", props: { level: 3 }, children: ["Head"] }]), cellOf(["Words"])],
+        [cellOf([{ type: "Text", children: ["P1"] }, " ", { type: "Text", style: { textAlign: "center" }, children: ["P2"] }], { gap: 8, fontSize: 14 }), cellOf([{ type: "List", children: [{ type: "ListItem", children: ["item"] }] }, { type: "Text", children: ["after"] }])]
+      )
+    );
+    expect(diagnostics).toEqual([]);
+    // The cell's size is its blocks' (Outlook doesn't carry it down through their table); the gap below each but the last.
+    expect(body).toContain(
+      '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="padding-bottom:8px"><p style="margin:0;color:#000;font-family:Arial, Helvetica, sans-serif;font-size:14px;line-height:21px;mso-line-height-rule:exactly;text-align:left">P1</p></td></tr><tr><td><p style="margin:0;color:#000;font-family:Arial, Helvetica, sans-serif;font-size:14px;line-height:21px;mso-line-height-rule:exactly;text-align:center">P2</p></td></tr></table></td>'
+    );
+    expect(body).toMatch(/<th [^>]*><table role="presentation"[^>]*><tr><td><h3 style="[^"]*font-weight:700[^"]*">Head<\/h3>/);
+    expect(body).toContain('<table role="list"');
+    // Plain text: a cell's blocks on its row's line.
+    expect(text).toBe("Head | Words\nP1 P2 | - item after");
+  });
+
+  it("keeps a free column's width and its blocks' table beside a column of its own px", () => {
+    const { body } = render(table([cellOf([{ type: "Text", children: ["Fixed"] }], { width: 200 }), cellOf([{ type: "Text", children: ["Free"] }])]));
+    // Its opening tag for every client but classic Outlook (which reads the width attribute), then its blocks' table.
+    expect(body).toMatch(/<td width="400" valign="top" style="[^"]*width:auto;box-sizing:border-box"><!--<!\[endif\]--><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td><p [^>]*>Free<\/p>/);
+  });
+
+  it("refuses text or an inline element beside them, saying to put it in a Text; takes an Image; says a gap a cell of words doesn't use", () => {
+    const mixed = validateTemplate(table([cellOf(["Words ", { type: "Span", children: ["run"] }, { type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));
+    expect(mixed.diagnostics).toEqual([
+      expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[0]", message: expect.stringContaining("A TableCell holds text and inline elements, or Text, Heading and List blocks, not both: put this text in a Text") }),
+      expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[1]", message: expect.stringContaining("put this Span in a Text") }),
+    ]);
+    const image = render(table([cellOf([{ type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));
+    expect(image.diagnostics).toEqual([]);
+    expect(image.body).toMatch(/<td><p [^>]*>Block<\/p><\/td><\/tr><tr><td[^>]*><img /);
+    expect(render(table([cellOf(["Words"], { gap: 8 })])).diagnostics).toEqual([
+      expect.objectContaining({ code: "style/ignored", severity: "warning", path: "root.children[0].children[0].children[0].style.gap" }),
+    ]);
   });
 });

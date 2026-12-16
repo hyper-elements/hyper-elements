@@ -4,7 +4,7 @@
  * `{{name}}`. A Text's and a List's are its rich text (`textJson`), what its editor saves, each run a text node
  * in its style. What neither can hold (a link's hover) is said in `lost`.
  */
-import { linkParts, type Json, type LinkValue, type Node } from "@hyper-elements/core";
+import { linkParts, relativeSize, type Json, type LinkValue, type Node } from "@hyper-elements/core";
 import { cssLineHeight, cssPx } from "./values";
 
 /** Whether a node holds an Image anywhere in it (a linked one too). */
@@ -33,16 +33,25 @@ const CSS: Record<string, string> = {
   letterSpacing: "letter-spacing",
   fontFamily: "font-family",
   lineHeight: "line-height",
+  textShadow: "text-shadow",
+  whiteSpace: "white-space",
 };
 
 function runCss(style: Record<string, Json> | undefined, escaped: (value: string) => string = escapeHtml): string {
   const out: string[] = [];
   for (const [key, value] of Object.entries(style ?? {})) {
     if (value === undefined || value === null || !CSS[key]) continue;
-    const written = key === "fontSize" || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : key === "lineHeight" ? cssLineHeight(value) : String(value);
+    // (A Span's size in em or %, as it's given.)
+    const written = (key === "fontSize" && typeof value === "number") || key === "letterSpacing" ? cssPx(Number(value)) : key === "fontFamily" ? String(value).replace(/"/g, "'") : key === "lineHeight" ? cssLineHeight(value) : String(value);
     out.push(`${CSS[key]}:${escaped(written)}`);
   }
   return out.join(";");
+}
+
+/** What a node inside a block's text has that the builder's rich text holds for none (its phone styles, its id), in `lost`. */
+export function sayUnheld(node: Node, what: string, lost: string[]): void {
+  if (Object.keys(node.mobile ?? {}).length) lost.push(`phone styles on ${what}`);
+  if (node.id) lost.push(`id on ${what}`);
 }
 
 /** A node's runs as HTML; what it can't hold goes in `lost` ("a link's hover"). */
@@ -50,8 +59,7 @@ export function runsHtml(node: Node, lost: string[] = []): string {
   return (node.children ?? [])
     .map((child) => {
       if (typeof child === "string") return escapeHtml(child);
-      if (Object.keys(child.mobile ?? {}).length) lost.push("phone styles on part of its text");
-      if (child.id) lost.push("id on part of its text");
+      sayUnheld(child, "part of its text", lost);
       if (child.type === "Link" && child.props?.attrs) lost.push("other attributes on a link");
       const css = runCss(child.style);
       const style = css ? ` style="${css}"` : "";
@@ -59,8 +67,13 @@ export function runsHtml(node: Node, lost: string[] = []): string {
         case "LineBreak":
           return "<br>";
         case "MergeTag":
-          // A heading's or a button's text, written as markup: its name only.
+          // A heading's or a button's text, written as markup: its name, or its tag as text (read back as one where
+          // it's a {{ … }}).
           if (child.props?.label !== undefined || child.props?.sample !== undefined) lost.push("merge tag's label or sample in a heading or a button");
+          if (typeof child.props?.tag === "string") {
+            if (!child.props.tag.trimStart().startsWith("{{")) lost.push("merge tag in another syntax than {{ }} in a heading or a button, which is its text there");
+            return escapeHtml(child.props.tag);
+          }
           return `{{${escapeHtml(String(child.props?.name ?? ""))}}}`;
         case "PageNumber":
           // The builder has no page numbers: its tokens in their place, read back as them in a Document.
@@ -72,7 +85,9 @@ export function runsHtml(node: Node, lost: string[] = []): string {
           return `<a ${attributes.join(" ")}${style}>${runsHtml(child, lost)}</a>`;
         }
         default: {
-          const inner = `<span${style}>${runsHtml(child, lost)}</span>`;
+          const attributes = Object.entries((child.props?.attrs ?? {}) as Record<string, string>).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join("");
+          const inner = `<span${attributes}${style}>${runsHtml(child, lost)}</span>`;
+          if (attributes && (child.style?.verticalAlign === "super" || child.style?.verticalAlign === "sub")) lost.push("other attributes on a superscript or a subscript");
           const raised = child.style?.verticalAlign;
           const { verticalAlign: _, ...rest } = child.style ?? {};
           const plain = runCss(rest);
@@ -93,10 +108,25 @@ type Item = Record<string, Json | undefined>;
 const RAISED: Record<string, number> = { sub: 32, super: 64 };
 const RAISED_FORMATS = 32 | 64;
 const unescaped = (value: string) => value;
-/** Two styles as one: where both set something, the second's, as an inner style's is over an outer's. */
+/**
+ * Two styles as one: where both set something, the second's, as an inner style's is over an outer's. A size in em or %
+ * is of the outer's: the two multiplied, in the outer's unit.
+ */
 const within = (outer: string, inner: string) => {
-  const declared = new Map(`${outer};${inner}`.split(";").filter(Boolean).map((declaration) => [declaration.slice(0, declaration.indexOf(":")), declaration.slice(declaration.indexOf(":") + 1)]));
+  const declared = new Map<string, string>();
+  for (const declaration of `${outer};${inner}`.split(";").filter(Boolean)) {
+    const name = declaration.slice(0, declaration.indexOf(":"));
+    const value = declaration.slice(declaration.indexOf(":") + 1);
+    const around = declared.get(name);
+    declared.set(name, name === "font-size" && around !== undefined ? sizeIn(around, value) : value);
+  }
   return [...declared].map(([name, value]) => `${name}:${value}`).join(";");
+};
+/** A font size (CSS) inside text of another. */
+const sizeIn = (outer: string, inner: string): string => {
+  const factor = relativeSize(inner);
+  // (px as Elements works them out, to 2 decimals.)
+  return factor === undefined ? inner : outer.replace(/^[\d.]+/, (size) => String(relativeSize(outer) === undefined ? Math.round(Number(size) * factor * 100) / 100 : Number((Number(size) * factor).toFixed(4))));
 };
 const textItem = (text: string, style: string, format: number): Item => ({ type: "extended-text", version: 1, detail: 0, format, mode: "normal", style, text });
 
@@ -104,8 +134,7 @@ const textItem = (text: string, style: string, format: number): Item => ({ type:
 function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
   return (node.children ?? []).flatMap((child): Item[] => {
     if (typeof child === "string") return [textItem(child, around, format)];
-    if (Object.keys(child.mobile ?? {}).length) lost.push("phone styles on part of its text");
-    if (child.id) lost.push("id on part of its text");
+    sayUnheld(child, "part of its text", lost);
     if (child.type === "Link" && child.props?.attrs) lost.push("other attributes on a link");
     const { verticalAlign, ...style } = child.style ?? {};
     const own = within(around, runCss(style, unescaped));
@@ -113,16 +142,17 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
       case "LineBreak":
         return [{ type: "linebreak", version: 1 }];
       case "MergeTag": {
-        const tag = `{{${String(child.props?.name ?? "")}}}`;
+        const given = typeof child.props?.tag === "string" ? child.props.tag : undefined;
+        const tag = given ?? `{{${String(child.props?.name ?? "")}}}`;
         const { label, sample } = (child.props ?? {}) as { label?: string; sample?: string };
-        // With a label or a sample, the editor's merge tag, which shows its label (its name where it has only a sample).
-        // Raised or lowered, its text: the editor's merge tag is neither.
-        if (label === undefined && sample === undefined) return [textItem(tag, own, format)];
+        // With a label, a sample or a tag of its own, the editor's merge tag, which shows its label (its name or tag
+        // where it has none). Raised or lowered, its text: the editor's merge tag is neither.
+        if (label === undefined && sample === undefined && given === undefined) return [textItem(tag, own, format)];
         if (format & RAISED_FORMATS) {
-          lost.push("merge tag's label or sample in a superscript or a subscript");
+          lost.push(given === undefined ? "merge tag's label or sample in a superscript or a subscript" : "merge tag in a superscript or a subscript, which is its text there");
           return [textItem(tag, own, format)];
         }
-        return [{ ...textItem(tag, own, format), type: "merge_tag", properties: { name: label ?? String(child.props?.name ?? ""), value: tag, ...(sample !== undefined ? { sample } : {}) } }];
+        return [{ ...textItem(tag, own, format), type: "merge_tag", properties: { name: label ?? given ?? String(child.props?.name ?? ""), value: tag, ...(sample !== undefined ? { sample } : {}) } }];
       }
       case "PageNumber":
         // The builder has no page numbers: its tokens in their place, read back as them in a Document.
@@ -149,8 +179,18 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
           },
         ];
       }
-      default:
-        return runItems(child, lost, own, format | (RAISED[String(verticalAlign)] ?? 0));
+      default: {
+        const attrs = child.props?.attrs as Record<string, string> | undefined;
+        if (!attrs) return runItems(child, lost, own, format | (RAISED[String(verticalAlign)] ?? 0));
+        // With more attributes, the editor's node of an element of its own: its words, in its style. It holds no other
+        // run, and isn't raised or lowered.
+        const words = (child.children ?? []).every((run) => typeof run === "string");
+        if (!words || verticalAlign !== undefined || format & RAISED_FORMATS) {
+          lost.push("other attributes on text that's styled inside, raised or lowered");
+          return runItems(child, lost, own, format | (RAISED[String(verticalAlign)] ?? 0));
+        }
+        return [{ type: "custom_node", version: 1, text: (child.children as string[]).join(""), tagName: "span", style: own || undefined, attributes: attrs }];
+      }
     }
   });
 }
@@ -185,34 +225,84 @@ export function cellJson(node: Node, lost: string[], around: Record<string, Json
   return richText([{ type: "extended-paragraph", version: 1, format: "", indent: 0, direction, textFormat: 0, textStyle: "", isInlineTool: false, style, children: children as Json[] }]);
 }
 
-/** A list's rich text: an item for its words, and one for each list in it, as the builder's editor nests a list. */
-function listItem(node: Node, lost: string[]): Item {
+/**
+ * A table cell's blocks as its rich text (`textJson`): a paragraph for each Text, a heading for each Heading and a list
+ * for each List, in their order. A Text's `align` is its paragraph's format, `style` its paragraph's (its font size,
+ * line height and background); a Heading's `style` holds its size, weight, line height, alignment and color, as the
+ * builder's heading in text does. `around` is the text styles of the words in it that the cell's fields don't hold.
+ * A List's `align` is its own and `inherited` its cell's, which its items are in where they don't say otherwise.
+ */
+export interface CellBlock {
+  node: Node;
+  align?: string;
+  inherited?: string;
+  dir?: string;
+  style?: string;
+  around: Record<string, Json>;
+}
+
+export function cellBlocksJson(blocks: CellBlock[], lost: string[]): string {
+  return richText(
+    blocks.map(({ node, align, inherited, dir, style, around }): Item => {
+      const direction = dir === "ltr" || dir === "rtl" ? dir : null;
+      if (dir !== undefined && !direction) lost.push(`direction "${dir}" in a cell`);
+      if (node.type === "List") return listItem(node, lost, inherited ?? "left", align ?? "left", direction);
+      const children = ended(runItems(node, lost, runCss(around, unescaped))) as Json[];
+      if (node.type === "Heading") return { type: "extended-heading", version: 1, tag: `h${node.props?.level ?? 1}`, format: "", indent: 0, direction, style, children };
+      return { type: "extended-paragraph", version: 1, format: align ?? "", indent: 0, direction, textFormat: 0, textStyle: "", isInlineTool: false, style, children };
+    }),
+  );
+}
+
+/** Where text is aligned: as it says, at the side its own direction starts, or as the text around it is. */
+const alignOf = (node: Node, around: string): string => (node.style?.textAlign as string | undefined) ?? (node.props?.dir === "rtl" ? "right" : node.props?.dir === "ltr" ? "left" : around);
+
+/**
+ * A list's rich text: an item for its words, and one for each list in it, as the builder's editor nests a list. `block`
+ * is the alignment its block is drawn in, which an item takes there unless it says its own; `align` is the list's, and
+ * `given` the direction it takes where it has none to say.
+ */
+function listItem(node: Node, lost: string[], block: string, align: string, given: Json = null): Item {
   const numbered = node.props?.type === "number";
   const items = (node.children ?? []).filter((child): child is Node => typeof child !== "string");
-  const entry = (children: Item[], value: number): Item => ({ type: "extended-listitem", version: 1, format: "", indent: 0, direction: null, value, children: children as Json[] });
+  // Its direction, and its items' (each its own or its list's), as the editor sets them: ltr or rtl.
+  const direction = (dir: unknown) => (dir === "ltr" || dir === "rtl" ? dir : null);
+  if (node.props?.dir !== undefined && !direction(node.props.dir)) lost.push(`a list's direction "${node.props.dir}"`);
+  const own = node.props?.dir === undefined ? given : direction(node.props.dir);
+  const entry = (children: Item[], value: number, dir: Json, format = ""): Item => ({ type: "extended-listitem", version: 1, format, indent: 0, direction: dir, value, children: children as Json[] });
+  // Its markers, where they aren't its type's.
+  const marker = typeof node.props?.marker === "string" && node.props.marker !== (numbered ? "decimal" : "disc") ? node.props.marker : undefined;
   let value = 0;
   return {
     type: "extended-list",
     version: 1,
     format: "",
     indent: 0,
-    direction: null,
+    direction: own,
     listType: numbered ? "number" : "bullet",
     tag: numbered ? "ol" : "ul",
     start: numbered && node.props?.start !== undefined ? Number(node.props.start) : 1,
+    ...(marker ? { listStyleType: marker } : {}),
     children: items.flatMap((item) => {
-      if (Object.keys(item.style ?? {}).length || item.props?.dir) lost.push("style or direction of a list item's own");
+      sayUnheld(item, "a list item", lost);
+      if (Object.keys(item.style ?? {}).some((key) => key !== "textAlign")) lost.push("style of a list item's own");
+      const aligned = alignOf(item, align);
+      if (item.props?.dir !== undefined && !direction(item.props.dir)) lost.push(`a list item's direction "${item.props.dir}"`);
+      const dir = item.props?.dir === undefined ? own : direction(item.props.dir);
       const parts: Item[] = [];
       let words: Node["children"] = [];
       const flush = () => {
-        if (words!.length) parts.push(entry(ended(runItems({ ...item, children: words }, lost)), ++value));
+        if (words!.length) parts.push(entry(ended(runItems({ ...item, children: words }, lost)), ++value, dir, aligned === block ? "" : aligned));
         words = [];
       };
       let nested = false;
       for (const child of item.children ?? []) {
         if (typeof child !== "string" && child.type === "List") {
           flush();
-          parts.push(entry([listItem(child, lost)], ++value));
+          sayUnheld(child, "a list in a list", lost);
+          // (The builder draws each list's indent at the browser's 40px.)
+          if (Object.entries(child.style ?? {}).some(([key, value]) => key !== "textAlign" && !(key === "indent" && value === 40))) lost.push("style of a list in a list");
+          parts.push(entry([listItem(child, lost, block, alignOf(child, aligned))], ++value, dir));
           nested = true;
         } else {
           if (nested && (typeof child !== "string" || child.trim())) lost.push("words after a list in a list item, which are an item of their own");
@@ -225,5 +315,5 @@ function listItem(node: Node, lost: string[]): Item {
   };
 }
 
-/** A List as a Text's rich text (`textJson`). */
-export const listJson = (node: Node, lost: string[]): string => richText([listItem(node, lost)]);
+/** A List as a Text's rich text (`textJson`), in its block's alignment. */
+export const listJson = (node: Node, lost: string[], align: string): string => richText([listItem(node, lost, align, align)]);

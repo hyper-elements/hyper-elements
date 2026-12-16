@@ -282,6 +282,48 @@ describe("renderImage", () => {
     expect([canvas.width, canvas.height, canvas.children.length]).toEqual([600, 315, 3]);
   });
 
+  it("draws a run sized in em in px of its text's size, with its text shadow and pre-wrap; in fitted text, at the size it's fitted to", () => {
+    const { root } = prepare(
+      <Canvas width={600} height={200}>
+        <Text style={{ fontSize: 20 }}>
+          Base <Span style={{ fontSize: "1.5em", textShadow: "1px 1px 2px #000000", whiteSpace: "pre-wrap" }}>larger</Span>
+        </Text>
+      </Canvas>
+    );
+    /** The styled run's style, as drawn (the Text drawn at `fitted`, where it's given). */
+    const run = (fitted?: number) => {
+      const canvas = writeCanvas(root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src, ...(fitted ? { sizes: new Map([["root.children[0]", fitted]]) } : {}) });
+      const spans: Array<Record<string, unknown>> = [];
+      JSON.stringify(canvas, (_key, value) => (value?.kind === "span" && spans.push(value.style), value));
+      return spans[0];
+    };
+    expect(run()).toMatchObject({ fontSize: "30px", textShadow: "1px 1px 2px #000000", whiteSpace: "pre-wrap" });
+    expect(run(10)).toMatchObject({ fontSize: "15px" });
+  });
+
+  it("draws a TableCell's blocks in a column with its gap, each in the cell's text styles where it sets none", () => {
+    const { root } = prepare(
+      <Canvas width={600} height={200}>
+        <Table>
+          <TableRow>
+            <TableCell style={{ gap: 8, fontSize: 14 }}>
+              <Text>First</Text>
+              <Text style={{ textAlign: "right" }}>Second</Text>
+            </TableCell>
+          </TableRow>
+        </Table>
+      </Canvas>
+    );
+    const canvas = writeCanvas(root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src });
+    const cells: Array<{ style: Record<string, unknown>; children: Array<{ kind: string; style: Record<string, unknown> }> }> = [];
+    JSON.stringify(canvas, (_key, value) => (value?.kind === "box" && value.key === "root.children[0].children[0].children[0]" && cells.push(value), value));
+    expect(cells[0].style).toMatchObject({ display: "flex", flexDirection: "column", gap: "8px" });
+    expect(cells[0].children.map((child) => [child.kind, child.style.fontSize, child.style.textAlign])).toEqual([
+      ["text", "14px", "left"],
+      ["text", "14px", "right"],
+    ]);
+  });
+
   describe("every block a Canvas takes", () => {
     /** A sample of each, with the words it draws. */
     const SAMPLES: Record<string, [ReactElement, string]> = {
@@ -356,6 +398,25 @@ describe("renderImage", () => {
       const svg = new TextDecoder().decode((await renderImage(canvas(text), { fonts, format: "svg" })).image);
       // The Table's header row's background.
       expect(svg).toContain('fill="#ff0000"');
+    });
+
+    it("draws a List's marker in its style, and an rtl List's on the right", () => {
+      const write = (sample: ReactNode) => writeCanvas(prepare(canvas(sample)).root!, { families: new Set(["liberation sans"]), fallback: "Liberation Sans", fonts: [], image: (src) => src });
+      const greek = (
+        <List type="number" marker="lower-greek" dir="rtl">
+          <ListItem>a</ListItem>
+          <ListItem>b</ListItem>
+        </List>
+      );
+      expect(words(write(greek))).toBe("α.aβ.b");
+      expect(JSON.stringify(write(greek))).toContain('"flexDirection":"row-reverse"');
+      const circle = (
+        <List marker="circle">
+          <ListItem>a</ListItem>
+        </List>
+      );
+      expect(words(write(circle))).toBe("◦a");
+      expect(JSON.stringify(write(circle))).not.toContain("row-reverse");
     });
   });
 

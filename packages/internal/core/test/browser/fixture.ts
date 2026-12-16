@@ -147,6 +147,29 @@ export const template = (root: "Page" | "Email") =>
             },
           ],
         },
+        // Cells of blocks, stacked with their gap, an image beside them, in a free column and a fixed one.
+        {
+          type: "Table",
+          style: { cellPadding: 6 },
+          children: [
+            {
+              type: "TableRow",
+              children: [
+                {
+                  type: "TableCell",
+                  style: { gap: 10 },
+                  children: [
+                    { type: "Heading", props: { level: 3 }, children: ["A heading"] },
+                    { type: "Text", style: { textAlign: "center", padding: [0, 12] }, children: ["Centered words in a cell"] },
+                    { type: "List", style: { indent: 20 }, children: [{ type: "ListItem", children: ["one"] }, { type: "ListItem", children: ["two"] }] },
+                    { type: "Image", props: { src: { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", width: 2000 } } },
+                  ],
+                },
+                { type: "TableCell", style: { width: 160, gap: 4 }, children: [{ type: "Text", children: ["Fixed"] }, { type: "Text", style: { textAlign: "right" }, children: ["column"] }] },
+              ],
+            },
+          ],
+        },
       ],
     }),
   });

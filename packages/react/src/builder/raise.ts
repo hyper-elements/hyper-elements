@@ -9,10 +9,10 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { checkAssetsOption, pageBox, phoneWidth, pictureUrl, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { checkAssetsOption, pageBox, phoneWidth, pictureUrl, prepareTemplate, type DisplayCondition, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
-import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
+import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, nested, nests, padding, rowOf, TEXT_FOLDED, TOO_LONG, within, ZERO, type Child, type Sides, type Writer } from "./columns";
 import { block, columnWith, rowWith, type Block, type Body, type BodyFields, type Row } from "./design";
 import { hiddenOf, leftOut, merge } from "./hide";
 import { lockedHtml, type Where } from "./locked";
@@ -106,6 +106,7 @@ function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; na
         props: { src: { src: pictureUrl(baseUrl, picture.name), width: picture.width, height: picture.height }, alt: alt ?? "" },
         style: { width: picture.width },
         ...(child.hidden ? { hidden: child.hidden } : {}),
+        ...(child.displayCondition ? { displayCondition: child.displayCondition } : {}),
       };
       placed.add(at);
       report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${picture.name}, which render() returns), edited in code`);
@@ -210,7 +211,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     report,
     put,
     sayLeftOut,
-    locked: (node, path, why, around) => {
+    locked: (node, path, why, around, condition) => {
       report.push(`${path}: ${why}: ${root.type === "Document" ? `it's an HTML block of its own markup in the design: ${NOT_IN_DOCUMENTS}` : "it's an HTML block of its own markup in the builder (it can be moved, not edited)"}`);
       const own = at(path);
       // In a stack, it's drawn as wide as the stack gives it, its block's width in the builder, and placed across it by
@@ -246,8 +247,11 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
       const leftOut = !stacked && sideBySide ? [...(own.mobile?.width !== undefined ? ["mobile.width"] : []), ...(shareOfRow ? ["mobile.maxWidth"] : [])] : [];
       if (leftOut.length) report.push(`${path}: the builder's column has no place for ${leftOut.join(", ")}: left out`);
       // Hidden where it is as the builder's block too, so the space around it goes with it (its markup hides it as well):
-      // as laid out, where what a custom element renders is hidden too.
-      return put({ ...lockedHtml(node, width, root, components, around, inheritedText(path, direction), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden }) });
+      // as laid out, where what a custom element renders is hidden too. Its display condition is only the block's, whose
+      // tags the builder writes around it: in the markup as well, they'd be written twice.
+      const { displayCondition, ...unconditional } = node;
+      if (root.type !== "Email" && holdsCondition(own, condition ? undefined : displayCondition)) report.push(`${path}: the display conditions in it are left out: only an Email's markup holds them`);
+      return put({ ...lockedHtml(condition ? node : unconditional, width, root, components, around, inheritedText(path, direction), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden, displayCondition: condition ?? displayCondition }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,
@@ -273,7 +277,17 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     return children.flatMap(({ child, path: childPath }, i) => {
       const last = i === children.length - 1;
       const space: Sides = { top: (i === 0 ? pad.top : gap) + carried[i], right: pad.right, bottom: last ? pad.bottom + carry : 0, left: pad.left };
-      return given(([] as Block[]).concat(blockTool(child, childPath, own, space, place)), childPath, space);
+      const said = report.length;
+      let made = ([] as Block[]).concat(blockTool(child, childPath, own, space, place));
+      // The stack's display condition is each block's, around its own. Where the two can't be one, the block is the
+      // child's markup, which holds the child's (and what was said of its blocks isn't so).
+      const { displayCondition } = node;
+      if (made.every((one) => nests(displayCondition, one.hiding.displayCondition))) for (const one of made) one.hiding = { ...one.hiding, displayCondition: nested(displayCondition, one.hiding.displayCondition) };
+      else {
+        report.length = said;
+        made = [place.locked(child, childPath, TOO_LONG, space, displayCondition)];
+      }
+      return given(made, childPath, space);
     });
   };
 
@@ -282,11 +296,11 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   const boxRow = (node: Node, path: string, band: Values, outer: Sides, bandHidden: Values, inset?: { left: number; right: number }) => boxRowOf(writer, node, path, band, outer, bandHidden, inset);
 
   /** A one-column row of the builder's holding blocks (content directly in the root, or a Section's). */
-  const oneColumn = (blocks: Child[], stackNode: ResolvedNode, band: Values, pad: Sides, bandHidden: Values, sectionHiding: Values = {}): Row => {
+  const oneColumn = (blocks: Run, stackNode: ResolvedNode, band: Values, pad: Sides, bandHidden: Values, sectionHiding: Values = {}): Row => {
     const gap = gapOf(stackNode);
-    const contents = blocks.flatMap(({ child, path }, i) => {
+    const contents = blocks.flatMap(({ child, path, why }, i) => {
       const space: Sides = { top: i === 0 ? pad.top : gap, right: pad.right, bottom: i === blocks.length - 1 ? pad.bottom : 0, left: pad.left };
-      return given(([] as Block[]).concat(child.type === "Row" ? place.locked(child, path, "a Row whose children take their own width (a line of links)", space) : blockTool(child, path, stackNode, space, place)), path, space);
+      return given(([] as Block[]).concat(why ? place.locked(child, path, why, space) : blockTool(child, path, stackNode, space, place)), path, space);
     });
     // A run with nothing in it but space (an empty Section): its space as the row's padding.
     const empty = !contents.length;
@@ -298,15 +312,19 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     return made;
   };
 
-  /** The root's children, or a Section's: Rows, Grids and boxes as rows of their own, runs of blocks as one-column rows. */
-  const rows = (children: Child[], stackNode: ResolvedNode, band: Values, pad: Sides, section?: Node): Row[] => {
+  /**
+   * The root's children, or a Section's: Rows, Grids and boxes as rows of their own, runs of blocks as one-column rows.
+   * `sectionHiding`: where each of them is hidden, and its display condition, as what's around them is (the Section's,
+   * and a plain Column's holding Rows).
+   */
+  const rows = (children: Child[], stackNode: ResolvedNode, band: Values, pad: Sides, section?: Node, sectionHiding: Values = section ? hiddenWhere(section) : {}): Row[] => {
     const out: Row[] = [];
-    let run: Child[] = [];
+    let run: Run = [];
     const gap = gapOf(stackNode);
-    // A Section's border, as the part of it around each of its rows; its hiding, each row's.
+    const around = sectionHiding.displayCondition as DisplayCondition | undefined;
+    // A Section's border, as the part of it around each of its rows.
     const border = (section?.style?.border ?? {}) as Record<string, Json>;
-    const count = Math.max(1, countRows(children));
-    const sectionHiding = section ? hiddenWhere(section) : {};
+    const count = Math.max(1, countRows(children, around));
     const bandHidden = (r: number): Values => {
       const lines = { left: border.left, right: border.right, ...(r === 0 ? { top: border.top } : {}), ...(r === count - 1 ? { bottom: border.bottom } : {}) };
       const own = Object.fromEntries(Object.entries(lines).filter(([, line]) => line !== undefined));
@@ -322,13 +340,25 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     const lineRow = (line: Json | undefined, space: Sides, node: Node, path: string) => {
       if (!line) return;
       const [divider] = given([put(block("divider"), { border: builderBorder({ top: line as never }), width: "100%", textAlign: "center", containerPadding: cssSides(space) })], path, space);
-      out.push(put(rowWith([1], { padding: "0px", ...hiding(node), ...band, ...sectionHiding }, [columnWith({ padding: "0px" }, [divider])]), bandHidden(out.length)));
+      out.push(put(rowWith([1], { padding: "0px", ...within(hiding(node), { ...band, ...sectionHiding }) }, [columnWith({ padding: "0px" }, [divider])]), bandHidden(out.length)));
+    };
+    /** A plain Column as a row of its own: its display condition is the row's (inside its Section's), what's in it keeps its own. */
+    const conditionedRow = (child: Node, path: string, space: Sides): Row => {
+      const { displayCondition, ...shown } = child;
+      enclosing.set(shown, enclosing.get(child) ?? []);
+      const made = oneColumn([{ child: shown, path }], stackNode, band, space, bandHidden(out.length), within({ displayCondition }, sectionHiding));
+      // It can't hold the Section's space where nothing in it shows (spacing.ts): that's there whatever the condition says.
+      if (displayCondition) made.run = false;
+      return made;
     };
     children.forEach(({ child, path }, i) => {
       const last = i === children.length - 1;
       const outer = (): Sides => ({ ...pad, top: out.length === 0 ? pad.top : gap, bottom: last ? pad.bottom : 0 });
       const lines = child.type === "Row" || lineBox(child) ? linesOf(at(path).style.border) : undefined;
-      if (lines && !(child.type === "Row" && unsized(child, path))) {
+      if (tooLong(child, around)) {
+        // Its display condition is its block's, inside the row's, what's around it.
+        run.push({ child, path, why: TOO_LONG });
+      } else if (lines && !(child.type === "Row" && unsized(child, path))) {
         flush(false);
         const o = outer();
         const within = { ...o, top: lines.top ? 0 : o.top, bottom: lines.bottom ? 0 : o.bottom };
@@ -336,17 +366,17 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
         if (child.type === "Row") out.push(...given([row(child, path, { ...band, ...sectionHiding }, within, bandHidden(out.length))], path, within));
         else {
           const { border: _border, ...style } = child.style ?? {};
-          out.push(oneColumn([{ child: { ...child, style }, path }], stackNode, band, within, bandHidden(out.length), sectionHiding));
+          out.push(conditionedRow({ ...child, style }, path, within));
         }
         lineRow(lines.bottom, { ...o, top: 0 }, child, path);
       } else if (child.type === "Column" && !hasBox(child) && hasLayout(child)) {
-        // A plain stack holding Rows: its children are rows of their own, its padding around them.
+        // A plain stack holding Rows: its children are rows of their own, its padding around them, its display condition each's.
         flush(false);
         const o = outer();
-        out.push(...rows(childrenOf(child, path), at(path), band, add(o, padding(child)), section));
+        out.push(...rows(childrenOf(child, path), at(path), band, add(o, padding(child)), section, within(hiddenWhere(child), sectionHiding)));
       } else if (child.type === "Row" && unsized(child, path)) {
         // Children that take their own width (a line of links) have no share a builder column can hold.
-        run.push({ child, path });
+        run.push({ child, path, why: "a Row whose children take their own width (a line of links)" });
       } else if (child.type === "Row") {
         flush(false);
         const o = outer();
@@ -367,7 +397,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
           const shape = nodeOf(gridRow);
           const cells = (shape.children ?? []).map((cell) => (typeof cell !== "string" && cell.children?.length ? { ...cell, children: [items[next++]] } : cell));
           const space = { ...pad, top: r === 0 ? (out.length === 0 ? pad.top : gap) : gridGap, bottom: last && r === arranged.children.length - 1 ? pad.bottom : 0 };
-          out.push(...given([row({ ...shape, children: cells }, gridRow.path, { ...band, ...sectionHiding, ...gridHiding }, space, bandHidden(out.length), gridRow)], gridRow.path, space));
+          out.push(...given([row({ ...shape, children: cells }, gridRow.path, within(gridHiding, { ...band, ...sectionHiding }), space, bandHidden(out.length), gridRow)], gridRow.path, space));
         });
       } else if (child.type === "Column" && (boxesRow(child) || !childrenOf(child, path).length) && !hasLayout(child)) {
         flush(false);
@@ -377,6 +407,9 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
         const painted = PAINT.some((key) => child.style?.[key] !== undefined || child.mobile?.[key] !== undefined);
         const box = painted ? child : { ...child, style: { ...child.style, padding: add(padding(child), { left: o.left, right: o.right }) } };
         out.push(...given([boxRow(box, path, { ...band, ...sectionHiding }, { top: o.top, right: 0, bottom: o.bottom, left: 0 }, bandHidden(out.length), painted ? { left: o.left, right: o.right } : undefined)], path, o));
+      } else if (ownRow(child, around)) {
+        flush(false);
+        out.push(conditionedRow(child, path, outer()));
       } else run.push({ child, path });
     });
     flush(true);
@@ -487,11 +520,39 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   return { body: { root: root.type, fields: common, ...previewText, values: bodyHidden, rows: body }, report };
 }
 
-/** How many rows of the builder's children make (a Grid's rows each, runs of blocks one). */
-function countRows(children: Child[]): number {
+/** What a one-column row holds, each a block or blocks; `why`: one that's an HTML block of its own markup. */
+type Run = Array<Child & { why?: string }>;
+
+/** Whether what's in a laid-out node has a display condition (what a custom element renders too), itself included where it's another than `known`. */
+const holdsCondition = (node: ResolvedNode, known?: DisplayCondition): boolean =>
+  (node.displayCondition !== undefined && node.displayCondition.before !== known?.before) || node.children.some((child) => typeof child !== "string" && holdsCondition(child));
+
+/**
+ * What's a row of the builder's, or several, with a display condition that can't be one with those around it: it's an
+ * HTML block in a row of theirs. (A plain Column's blocks take its own, inside the row's.)
+ */
+const tooLong = (node: Node, around: DisplayCondition | undefined): boolean =>
+  !nests(around, node.displayCondition) && (node.type === "Row" || node.type === "Grid" || (node.type === "Column" && (boxesRow(node) || hasLayout(node) || !(node.children ?? []).some((child) => typeof child !== "string"))));
+
+/**
+ * Whether a plain Column with a display condition is a row of its own, which holds it: there's another in it. Both on
+ * its blocks would be one condition, and the builder has a place for each.
+ */
+const ownRow = (node: Node, around: DisplayCondition | undefined): boolean => {
+  const inside = (column: Node): boolean => (column.children ?? []).some((child) => typeof child !== "string" && (child.displayCondition !== undefined || (child.type === "Column" && inside(child))));
+  return node.type === "Column" && node.displayCondition !== undefined && inside(node) && nests(around, node.displayCondition);
+};
+
+/** How many rows of the builder's children make in the display conditions around them (a Grid's rows each, runs of blocks one). */
+function countRows(children: Child[], around?: DisplayCondition): number {
   let count = 0;
   let run = false;
   for (const { child } of children) {
+    if (tooLong(child, around)) {
+      if (!run) count++;
+      run = true;
+      continue;
+    }
     // A line above or below it is a row of its own.
     const lines = child.type === "Row" || lineBox(child) ? linesOf(child.style?.border) : undefined;
     count += (lines?.top ? 1 : 0) + (lines?.bottom ? 1 : 0);
@@ -499,13 +560,16 @@ function countRows(children: Child[]): number {
       count++;
       run = false;
     } else if (child.type === "Column" && !hasBox(child) && hasLayout(child)) {
-      count += countRows((child.children ?? []).filter((c): c is Node => typeof c !== "string").map((c) => ({ child: c, path: "" })));
+      count += countRows((child.children ?? []).filter((c): c is Node => typeof c !== "string").map((c) => ({ child: c, path: "" })), nested(around, child.displayCondition));
       run = false;
     } else if (child.type === "Row" || (child.type === "Column" && (boxesRow(child) || !(child.children ?? []).some((c) => typeof c !== "string")) && !hasLayout(child))) {
       count++;
       run = false;
     } else if (child.type === "Grid") {
       count += Math.ceil((child.children ?? []).filter((c) => typeof c !== "string").length / Math.max(1, Number(child.props?.columns ?? 2)));
+      run = false;
+    } else if (ownRow(child, around)) {
+      count++;
       run = false;
     } else if (!run) {
       count++;

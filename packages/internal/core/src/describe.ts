@@ -38,7 +38,8 @@ export interface ComponentDescription {
   description: string;
   categories: readonly Category[];
   properties: PropertyDescription[];
-  children: { text: boolean; categories: readonly Category[]; types: readonly string[] };
+  /** `blocks`: the blocks it holds in place of text and inline elements, never beside them (a TableCell's Text, Heading and List). */
+  children: { text: boolean; categories: readonly Category[]; types: readonly string[]; blocks: readonly string[] };
   targets: Target[];
   /** The roots it may go in: those whose output it renders to, whose children reach it, and that it's declared for. */
   roots: RootName[];
@@ -104,7 +105,7 @@ function rootDefinitions(registry: Registry): ComponentDefinition[] {
 
 /** Whether a parent's children rules take a child (as validation reads them). */
 function holds(parent: ComponentDefinition, child: ComponentDefinition): boolean {
-  return !!parent.children.types?.includes(child.type) || child.categories.some((category) => parent.children.categories?.includes(category));
+  return !!parent.children.types?.includes(child.type) || !!parent.children.blocks?.includes(child.type) || child.categories.some((category) => parent.children.categories?.includes(category));
 }
 
 /** The types each root's children rules reach, at any depth (a Text's Span in a Column in a Page). */
@@ -198,7 +199,7 @@ function describe(definition: ComponentDefinition, registry: Registry, reach: Ma
     description: definition.description,
     categories: definition.categories,
     properties,
-    children: { text: !!definition.children.text, categories: definition.children.categories ?? [], types: definition.children.types ?? [] },
+    children: { text: !!definition.children.text, categories: definition.children.categories ?? [], types: definition.children.types ?? [], blocks: definition.children.blocks ?? [] },
     targets: Object.keys(definition.targets) as Target[],
     roots,
     groups: (definition.editor?.groups ?? []).map((group) =>

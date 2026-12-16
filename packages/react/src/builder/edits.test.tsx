@@ -558,8 +558,9 @@ describe("an edit this adapter's review found lost", () => {
     const row = (design: any) => design.body.rows[0].values;
     const block = (design: any) => design.body.rows[0].columns[0].contents[0].values;
     expect(said((d) => (row(d).backgroundImage = { url: "https://x.test/bg.png", fullWidth: true, repeat: "no-repeat", size: "cover", position: "center" }))).toEqual(["rows[0]: its background image isn't one Elements draws: left out"]);
-    expect(said((d) => (row(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]: its display condition.*shown to everyone$/)]);
-    expect(said((d) => (block(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([expect.stringMatching(/^rows\[0\]\.columns\[0\]\.contents\[0\]: its display condition/)]);
+    // A display condition is read, a row's and a tool's (editor-designs.test.tsx).
+    expect(said((d) => (row(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([]);
+    expect(said((d) => (block(d).displayCondition = { type: "segment", label: "VIP", before: "{% if vip %}", after: "{% endif %}" }))).toEqual([]);
     expect(said((d) => (block(d)._languages = { fr: { text: "<p>Bonjour</p>", textJson: "{}" }, "pt-BR": { text: "<p>Olá</p>" } }))).toEqual(["rows[0].columns[0].contents[0]: its translations (fr, pt-BR) aren't read: only its own text is"]);
     expect(said((d) => (d.body.values.contentAlign = "left"))).toEqual(["body: its content alignment isn't one Elements' root takes: its content is centered"]);
     expect(said((d) => (d.body.values.backgroundImage = { url: "https://x.test/bg.png" }), "web")).toEqual(["body: its background image isn't one Elements draws: left out"]);
