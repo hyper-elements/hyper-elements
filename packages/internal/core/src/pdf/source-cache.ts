@@ -17,13 +17,16 @@ let current: KeptSources | undefined;
 
 /**
  * Per-cache values kept for one paginator across edits, with no size limit: a Document's own images are held by its
- * paginator anyway, so this keeps no more than the Document does. Everything a completed keeping() run neither read
- * nor wrote is dropped when it ends.
+ * paginator anyway, so this keeps no more than the Document does. When a run ends, everything it neither read nor wrote
+ * is dropped; when it throws (a Document with an error in it, as it's edited), all but what the last completed run used:
+ * at most two Documents' images, however many throw in a row.
  */
 export class KeptSources {
   private readonly entries = new Map<SourceCache<unknown>, Map<string, unknown>>();
   /** Active keeping() runs on this instance, inner on top: what each run read or wrote. */
   private readonly runs: Array<Map<SourceCache<unknown>, Set<string>>> = [];
+  /** What the last completed run read or wrote. */
+  private settled: ReadonlyMap<SourceCache<unknown>, ReadonlySet<string>> = new Map();
 
   /** @internal */
   get(cache: SourceCache<unknown>, src: string): { hit: true; value: unknown } | { hit: false } {
@@ -57,15 +60,11 @@ export class KeptSources {
   /** @internal */
   leave(completed: boolean): void {
     const used = this.runs.pop();
-    if (!completed || this.runs.length > 0 || !used) return;
+    if (this.runs.length > 0 || !used) return;
+    if (completed) this.settled = used;
     for (const [cache, map] of this.entries) {
-      const seen = used.get(cache);
-      if (!seen) {
-        this.entries.delete(cache);
-        continue;
-      }
       for (const src of map.keys()) {
-        if (!seen.has(src)) map.delete(src);
+        if (!used.get(cache)?.has(src) && !this.settled.get(cache)?.has(src)) map.delete(src);
       }
       if (map.size === 0) this.entries.delete(cache);
     }
@@ -75,7 +74,7 @@ export class KeptSources {
 /**
  * Run synchronous `work` with `kept` active: SourceCache.get() checks `kept` first (copying a hit from the shared
  * entries into it) and SourceCache.set() writes to `kept` only. When `work` returns normally, everything neither read
- * nor written during it is dropped; if `work` throws, what was there and what was added stay.
+ * nor written during it is dropped; if `work` throws, what it used stays, and what the last run that returned used.
  */
 export function keeping<T>(kept: KeptSources, work: () => T): T {
   const previous = current;

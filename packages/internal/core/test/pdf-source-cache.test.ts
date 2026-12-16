@@ -135,4 +135,37 @@ describe("keeping() and KeptSources", () => {
       expect(cache.get("added-one")).toBe(3);
     });
   });
+
+  it("keeps no more than the last run that completed and the last one used, however many throw in a row", () => {
+    const cache = new SourceCache<number>(2, 10);
+    const kept = new KeptSources();
+    const failing = (...sources: string[]) =>
+      expect(() =>
+        keeping(kept, () => {
+          sources.forEach((src) => cache.get(src) ?? cache.set(src, src.length));
+          throw new Error("boom");
+        })
+      ).toThrow("boom");
+    /** Which of these are kept, asked in a run that throws, so asking drops nothing that run used. */
+    const held = (...sources: string[]) => {
+      const found: string[] = [];
+      expect(() =>
+        keeping(kept, () => {
+          found.push(...sources.filter((src) => cache.get(src) !== undefined));
+          throw new Error("asked");
+        })
+      ).toThrow("asked");
+      return found;
+    };
+
+    keeping(kept, () => cache.set("the document's photo", 1));
+    const replaced = Array.from({ length: 20 }, (_, i) => `a photo replaced ${i + 1} times`);
+    for (const src of replaced) failing(src);
+    // The photo of the last run that completed, and the last one's: none of those replaced before it.
+    expect(held("the document's photo", ...replaced)).toEqual(["the document's photo", replaced[19]]);
+
+    // One that completes keeps its own only.
+    keeping(kept, () => cache.get(replaced[19]));
+    expect(held("the document's photo", ...replaced)).toEqual([replaced[19]]);
+  });
 });
