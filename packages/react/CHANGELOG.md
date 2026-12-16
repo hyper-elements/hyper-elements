@@ -11,9 +11,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the
   editor does. Before, a button's, an image's or a menu item's link came back as its template
   (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a
-  link saved with its values and no `attrs` as `#`. A link of a type the embedder adds, such as an unsubscribe link
-  whose URL is `{{unsubscribe_url}}`, keeps that URL as the editor does. Before, it came back as `#`, reported as an
-  empty link.
+  link saved with its values and no `attrs` as `#`. Where the link's URL field has no value (`{{href}}`, `{{url}}` or
+  `{{custom}}`, in the editor's own link types and an embedder's), a button's or a menu item's link is `#`, and `report`
+  says it's empty. An image has no link, with nothing in `report`. Before, all three came back as that placeholder. Any
+  other merge tag as a link's URL, such as `{{unsubscribe_url}}`, is kept, as the editor keeps it.
 - Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), or links
   that go elsewhere or are on other words, it reads `text`, which the editor shows. Before, it read the rich text,
   with nothing in `report`.
