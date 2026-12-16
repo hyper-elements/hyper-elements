@@ -480,6 +480,23 @@ describe("a Document's content that doesn't fit its page", () => {
     }
   });
 
+  it("says which fonts its text was measured in, whether it fits its pages or goes on to more", async () => {
+    const fonts = [{ family: "Liberation", src: liberation }];
+    for (const count of [2, 200]) {
+      const design = (
+        <Document style={{ fontFamily: "Verdana, Liberation" }}>
+          <Text>{sentences(count, "the report")}</Text>
+        </Document>
+      );
+      const { plan } = await renderPdf(design, { fonts });
+      expect(plan.pages.length > 1, `${count} sentences`).toBe(count > 2);
+      for (const { fonts: measured } of [plan, (await paginate(design, { fonts })).plan, (await createPaginator({ fonts })).paginate(design).plan]) expect(measured, `${count} sentences`).toEqual(["liberation"]);
+      expect((await renderPdf(design)).plan.fonts, `${count} sentences, no file`).toEqual([]);
+      // Its print HTML draws it in that font, not the one it names first.
+      expect((await render(design, { plan })).html).toMatch(/font-family:Liberation, Verdana/);
+    }
+  });
+
   it("lays out each page's blocks in the same order with or without drawing it: each block before the blocks in it", async () => {
     const design = (
       <Document>

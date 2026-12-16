@@ -398,6 +398,42 @@ describe("a Document's print HTML drawn from its plan", () => {
     });
   }
 
+  it("prints a Document that fits its pages on as many sheets, in the font it was measured in: none of it goes on to another", async () => {
+    const fitting: Record<string, [ReactElement, number, PdfOptions?]> = {
+      ...Object.fromEntries(
+        ["Verdana, sans-serif", "Georgia, serif"].map((fontFamily) => [
+          fontFamily,
+          [
+            <Document style={{ fontFamily }}>
+              {numbered}
+              <Text>{sentences(34)}</Text>
+            </Document>,
+            1,
+          ],
+        ])
+      ),
+      "a font whose file is given, named second, on two pages of its own": [
+        <Document fonts={[liberationFace]} style={{ fontFamily: "Verdana, Liberation" }}>
+          {numbered}
+          <Document.Page>
+            <Text>{sentences(34)}</Text>
+          </Document.Page>
+          <Document.Page>
+            <Text>{sentences(34)}</Text>
+          </Document.Page>
+        </Document>,
+        2,
+        filed,
+      ],
+    };
+    for (const [name, [design, pages, options]] of Object.entries(fitting)) {
+      const { hidden, pdf, printed } = await compared(design, options);
+      expect(pdf, name).toHaveLength(pages);
+      expect(hidden, name).toEqual([]);
+      expect(printed, name).toEqual(pdf);
+    }
+  });
+
   it("hides nothing of what it can't fit on its PDF's pages: it goes down into the margin, then on to another sheet", async () => {
     const tagged = (
       <Document {...liberated}>

@@ -382,8 +382,10 @@ function written(element: ReactElement | Snapshot, setup: Setup, check: boolean)
 /** A Document's pages planned from where they were laid out (`laid`): as written where they fit. */
 function planned(document: ReturnType<typeof written>, laid: PlacedPage[] | undefined) {
   const { root, context, written } = document;
+  // Of every plan: the fonts its text was measured in, which its print HTML is drawn in (flowDocument() says them too).
+  const said = { fonts: [...context.families], design: document.print };
   // A Document that fits: each page as written, each block whole on it.
-  let plan: Plan = { pages: written.pages.map((page, from) => ({ from, parts: page.content.map((block) => ({ path: block.path!, part: 0, first: true, last: true })) })), design: document.print };
+  let plan: Plan = { pages: written.pages.map((page, from) => ({ from, parts: page.content.map((block) => ({ path: block.path!, part: 0, first: true, last: true })) })), ...said };
   let pages = written;
   // Content that doesn't fit its page goes on to the next, planned from where it was laid out, a split text's lines as
   // they were laid out (paint.ts).
@@ -393,7 +395,7 @@ function planned(document: ReturnType<typeof written>, laid: PlacedPage[] | unde
     plan = { ...flowed.plan, design: document.print };
   } else if (laid) {
     // Each page as written, each block whole with its lines as laid out, which the print HTML draws as the PDF does.
-    plan = { pages: planPages(written, laid, true).planned, design: document.print };
+    plan = { pages: planPages(written, laid, true).planned, ...said };
   }
   return { pages, plan };
 }
