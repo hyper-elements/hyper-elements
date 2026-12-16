@@ -76,6 +76,37 @@ describe("a block of text's runs", () => {
     expect(runsLineEnds(["Straße"], { textTransform: "uppercase" }, ["STRAS", "SE"])).toBeUndefined();
   });
 
+  it("match lines drawn without the text's soft hyphens, which the engine never draws, each offset taken back past them", () => {
+    const runs: Run[] = ["Hyper\u00adtext, co\u00adop", { kind: "span", style: {}, runs: ["era\u00adtion"] }, " ends\u00ad"];
+    // A line that ends at one ("co-"), a word with one in it, and one at the text's end.
+    const ends = runsLineEnds(runs, {}, ["Hypertext, co-", "operation ends"]);
+    expect(ends).toEqual([
+      { end: 15, next: 15, hyphenated: true },
+      { end: 31, next: 31, hyphenated: false },
+    ]);
+    expect(splitRuns(runs, ends![0].next)[1][0]).toBe("op");
+    // Its text as drawn has none; an offset at one is the character's after it.
+    const { text, at } = drawnOffsets(runs, {})!;
+    expect(text).toBe("Hypertext, cooperation ends");
+    expect([0, 4, 5, 6, 15, 31].map(at!)).toEqual([0, 4, 5, 5, 13, 27]);
+    // A character it draws longer and one it doesn't draw: as long as it's written, and not the same.
+    const both = drawnOffsets(["Straße\u00ad 1"], { textTransform: "uppercase" })!;
+    expect(both.text).toBe("STRASSE 1");
+    expect(both.at!(8)).toBe(8);
+    expect(both.at!(5)).toBe(6);
+  });
+
+  it("match a lowercase text whose letters are cased by the ones around them, where another is drawn longer", () => {
+    // "Σ" ending a word is "ς", not the "σ" it is alone; "İ" is two characters.
+    const { text, at } = drawnOffsets(["ΟΔΟΣ İ ΣΑΣ"], { textTransform: "lowercase" })!;
+    expect(text).toBe("οδος i̇ σας");
+    expect([4, 5, 6, 7].map(at!)).toEqual([4, 5, 7, 8]);
+    expect(runsLineEnds(["ΟΔΟΣ İ ΣΑΣ"], { textTransform: "lowercase" }, ["οδος i̇ ", "σας"])).toEqual([
+      { end: 7, next: 7, hyphenated: false },
+      { end: 10, next: 10, hyphenated: false },
+    ]);
+  });
+
   it("cut at a character, each run's style kept on both sides", () => {
     expect(splitRuns(runs, 8)).toEqual([
       ["Start ", { kind: "span", style: { fontWeight: 700 }, runs: ["bo"] }],

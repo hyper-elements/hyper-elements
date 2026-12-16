@@ -193,7 +193,7 @@ It runs in Node, in a browser and in a Worker, to the same plan in each. On a la
 
 ### Lines and carets
 
-A paginator's `paginate(design, { layout: true })` also gives its `layout`: `layoutDocument()`'s pages and nodes, each text node with its `text` and its `lineBoxes`, each line's characters in that text, its box, its baseline, and where a caret goes between its characters. `caretAt()`, `caretBox()` and `selectionBoxes()` read it:
+A paginator's `paginate(design, { layout: true })` also gives its `layout`: `layoutDocument()`'s pages and nodes, each text node with its `text` (without soft hyphens) and its `lineBoxes`, each line's characters in that text, its box, its baseline, and where a caret goes between its characters. `caretAt()`, `caretBox()` and `selectionBoxes()` read it:
 
 ```tsx
 import { caretAt, caretBox, selectionBoxes } from "@hyper-elements/react/pdf";

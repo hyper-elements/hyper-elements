@@ -173,6 +173,27 @@ describe("a paginator's layout with its lines", () => {
     expect(split.some((box) => box.x + box.width <= pd.x + 0.01) && split.some((box) => box.x >= pd.x + pd.width - 0.01)).toBe(true);
   });
 
+  it("puts a caret in text with a soft hyphen, which isn't in its text as drawn: each character where it's drawn", async () => {
+    const design = (text: string) => (
+      <Document style={{ fontFamily: "Liberation" }}>
+        <Text style={{ width: 160 }}>{text}</Text>
+      </Document>
+    );
+    const layout = await laidOut(design("The co\u00adoperative meets on Monday in the donau\u00addampf\u00adschiff\u00adfahrt office."));
+    const [node] = lined(layout);
+    expect(node.text).toBe("The cooperative meets on Monday in the donaudampfschifffahrt office.");
+    const { lineBoxes } = node;
+    expect(lineBoxes[0].start).toBe(0);
+    expect(lineBoxes[lineBoxes.length - 1].end).toBe(node.text.length);
+    // Broken at one of them, in the word: the next line starts where that one ends.
+    const broken = lineBoxes.findIndex((line, i) => i > 0 && /\S$/.test(node.text.slice(0, line.start)));
+    expect(broken).toBeGreaterThan(0);
+    expect(["donau", "donaudampf", "donaudampfschiff"].map((part) => node.text.indexOf("donau") + part.length)).toContain(lineBoxes[broken].start);
+    // Its first line's characters are where the same words without one are.
+    const [plain] = lined(await laidOut(design(node.text)));
+    expect(lineBoxes[0].runs[0].carets.slice(0, 10)).toEqual(plain.lineBoxes[0].runs[0].carets.slice(0, 10));
+  });
+
   it("finds a caret on the side it's placed: the end of a line broken inside a word, where right-to-left text meets left-to-right", async () => {
     // A word broken by a hyphen where its line ends (no space between): the end of a line is the next's start.
     const long = await laidOut(

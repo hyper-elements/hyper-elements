@@ -12,18 +12,23 @@ import type { Run, Style } from "./model";
 /** What an image in a line counts as: one character, the object replacement character, as the engine lays it out. */
 const OBJECT = "￼";
 
+/** A soft hyphen: where a word may be broken. The engine never draws one: a word broken there ends in a hyphen of its own. */
+const SOFT_HYPHEN = "\u00ad";
+
 /** A letter of a script written right to left: Hebrew, Arabic, Syriac, Thaana, N'Ko and the rest to U+08FF, their presentation forms, and those past U+FFFF. */
 export const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 
 /**
- * The runs' text as the engine lays it out, with its transform (inherited from `transform`, the run's own over it), and
- * where each of its characters is in the runs' own text (`source`: -1 for one past the first that a character became).
+ * The runs' text as the engine lays it out, with its transform (inherited from `transform`, the run's own over it) and
+ * without its soft hyphens, and where each of its characters is in the runs' own text (`source`: -1 for one past the
+ * first that a character became).
  */
 function textOf(runs: Run[], transform: unknown, out: { text: string[]; source: number[]; at: number }): boolean {
   for (const run of runs) {
     if (typeof run === "string") {
-      const drawn = transformed(run, transform);
-      if (drawn.length === run.length) {
+      const whole = transformed(run, transform);
+      const drawn = whole.split(SOFT_HYPHEN).join("");
+      if (drawn.length === run.length && whole.length === run.length) {
         for (let i = 0; i < run.length; i++) out.source.push(out.at + i);
       } else if (!mapped(run, transform, drawn, out)) return false;
       out.text.push(drawn);
@@ -37,9 +42,12 @@ function textOf(runs: Run[], transform: unknown, out: { text: string[]; source: 
   return true;
 }
 
+/** Lowercase text with each "ς" (a "Σ" that ends a word) as the "σ" a "Σ" is alone: the one letter cased by those around it. */
+const alone = (text: string) => text.replace(/ς/g, "σ");
+
 /**
- * Where each character of a run transformed to another length (`drawn`) is in the run: each of its characters
- * transformed alone, each of what it became at it. False where that isn't `drawn` (a letter cased by the ones around it).
+ * Where each character of a run drawn at another length (`drawn`) is in the run: each of its characters transformed
+ * alone, each of what it became at it, and a soft hyphen at nothing. False where that isn't `drawn`.
  */
 function mapped(run: string, transform: unknown, drawn: string, out: { source: number[]; at: number }): boolean {
   const pieces: string[] = [];
@@ -49,11 +57,13 @@ function mapped(run: string, transform: unknown, drawn: string, out: { source: n
     const width = code > 0xffff ? 2 : 1;
     // Capitalized: a character (a UTF-16 unit, as its pattern reads one) at the run's start or after a space.
     const piece = transform === "capitalize" ? (/\S/.test(run[i]) && (i === 0 || /\s/.test(run[i - 1])) ? run[i].toUpperCase() + run.slice(i + 1, i + width) : run.slice(i, i + width)) : transformed(run.slice(i, i + width), transform);
-    pieces.push(piece);
-    for (let j = 0; j < piece.length; j++) source.push(j === 0 ? out.at + i : -1);
     i += width;
+    if (piece === SOFT_HYPHEN) continue;
+    pieces.push(piece);
+    for (let j = 0; j < piece.length; j++) source.push(j === 0 ? out.at + i - width : -1);
   }
-  if (pieces.join("") !== drawn) return false;
+  const joined = pieces.join("");
+  if (joined !== drawn && (transform !== "lowercase" || alone(joined) !== alone(drawn))) return false;
   // One by one: spread, each is an argument of the call, and a long run has more than a call can take.
   for (const at of source) out.source.push(at);
   return true;
@@ -78,8 +88,8 @@ export function plainText(runs: Run[]): string {
 }
 
 /**
- * The runs' text as drawn (transformed), and where each of its characters, and its end, is in their own text (-1 for
- * one past the first that a character became); undefined where that can't be told.
+ * The runs' text as drawn (transformed, without its soft hyphens), and where each of its characters, and its end, is in
+ * their own text (-1 for one past the first that a character became); undefined where that can't be told.
  */
 export function drawnText(runs: Run[], style: Style): { text: string; source: number[] } | undefined {
   const out = { text: [] as string[], source: [] as number[], at: 0 };
@@ -92,19 +102,27 @@ export function drawnText(runs: Run[], style: Style): { text: string; source: nu
 export const runsText = (runs: Run[], style: Style): string | undefined => drawnText(runs, style)?.text;
 
 /**
- * The runs' text, transformed as drawn, and, where a transform changes its length (any run's, a span's own too), where
- * an offset in their own text (a plan's) is in it: undefined where they're the same.
+ * The runs' text, transformed as drawn, and, where its characters aren't where they're written (one a transform draws
+ * longer, any run's, a span's own too; a soft hyphen, which isn't drawn), where an offset in their own text (a plan's)
+ * is in it: undefined where they're the same.
  */
 export function drawnOffsets(runs: Run[], style: Style): { text: string; at?: (offset: number) => number } | undefined {
   const drawn = drawnText(runs, style);
-  const length = drawn?.source[drawn.source.length - 1];
-  if (!drawn || drawn.text.length === length) return drawn && { text: drawn.text };
+  if (!drawn || drawn.source.every((offset, i) => offset === i)) return drawn && { text: drawn.text };
   const places: number[] = [];
   drawn.source.forEach((offset, i) => {
     if (offset >= 0) places[offset] = i;
   });
-  // An offset inside a character (between a UTF-16 pair transformed together): that character's.
-  return { text: drawn.text, at: (offset) => places[offset] ?? places[offset - 1] ?? offset };
+  const own = plainText(runs);
+  return {
+    text: drawn.text,
+    at: (offset) => {
+      // An offset at a soft hyphen: the character's after it.
+      while (own[offset] === SOFT_HYPHEN) offset++;
+      // An offset inside a character (between a UTF-16 pair transformed together): that character's.
+      return places[offset] ?? places[offset - 1] ?? offset;
+    },
+  };
 }
 
 /**

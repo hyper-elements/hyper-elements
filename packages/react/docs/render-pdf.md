@@ -133,7 +133,7 @@ const { plan } = paginator.paginate(design, { diagnostics: false });
 
 ## Where each line is, and where a caret goes
 
-A paginator's `paginate(design, { layout: true })` gives its `layout` too, without drawing the PDF: `layoutDocument()`'s pages and nodes, each text node with its `text` (as its PDF draws it) and its `lineBoxes`. Each line has:
+A paginator's `paginate(design, { layout: true })` gives its `layout` too, without drawing the PDF: `layoutDocument()`'s pages and nodes, each text node with its `text` (as its PDF draws it, without soft hyphens) and its `lineBoxes`. Each line has:
 
 - its characters in the node's `text`: `start` and `end`, in UTF-16 code units (as a JavaScript string counts them);
 - its box, in px from its page's top left: `x` and `width` (from its leftmost character to its rightmost), `y` and `height`, and its `baseline`;

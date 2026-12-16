@@ -3,6 +3,8 @@
  * each page) and laid out with layoutDocument() (where each block landed).
  */
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { Button, Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -22,6 +24,9 @@ async function words(pdf: Uint8Array): Promise<string[]> {
   }
   return pages;
 }
+
+/** Liberation Sans, a font file with Latin, Greek and Hebrew letters. */
+const liberation = new Uint8Array(readFileSync(join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "standard_fonts", "LiberationSans-Regular.ttf")));
 
 const sentences = (count: number, what: string) => Array.from({ length: count }, (_, i) => `Sentence ${i + 1} of ${what}.`).join(" ");
 
@@ -162,6 +167,34 @@ describe("a Document's content that doesn't fit its page", () => {
     const pages = await words(pdf);
     expect(pages).toHaveLength(2);
     expect(pages.join(" ")).toBe(["STRASSE 100 EUR due", ...Array.from({ length: 47 }, (_, i) => `Line ${i + 1} after the amount`)].join(" "));
+  });
+
+  it("splits a paragraph with a soft hyphen in it, and a lowercase one with \"Σ\" and \"İ\", as any other", async () => {
+    const long = (word: string) => Array.from({ length: 160 }, (_, i) => `Sentence ${i + 1} has the word ${word} in it.`).join(" ");
+    for (const [text, style, drawn] of [
+      [long("donau\u00addampf\u00adschiff"), {}, long("donaudampfschiff")],
+      // One only, in a long text.
+      [`${long("plain")} co\u00adoperate.`, {}, `${long("plain")} cooperate.`],
+      [long("ΟΔΟΣ İ"), { textTransform: "lowercase" }, long("ΟΔΟΣ İ").toLowerCase()],
+    ] as const) {
+      const design = (
+        <Document style={{ fontFamily: "Liberation" }}>
+          <Text style={style}>{text}</Text>
+        </Document>
+      );
+      const fonts = [{ family: "Liberation", src: liberation }];
+      const { pdf, diagnostics } = await renderPdf(design, { fonts });
+      expect(diagnostics).toEqual([]);
+      const pages = await words(pdf);
+      expect(pages.length).toBeGreaterThan(1);
+      // Every word, less the hyphens and spaces where lines break and the dot over an "i" (drawn as a glyph of its own).
+      const bare = (value: string) => value.replace(/[\s\u0307-]/g, "");
+      expect(bare(pages.join(""))).toBe(bare(drawn));
+      // The print HTML drawn from its plan has them too, each once.
+      const { plan } = await paginate(design, { fonts });
+      const { html } = await render(design, { plan });
+      expect(bare(html.slice(html.indexOf("<main")).replace(/<[^>]+>/g, "").replace(/\u00ad/g, ""))).toBe(bare(text.replace(/\u00ad/g, "")));
+    }
   });
 
   it("plans a run of 130,000 characters that its transform draws longer", async () => {
