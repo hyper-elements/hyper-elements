@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
+import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, keeping, KeptSources, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
 import type { FontFace, Plan } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -164,22 +164,23 @@ export interface Paginator {
 }
 
 /**
- * A paginator for Documents drawn with these fonts and images, in Node, a browser or a Worker: their fonts loaded and
- * read once, and each block of text laid out once until it changes. For a page view kept up to date as a Document is
- * edited, each keystroke paginated again. Takes renderPdf()'s options. Rejects where @react-pdf/textkit can't be
- * loaded: install it.
+ * A paginator for Documents drawn with these fonts and images, in Node, a browser or a Worker: their fonts and image
+ * files loaded and read once (a file changed in place needs a new paginator), and each block of text laid out once
+ * until it changes. For a page view kept up to date as a Document is edited, each keystroke paginated again. Takes
+ * renderPdf()'s options. Rejects where @react-pdf/textkit can't be loaded: install it.
  */
 export async function createPaginator(options: PaginatorOptions = {}): Promise<Paginator> {
-  const setup = setupOf(options);
+  const setup: Setup = { ...setupOf(options), sources: new WeakMap() };
   const layout = await createLayout(setup.fonts, options.cacheSize);
   if (!layout) {
     throw new ElementsError([{ code: "pdf/textkit", severity: "error", message: "createPaginator() lays text out with @react-pdf/textkit, which can't be loaded, or isn't the version @react-pdf/renderer lays text out with: install it, the version @react-pdf/renderer depends on", path: "root" }]);
   }
   // Its font files' key for its pages' hashes, once: they're its files for as long as it's used.
   const fonts = fontsKey(setup.fonts);
+  const kept = new KeptSources();
   return {
     paginate(element, { diagnostics = true, layout: laidOut = false, svg = false } = {}) {
-      const paginated = paginateWith(layout, setup, element, diagnostics, laidOut, svg, false, fonts);
+      const paginated = keeping(kept, () => paginateWith(layout, setup, element, diagnostics, laidOut, svg, false, fonts));
       if (paginated) return paginated;
       // Only a font file that can't be read leaves text unmeasured: every other font is loaded above, or a standard one.
       throw new ElementsError([{ code: "pdf/measure", severity: "error", message: "This Document has text in a font whose file can't be read, so it can't be measured: give createPaginator() a TTF, OTF or WOFF file for it", path: "root" }]);
@@ -194,6 +195,8 @@ interface Setup {
   /** What's said of the fonts given, whatever the Document. */
   notes: Diagnostic[];
   images: Record<string, Uint8Array | ArrayBuffer>;
+  /** Each image file encoded once for a paginator, by its buffer, so every edit sees the same data: URI string. */
+  sources?: WeakMap<object, string>;
   date: Date;
 }
 
@@ -361,7 +364,7 @@ async function planDocument(element: ReactElement | Snapshot, options: PdfOption
 function written(element: ReactElement | Snapshot, setup: Setup, check: boolean) {
   const { root, diagnostics } = documentOf(element);
   const found: Diagnostic[] = [...setup.notes, ...notGiven(root, setup.given)];
-  const images = imageSources(root, setup.images, found);
+  const images = imageSources(root, setup.images, found, setup.sources);
   if (found.some((d) => d.severity === "error")) throw new ElementsError([...diagnostics, ...found]);
   const { fonts } = setup;
   const families = new Set(fonts.map((font) => font.family));
@@ -724,18 +727,28 @@ const SVG = /^data:image\/svg\+xml[;,]/;
  * Each image's source as the pages hold it, without the network: a data URI. An image without one is an error; an
  * SVG, which a PDF can't draw, a warning (its alt text is shown in its box).
  */
-function imageSources(root: ResolvedNode, given: Record<string, Uint8Array | ArrayBuffer>, found: Diagnostic[]): Map<string, string> {
+function imageSources(root: ResolvedNode, given: Record<string, Uint8Array | ArrayBuffer>, found: Diagnostic[], sources?: WeakMap<object, string>): Map<string, string> {
   const out = new Map<string, string>();
-  const bytes = (src: string) => (given[src] instanceof ArrayBuffer ? new Uint8Array(given[src] as ArrayBuffer) : (given[src] as Uint8Array | undefined));
+  const bytes = (file: Uint8Array | ArrayBuffer) => (file instanceof ArrayBuffer ? new Uint8Array(file) : file);
   /** The image's data URI, "svg" for an SVG, or undefined where there's none. */
   const resolve = (src: string): string | undefined => {
     if (out.has(src)) return out.get(src);
     if (DRAWN.test(src)) out.set(src, src);
     else if (SVG.test(src)) return "svg";
     else if (given[src]) {
-      const type = mime(bytes(src)!);
+      const file = given[src];
+      const known = sources?.get(file);
+      if (known !== undefined) {
+        out.set(src, known);
+        return known;
+      }
+      const type = mime(bytes(file));
       if (type === "image/svg+xml") return "svg";
-      if (type) out.set(src, `data:${type};base64,${encode(given[src])}`);
+      if (type) {
+        const uri = `data:${type};base64,${encode(file)}`;
+        sources?.set(file, uri);
+        out.set(src, uri);
+      }
     }
     return out.get(src);
   };

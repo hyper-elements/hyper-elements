@@ -483,8 +483,7 @@ describe("renderPdf", () => {
       // apart: its size and its two hashes worked out once each, not on each page, and the photo is still kept.
       const large = png(4000, 3050, true);
       expect(large.length).toBeGreaterThan(16_000_000);
-      kept.mockClear();
-      const { plan } = paginator.paginate(
+      const headered = (
         <Document>
           <PageHeader>
             <Image src={{ src: large, width: 48, height: 36 }} alt="Logo" />
@@ -494,12 +493,17 @@ describe("renderPdf", () => {
               <Text>{`Page ${i + 1}`}</Text>
             </Document.Page>
           ))}
-        </Document>,
-        options
+        </Document>
       );
-      expect(plan.pages).toHaveLength(16);
+      kept.mockClear();
+      // Shared caches keep the large image apart (page hash once across 16 pages) without evicting the photo;
+      // a paginator with SVG also sizes and hashes it once for its symbol.
+      expect((await paginate(headered)).plan.pages).toHaveLength(16);
+      expect(kept.mock.calls.filter(([src]) => src === large)).toHaveLength(1);
+      expect((await createPaginator()).paginate(headered, options).plan.pages).toHaveLength(16);
       expect(kept.mock.calls.filter(([src]) => src === large)).toHaveLength(3);
       kept.mockClear();
+      await renderPdf(signed(last));
       paginator.paginate(signed(last), options);
       expect(kept.mock.calls.filter(([src]) => src === last)).toEqual([]);
     } finally {
@@ -1021,6 +1025,77 @@ describe("renderPdf", () => {
       given.set(regular);
       expect(embedded((await renderPdf(design(family), { fonts: [{ family, src: given }] })).pdf), `${ticks} ticks`).toEqual(["LiberationSans"]);
     }
+  });
+
+  it("keeps a paginator's large images past the 16M shared limit without reworking them on edits, and picks up added or replaced image buffers", async () => {
+    const toBytes = (uri: string) => new Uint8Array(Buffer.from(uri.split(",")[1], "base64"));
+    const urls: string[] = [];
+    const uris: string[] = [];
+    const files: Record<string, Uint8Array> = {};
+    let totalChars = 0;
+    for (let i = 0; i < 14; i++) {
+      const url = `https://example.test/large-photo-${i}.png`;
+      const uri = png(1200 + i, 1000, true);
+      urls.push(url);
+      uris.push(uri);
+      files[url] = toBytes(uri);
+      totalChars += uri.length;
+    }
+    expect(totalChars).toBeGreaterThan(16_000_000);
+
+    const paginator = await createPaginator({ images: files });
+    const options = { diagnostics: false, svg: { shareImages: true } } as const;
+    const design = (title: string) => (
+      <Document>
+        <Text>{title}</Text>
+        {urls.map((url, i) => (
+          <Image key={url} src={{ src: url, width: 120 }} alt={`Photo ${i}`} />
+        ))}
+        <Text>
+          Badge <Image src={{ src: urls[0], width: 16, height: 16 }} alt="" />
+        </Text>
+      </Document>
+    );
+
+    const first = paginator.paginate(design("Draft 1"), options);
+    expect(first.svgImages).toContain(uris[0]);
+    expect(first.svgImages).toContain(uris[13]);
+
+    const cacheSet = vi.spyOn(SourceCache.prototype, "set");
+    const toBase64 = vi.spyOn(Buffer.prototype, "toString");
+    try {
+      const edited = paginator.paginate(design("Draft 2"), options);
+      expect(edited.svg![0]).toContain("Draft");
+      expect(cacheSet).not.toHaveBeenCalled();
+      expect(toBase64.mock.calls.filter(([encoding]) => encoding === "base64")).toEqual([]);
+    } finally {
+      cacheSet.mockRestore();
+      toBase64.mockRestore();
+    }
+
+    // Adding a new image later to the same `images` object draws it.
+    const addedUrl = "https://example.test/added-later.png";
+    const addedUri = png(30, 20, true);
+    files[addedUrl] = toBytes(addedUri);
+    const withAdded = paginator.paginate(
+      <Document>
+        <Image src={{ src: addedUrl, width: 30, height: 20 }} alt="Added" />
+      </Document>,
+      { diagnostics: false, svg: true }
+    );
+    expect(withAdded.svg![0]).toContain(addedUri);
+
+    // Replacing an existing key with a new buffer draws the new image.
+    const replacedUri = png(40, 25, true);
+    files[urls[0]] = toBytes(replacedUri);
+    const withReplaced = paginator.paginate(
+      <Document>
+        <Image src={{ src: urls[0], width: 40, height: 25 }} alt="Replaced" />
+      </Document>,
+      { diagnostics: false, svg: true }
+    );
+    expect(withReplaced.svg![0]).toContain(replacedUri);
+    expect(withReplaced.svg![0]).not.toContain(uris[0]);
   });
 
   it("draws a group's transform over what it holds, and a shape's own", async () => {
