@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
+import { Font } from "@react-pdf/renderer";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { ReactElement } from "react";
 import { COMPONENTS, LAYOUT_VERSION } from "@hyper-elements/core";
@@ -964,6 +965,62 @@ describe("renderPdf", () => {
     expect(embedded(bold.pdf)).toEqual(["LiberationSans-Bold"]);
     expect(embedded(again.pdf)).toEqual(["LiberationSans"]);
     expect(Buffer.from(again.pdf).equals(Buffer.from(regular.pdf))).toBe(true);
+  });
+
+  it("registers a font family once across separate buffers with equal bytes, sequentially and concurrently", async () => {
+    const raw = liberation("LiberationSans-Regular.ttf");
+    const register = vi.spyOn(Font, "register");
+    try {
+      const sequential = (
+        <Document style={{ fontFamily: "OnceSequential" }}>
+          <Text>Hello</Text>
+        </Document>
+      );
+      const first = await renderPdf(sequential, { fonts: [{ family: "OnceSequential", src: new Uint8Array(raw) }] });
+      const second = await renderPdf(sequential, { fonts: [{ family: "OnceSequential", src: new Uint8Array(raw) }] });
+      expect(register).toHaveBeenCalledTimes(1);
+      expect(embedded(first.pdf)).toEqual(["LiberationSans"]);
+      expect(Buffer.from(second.pdf).equals(Buffer.from(first.pdf))).toBe(true);
+
+      register.mockClear();
+      const concurrent = (
+        <Document style={{ fontFamily: "OnceConcurrent" }}>
+          <Text>Hello</Text>
+        </Document>
+      );
+      const [a, b] = await Promise.all([
+        renderPdf(concurrent, { fonts: [{ family: "OnceConcurrent", src: new Uint8Array(raw) }] }),
+        renderPdf(concurrent, { fonts: [{ family: "OnceConcurrent", src: new Uint8Array(raw) }] }),
+      ]);
+      expect(register).toHaveBeenCalledTimes(1);
+      expect(embedded(a.pdf)).toEqual(["LiberationSans"]);
+      expect(Buffer.from(b.pdf).equals(Buffer.from(a.pdf))).toBe(true);
+    } finally {
+      register.mockRestore();
+    }
+  });
+
+  it("never registers a font's name with the bytes its buffer is written over with while it's being read", async () => {
+    const [regular, bold] = ["LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"].map((name) => new Uint8Array(liberation(name)));
+    const design = (family: string) => (
+      <Document style={{ fontFamily: family }}>
+        <Text>Hello</Text>
+      </Document>
+    );
+    for (let ticks = 0; ticks < 40; ticks++) {
+      const family = `Reused ${ticks}`;
+      const shared = new Uint8Array(Math.max(regular.length, bold.length));
+      shared.set(regular);
+      const drawing = renderPdf(design(family), { fonts: [{ family, src: shared }] }).catch(() => undefined);
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      if (ticks % 2) await new Promise((resolve) => setImmediate(resolve));
+      shared.fill(0);
+      shared.set(bold);
+      await drawing;
+      const given = new Uint8Array(shared.length);
+      given.set(regular);
+      expect(embedded((await renderPdf(design(family), { fonts: [{ family, src: given }] })).pdf), `${ticks} ticks`).toEqual(["LiberationSans"]);
+    }
   });
 
   it("draws a group's transform over what it holds, and a shape's own", async () => {

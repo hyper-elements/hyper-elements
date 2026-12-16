@@ -13,7 +13,7 @@ export { imageSize } from "./image-size";
 export { SourceCache, sourcesKept } from "./source-cache";
 export { fontsKey, pageHash } from "./page-hash";
 export { agrees as textkitAgrees, createLayout, LineCache, reactPdfLayout, type Layout, type Textkit } from "./react-pdf-measure";
-export { base64, fingerprint, sha256 } from "./bytes";
+export { base64, digest, fingerprint, nativeBase64, sha256 } from "./bytes";
 export { flowDocument, linedAround, planPages, thumbnailOf, writeDocument, type WriteContext } from "./write";
 export { LEAST_ROOM } from "./flow";
 export { blocksOf, measure } from "./measure";

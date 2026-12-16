@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, LAYOUT_VERSION, linedAround, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
+import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
 import type { FontFace, Plan } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -592,13 +592,14 @@ function readable(layout: unknown, output: "pdf" | "image"): void {
 // ─── Fonts ─────────────────────────────────────────────────────────────────
 
 /**
- * An image file as base64, made once a file (a server and a paginator give the same file's bytes each time), and again
- * where its buffer now holds other bytes (a server's reused buffer: its quick hash, fingerprint()), so no PDF is drawn
- * with the image a buffer held for another.
+ * An image file as base64. Where the platform's own encoder is there (nativeBase64), it's faster than hashing the bytes
+ * to check a cache, and always right for a reused buffer; else it's kept by its buffer and checked with fingerprint(),
+ * so a buffer written over with other bytes is encoded again.
  */
 const encoded = new WeakMap<Uint8Array | ArrayBuffer, { data: string; check: number }>();
 function encode(bytes: Uint8Array | ArrayBuffer): string {
   const view = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes;
+  if (nativeBase64) return base64(view);
   const check = fingerprint(view);
   const known = encoded.get(bytes);
   if (known && known.check === check) return known.data;

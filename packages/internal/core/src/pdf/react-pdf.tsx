@@ -8,7 +8,7 @@
  */
 import { Circle, Document, Ellipse, Font, G, Image, Line, Link, Page, Path, Polygon, Rect, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { createElement, type ReactElement, type ReactNode } from "react";
-import { base64, fingerprint, sha256 } from "./bytes";
+import { base64, fingerprint, sha256, subtleDigest } from "./bytes";
 import { lineEdges, type LaidOutLine } from "./carets";
 import type { Block, Engine, Font as FontFile, PlacedBlock, PlacedLine, PlacedPage, Run, Shape, Style } from "./model";
 
@@ -16,16 +16,18 @@ import type { Block, Engine, Font as FontFile, PlacedBlock, PlacedLine, PlacedPa
 const registered = new Set<string>();
 
 /**
- * A font file as base64 and its digest, made once a file (a server gives the same file's bytes to every render), and
- * again where its buffer now holds other bytes (its quick hash: fingerprint()).
+ * A font file's SHA-256 digest: by Web Crypto where it works (fast enough not to cache, and always right for a reused
+ * buffer), else sha256() kept by the buffer (`given`) and checked with fingerprint().
  */
-const encoded = new WeakMap<Uint8Array, { data: string; digest: string; check: number }>();
-const encode = (bytes: Uint8Array) => {
+const digests = new WeakMap<Uint8Array, { digest: string; check: number }>();
+async function digestOf(given: Uint8Array, bytes: Uint8Array): Promise<string> {
+  const native = await subtleDigest(bytes);
+  if (native !== undefined) return native;
   const check = fingerprint(bytes);
-  let out = encoded.get(bytes);
-  if (!out || out.check !== check) encoded.set(bytes, (out = { data: base64(bytes), digest: sha256(bytes), check }));
-  return out;
-};
+  let out = digests.get(given);
+  if (!out || out.check !== check) digests.set(given, (out = { digest: sha256(bytes), check }));
+  return out.digest;
+}
 
 /**
  * Each family registered under a name made from it and its files (so a render draws a family from the files it was
@@ -33,14 +35,23 @@ const encode = (bytes: Uint8Array) => {
  * styles its files are in: by family. Its name goes in: the same files given as two families are two fonts, each drawn
  * as the family it was given as (faceOf()).
  */
-function register(fonts: readonly FontFile[]): Map<string, { name: string; styles: Set<string>; files: Array<{ weight: number; style: string }> }> {
-  const byFamily = new Map<string, Array<{ data: string; digest: string; weight: number; style: string }>>();
-  for (const font of fonts) byFamily.set(font.family, [...(byFamily.get(font.family) ?? []), { ...encode(font.data), weight: font.weight, style: font.style }]);
+async function register(fonts: readonly FontFile[]): Promise<Map<string, { name: string; styles: Set<string>; files: Array<{ weight: number; style: string }> }>> {
+  // A copy of each file: its bytes are read again once they're digested, and a buffer written over in between (a server's
+  // reused one) would register another file under this one's name, for every render after.
+  const digested = await Promise.all(
+    fonts.map(async (font) => {
+      const data = new Uint8Array(font.data);
+      return { font, data, digest: await digestOf(font.data, data) };
+    })
+  );
+  const byFamily = new Map<string, Array<{ data: Uint8Array; digest: string; weight: number; style: string }>>();
+  for (const { font, data, digest } of digested) byFamily.set(font.family, [...(byFamily.get(font.family) ?? []), { data, digest, weight: font.weight, style: font.style }]);
   const names = new Map<string, { name: string; styles: Set<string>; files: Array<{ weight: number; style: string }> }>();
   for (const [family, files] of byFamily) {
     const name = `elements-${sha256(new TextEncoder().encode(`${family}\n${files.map((file) => `${file.weight}|${file.style}|${file.digest}\n`).join("")}`)).slice(0, 32)}`;
+    // Checked and added with no await in between, so two renders at once register an unseen family once, and encode it only then.
     if (!registered.has(name)) {
-      for (const file of files) Font.register({ family: name, src: `data:font/ttf;base64,${file.data}`, fontWeight: file.weight, fontStyle: file.style as "normal" | "italic" });
+      for (const file of files) Font.register({ family: name, src: `data:font/ttf;base64,${base64(file.data)}`, fontWeight: file.weight, fontStyle: file.style as "normal" | "italic" });
       registered.add(name);
     }
     names.set(family, { name, styles: new Set(files.map((file) => file.style)), files: files.map(({ weight, style }) => ({ weight, style })) });
@@ -121,7 +132,7 @@ const drawn = (shape: Shape, key: number): ReactElement => el(SHAPES[shape.kind]
  * share (react-pdf-measure.ts), so both have the same fonts.
  */
 export async function fontsOf(fonts: readonly FontFile[]): Promise<(style: Style) => Style> {
-  const names = register(fonts);
+  const names = await register(fonts);
   for (const { name, files } of names.values()) await load(name, files);
   // Each file's font, by the family the page model names it, its weight and its style (faceOf()).
   for (const [family, { name, files }] of names) {

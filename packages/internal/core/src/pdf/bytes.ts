@@ -1,15 +1,66 @@
 /**
  * Bytes as base64 and as a SHA-256 digest, the same in Node, in a browser and in a Worker: what the react-pdf adapter
- * gives a font file as (a data: URI) and names it by. Neither needs Node's Buffer or crypto.
+ * gives a font file as (a data: URI) and names it by, and what PDF output encodes images with. Uses the platform's own
+ * Buffer, Uint8Array.prototype.toBase64 and Web Crypto where they're there, and plain JS where they're not, with no
+ * Node imports so bundlers add no polyfill.
  */
 
 const CHUNK = 0x8000;
 
+/** The part of Node's Buffer we use, reached through globalThis so bundlers add no polyfill. */
+type NodeBuffer = {
+  from(arrayBuffer: ArrayBufferLike, byteOffset?: number, length?: number): { toString(encoding: "base64"): string };
+};
+
+/** The part of Web Crypto we use: subtle.digest("SHA-256", bytes). */
+type SubtleCryptoLike = {
+  digest(algorithm: "SHA-256", data: Uint8Array): Promise<ArrayBuffer>;
+};
+
+const nodeBuffer = (): NodeBuffer | undefined => {
+  const buf = (globalThis as { Buffer?: unknown }).Buffer;
+  return typeof buf === "function" && typeof (buf as { from?: unknown }).from === "function" ? (buf as unknown as NodeBuffer) : undefined;
+};
+
+const subtleCrypto = (): SubtleCryptoLike | undefined => {
+  const subtle = (globalThis as { crypto?: { subtle?: unknown } }).crypto?.subtle;
+  return subtle && typeof (subtle as { digest?: unknown }).digest === "function" ? (subtle as SubtleCryptoLike) : undefined;
+};
+
+/** Whether base64() uses a native encoder (Node's Buffer or Uint8Array.prototype.toBase64), fast enough not to cache. */
+export const nativeBase64: boolean = Boolean(nodeBuffer() || typeof (Uint8Array.prototype as { toBase64?: unknown }).toBase64 === "function");
+
 /** Bytes as base64. */
 export function base64(bytes: Uint8Array): string {
+  const buf = nodeBuffer();
+  if (buf) return buf.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+  const toBase64 = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+  if (typeof toBase64 === "function") return toBase64.call(bytes);
   let binary = "";
   for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
   return btoa(binary);
+}
+
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+
+/** Bytes' SHA-256 digest in hex by Web Crypto, or undefined where it isn't there or refuses the buffer. */
+export async function subtleDigest(bytes: Uint8Array): Promise<string | undefined> {
+  const subtle = subtleCrypto();
+  if (!subtle) return undefined;
+  try {
+    const out = new Uint8Array(await subtle.digest("SHA-256", bytes));
+    let hex = "";
+    for (let i = 0; i < out.length; i++) hex += HEX[out[i]];
+    return hex;
+  } catch {
+    // subtle.digest refuses a SharedArrayBuffer's view and a typed array of another realm (as in Jest's jsdom).
+    return undefined;
+  }
+}
+
+/** Bytes' SHA-256 digest, in hex: by Web Crypto where it works, else sha256(). */
+export async function digest(bytes: Uint8Array): Promise<string> {
+  return (await subtleDigest(bytes)) ?? sha256(bytes);
 }
 
 const K = new Uint32Array([
