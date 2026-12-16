@@ -37,6 +37,8 @@ export const LEAST_ROOM = 6;
 /** Lines a block of text keeps on each side of a page's end. */
 const ORPHANS = 2;
 const WIDOWS = 2;
+/** How many lines a page gives up at most so that it doesn't end in a word broken by a hyphen. */
+const HYPHENS = 3;
 
 /** A block still to be placed: whole, or what's left of it after a page. */
 interface Piece {
@@ -268,7 +270,8 @@ class Planner {
     const fits = (to: number) => bottom(to) <= room + SLACK;
     let to = -1;
     // The most lines that fit (they're as tall as they go on: found by halves), then back from there past a line broken
-    // by a hyphen, two lines left at least.
+    // by a hyphen, two lines left at least: past a few, where so many in a row are broken that the page would end far
+    // above its foot, all that fit.
     let low = from + ORPHANS;
     let high = lines.length - WIDOWS;
     if (low <= high && fits(low)) {
@@ -277,12 +280,13 @@ class Planner {
         if (fits(middle)) low = middle;
         else high = middle - 1;
       }
-      for (let end = low; end >= from + ORPHANS; end--) {
+      for (let end = low; end >= from + ORPHANS && end >= low - HYPHENS; end--) {
         if (!lines[end - 1].hyphenated) {
           to = end;
           break;
         }
       }
+      if (to < 0 && low - HYPHENS > from + ORPHANS) to = low;
     }
     if (to < 0 && force) {
       // Fitting comes first: as many lines as fit, one at least.

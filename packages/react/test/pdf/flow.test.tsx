@@ -56,6 +56,22 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(nodes[1].chars).toEqual({ start: nodes[0].chars!.end, end: text.length });
   });
 
+  it("fills a page that a run of words broken by hyphens ends: it gives up three lines at most to end in a whole word", async () => {
+    // A few lines of words, then one word as long as a page and a half (a token, a key): each of its lines ends in a hyphen.
+    const design = (
+      <Document>
+        <Text>
+          {sentences(8, "the paragraph before it")} {"abcdefghij".repeat(420)}
+        </Text>
+      </Document>
+    );
+    const { plan } = await renderPdf(design);
+    expect(plan.pages).toHaveLength(2);
+    // A4's room of 769.89 points: 42 lines of 18.
+    expect(plan.pages[0].parts[0].lines!.filter((line) => line.hyphenated).length).toBeGreaterThan(30);
+    expect(plan.pages[0].parts[0].lines).toHaveLength(42);
+  });
+
   /** Page 1's lines, by their baselines: their words, and where they start and end. */
   const lines = async (pdf: Uint8Array) => {
     const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
