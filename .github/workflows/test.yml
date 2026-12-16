@@ -167,13 +167,15 @@ jobs:
       # font its PDF measured it with, or one as wide (writers/page/measured.ts), a merge tag's text broken by the
       # browser, lines with room to spare and lines with images as tall as the PDF's; and for document/overflow naming
       # what a PDF cuts off only, the blocks that stay whole, apart from what plain print HTML cuts off.
+      # 407,400 bytes (1,901 more: 406,847 measured) for document/overflow where a page's margins, header and footer leave
+      # its content no room.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=405500
+          MAX_SIZE=407400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -256,12 +258,13 @@ jobs:
       # writers it shares.
       # 614,300 bytes (7,259 more: 613,722 measured) for nothing hidden in a planned page's print HTML, and
       # document/overflow naming what a PDF cuts off only, in the writers and the checks it shares.
+      # 616,200 bytes (1,897 more: 615,619 measured) for document/overflow where a page has no room, in the same checks.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=614300
+          MAX_SIZE=616200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

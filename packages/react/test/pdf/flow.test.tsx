@@ -14,6 +14,7 @@ import { createPaginator, designPages, layoutDocument, paginate, renderPdf } fro
 import { fromDesign, toDesign } from "../../src/builder";
 import { template } from "../../src/template";
 import { arabic, arabicFonts, arabicGiven, arabicSentences } from "./arabic";
+import { png } from "./png";
 
 /** Each page's words, joined by spaces. */
 async function words(pdf: Uint8Array): Promise<string[]> {
@@ -1613,6 +1614,89 @@ describe("a Document longer than a page, checked without rendering it", () => {
       expect(said[0].message).toMatch(/^This \w+ looks about \d+% as tall as a page's room \(an estimate: text isn't measured yet\), and it stays whole: it can't go on to the next page\. What doesn't fit is cut off$/);
       expect(codes((await renderPdf(document)).diagnostics)).toContain("document/overflow");
     }
+  });
+
+  it("is said to be cut off where its header, its footer and its margins leave it no room, or next to none, as its PDF cuts it", async () => {
+    // A5's 793.7px, less margins of 48: a header and a footer each a line of 24 and its padding. 4px left, then none.
+    for (const padding of [322.85, 400]) {
+      const design = (body: ReactElement | null) => (
+        <Document size="A5">
+          <PageHeader style={{ padding: { bottom: padding } }}>
+            <Text>Header</Text>
+          </PageHeader>
+          {body}
+          <PageFooter style={{ padding: { top: padding } }}>
+            <Text>Footer</Text>
+          </PageFooter>
+        </Document>
+      );
+      const document = design(<Text>Amount due: $200</Text>);
+      const said = (diagnostics: Array<{ code: string; path: string; message: string }>) => diagnostics.filter(({ code }) => code === "document/overflow");
+      expect(codes((await renderPdf(document)).diagnostics), `${padding}px`).toEqual(["document/overflow"]);
+      for (const found of [said(validate(document).diagnostics), said((await render(document)).diagnostics)]) {
+        expect(found, `${padding}px`).toHaveLength(1);
+        expect(found[0].path).toBe("root.children[1]");
+        expect(found[0].message).toMatch(/^Page 1's margins, header and footer look as tall as the page \(an estimate: text isn't measured yet\), so its content has no room and is cut off/);
+      }
+      // Nothing is cut off where there's nothing between them.
+      expect(codes(validate(design(null)).diagnostics), `${padding}px, no content`).not.toContain("document/overflow");
+    }
+  });
+
+  it("isn't said to have no room where its header only looks tall: a word in many Spans, small text in large, pictures in a line", async () => {
+    const picture = (width: number, height: number) => <Image src={{ src: png(width, height), width, height }} alt="" />;
+    const headers: Record<string, ReactElement> = {
+      "a Span for each letter": (
+        <Text style={{ fontSize: 48, lineHeight: 1.5 }}>
+          {Array.from("RAINBOW", (letter, i) => (
+            <Span key={i} style={{ color: i % 2 ? "#dd2222" : "#2288dd" }}>
+              {letter}
+            </Span>
+          ))}
+        </Text>
+      ),
+      "small Spans in a large Text": (
+        <Text style={{ fontSize: 48, lineHeight: 2 }}>
+          <Span style={{ fontSize: 9 }}>{sentences(6, "the small print")}</Span>
+        </Text>
+      ),
+      "narrow letters": <Text style={{ fontSize: 40 }}>{"illicit ill till ".repeat(20).trimEnd()}</Text>,
+      "pictures in a line of text": (
+        <Text>
+          {picture(60, 100)} {picture(60, 100)} {picture(60, 100)} {picture(60, 100)} {picture(60, 100)}
+        </Text>
+      ),
+    };
+    for (const [name, header] of Object.entries(headers)) {
+      const design = (bottom: number) => (
+        <Document size="A5" orientation="landscape">
+          <PageHeader style={{ padding: { bottom } }}>{header}</PageHeader>
+          <Text>Amount due: $200</Text>
+        </Document>
+      );
+      const room = async (bottom: number) => (({ top, bottom }) => bottom - top)((await layoutDocument(design(bottom))).pages[0].room);
+      // As tall as leaves 30px for its line of 24: none of it is cut off.
+      const tight = design(Math.floor((await room(0)) - 30));
+      expect(codes((await renderPdf(tight)).diagnostics), name).not.toContain("document/overflow");
+      expect(codes(validate(tight).diagnostics), name).not.toContain("document/overflow");
+    }
+    // So a template that requires it accepts one.
+    const Statement = template({
+      id: "acme.Statement",
+      version: "1.0.0",
+      label: "Statement",
+      root: "Document",
+      fields: { body: prop.text({ label: "Body" }) },
+      rules: { require: { core: ["document/overflow"] } },
+      example: { body: "Amount due: $200" },
+      render: ({ body }) => (
+        <Document size="A5" orientation="landscape">
+          <PageHeader>{headers["a Span for each letter"]}</PageHeader>
+          <Text field="body">{body}</Text>
+        </Document>
+      ),
+    });
+    expect(Statement.check({ body: "Amount due: $200" }).valid).toBe(true);
   });
 
   it("is accepted by a template that requires document/overflow, and drawn on the pages it takes; a block that can't go on is refused", async () => {

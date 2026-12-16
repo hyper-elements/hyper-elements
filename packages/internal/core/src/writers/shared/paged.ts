@@ -14,6 +14,7 @@
 import { blockOf, CONDITIONS, shownAnywhere } from "../../conditions";
 import { assetParts, type Asset } from "../../kinds";
 import { documentPages, pageBox, rowSplits } from "../../document";
+import { LEAST_ROOM } from "../../pdf/flow";
 import { Diagnostics, type Diagnostic } from "../../diagnostics";
 import { toPx, type ResolvedNode } from "../../resolve";
 import { CHARACTER, characters, wrapsPastIts } from "./estimate";
@@ -91,16 +92,61 @@ function heightOf(node: ResolvedNode, available: number): number {
   return children.reduce((sum, child) => sum + heightOf(child, width), 0) + gap * Math.max(0, children.length - 1) + frame(node);
 }
 
+/** The least a character takes, in ems: an i or an l, in the fonts with the narrowest. */
+const NARROWEST = 0.2;
+/** A text's runs of words, in it and in its Spans and Links, each in its own size: the least each takes on one line, in px. */
+const runsOf = (node: ResolvedNode): Array<{ wide: number; size: number }> =>
+  node.children.flatMap((child) => (typeof child !== "string" ? (child.type === "List" ? [] : runsOf(child)) : child.trim() ? [{ wide: child.length * node.text.fontSize * NARROWEST, size: node.text.fontSize }] : []));
+
+/**
+ * The least a page's header or footer can take, for saying its content has no room (heightOf() can be well over what's
+ * drawn, which the rest allows for with CLEARLY): its padding, its borders, the heights set on it, its images but those in
+ * a line of text, the tallest of what's side by side, and its words on as few lines as they can be, each as
+ * tall as one of its smallest.
+ */
+function leastOf(node: ResolvedNode, available: number): number {
+  if (node.hidden?.desktop) return 0;
+  const set = toPx(node.style.height, null);
+  if (set !== null) return set;
+  if (node.type === "Image") return heightOf(node, available);
+  const width = node.contentWidth ?? node.width ?? available;
+  const runs = node.definition.children?.text ? runsOf(node) : [];
+  const lines = Math.ceil(runs.reduce((sum, { wide }) => sum + wide, 0) / width);
+  const line = lines && (node.text.lineHeightPx * Math.min(node.text.fontSize, ...runs.map(({ size }) => size))) / node.text.fontSize;
+  // Of a text with no words, a Link's image only: one in another's line takes no height of its own in a PDF.
+  const blocks = node.children.filter(isNode).filter((child) => !node.definition.children?.text || child.type === "List" || (node.type === "Link" && !lines));
+  const heights = blocks.map((child) => leastOf(child, width));
+  const inside = SIDE_BY_SIDE.has(node.type) ? Math.max(0, ...heights) : heights.reduce((sum, height) => sum + height, 0);
+  return lines * line + inside + frame(node);
+}
+
 /** How tall content looks beside its room, where it looks clearly taller: "looks about 140% as tall as…", or undefined. */
 const tall = (height: number, room: number, what: string): string | undefined =>
   room <= 0 || height <= room * CLEARLY ? undefined : `looks about ${Math.round((height / room) * 100)}% as tall as ${what} (an estimate: text isn't measured yet)`;
 
-/** A Document's pages, each with the room its content has: the page less its margins, header and footer. */
+/** A Document's pages, each with the room its content has: the page less its margins, header and footer. `most`: the most it can have. */
 function rooms(root: ResolvedNode) {
   const box = pageBox(root.props);
   const { pages, header, footer } = documentPages(root);
-  const room = box.contentHeight - (header ? heightOf(header, box.contentWidth) : 0) - (footer ? heightOf(footer, box.contentWidth) : 0);
-  return { pages, room, width: box.contentWidth };
+  const left = (height: typeof heightOf) => [header, footer].reduce((room, node) => (node ? room - height(node, box.contentWidth) : room), box.contentHeight);
+  return { pages, room: left(heightOf), most: left(leastOf), width: box.contentWidth };
+}
+
+/**
+ * Each page of a Document with content and no room for it, or less than its PDF goes on to more pages with (flow.ts): it's
+ * all cut off there, text too. Whether there's none: in px, LEAST_ROOM is in points.
+ */
+function noRoom({ pages, most, width }: ReturnType<typeof rooms>, d: Diagnostics): boolean {
+  if (most >= LEAST_ROOM / 0.75) return false;
+  pages.forEach(({ page, children }, i) => {
+    if (children.some((child) => heightOf(child, width) > 0))
+      d.warning(
+        "document/overflow",
+        `Page ${i + 1}'s margins, header and footer look as tall as the page (an estimate: text isn't measured yet), so its content has no room and is cut off: make them smaller`,
+        page?.path ?? children[0].path
+      );
+  });
+  return true;
 }
 
 /**
@@ -135,7 +181,9 @@ function staysWhole(node: ResolvedNode, inRow = false): ResolvedNode[] {
 export function overflow(root: ResolvedNode): Diagnostic[] {
   const d = new Diagnostics();
   if (root.type === "Document") {
-    const { pages, room, width } = rooms(root);
+    const laid = rooms(root);
+    if (noRoom(laid, d)) return d.list;
+    const { pages, room, width } = laid;
     for (const { children } of pages) {
       for (const node of children.flatMap((child) => staysWhole(child))) {
         const looks = tall(heightOf(node, width), room, "a page's room");
@@ -152,7 +200,9 @@ export function overflow(root: ResolvedNode): Diagnostic[] {
 /** Each page of a Document whose content looks clearly taller than it, where its print HTML is drawn without a plan: what doesn't fit is on no page. */
 export function printOverflow(root: ResolvedNode): Diagnostic[] {
   const d = new Diagnostics();
-  const { pages, room, width } = rooms(root);
+  const laid = rooms(root);
+  if (noRoom(laid, d)) return d.list;
+  const { pages, room, width } = laid;
   pages.forEach(({ page, children }, i) => {
     const gap = toPx((page ?? root).style.gap, null) ?? 0;
     const height = children.reduce((sum, child) => sum + heightOf(child, width), 0) + gap * Math.max(0, children.length - 1) + (page ? frame(page) : 0);
