@@ -189,6 +189,14 @@ export function itemParts<N extends { type: string; children: Array<N | string> 
 }
 
 /**
+ * Whether a Row can go on to the next page by its columns (as a PDF's pages, and the print HTML drawn from its plan, do):
+ * one of Columns of known widths, at its top or stretched down it, that doesn't wrap. Any other stays whole.
+ */
+export function rowSplits(columns: ReadonlyArray<{ type: string; width: number | null }>, style: Readonly<Record<string, Json | undefined>>): boolean {
+  return columns.length > 0 && columns.every((child) => child.type === "Column" && child.width !== null) && (style.alignItems ?? "start") !== "center" && style.alignItems !== "end" && style.flexWrap !== "wrap" && style.flexWrap !== "words";
+}
+
+/**
  * A Document's pages: each Document.Page, and the other content between them in runs a PageBreak ends (an empty run
  * is no page, but a document without content has one blank page); its PageHeader and PageFooter, for every page.
  */

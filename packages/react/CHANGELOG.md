@@ -45,6 +45,10 @@ See "Pages that flow" in `docs/render-pdf.md`.
   - It can give each page as an SVG drawn where the PDF draws it (`svg`), and each line's box and its carets
     (`layout`).
   - `caretAt()`, `caretBox()`, `selectionBoxes()` and `fontFaces()` read and draw them.
+- **`document/overflow` names only what's cut off.** `validate()`, a template's `check()` and the CLI's `check` no longer
+  report a long Document whose PDF goes on to the next page (a template that requires `document/overflow` refused it):
+  they report a block that stays whole and looks taller than a page. `render()` without a plan still reports each page
+  that looks too long, which its print HTML cuts off.
 - **New warnings:**
   - `pdf/measure`: a paginator guessed a block it can't measure exactly.
   - `pdf/layer`: text over a Layer is taller than the Layer, so the PDF cuts it off or doesn't draw it.

@@ -183,7 +183,7 @@ try {
 | `id/dropped` | info | An `id` inside one of your own elements used without one of its own is left out |
 | `mobile/not-shown` | warning | Your own element's `mobile` style that nothing it renders has a phone version of |
 | `jsx/compat` | warning | A `compat` prop on a root, which is left out |
-| `document/overflow` | warning | A page's content is taller than its room. From `renderPdf()`, measured, once its content has gone on to the next pages: what stays whole (an image, a block with a set height, a Row whose columns sit at its middle) and is taller than a page. From `validate()` and `render()` without a plan, an estimate |
+| `document/overflow` | warning | Content that's cut off. In a PDF, a block that stays whole (an image, a table row, a block with a set height) and is taller than a page: `renderPdf()` measures it, `validate()` and `check` estimate it, and neither reports what goes on to the next page. From `render()` without a plan, an estimate of each page whose content looks taller than its room |
 | `canvas/overflow` | warning | A Canvas's content looks taller than the Canvas (an estimate) |
 | `render/plan` | warning | A Document's `plan` made from another version of it (it's changed since), or one that doesn't say which (no `design`): its pages are drawn as written. Paginate it again for the PDF's pages |
 

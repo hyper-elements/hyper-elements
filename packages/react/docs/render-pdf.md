@@ -78,9 +78,9 @@ Text whose `fontFamily` has no file given is drawn in a standard PDF font: Helve
 | `pdf/layout` | warning | The installed `@react-pdf/renderer` doesn't say where it laid the PDF out, so content that doesn't fit a page isn't moved on to the next: update it |
 | `pdf/layer` | warning | Text laid over a Layer is taller than the Layer (its first child): the PDF draws only the lines that fit, or none of it |
 | `pdf/measure` | warning | A paginator measured a block without drawing it as a guess (react-pdf may lay it out otherwise): its pages from there on may differ from the PDF's. `renderPdf()` and `paginate()` measure it exactly |
-| `document/overflow` | warning | A page's content is taller than its room (the page less its margins, header and footer), measured with its fonts. Named at the first block cut off |
+| `document/overflow` | warning | What its PDF cuts off: a block that stays whole and is taller than a page, or any content where the header and footer leave no room for it. Measured with the fonts, and named at the first block cut off |
 
-`validate()` from `@hyper-elements/react` reports `pdf/unsupported` and `document/overflow` without rendering. Without the fonts its `document/overflow` is an estimate. The font and image checks need the files, so `renderPdf`, `paginate()` and a paginator make them, and measure.
+`validate()` from `@hyper-elements/react`, a template's `check()` and the CLI's `check` report `pdf/unsupported` and `document/overflow` without rendering. Content that goes on to the next page isn't reported, however long the Document is. Text isn't measured without the fonts, so there `document/overflow` is an estimate, and it can miss a block that's only a little too tall. The font and image checks need the files, so `renderPdf`, `paginate()` and a paginator make them, and measure.
 
 ## Pages that flow
 
@@ -230,7 +230,7 @@ It draws the PDF to measure it.
 - **What stays whole**: an image, an `Svg`, a Button, a block with a set height, a Row whose columns sit at its middle or end (or wrap), a list item, a table row and an `Html` block don't split between pages. One taller than a page is cut off where it is, with `document/overflow`.
 - **A link in a paragraph split between pages** has a link box for each word (or run of words) in the PDF, not one for each line: the spaces between its words don't click.
 - **Text that changes direction across a line break** (Arabic quoted in an English paragraph, broken inside the quote) can be drawn up to a space's width from where the whole paragraph would set it, when its paragraph is split between pages. Its words and lines are the same.
-- **The print HTML flows only when it's drawn from a plan** (`render(design, { plan })`): plain `render()` has no font files to measure with, so its pages hold what they're given and cut the rest.
+- **The print HTML flows only when it's drawn from a plan** (`render(design, { plan })`): plain `render()` has no font files to measure with, so its pages hold what they're given and cut off the rest, with a `document/overflow` warning (an estimate) for each page that looks too long.
 - **No hover, no video player**: a Button shows its own colors, a Video its thumbnail or title.
 
 ## License

@@ -6,12 +6,13 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { Button, Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, Video } from "@hyper-elements/react";
+import { Button, Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, prop, render, Row, Section, Span, Table, TableCell, TableRow, Text, validate, Video } from "@hyper-elements/react";
 import type { ReactElement } from "react";
 import type { PlannedPart } from "@hyper-elements/core";
 import { reactPdf, writeDocument } from "@hyper-elements/core/pdf";
 import { createPaginator, designPages, layoutDocument, paginate, renderPdf } from "../../src/pdf";
 import { fromDesign, toDesign } from "../../src/builder";
+import { template } from "../../src/template";
 import { arabic, arabicFonts, arabicGiven, arabicSentences } from "./arabic";
 
 /** Each page's words, joined by spaces. */
@@ -1494,6 +1495,94 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(plan.pages).toHaveLength(5);
     expect(diagnostics.map(({ code }) => code)).toContain("document/overflow");
     expect((await paginate(design)).plan).toEqual(plan);
+  });
+});
+
+describe("a Document longer than a page, checked without rendering it", () => {
+  const codes = (diagnostics: Array<{ code: string }>) => diagnostics.map(({ code }) => code);
+  const rows = (
+    <Table>
+      <TableRow header>
+        <TableCell>Item</TableCell>
+      </TableRow>
+      {Array.from({ length: 120 }, (_, i) => (
+        <TableRow key={i}>
+          <TableCell>Row {i + 1}</TableCell>
+        </TableRow>
+      ))}
+    </Table>
+  );
+
+  it("isn't said to be cut off where its PDF goes on with all of it: only by render() without a plan, whose HTML is", async () => {
+    for (const body of [
+      rows,
+      <Text>{sentences(200, "one long paragraph")}</Text>,
+      <List>
+        {Array.from({ length: 80 }, (_, i) => (
+          <ListItem key={i}>Item {i + 1}</ListItem>
+        ))}
+      </List>,
+      <Row>
+        <Column>
+          <Text>{sentences(120, "the left column")}</Text>
+        </Column>
+        <Column>{rows}</Column>
+      </Row>,
+      <Section>{rows}</Section>,
+    ]) {
+      const design = <Document>{body}</Document>;
+      const { plan, diagnostics } = await renderPdf(design);
+      expect(plan.pages.length).toBeGreaterThan(1);
+      expect(codes(diagnostics)).not.toContain("document/overflow");
+      expect(validate(design)).toEqual({ valid: true, diagnostics: [] });
+      const plain = (await render(design)).diagnostics.filter(({ code }) => code === "document/overflow");
+      expect(plain).toHaveLength(1);
+      expect(plain[0].message).toMatch(/^Page 1's content looks about \d+% as tall as its room \(an estimate: text isn't measured yet\), and print HTML drawn without a plan doesn't go on to the next page/);
+      expect(codes((await render(design, { plan })).diagnostics)).not.toContain("document/overflow");
+    }
+  });
+
+  it("is said to be cut off at a block that stays whole and looks taller than a page, as its PDF cuts it", async () => {
+    const long = sentences(220, "a block that stays whole");
+    for (const [design, path] of [
+      [<List><ListItem>Short</ListItem><ListItem>{long}</ListItem></List>, "root.children[0].children[1]"],
+      [<Table><TableRow><TableCell>{long}</TableCell></TableRow></Table>, "root.children[0].children[0]"],
+      [<Row style={{ alignItems: "center" }}><Column><Text>{long}</Text></Column></Row>, "root.children[0]"],
+      [<Row><Column><Row><Column><Text>{long}</Text></Column></Row></Column></Row>, "root.children[0].children[0].children[0]"],
+    ] as const) {
+      const document = <Document>{design}</Document>;
+      const said = validate(document).diagnostics.filter(({ code }) => code === "document/overflow");
+      expect(said.map((d) => d.path)).toEqual([path]);
+      expect(said[0].message).toMatch(/^This \w+ looks about \d+% as tall as a page's room \(an estimate: text isn't measured yet\), and it stays whole: it can't go on to the next page\. What doesn't fit is cut off$/);
+      expect(codes((await renderPdf(document)).diagnostics)).toContain("document/overflow");
+    }
+  });
+
+  it("is accepted by a template that requires document/overflow, and drawn on the pages it takes; a block that can't go on is refused", async () => {
+    const Report = template({
+      id: "acme.Report",
+      version: "1.0.0",
+      label: "Report",
+      root: "Document",
+      fields: { body: prop.text({ label: "Body" }), note: prop.text({ label: "Note" }) },
+      rules: { require: { core: ["document/overflow"] } },
+      example: { body: "The report.", note: "A note." },
+      render: (v) => (
+        <Document>
+          <Text field="body">{v.body}</Text>
+          <List>
+            <ListItem field="note">{v.note}</ListItem>
+          </List>
+        </Document>
+      ),
+    });
+    const R = Report as unknown as (props: { body: string; note: string }) => ReactElement;
+    const long = sentences(200, "the report");
+    expect(Report.check({ body: long, note: "Short" })).toMatchObject({ valid: true });
+    expect((await renderPdf(<R body={long} note="Short" />)).plan.pages.length).toBeGreaterThan(1);
+    const refused = Report.check({ body: "Short", note: long });
+    expect(refused.valid).toBe(false);
+    expect(refused.diagnostics.find(({ code }) => code === "document/overflow")).toMatchObject({ severity: "error" });
   });
 });
 

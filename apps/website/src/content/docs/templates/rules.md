@@ -71,7 +71,7 @@ passed.
 |------|---------------|---------|
 | `layout/overflow` | Content wider than the space it has | Every root |
 | `layout/shrunk` | A Row's children narrowed, because their widths add up to more than it has | Every root |
-| `document/overflow` | A page's content that looks taller than the page (an estimate) | Document |
+| `document/overflow` | A block that stays whole (an image, a table row, a list item) and looks taller than a page, so its PDF cuts it off (an estimate). Content that goes on to the next page isn't a finding | Document |
 | `canvas/overflow` | A Canvas's content that looks taller than the Canvas (an estimate, made before it's measured) | Canvas |
 | `image/overflow` | Content that runs past the Canvas, measured | Canvas |
 | `image/glyph` | A character no font given has | Canvas |

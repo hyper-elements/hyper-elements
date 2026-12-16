@@ -8,7 +8,7 @@ import type { Target } from "../define";
 import { renderEmail, type EmailOptions } from "./email";
 import { checkAssetsOption, cutOutPictures, type EmailAssetsOption, type Picture, type RenderedFile } from "./email/pictures";
 import { emailSupport } from "./email/support";
-import { overflow, pagedSupport } from "./shared/paged";
+import { overflow, pagedSupport, printOverflow } from "./shared/paged";
 import { support } from "./shared/support";
 import { pageBreakpoints, pagePhoneWidth, renderPage, type PageOptions } from "./page";
 import { emailPhoneWidth, emailWidth } from "./email/context";
@@ -152,7 +152,7 @@ export function prepareTemplate(input: unknown, options: ComponentsOption & Plug
   const picturePaths = new Set(pictures.map((picture) => picture.path));
   diagnostics.push(...resolved.diagnostics.filter((d) => !(d.code === "layout/overflow" && picturePaths.has(d.path))));
   const found = output.target === "email" ? emailSupport(resolved.root) : support(resolved.root, output.target);
-  // A Document's page and a Canvas are a fixed size: content that can't fit is cut off.
+  // A Canvas is a fixed size, and a Document's block that can't go on to the next page is on one: what can't fit is cut off.
   if (root === "Document" || root === "Canvas") found.push(...overflow(resolved.root));
   found.push(...pageBreakpoints(resolved.root));
   diagnostics.push(...inTemplate(resolved, found));
@@ -253,8 +253,10 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
     }
   }
   // A Document drawn from its plan has its pages planned: what doesn't fit one goes on to the next, and what can't is said
-  // by the plan's maker, measured (paginate(), renderPdf()), not estimated here.
-  const diagnostics = options.plan && resolved.root.type === "Document" ? prepared.diagnostics.filter((d) => d.code !== "document/overflow") : prepared.diagnostics;
+  // by the plan's maker, measured (paginate(), renderPdf()), not estimated here. Without one, nothing goes on to the next
+  // page: what each page's content can't fit, all of it.
+  const diagnostics =
+    resolved.root.type === "Document" ? [...prepared.diagnostics.filter((d) => d.code !== "document/overflow"), ...(options.plan ? [] : inTemplate(resolved, printOverflow(resolved.root)))] : prepared.diagnostics;
   const text = renderText(resolved, options);
   const written = target === "email" ? renderEmail(resolved, options) : { ...renderPage(resolved, options), stylesheet: "", diagnostics: [] };
   // The plugins' checks on the written output, compact (what `pretty` would change isn't what an email client receives).

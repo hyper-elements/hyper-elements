@@ -5,7 +5,7 @@
  * link or a drawing, at the width the resolver gave it, so the PDF is laid out as the print HTML is. No engine is
  * named here: an engine's adapter draws what this writes (react-pdf.tsx).
  */
-import { assetParts, documentPages, htmlText, itemParts, linkParts, pageBox, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
+import { assetParts, documentPages, htmlText, itemParts, linkParts, pageBox, rowSplits, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
 import { imageSize } from "./image-size";
 import { flowPage, linedPart } from "./flow";
 import { Painter } from "./paint";
@@ -305,7 +305,7 @@ class Writer {
         // A Row of Columns goes on to the next page by its columns, each in its own place (each its own width), where
         // they sit at its top or are stretched down it and don't wrap.
         const columns = nodes(node);
-        const splits = columns.length > 0 && columns.every((child) => child.type === "Column" && child.width !== null) && (node.style.alignItems ?? "start") !== "center" && node.style.alignItems !== "end" && node.style.flexWrap !== "wrap" && node.style.flexWrap !== "words";
+        const splits = rowSplits(columns, node.style);
         return {
           kind: "box",
           ...(splits ? { splits: "columns" as const } : {}),
