@@ -162,7 +162,7 @@ export class Painter {
   part(part: PlannedPart, inRow = false): Block {
     const block = this.blocks.get(part.path)!;
     // A Row's column with nothing on this page: its width, so the others stay in their places, and nothing drawn.
-    if (part.empty) return { kind: "box", style: { width: "style" in block ? block.style.width : undefined, flexShrink: 0, flexGrow: 0 }, children: [] };
+    if (part.empty) return { kind: "box", style: { width: "style" in block ? block.style.width : undefined, flexShrink: 1, flexGrow: 0 }, children: [] };
     // All of it on this page: drawn as written (its lines, where the plan lists them, are those it's laid out in).
     if (isComplete(part)) return block;
     const painted = this.painted(part, block);

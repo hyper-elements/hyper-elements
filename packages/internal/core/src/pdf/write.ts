@@ -258,7 +258,9 @@ class Writer {
 
   draw(node: ResolvedNode, parent: ResolvedNode, row: boolean): Block | undefined {
     const placed: Style = row
-      ? { width: node.width !== null ? pt(node.width) : undefined, flexShrink: 0, flexGrow: 0, alignSelf: node.definition.sizing === "shrink" ? flex(parent.style.alignItems ?? "start") : undefined }
+      ? // Shrinks: widths in whole pixels can add up to a little more than the Row. Every react-pdf draws it so: to
+        // 4.9.0, it took a `flexShrink` of 0 as 1 too, and from 4.9.1 it takes it as 0.
+        { width: node.width !== null ? pt(node.width) : undefined, flexShrink: 1, flexGrow: 0, alignSelf: node.definition.sizing === "shrink" ? flex(parent.style.alignItems ?? "start") : undefined }
       : { alignSelf: alignSelf(node, parent), width: node.width !== null && (node.style.width !== undefined || node.style.maxWidth !== undefined || node.definition.sizing === "shrink") ? pt(node.width) : undefined };
     return this.within(placed.width === undefined && (row || this.shrunk), () => this.drawn(node, placed));
   }

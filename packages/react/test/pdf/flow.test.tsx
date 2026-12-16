@@ -72,6 +72,30 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(plan.pages[0].parts[0].lines).toHaveLength(42);
   });
 
+  it("writes no width that can't shrink: react-pdf drew a flexShrink of 0 as 1 up to 4.9.0, and draws it as 0 since", async () => {
+    const { root } = prepare(
+      <Document>
+        <Row style={{ gap: 16 }}>
+          <Column style={{ width: "33%" }}>
+            <Text>One</Text>
+          </Column>
+          <Column>
+            <Image src={{ src: "https://example.test/photo.png", width: 40, height: 40 }} alt="" style={{ width: 40 }} />
+          </Column>
+        </Row>
+        <Table>
+          <TableRow>
+            <TableCell>Two</TableCell>
+            <TableCell>Three</TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    const written = JSON.stringify(writeDocument(root!, { families: new Set(), fonts: [], image: () => undefined, date: new Date(0) }));
+    expect(written).toContain('"flexShrink":1');
+    expect(written).not.toContain('"flexShrink":0');
+  });
+
   /** Page 1's lines, by their baselines: their words, and where they start and end. */
   const lines = async (pdf: Uint8Array) => {
     const document = await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;

@@ -29,6 +29,8 @@ A Document whose pages fit has the same pages as before, with these changes:
 - An Image with no width given, and no size in its `src`, is drawn as wide as its file, no wider than its parent, as
   the print HTML draws it. It drew nothing.
 - An SVG image in a line of text leaves its room empty instead of showing its alt text.
+- A Row's columns are as wide with `@react-pdf/renderer` 4.9.1 and later as with 4.9.0. They could be a fraction of a
+  point wider.
 
 See "Pages that flow" in `docs/render-pdf.md`.
 
