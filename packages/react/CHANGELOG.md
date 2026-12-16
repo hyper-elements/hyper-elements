@@ -6,8 +6,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ### The builder reads designs as its editor shows them
 
-- `fromDesign()` reports a link with text saved directly on it and no child runs. The editor only displays the
-  children, so the saved label stays out of the output.
+- `fromDesign()` reports a link with text saved directly on it and no words in its child runs. The editor only displays
+  the children, so the saved label stays out of the output. Before, it was left out with nothing in `report`.
 - `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the
   editor does. Before, a button's, an image's or a menu item's link came back as its template
   (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a

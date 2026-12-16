@@ -9,7 +9,7 @@ import type { Child, Json, Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
 import { decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
-import { textJsonHtml, type TagLabels } from "./text-json";
+import { LINK_TEXT, textJsonHtml, type TagLabels } from "./text-json";
 
 export interface TextPart {
   /** A Text's runs, or a List. */
@@ -142,7 +142,12 @@ export function richText(values: Record<string, unknown>, tool: TextToolName, di
   // A node the editor saves that isn't read is never dropped: its `text` (the editor's own export of it), else its
   // markup as written, without that node.
   const nodes = unread.join(", ");
-  if (unread.length && text) return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, ...(Object.keys(tags).length ? { lost: [...lost, "its merge tags' labels and samples, which its text doesn't hold"] } : kept) };
+  if (unread.length && text) {
+    // A link's own text is left out only where `text` has a link with no words too.
+    const left = shownOf(text).includes(LINK_START + LINK_END) ? lost : lost.filter((what) => what !== LINK_TEXT);
+    if (Object.keys(tags).length) left.push("its merge tags' labels and samples, which its text doesn't hold");
+    return { html: text, said: `its rich text has nodes Elements doesn't read (${nodes}): its text, the builder's export of it, is read`, lost: left };
+  }
   // A heading's or a button's text its rich text doesn't hold is what the editor shows: on loading a design it drops
   // rich text its `text` isn't the export of (one an older editor changed, or rich text it never wrote).
   if ((tool === "heading" || tool === "button") && text !== undefined && shownOf(text) !== shownOf(html)) return { html: text };

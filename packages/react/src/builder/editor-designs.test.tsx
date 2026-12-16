@@ -372,6 +372,46 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
     expect((await render(back.element)).text).toContain("Read (/read) or /read");
   });
 
+  it("reads a link's child runs over a label saved on it too, with nothing in the report", async () => {
+    const tool = toolOf("paragraph");
+    tool.values.textJson = lexical([{ type: "link", url: "/read", text: "Old", children: [words("Read")] }]);
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    const { html, text } = await render(back.element);
+    expect(text).toContain("Read (/read)");
+    expect([back.code, html, text].join(" ")).not.toContain("Old");
+  });
+
+  it("reports a link's label where its child runs are empty or the link is unlinked, and not one of white space only", () => {
+    const left = [expect.stringContaining("a link's text without child runs: left out")];
+    const link = { type: "link", url: "/read", text: "Label", children: [] as unknown[] };
+    expect(paragraph(words("a "), { ...link, children: [words("")] }).report).toEqual(left);
+    const unlinked = paragraph(words("a "), { ...link, type: "autolink", isUnlinked: true });
+    expect(unlinked.report).toEqual(left);
+    expect(unlinked.code).not.toMatch(/Label|\/read/);
+    expect(paragraph(words("a "), { ...link, text: " " }).report).toEqual([]);
+  });
+
+  it("reports a link's label only where the text read doesn't hold it: a heading's, a table cell's, or one read for its unread nodes", () => {
+    const link = { type: "link", url: "/read", text: "Label" };
+    const [held, empty] = ["Label", ""].map((label) => `<a href="/read">${label}</a>`);
+    const left = expect.stringContaining("a link's text without child runs: left out");
+    const unread = expect.stringContaining("its text, the builder's export of it, is read");
+    const out = (type: string, text: string, ...more: unknown[]) => {
+      const tool = toolOf(type);
+      Object.assign(type === "table" ? tool.values.table.rows[0].cells[0] : tool.values, { textJson: lexical([link, ...more]), text });
+      return read(holding(tool));
+    };
+    for (const type of ["heading", "table"]) {
+      expect(out(type, held), type).toMatchObject({ report: [], code: expect.stringContaining(">Label</Link>") });
+      expect(out(type, empty).report, type).toEqual([left]);
+    }
+    for (const type of ["heading", "paragraph"]) {
+      expect(out(type, held, { type: "unknown" }), type).toMatchObject({ report: [unread], code: expect.stringContaining(">Label</Link>") });
+      expect(out(type, empty, { type: "unknown" }).report, type).toEqual([unread, left]);
+    }
+  });
+
   it("says a checklist's checked items are left out: it's read as a List", () => {
     const tool = toolOf("paragraph");
     const item = (text: string, checked: boolean) => ({ type: "extended-listitem", version: 1, value: 1, checked, format: "", indent: 0, direction: null, children: [words(text)] });

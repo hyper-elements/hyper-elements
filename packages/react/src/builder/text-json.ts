@@ -23,13 +23,17 @@
  *
  * A checklist's checked items, which Elements' List doesn't hold, are said in `lost`, as are the label and sample of a
  * merge tag that isn't read as a MergeTag (one in another syntax, `*|FNAME|*`, is its text), and of one whose name
- * another has with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
- * `unread`. Pure: the JSON isn't changed.
+ * another has with a label or sample of its own (a MergeTag of that name gets the first's), and a link's text saved on
+ * the link with no words in its children, which are all the editor shows. Any other node is said in `unread`. Pure: the
+ * JSON isn't changed.
  */
 import { generateHtmlFromTextJson } from "./lexical";
 
 /** What isn't Lexical's JSON or an HTML passthrough, as `unread` says it. */
 const NOT_RICH_TEXT = "rich text that isn't the editor's";
+
+/** A link's text its children don't show, as `lost` says it. */
+export const LINK_TEXT = "a link's text without child runs";
 
 type Item = Record<string, unknown>;
 
@@ -131,8 +135,9 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       }
       if (type === "extended-heading" || type === "heading") added.h.push(attribute("style", item.style));
       const children = Array.isArray(item.children) ? item.children.map(walk) : [];
-      // The editor displays a link's child runs. A label saved only on the link would disappear on the next save.
-      if (link && !children.length && text(item.text)) lost.add("a link's text without child runs");
+      // The editor displays a link's child runs. A label saved only on the link (no children, or empty runs) would
+      // disappear on the next save.
+      if (link && children.every((child) => (child as Item | null)?.text === "") && text(item.text)?.trim()) lost.add(LINK_TEXT);
       // A line break last in a block (a paragraph, a heading, a list item), after its words, is drawn as an empty line:
       // the editor's export writes it twice. (A block of line breaks only is read as it is, as toDesign() writes it.)
       const broken = (child: unknown) => (child as Item | undefined)?.type === "linebreak";
