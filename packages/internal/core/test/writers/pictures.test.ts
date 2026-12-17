@@ -632,9 +632,12 @@ describe("a picture linked where a host says (assets.url)", () => {
         const [own] = (await finishRender(renderTemplate(template, { assets: { url } }), { assets: { url } })).pictures!;
         await drawPicture(own!, draw);
         await drawPicture(structuredClone(own!), draw);
+        // To send too: its file has the name the preview's has, so it's the same drawing.
+        const sent = await finishRender(renderTemplate(template, { assets: assets(draw) }), { assets: assets(draw) });
+        expect((await drawPicture(own!, drawer())).name).toBe(sent.files![0]!.name);
         for (const picture of draw.asked as Array<PictureSource & { root: ResolvedNode }>) given.push(JSON.stringify([picture.document, picture.root.text]));
       }
-      expect([given.length, new Set(given).size]).toEqual([6, 1]);
+      expect([given.length, new Set(given).size]).toEqual([8, 1]);
     });
 
     it("draws one file for one hash where url links them, and one for each name where baseUrl does", async () => {

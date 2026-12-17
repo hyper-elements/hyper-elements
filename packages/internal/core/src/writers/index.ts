@@ -284,14 +284,18 @@ function needAssets(pictures: ReadonlyArray<Pick<Picture, "path" | "nodeId">>): 
  */
 const placesOf = new WeakMap<EmailPicture, (path: string) => string>();
 
-/** One picture laid out and drawn: its file, and what drawing it said, at its places in the template (`at`). */
+/**
+ * One picture laid out and drawn: its file, and what drawing it said, at its places in the template (`at`). Every
+ * picture is drawn here, from what its hash covers (drawingOf()): whatever `draw` reads, a name or a hash is one drawing.
+ */
 async function drawOne(picture: EmailPicture, name: string, draw: PictureDrawer, at: (path: string) => string): Promise<DrawnPicture> {
   // Laid out here, as its checks were (prepareTemplate): the drawer draws what's laid out.
-  const prepared = prepareTemplate(picture.document);
+  const document = drawingOf(picture.document);
+  const prepared = prepareTemplate(document);
   if (!prepared.resolved) throw new ElementsError(prepared.diagnostics.map((d) => ({ ...d, path: at(d.path) })));
   let drawn: Awaited<ReturnType<typeof draw.draw>>;
   try {
-    drawn = await draw.draw({ document: picture.document, width: picture.width, height: picture.height, root: prepared.resolved.root, layout: LAYOUT_VERSION });
+    drawn = await draw.draw({ document, width: picture.width, height: picture.height, root: prepared.resolved.root, layout: LAYOUT_VERSION });
   } catch (error) {
     const said = elementsDiagnostics(error);
     if (said) throw new ElementsError(said.map((d) => ({ ...d, path: at(d.path) })));
@@ -332,7 +336,7 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
   const found: Diagnostic[][] = [];
   // A few at a time: each holds its pixels (a 1200 by 630 Canvas at 2x is 12 MB) while it's drawn.
   const files = await inTurns([...unique.values()], 4, async (picture, index): Promise<RenderedFile> => {
-    const { diagnostics, ...file } = await drawOne(options.assets!.url ? { ...picture, document: drawingOf(picture.document) } : picture, picture.name, draw, picture.at);
+    const { diagnostics, ...file } = await drawOne(picture, picture.name, draw, picture.at);
     found[index] = diagnostics;
     return file;
   });
@@ -344,8 +348,7 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
  * One of the pictures render() returned to draw (rendered with `assets.url` and no `assets.draw`), drawn by `draw`
  * (`emailImages({ fonts })` from `@hyper-elements/react/image`): its PNG, named as `draw` names it under a `baseUrl`,
  * and what drawing it found. Rejects with an `ElementsError` where it can't be drawn. Its findings are said where they
- * are in the template; a copy of the picture (one posted to a Worker) says them at the picture. Either is drawn from what
- * its hash covers (drawingOf()), so whatever `draw` is, one hash is one drawing.
+ * are in the template; a copy of the picture (one posted to a Worker) says them at the picture.
  */
 export async function drawPicture(picture: EmailPicture, draw: PictureDrawer): Promise<DrawnPicture> {
   const bad = checkDrawer(draw);
@@ -369,7 +372,7 @@ export async function drawPicture(picture: EmailPicture, draw: PictureDrawer): P
   const [width, height] = [Number(props.width), Number(props.height)];
   if (!(width > 0) || !(height > 0)) throw notOne();
   const at = own ?? (() => picture.path);
-  const drawn = await drawOne({ ...picture, width, height, document: drawingOf(document) }, pictureName(document, draw), draw, at);
+  const drawn = await drawOne({ ...picture, width, height, document }, pictureName(document, draw), draw, at);
   // What the drawer says of every picture it draws (that its file names can't follow its engines' versions, say),
   // which a render says once: said with each picture here, at its place.
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: picture.path }));

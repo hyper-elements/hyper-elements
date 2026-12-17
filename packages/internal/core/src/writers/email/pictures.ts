@@ -55,8 +55,8 @@ export interface PictureDrawer {
   /** What it says of itself, once in each render that draws a picture (an engine whose version it can't read). */
   readonly notes?: readonly Diagnostic[];
   /**
-   * Draws a picture as a PNG. Linked by its hash (`assets.url`, drawPicture()), it's given without what its hash leaves
-   * out: where it has no text, the text styles, language and fonts of where it is.
+   * Draws a picture as a PNG. It's given what the picture's hash covers: where it has no text, not the text styles,
+   * language and fonts of where it is, so one name, and one hash, is one drawing.
    */
   draw(picture: PictureToDraw): Promise<{ bytes: Uint8Array; diagnostics: Diagnostic[] }>;
 }
