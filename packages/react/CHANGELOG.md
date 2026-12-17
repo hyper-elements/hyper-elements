@@ -103,15 +103,16 @@ the root from the map's first entry.
 ### An Email's pictures in an editor's preview
 
 `assets` takes `url` in place of `baseUrl`: a function that gives each picture's address. `draw` is optional with it.
-With no `draw`, `render()` draws nothing and returns the pictures still to draw, in `pictures`, in place of `files`.
-An editor can show a placeholder of each one's size, draw it with the new `drawPicture()`, and render again with a
+With no `draw`, `render()` draws nothing and returns every picture, in `pictures`, in place of `files`. An editor can
+show a placeholder of each one's size, draw those it hasn't yet with the new `drawPicture()`, and render again with a
 `blob:` URL of each drawing:
 
 ```tsx
 import { drawPicture, render, type EmailPicture } from "@hyper-elements/react";
-import { emailImages, loadResvg } from "@hyper-elements/react/image/browser";
+import { emailImages, loadHarfBuzz, loadResvg } from "@hyper-elements/react/image/browser";
 
-await loadResvg(fetch(resvgWasmUrl)); // resvg's WebAssembly module, once, before anything is drawn
+// The two WebAssembly files it draws with, once, before anything is drawn.
+await Promise.all([loadResvg(fetch(resvgWasmUrl)), loadHarfBuzz(hbWasmUrl)]);
 const draw = emailImages({ fonts });
 
 // Each drawing's blob: URL, by what draws it and what it draws: other fonts draw the same picture again.
@@ -129,6 +130,14 @@ for (const picture of pictures) {
   drawn.set(key(picture), URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
 }
 const { html } = await preview(); // each picture drawn
+
+// Once the preview shows this HTML, let go of the drawings it no longer uses: a blob: URL keeps its file in memory.
+const used = new Set(pictures.map(key));
+for (const [name, url] of drawn) {
+  if (used.has(name)) continue;
+  URL.revokeObjectURL(url);
+  drawn.delete(name);
+}
 ```
 
 - `url` is called as the HTML is written, once for each picture, with its `hash`, `width`, `height`, `path`, `nodeId`
@@ -136,16 +145,24 @@ const { html } = await preview(); // each picture drawn
   Anything else is a `render/assets` error at that picture, and so is an http or https address without `//` after its
   scheme: a browser reads `https:/cdn.example.com/a.png` as a path on the page's own host if the page is https, and on
   `cdn.example.com` if it's http. A template's image domains check the host of each address on one, as a browser reads
-  it (`//cdn.example.com/a.png` too), as they check an Image's `src`.
+  it (`//cdn.example.com/a.png` too), and a sending service's tag may be in its path or query. A path, a `blob:` URL and
+  a `data:` image pass.
 - `hash` is the SHA-256 of what the picture draws, with nothing of what draws it: the same picture has the same hash
-  in every render, on Node and in a browser. Each file `render()` returns has it too. Cache drawings by it and the
-  drawer's `key`.
+  in every render, on Node and in a browser. A picture with text follows the Email's text styles, `lang` and `fonts`;
+  one with none doesn't, and a theme's token counts only where the picture uses it. Each file `render()` returns has
+  its picture's `hash` too (its `name` isn't made from it). Cache drawings by it and the drawer's `key`.
 - `pictures` is plain data, each picture once, so it can be posted to a Worker and drawn there. Each picture, and what
   `url` gets, is frozen all the way down: it's what's drawn. `drawPicture()` refuses a copy whose document no longer
   matches its hash (`render/assets`), and draws it at its document's size. It says what drawing found at the
   picture's place in the design, and the drawer's notes (`image/engine-version`) with it.
 - With `url` and `draw`, `render()` draws the files as with `baseUrl`, to host where `url` says. With `baseUrl` and
   `draw`, the HTML and files are the same as before.
+- `EmailAssetsOption` (`{ baseUrl, draw }`) and `RenderedFile` are the types they were. The `url` form is
+  `EmailAssetsUrlOption`, and either is `EmailAssets`. `render()`'s `files` are `PictureFile`s: a `RenderedFile` with
+  its `hash`.
+- **⚠️ Breaking, in types only:** `RenderOptions["assets"]` is `EmailAssets` now, so its `baseUrl` and `draw` can be
+  undefined: type what you pass on as `EmailAssetsOption` where it's always `{ baseUrl, draw }`. A `RenderResult` you
+  write by hand with `files` (in a test, say) gives each file a `hash` too.
 - `toDesign(element, { assets: { url } })` links each picture where `url` says.
 - Without `assets`, `email/canvas-assets` names every picture, each at its place, and says how to pass `url`.
 
@@ -156,18 +173,23 @@ const { html } = await preview(); // each picture drawn
 peer) in place of its Node addon. It draws the same pixels as Node. Node's bundles hold none of it.
 
 ```tsx
-import { loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
 
 await loadResvg(fetch(resvgWasmUrl)); // @resvg/resvg-wasm/index_bg.wasm, served by your app
+await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
 const { image } = await renderImage(<Banner />, { fonts });
 ```
 
 - Call `loadResvg()` once before drawing; drawing before it is an `image/engine` error.
-- Satori's text shaper fetches `hb.wasm` (from `harfbuzzjs`) from beside the page, or the worker's script: serve it
-  there. A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild:
-  `external: ["fs"]`; webpack: `resolve.fallback: { fs: false }`). Vite does it for you.
-- It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` warns
-  `image/engine-version` there: name the files a server hosts on Node.
+- Call `loadHarfBuzz()` with the file Satori shapes text with (`hb.wasm`, of the `harfbuzzjs` version Satori
+  installs): its URL, a `fetch()` of it or its bytes. Without it, the first drawing fetches `hb.wasm` from beside the
+  page, or the worker's script, which finds nothing on a single-page app's nested route or in a Worker made from a
+  `blob:` URL. A file that doesn't load is an `image/engine` error with its address, and the next call or drawing tries
+  again, with no reload. An app that imports `satori` itself imports this entry first.
+- A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild: `external: ["fs"]`;
+  webpack: `resolve.fallback: { fs: false }`). Vite does it for you.
+- It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` says so there with an
+  `image/engine-version` note: draw the files you host on a server.
 - What resvg holds for each drawing (each renderer, box and image) is let go of once it's read, so a page that draws
   again as a design is edited doesn't grow.
 
