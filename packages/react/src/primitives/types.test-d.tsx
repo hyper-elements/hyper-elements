@@ -5,7 +5,7 @@
 import { Button, Column, Email, Heading, Image, Link, Menu, Rect, Text, Row, Section, Span, Svg } from "./index";
 import type { ParagraphProps, TextProps } from "./index";
 import { BLOCK_MAP_VERSION, PLUGIN_API, prepare, render, validate } from "./index";
-import type { BlockMap, BlockMapEntry, Diagnostic, ElementsPlugin, EmailAssets, EmailAssetsOption, EmailAssetsUrlOption, PictureDrawer, PictureFile, PluginDiagnostic, PluginInput, PluginOutput, RenderedFile, RenderResult, ValidateOptions } from "./index";
+import type { BlockMap, BlockMapEntry, Diagnostic, ElementsPlugin, EmailAssets, EmailAssetsOption, EmailAssetsUrlOption, PictureDrawer, PluginDiagnostic, PluginInput, PluginOutput, RenderedFile, RenderResult, ValidateOptions } from "./index";
 import { toDesign, type ToDesignOptions } from "../builder";
 
 // A block of text's props, by its name, and by 0.2's that a migrated module may still import.
@@ -235,10 +235,9 @@ export interface HostedAssets extends EmailAssetsOption {
 }
 export const drawerOf = (assets: EmailAssetsOption): PictureDrawer => assets.draw;
 export const fileByHand: RenderedFile = { name: "a-2x.png", contentType: "image/png", bytes: new Uint8Array(), width: 300, height: 100 };
-// What render() returns has one, and is a RenderedFile where one is taken.
+// What render() returns has one, and a result made by hand, of files without one, is a result.
 export const hashOf = (result: RenderResult): string | undefined => result.files?.[0]?.hash;
-export const filesOf = (result: RenderResult): RenderedFile[] => result.files ?? [];
-export const named = (file: PictureFile): [string, string] => [file.name, file.hash];
+export const withFiles = (result: RenderResult, files: RenderedFile[]): RenderResult => ({ ...result, files: [...(result.files ?? []), ...files, fileByHand] });
 declare const draw: PictureDrawer;
 export const assetsForms: EmailAssets[] = [{ baseUrl: "https://cdn.example.com/email/", draw }, { url: (picture) => `blob:${picture.hash}` }, { url: () => "a.png", draw }];
 export const linkedBy = (assets: EmailAssetsUrlOption) => render(<Email />, { assets });

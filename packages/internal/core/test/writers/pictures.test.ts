@@ -6,6 +6,7 @@
 import { JSDOM } from "jsdom";
 import { ElementsError } from "../../src/diagnostics";
 import { drawPicture, finishRender, pictureHash, prepareTemplate, renderTemplate, validateTemplate, type EmailPicture, type PictureDrawer, type PictureSource } from "../../src/writers";
+import { drawingOf } from "../../src/writers/email/pictures";
 import { stylesOfText, type ResolvedNode } from "../../src/resolve";
 import { defineCustomComponent } from "../../src";
 
@@ -621,6 +622,21 @@ describe("a picture linked where a host says (assets.url)", () => {
       }
     });
 
+    it("gives any drawer one drawing for one hash, whatever it reads: the picture, a copy of it, or the same under another setting", async () => {
+      const given: string[] = [];
+      for (const color of ["#ff0000", "#0000ff"]) {
+        const template = email([box()], { props: { width: 600, lang: color === "#ff0000" ? "fr" : "de" }, style: { color } });
+        const { url } = linker();
+        const draw = drawer();
+        await finishRender(renderTemplate(template, { assets: { url, draw } }), { assets: { url, draw } });
+        const [own] = (await finishRender(renderTemplate(template, { assets: { url } }), { assets: { url } })).pictures!;
+        await drawPicture(own!, draw);
+        await drawPicture(structuredClone(own!), draw);
+        for (const picture of draw.asked as Array<PictureSource & { root: ResolvedNode }>) given.push(JSON.stringify([picture.document, picture.root.text]));
+      }
+      expect([given.length, new Set(given).size]).toEqual([6, 1]);
+    });
+
     it("draws one file for one hash where url links them, and one for each name where baseUrl does", async () => {
       // One pattern under two text colors: one drawing. Its files' names are what they were before there was a hash.
       const template = email([
@@ -804,8 +820,9 @@ describe("drawPicture()", () => {
     // The file baseUrl and the same drawer would have linked and returned.
     const sent = await finishRender(renderTemplate(two, { assets: assets(drawer()) }), { assets: assets(drawer()) });
     expect(drawn.name).toBe(sent.files![0]!.name);
-    // What it drew is the picture's document, laid out.
-    expect(draw.asked[0]!.document).toBe(first!.document);
+    // What it drew is the picture's document, as its hash covers it, laid out.
+    expect(draw.asked[0]!.document).toEqual(drawingOf(first!.document));
+    expect(pictureHash(draw.asked[0]!.document)).toBe(first!.hash);
     expect((draw.asked[0] as PictureSource & { root: ResolvedNode }).root.type).toBe("Canvas");
   });
 

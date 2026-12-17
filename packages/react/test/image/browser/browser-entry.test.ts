@@ -292,11 +292,24 @@ describe("@hyper-elements/react/image/browser in Chromium", () => {
       await page.close();
     });
 
+    it("once for the page, whichever copy of this entry loaded it", async () => {
+      const { page, asked, drawWith } = await app();
+      expect((await drawWith([["address", "/assets/hb.wasm"]])).error).toBeUndefined();
+      // Another copy, its own satori in it: given the file the first has, with no call of its own.
+      await page.addScriptTag({ url: `${ORIGIN}/bundle.js?another`, type: "module" });
+      expect(await page.evaluate(() => globalThis.fetch === (globalThis as unknown as { before: unknown }).before)).toBe(true);
+      const drawn = await drawWith();
+      expect(drawn.error).toBeUndefined();
+      await same(page, drawn.png);
+      expect(asked).toEqual(["/assets/hb.wasm"]);
+      await page.close();
+    });
+
     it("says so where the app imported satori first, which loaded the file itself, or didn't", async () => {
       const first = await bundle("satori-first.mjs");
       const broken = await app(first);
       const { error } = await broken.drawWith([["address", "/assets/hb.wasm"]]);
-      expect([error!.codes, error!.message, error!.fix]).toEqual([["image/engine"], expect.stringContaining("couldn't be loaded from beside the page as satori was imported"), expect.stringContaining("before satori")]);
+      expect([error!.codes, error!.message, error!.fix]).toEqual([["image/engine"], expect.stringContaining("couldn't be loaded from beside the page, where HarfBuzz looks if satori runs before"), expect.stringContaining("before satori")]);
       await broken.page.close();
       const served = await app(first, () => ({ status: 200, contentType: "application/wasm", body: HB }));
       const drawn = await served.drawWith();

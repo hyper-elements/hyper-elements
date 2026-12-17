@@ -54,6 +54,10 @@ export interface PictureDrawer {
   readonly contentType: "image/png";
   /** What it says of itself, once in each render that draws a picture (an engine whose version it can't read). */
   readonly notes?: readonly Diagnostic[];
+  /**
+   * Draws a picture as a PNG. Linked by its hash (`assets.url`, drawPicture()), it's given without what its hash leaves
+   * out: where it has no text, the text styles, language and fonts of where it is.
+   */
   draw(picture: PictureToDraw): Promise<{ bytes: Uint8Array; diagnostics: Diagnostic[] }>;
 }
 
@@ -117,6 +121,8 @@ export interface RenderedFile {
    * draws it, then the scale. It isn't made from the picture's `hash`.
    */
   name: string;
+  /** Its picture's hash, as `assets.url` got it: in every file render() returns. */
+  hash?: string;
   contentType: string;
   bytes: Uint8Array;
   /** The size it's shown at, in px (its pixels are twice that, at the default scale). */
@@ -124,14 +130,9 @@ export interface RenderedFile {
   height: number;
 }
 
-/** A picture's file, with the picture it's of: what render() returns in `files`. */
-export interface PictureFile extends RenderedFile {
-  /** Its picture's hash, as `assets.url` got it. */
-  hash: string;
-}
-
 /** A picture drawPicture() drew: its file, and what drawing it found (a font with no file, text past its edge). */
-export interface DrawnPicture extends PictureFile {
+export interface DrawnPicture extends RenderedFile {
+  hash: string;
   diagnostics: Diagnostic[];
 }
 

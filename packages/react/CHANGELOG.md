@@ -157,12 +157,10 @@ for (const [name, url] of drawn) {
   picture's place in the design, and the drawer's notes (`image/engine-version`) with it.
 - With `url` and `draw`, `render()` draws the files as with `baseUrl`, to host where `url` says. With `baseUrl` and
   `draw`, the HTML and files are the same as before.
-- `EmailAssetsOption` (`{ baseUrl, draw }`) and `RenderedFile` are the types they were. The `url` form is
-  `EmailAssetsUrlOption`, and either is `EmailAssets`. `render()`'s `files` are `PictureFile`s: a `RenderedFile` with
-  its `hash`.
+- `EmailAssetsOption` is the type it was (`{ baseUrl, draw }`). The `url` form is `EmailAssetsUrlOption`, and either is
+  `EmailAssets`.
 - **⚠️ Breaking, in types only:** `RenderOptions["assets"]` is `EmailAssets` now, so its `baseUrl` and `draw` can be
-  undefined: type what you pass on as `EmailAssetsOption` where it's always `{ baseUrl, draw }`. A `RenderResult` you
-  write by hand with `files` (in a test, say) gives each file a `hash` too.
+  undefined. Type what you read them from as `EmailAssetsOption` where it's always `{ baseUrl, draw }`.
 - `toDesign(element, { assets: { url } })` links each picture where `url` says.
 - Without `assets`, `email/canvas-assets` names every picture, each at its place, and says how to pass `url`.
 
@@ -185,7 +183,8 @@ const { image } = await renderImage(<Banner />, { fonts });
   installs): its URL, a `fetch()` of it or its bytes. Without it, the first drawing fetches `hb.wasm` from beside the
   page, or the worker's script, which finds nothing on a single-page app's nested route or in a Worker made from a
   `blob:` URL. A file that doesn't load is an `image/engine` error with its address, and the next call or drawing tries
-  again, with no reload. An app that imports `satori` itself imports this entry first.
+  again, with no reload. This entry has to run before `satori`: import it first where your app imports `satori` itself,
+  and keep the two in one chunk where you split them.
 - A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild: `external: ["fs"]`;
   webpack: `resolve.fallback: { fs: false }`). Vite does it for you.
 - It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` says so there with an

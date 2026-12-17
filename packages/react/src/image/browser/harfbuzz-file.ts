@@ -7,14 +7,15 @@
  * imports are evaluated in order, before any of its own code. fetch() is wrapped while they are, and the one request
  * for hb.wasm gets a promise of the file, kept once it's loaded and checked (harfbuzz.ts); every other request goes
  * where it went. The wrapper is gone once HarfBuzz has asked, and at the latest as the entry's own code starts, so no
- * code of the app's runs under it. Where the app imported Satori before this entry, HarfBuzz has asked already: it
- * loads its own file, as without this.
+ * code of the app's runs under it. Where Satori ran before this entry (the app imported it first, or a bundler put it
+ * in a chunk of its own), HarfBuzz has asked already: it loads its own file, as without this.
  */
 export interface HarfBuzzFile {
   /** The address HarfBuzz asked for, as it wrote it: none where it hasn't asked here. */
   asked?: string;
   /** The file, once it's given. HarfBuzz waits for it, so nothing is kept of a load that fails. */
   bytes: Promise<ArrayBuffer>;
+  given?: boolean;
   give(bytes: ArrayBuffer): void;
 }
 

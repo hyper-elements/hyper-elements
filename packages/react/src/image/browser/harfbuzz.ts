@@ -63,7 +63,6 @@ async function read(source: Source | Promise<Source>): Promise<ArrayBuffer> {
   return bytes;
 }
 
-let loaded = false;
 /** The app's loadHarfBuzz(), the last one's error where it failed, and a drawing's own load where the app made none. */
 let loading: Promise<void> | undefined;
 let failed: unknown;
@@ -71,7 +70,7 @@ let trying: Promise<void> | undefined;
 
 const load = async (source: Source | Promise<Source>) => {
   file.give(await read(source));
-  loaded = true;
+  file.given = true;
 };
 
 /**
@@ -81,10 +80,11 @@ const load = async (source: Source | Promise<Source>) => {
  *
  *   await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, of the version satori installs
  *
- * An app that imports satori itself imports this entry first, and calls this before satori draws.
+ * This entry has to run before satori: an app that imports satori itself imports this first, and one that splits them
+ * keeps the two in one chunk.
  */
 export function loadHarfBuzz(wasm: Source | Promise<Source>): Promise<void> {
-  if (loaded) return Promise.resolve();
+  if (file.given) return Promise.resolve();
   return (loading ??= load(wasm).then(
     () => {
       failed = undefined;
@@ -100,8 +100,8 @@ export function loadHarfBuzz(wasm: Source | Promise<Source>): Promise<void> {
 
 /** Before Satori draws: HarfBuzz's file, loaded. Each drawing tries again where the last one couldn't load it. */
 export async function harfBuzzLoaded(): Promise<void> {
-  // HarfBuzz never asked here: the app imported satori first, so it loaded the file itself, or not.
-  if (loaded || file.asked === undefined) return;
+  // HarfBuzz never asked here: satori ran before this entry, so it loaded the file itself, or not.
+  if (file.given || file.asked === undefined) return;
   if (loading) return loading;
   if (failed !== undefined) throw failed;
   await (trying ??= load(file.asked).finally(() => (trying = undefined)));
@@ -111,6 +111,6 @@ export async function harfBuzzLoaded(): Promise<void> {
 export function ofHarfBuzz(error: unknown): unknown {
   if (!/^Aborted\(/.test(reason(error))) return error;
   return file.asked === undefined
-    ? problem(`couldn't be loaded from beside the page as satori was imported: ${reason(error)}`, "import @hyper-elements/react/image/browser before satori, and call loadHarfBuzz() before drawing; or serve hb.wasm beside the page. Then reload the page", error)
+    ? problem(`couldn't be loaded from beside the page, where HarfBuzz looks if satori runs before @hyper-elements/react/image/browser (loadHarfBuzz() can't give it its file then): ${reason(error)}`, "import @hyper-elements/react/image/browser before satori, and keep the two in one chunk where your bundler splits them; or serve hb.wasm beside the page", error)
     : problem(`isn't one this version of satori can use: ${reason(error)}`, "give loadHarfBuzz() the hb.wasm of the harfbuzzjs version satori installs, then reload the page", error);
 }
