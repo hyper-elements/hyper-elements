@@ -12,6 +12,7 @@
  */
 import { assetParts, drawnText, fontStack, LAYOUT_VERSION, RIGHT_TO_LEFT, satoriResvg, sha256Hex, utf8Encode, writeCanvas, type Asset, type Font } from "@hyper-elements/core/image";
 import { installedVersion } from "./engines";
+import { RESVG, versionsUnread } from "./versions";
 import { measure, type ImageLayout } from "./layout";
 
 export type { FitResult, GlyphResult, ImageLayout, LaidOutNode } from "./layout";
@@ -116,7 +117,7 @@ export interface EmailImagesOptions {
   fonts?: ImageFont[];
   /** Image files (PNG, JPEG, GIF, SVG), by the URL an Image in a Canvas gives: nothing is fetched. */
   images?: Record<string, Uint8Array | ArrayBuffer>;
-  /** Pixels per px: 2, the default, is sharp on a phone's screen. In each file's name (`<hash>-2x.png`). */
+  /** Pixels per px: 2, the default, is sharp on a phone's screen. At the end of each file's name (`6d1228f7…-2x.png`). */
   scale?: number;
 }
 
@@ -146,27 +147,17 @@ export function emailImages(options: EmailImagesOptions = {}): PictureDrawer {
   }));
   const images = Object.fromEntries(Object.entries(options.images ?? {}).map(([url, bytes]) => [url, copy(bytes)]));
   const digest = (bytes: Uint8Array | ArrayBuffer) => sha256Hex(new Uint8Array(buffer(bytes)));
-  const versions = { "@hyper-elements/react": installedVersion("@hyper-elements/react"), satori: installedVersion("satori"), "@resvg/resvg-js": installedVersion("@resvg/resvg-js") };
+  const versions = { "@hyper-elements/react": installedVersion("@hyper-elements/react"), satori: installedVersion("satori"), [RESVG]: installedVersion(RESVG) };
   const unread = Object.keys(versions).filter((name) => versions[name as keyof typeof versions] === "unknown");
   // Where a version can't be read (an app bundled into one file), names don't follow it: said in each render.
-  const notes: Diagnostic[] = unread.length
-    ? [
-        {
-          code: "image/engine-version",
-          severity: "warning",
-          message: `${unread.join(" and ")}'s installed version can't be read here (in an app bundled into one file, for example): the pictures' file names don't change with it, so a file cached for good may be another version's drawing`,
-          fix: `keep ${unread.join(" and ")} in node_modules beside the app, unbundled`,
-          path: "root",
-        },
-      ]
-    : [];
+  const notes: Diagnostic[] = unread.length ? [versionsUnread(unread)] : [];
   const key = sha256Hex(
     utf8Encode(
       JSON.stringify({
         drawer: 1,
         elements: versions["@hyper-elements/react"],
         satori: versions.satori,
-        resvg: versions["@resvg/resvg-js"],
+        resvg: versions[RESVG],
         scale,
         fonts: fonts.map((font) => [font.family, font.weight ?? 400, font.style ?? "normal", digest(font.src)]),
         images: Object.keys(images)

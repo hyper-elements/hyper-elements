@@ -3,7 +3,7 @@
 // render() with assets.url and no drawer, then drawPicture() with emailImages() for each picture render() returned,
 // each shown from a blob: URL.
 import { drawPicture, render } from "@hyper-elements/react";
-import { emailImages, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+import { emailImages, loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
 import { FAMILY, card, email } from "./preview-designs";
 
 const base64 = (bytes) => {
@@ -21,6 +21,20 @@ const shown = (picture) =>
     image.src = URL.createObjectURL(new Blob([picture.bytes], { type: picture.contentType }));
   });
 
+/** HarfBuzz's file given to loadHarfBuzz() (an address, its bytes or fetch()), then a Canvas drawn: what each gave. */
+export const drawWith = async ({ font, hb }) => {
+  const said = (error) => ({ name: error?.constructor?.name, codes: error?.diagnostics?.map((d) => d.code), message: String(error?.message), fix: error?.diagnostics?.[0]?.fix });
+  await loadResvg(fetch(new URL("/resvg.wasm", globalThis.origin)));
+  const loads = [];
+  for (const [how, address] of hb ?? []) {
+    const given = how === "address" ? address : how === "fetch" ? fetch(address) : how === "bytes" ? fetch(address).then((r) => r.arrayBuffer()) : address;
+    loads.push(await loadHarfBuzz(given).then(() => "loaded", said));
+  }
+  const image = await renderImage(card("Launch week", [{ family: FAMILY, src: `data:font/ttf;base64,${font}` }])).catch((error) => ({ error: said(error) }));
+  return { loads, ...(image.error ? { error: image.error } : { png: base64(image.image) }) };
+};
+globalThis.drawWith = drawWith;
+
 globalThis.drawInBrowser = async ({ font, resvg }) => {
   await loadResvg(fetch(resvg));
   const bytes = Uint8Array.from(atob(font), (c) => c.charCodeAt(0));
@@ -31,6 +45,7 @@ globalThis.drawInBrowser = async ({ font, resvg }) => {
   for (const picture of pictures) drawn.push(await drawPicture(picture, draw));
   return {
     processType: typeof globalThis.process,
+    notes: drawn[0].diagnostics,
     image: { png: base64(image.image), width: image.width, height: image.height, diagnostics: image.diagnostics.map((d) => d.code) },
     html,
     files: files === undefined ? "none" : files.length,

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Options } from 'tsup';
 
 const shared: Options = {
@@ -52,14 +53,31 @@ export default defineConfig([
     },
   },
   // The image entry for a browser (src/image/browser): the same code, drawn by resvg's WebAssembly build. Every import
-  // of @resvg/resvg-js (the core's adapter's) takes src/image/browser/resvg.ts, and Node's Buffer is its base64 stand-in
-  // (src/image/browser/buffer.ts), so the builds above don't change. A module only: bundlers take it.
+  // of @resvg/resvg-js (the core's adapter's) takes src/image/browser/resvg.ts, satori's takes satori.ts there (Satori,
+  // given HarfBuzz's file first), and Node's Buffer is its base64 stand-in (src/image/browser/buffer.ts), so the builds
+  // above don't change. A module only: bundlers take it.
+  //
+  // harfbuzz-file.ts is a file of its own, imported before satori: it has to be evaluated first, and what's bundled in
+  // the entry is evaluated after all it imports.
+  { ...shared, entry: { 'image.browser.harfbuzz-file': 'src/image/browser/harfbuzz-file.ts' }, format: ['esm'], dts: false },
   {
-    ...output('image', ['satori', '@resvg/resvg-wasm']),
+    ...output('image', ['@resvg/resvg-wasm']),
     entry: { 'image.browser': 'src/image/browser/index.ts' },
     format: ['esm'],
-    // (A peer, so external unless named here: the alias below gives it its stand-in.)
-    noExternal: [...(shared.noExternal as string[]), '@resvg/resvg-js'],
+    // (Peers, so external unless named here: the alias and the plugin below give them their stand-ins.)
+    noExternal: [...(shared.noExternal as string[]), '@resvg/resvg-js', 'satori'],
+    esbuildPlugins: [
+      {
+        name: 'browser-stand-ins',
+        setup(build) {
+          const browser = (file: string) => fileURLToPath(new URL(`./src/image/browser/${file}`, import.meta.url));
+          // The core's import of satori is the stand-in; the stand-in's own is Satori, the app's.
+          build.onResolve({ filter: /^satori$/ }, ({ importer }) => (importer === browser('satori.ts') ? { path: 'satori', external: true } : { path: browser('satori.ts') }));
+          build.onResolve({ filter: /^\.\/harfbuzz-file$/ }, () => ({ path: './image.browser.harfbuzz-file.js', external: true }));
+          build.onResolve({ filter: /^\.\/versions$/ }, () => ({ path: browser('versions.ts') }));
+        },
+      },
+    ],
     esbuildOptions(options, context) {
       shared.esbuildOptions?.(options, context);
       options.alias = { ...options.alias, '@resvg/resvg-js': './src/image/browser/resvg.ts' };

@@ -17,7 +17,12 @@ let loaded = false;
  * Loads resvg's WebAssembly module, from its file (`@resvg/resvg-wasm/index_bg.wasm`, which your app serves): a URL, a
  * `fetch()` of it, its bytes or a compiled `WebAssembly.Module`. Once is enough: a later call waits for the first.
  *
- *   await loadResvg(fetch(new URL("@resvg/resvg-wasm/index_bg.wasm", import.meta.url)));
+ *   await loadResvg(fetch(resvgWasmUrl));
+ *
+ * `resvgWasmUrl` is where your app serves the file. A bundler gives it: in Vite,
+ * `import resvgWasmUrl from "@resvg/resvg-wasm/index_bg.wasm?url"`; in webpack 5,
+ * `new URL("@resvg/resvg-wasm/index_bg.wasm", import.meta.url)`; with esbuild, its `file` loader. With none, copy the
+ * file to your app's public folder and give its path.
  */
 export function loadResvg(wasm: Parameters<typeof initWasm>[0]): Promise<void> {
   loading ??= initWasm(wasm).then(
