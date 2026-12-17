@@ -44,6 +44,18 @@ describe("widths", () => {
     expect(widths.reduce((a, b) => a! + b!, 0)! + 40).toBe(581);
   });
 
+  it("warns where padding leaves no room for what a box holds", () => {
+    const codes = (padding: number) =>
+      resolve({
+        type: "Page",
+        props: { width: 600 },
+        children: [{ type: "Column", style: { padding }, children: [{ type: "Image", props: { src: { src: "https://example.com/a.png", width: 100, height: 100 } } }] }],
+      }).diagnostics.map((d) => d.code);
+    expect(codes(400)).toEqual(["layout/overflow"]);
+    expect(codes(300)).toEqual(["layout/overflow"]);
+    expect(codes(20)).toEqual([]);
+  });
+
   it("takes percentages of the width the parent has", () => {
     const { root } = resolve({ type: "Email", children: [{ type: "Row", children: [{ type: "Column", style: { width: "25%" } }, { type: "Column" }] }] });
     expect(child(root, 0).children.map((c) => (c as ResolvedNode).width)).toEqual([150, 450]);

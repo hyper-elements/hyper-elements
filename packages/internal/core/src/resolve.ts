@@ -305,6 +305,10 @@ function resolveChildren(node: Node, path: string, parent: ResolvedNode, availab
   }
 
   for (const { source, resolved, at } of nodes) {
+    // Padding and border that take all of a box's width leave what it holds 0px wide: say so.
+    if (resolved.contentWidth === 0 && horizontalFrame(resolved.style) > 0 && source.children?.length) {
+      context.d.warning("layout/overflow", `This ${source.type}'s padding and border take ${Math.round(horizontalFrame(resolved.style))}px of its ${resolved.width}px width: no room is left for its content`, at, source.id);
+    }
     if (source.type === "Table") {
       resolved.children = resolveTable(source, at, resolved, context);
       continue;

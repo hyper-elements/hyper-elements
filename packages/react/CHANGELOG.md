@@ -4,6 +4,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### Padding that leaves no room is reported
+
+- Where a box's padding and border take all of its width, `render()` and `validate()` give a `layout/overflow`
+  warning. Before, what it held was written 0px wide (an image disappeared) with no diagnostic.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
