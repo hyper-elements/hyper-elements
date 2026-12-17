@@ -14,6 +14,7 @@ npm install @hyper-elements/react react react-dom
 | Deliver Hyper Elements HTML with an email provider | [Resend, AWS SES, Postmark, SendGrid, and Nodemailer](./email-providers.md) | Five runnable server-side integrations |
 | Share one React design across email, web, and PDF | [One React invoice, three outputs](./one-template-email-web-pdf.md) | Email HTML, responsive page, print HTML, and real PDF |
 | Generate an invoice PDF | [React to PDF](./react-to-pdf.md) | A PDF file printed by headless Chromium, or written by `@hyper-elements/react/pdf` without a browser |
+| Write a document as a PDF on the server | [`@hyper-elements/react/pdf`](./render-pdf.md) | A `Document` as a PDF file using `@react-pdf/renderer`, without a browser |
 | Write a social card or banner as an image | [`@hyper-elements/react/image`](./render-image.md) | A `Canvas` as a PNG or SVG file |
 | Let people and agents fill a team's design without breaking it | [Templates](./templates.md) | `@hyper-elements/react/template`: fixed parts, typed fields, and a check of each design before it renders |
 | Make AI-generated React content visually editable | [React to Unlayer design JSON](./visual-editing.md) | `toDesign()` → `loadDesign()` → edited JSON and HTML, and `fromDesign()` back to a design |
