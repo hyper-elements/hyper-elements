@@ -25,6 +25,7 @@ import { htmlText } from "../../markup";
 import { isNode, type ElementsDocument, type Json, type Node } from "../../model";
 import type { Registry } from "../../registry";
 import { directed, passedText, stylesOfText, toPx, type ResolvedNode, type ResolvedText } from "../../resolve";
+import { holdsToken } from "../../theme";
 import { utf8Encode } from "../shared/bytes";
 import { sha256Hex } from "../shared/sha256";
 
@@ -44,7 +45,7 @@ export interface PictureToDraw extends PictureSource {
 /**
  * Draws an Email's pictures: `emailImages()` from `@hyper-elements/react/image`. `key` is what it draws with (its scale,
  * fonts and images, the engines' versions) and goes into each file's name, so drawing with another is another file;
- * `suffix` and `extension` end the name (`<hash>-2x.png`).
+ * `suffix` and `extension` end the name (`6d1228f7…-2x.png`).
  */
 export interface PictureDrawer {
   readonly key: string;
@@ -63,8 +64,10 @@ export interface PictureDrawer {
 export interface EmailPicture {
   /**
    * The SHA-256 of what it draws (64 hex digits): the same picture has the same hash in every render, and another
-   * picture another. Nothing of what draws it is in it (no scale, fonts or engine versions, as `draw.key` has): a file
-   * named by it alone and cached for good stays the old drawing when those change.
+   * picture another. A picture with text follows the text styles, language and fonts of where it is; one with none
+   * doesn't, and a theme's token counts only where the picture uses it. Nothing of what draws it is in it (no scale,
+   * font files or engine versions, as `draw.key` has): a file named by it alone and cached for good stays the old
+   * drawing when those change.
    */
   hash: string;
   /** The size it's shown at, in px. */
@@ -83,32 +86,37 @@ export interface EmailPicture {
  */
 export type PictureUrl = (picture: EmailPicture) => string;
 
+/** `render()`'s `assets` for an email to send: the folder its files are hosted in, and what draws them. */
+export interface EmailAssetsOption {
+  /** The URL the files go under (`https://cdn.example.com/email/`): each picture links to it and its file's name. */
+  baseUrl: string;
+  /** Draws each Canvas (and Svg) as a PNG: `emailImages({ fonts })` from `@hyper-elements/react/image`. */
+  draw: PictureDrawer;
+  url?: undefined;
+}
+
+/** `render()`'s `assets` where you link each picture yourself (an editor's preview), with `draw` or without. */
+export interface EmailAssetsUrlOption {
+  /** Each picture's address, as the host has it (a `blob:` URL of one it drew, a placeholder of its size). */
+  url: PictureUrl;
+  /** Draws each picture: render() returns the files. Without it, render() returns every picture, for you to draw. */
+  draw?: PictureDrawer;
+  baseUrl?: undefined;
+}
+
 /**
  * `render()`'s `assets`: where the files an Email links to are, and what draws them. To send: `baseUrl` and `draw`, and
- * upload the files render() returns. To link each picture yourself (an editor's preview): `url`, with `draw` or without.
+ * upload the files render() returns. To link each picture yourself: `url`.
  */
-export type EmailAssetsOption =
-  | {
-      /** The URL the files go under (`https://cdn.example.com/email/`): each picture links to it and its file's name. */
-      baseUrl: string;
-      /** Draws each Canvas (and Svg) as a PNG: `emailImages({ fonts })` from `@hyper-elements/react/image`. */
-      draw: PictureDrawer;
-      url?: never;
-    }
-  | {
-      /** Each picture's address, as the host has it (a `blob:` URL of one it drew, a placeholder of its size). */
-      url: PictureUrl;
-      /** Draws each picture: render() returns the files. Without it, render() returns the pictures to draw. */
-      draw?: PictureDrawer;
-      baseUrl?: never;
-    };
+export type EmailAssets = EmailAssetsOption | EmailAssetsUrlOption;
 
 /** A file `render()` wrote for the email to link to: upload it to `assets.baseUrl` (or where `assets.url` gave) before sending. */
 export interface RenderedFile {
-  /** Its name under `assets.baseUrl`: its picture's, with what draws it (`<hash>-2x.png`). */
+  /**
+   * Its name under `assets.baseUrl` (`6d1228f7…-2x.png`): the first 32 digits of the SHA-256 of its picture and what
+   * draws it, then the scale. It isn't made from the picture's `hash`.
+   */
   name: string;
-  /** Its picture's hash, as `assets.url` got it. */
-  hash: string;
   contentType: string;
   bytes: Uint8Array;
   /** The size it's shown at, in px (its pixels are twice that, at the default scale). */
@@ -116,8 +124,14 @@ export interface RenderedFile {
   height: number;
 }
 
+/** A picture's file, with the picture it's of: what render() returns in `files`. */
+export interface PictureFile extends RenderedFile {
+  /** Its picture's hash, as `assets.url` got it. */
+  hash: string;
+}
+
 /** A picture drawPicture() drew: its file, and what drawing it found (a font with no file, text past its edge). */
-export interface DrawnPicture extends RenderedFile {
+export interface DrawnPicture extends PictureFile {
   diagnostics: Diagnostic[];
 }
 
@@ -215,16 +229,46 @@ export function pictureName(document: ElementsDocument, draw: Pick<PictureDrawer
   return `${hash}-${draw?.suffix ?? "2x"}.${draw?.extension ?? "png"}`;
 }
 
-/** A picture's hash: the SHA-256 of what's drawn alone (`assets.url`'s, and the pictures render() returns to draw). */
+/**
+ * The elements known to draw no text, and to size nothing by its styles: a picture of these alone is the same whatever
+ * its text styles. One that isn't here counts as text, a new one until it's added. (An Svg draws shapes only.)
+ */
+const TEXTLESS = new Set(["Canvas", "Section", "Row", "Column", "Grid", "Layer", "Image", "Divider", "Svg"]);
+
+const drawsText = (node: Node): boolean => !TEXTLESS.has(node.type) || (node.type !== "Svg" && (node.children ?? []).some((child) => !isNode(child) || drawsText(child)));
+
+/** The text styles that change letters and nothing else. Not textAlign: it places blocks too. */
+const LETTERS = new Set(["color", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform"]);
+const OF_TEXT = new Set(["lang", "fonts"]);
+
+const without = (from: Record<string, Json> | undefined, keys: ReadonlySet<string>): Record<string, Json> => Object.fromEntries(Object.entries(from ?? {}).filter(([key]) => !keys.has(key)));
+
+/**
+ * A picture's document as its hash covers it: without what the Email gives it that changes nothing in its drawing, so a
+ * setting it doesn't use isn't another picture. Its theme, merged into its nodes already, is empty unless a token is
+ * left in one (empty, not left out: a document with none is read as if it were written so). One with no text is
+ * without its letters' styles, language and fonts. Anything else in it stays, so a copy changed there has another hash.
+ */
+export function drawingOf(document: ElementsDocument): ElementsDocument {
+  const { root } = document;
+  const drawn = drawsText(root) ? root : { ...root, props: without(root.props, OF_TEXT), style: without(root.style as Record<string, Json> | undefined, LETTERS) };
+  return frozenCopy({ ...document, root: drawn, theme: holdsToken(root) ? document.theme : {} }) as ElementsDocument;
+}
+
+/**
+ * A picture's hash: the SHA-256 of what's drawn alone (`assets.url`'s, and the pictures render() returns to draw). Its
+ * file's name is of the whole document (pictureName()), as it was before there was a hash.
+ */
 export function pictureHash(document: ElementsDocument): string {
-  return sha256Hex(utf8Encode(canonical(document)));
+  return sha256Hex(utf8Encode(canonical(drawingOf(document))));
 }
 
 /**
  * A picture's document as it's hashed and drawn: plain data copied, and frozen all the way down, so what `assets.url`
  * or the host does with it can't change what's drawn under its hash. Read as its hash reads it (canonical()): what
  * isn't there in JSON (undefined) is left out, and a number JSON has no word for is null. Each value is read once, so
- * what's drawn is what's hashed. Throws on anything that isn't plain data, which a document never holds.
+ * what's drawn is what's hashed. A key is the copy's own whatever its name: assigned, "__proto__" would set what the
+ * copy inherits, which its hash doesn't see. Throws on anything that isn't plain data, which a document never holds.
  */
 export function frozenCopy<T>(value: T): T {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
@@ -232,9 +276,8 @@ export function frozenCopy<T>(value: T): T {
   if (Array.isArray(value)) return Object.freeze(Array.from(value, (item) => (item === undefined ? null : frozenCopy(item)))) as T;
   const proto = typeof value === "object" ? Object.getPrototypeOf(value) : undefined;
   if (proto !== Object.prototype && proto !== null) throw new TypeError(`A picture's document is plain data, not ${typeof value === "object" ? (proto?.constructor?.name ?? "an object") : typeof value}`);
-  const out: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) if (item !== undefined) out[key] = frozenCopy(item);
-  return Object.freeze(out) as T;
+  const entries = Object.entries(value as Record<string, unknown>).filter(([, item]) => item !== undefined);
+  return Object.freeze(Object.fromEntries(entries.map(([key, item]) => [key, frozenCopy(item)]))) as T;
 }
 
 /**
@@ -346,7 +389,7 @@ export type PlacedPicture = Pick<Picture, "name" | "hash" | "src">;
  * checks say of each is in `diagnostics`, at its places in the template. `placed` gives one the wider template's
  * picture at its place, as laid out, where it gives one.
  */
-export function cutOutPictures(document: ElementsDocument, registry: Registry, paths: TemplatePaths, assets?: EmailAssetsOption, theme?: ElementsDocument["theme"], placed?: (laidOut: string) => PlacedPicture | undefined): { pictures: Picture[]; diagnostics: Diagnostic[] } {
+export function cutOutPictures(document: ElementsDocument, registry: Registry, paths: TemplatePaths, assets?: EmailAssets, theme?: ElementsDocument["theme"], placed?: (laidOut: string) => PlacedPicture | undefined): { pictures: Picture[]; diagnostics: Diagnostic[] } {
   const pictures: Picture[] = [];
   const diagnostics: Diagnostic[] = [];
   const root = document.root;

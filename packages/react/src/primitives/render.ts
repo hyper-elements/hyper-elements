@@ -15,6 +15,7 @@ import {
   type RenderResult,
   type ResolvedNode,
 } from "@hyper-elements/core";
+import { hostMatches, readAddress, SERVICE_TAG } from "../utils/address";
 import { collectTemplate, snapshotData, withFound, type CollectedTemplate } from "./collect";
 
 /** Given to prepare() by the entry that decides a template's measured rules: they're handed over, not refused. */
@@ -129,17 +130,13 @@ function picturesOffHost(pictures: ReadonlyArray<{ path: string; nodeId?: string
   if (!pictures?.length || !domains?.length) return [];
   const id = from?.id ?? "its template";
   const list = domains.join(", ");
-  const matches = (host: string) => (domain: string) => {
-    const rule = domain.toLowerCase();
-    return rule.startsWith("*.") ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule;
-  };
   return pictures.flatMap((picture) => {
     const where = pictureHost(picture.src);
     if (where === "none") return [];
     let message: string;
     if (where === "unknown") message = `This picture's file loads from ${JSON.stringify(picture.src)} (${given}), whose host can't be read (a sending service's tag fills it in), so it can't be held to ${id}'s image domains (${list})`;
     else if (where.credentials) message = `This picture's file is at ${JSON.stringify(picture.src)} (${given}), which carries credentials (user@host): ${id}'s images load from ${list}`;
-    else if (domains.some(matches(where.host))) return [];
+    else if (domains.some((domain) => hostMatches(where.host, domain))) return [];
     else message = `This picture's file is hosted at ${where.host} (${given}), which isn't one of ${id}'s image domains (${list})`;
     return [
       {
@@ -157,10 +154,20 @@ function picturesOffHost(pictures: ReadonlyArray<{ path: string; nodeId?: string
 /**
  * The host a picture's file loads from, as a browser reads its address on any page: a host (with or without its
  * scheme), or none (a `blob:` URL or a `data:` image, or a path, on the page's own host, as an editor's preview links
- * it). A sending service's tag (`{{cdn}}/a.png`) can make it any host, so it's unknown, as an address a URL can't read.
+ * it). A sending service's tag after the host leaves it what's written (`https://cdn.example.com/{{id}}.png`), as in an
+ * Image's src; one that can make it any host (`{{cdn}}/a.png`) is unknown, as an address a URL can't read.
  */
 function pictureHost(src: string): { host: string; credentials: boolean } | "none" | "unknown" {
-  if (/\{\{|\{%|<%|\uFDD0/.test(src)) return "unknown";
+  if (src.includes("\uFDD0")) return "unknown";
+  if (SERVICE_TAG.test(src)) {
+    // eslint-disable-next-line no-control-regex
+    const text = src.replace(/[\t\n\r]/g, "").replace(/^[\u0000- ]+|[\u0000- ]+$/g, "");
+    const address = readAddress(/^[/\\]{2}/.test(text) ? `https:${text}` : text);
+    if (address.kind === "host") return address;
+    if (address.kind === "scheme") return "none";
+    // A path, unless its first part is a tag: `/{{x}}` filled with "/other.example" is on that host.
+    return address.kind === "relative" && !/^[/\\](?:\{[{%]|<%)/.test(text) ? "none" : "unknown";
+  }
   const read = (base: string) => {
     try {
       return new URL(src, base);

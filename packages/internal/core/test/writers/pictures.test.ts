@@ -549,6 +549,94 @@ describe("a picture linked where a host says (assets.url)", () => {
     return finishRender(renderTemplate(email([card()]), { assets: assets() }), { assets: assets() }).then((result) => expect(result.files!.map((f) => f.hash)).toEqual(one));
   });
 
+  describe("a picture's hash follows what the Email gives it only where it's drawn", () => {
+    const box = (extra: Record<string, unknown> = {}) => ({
+      type: "Canvas",
+      props: { width: 300, height: 100, alt: "A pattern" },
+      style: { backgroundColor: "#ff0000" },
+      children: [
+        { type: "Row", children: [{ type: "Column", children: [{ type: "Divider" }] }, { type: "Column", style: { backgroundColor: "#00ff00" }, children: [moon] }] },
+        { type: "Section", style: { padding: 4 }, children: [{ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style: { width: 20 } }] },
+      ],
+      ...extra,
+    });
+    const hashOf = (picture: unknown, extra: Record<string, unknown> = {}, theme?: Record<string, unknown>) => {
+      const { asked, url } = linker();
+      renderTemplate({ ...email([picture], { props: { width: 600, ...(extra.props as object) }, style: extra.style }), ...(theme ? { theme } : {}) }, { assets: { url } });
+      return asked[0]!.hash;
+    };
+    const inter = (weight: number) => ({ props: { fonts: [{ family: "Inter", src: `https://fonts.example.com/inter-${weight}.woff2`, weight }] } });
+    const unused = { colors: { brand: "#123456" } };
+
+    it("with no text: not its text styles, language, fonts or a theme it doesn't use, but where its blocks sit", () => {
+      const one = hashOf(box());
+      for (const [name, same] of Object.entries({
+        "an unused theme color": hashOf(box(), {}, unused),
+        "another language": hashOf(box(), { props: { lang: "fr" } }),
+        "another text color": hashOf(box(), { style: { color: "#654321" } }),
+        "another font, size and line": hashOf(box(), { style: { fontFamily: "Georgia, serif", fontSize: 22, fontWeight: 700, fontStyle: "italic", lineHeight: 2, letterSpacing: 1, textTransform: "uppercase" } }),
+        "another fonts list": hashOf(box(), inter(400)),
+      })) expect(same, name).toBe(one);
+      for (const [name, other] of Object.entries({
+        "its own background": hashOf(box({ style: { backgroundColor: "#ff0001" } })),
+        "its size": hashOf(box({ props: { width: 301, height: 100, alt: "A pattern" } })),
+        // It places a block narrower than its column too.
+        "the Email's textAlign": hashOf(box(), { style: { textAlign: "center" } }),
+        // It turns a Row around.
+        "the Email's direction": hashOf(box(), { props: { dir: "rtl" } }),
+      })) expect(other, name).not.toBe(one);
+    });
+
+    it("with text: its text styles, language and fonts, and a theme only where a style of it is a token", () => {
+      const text = card({ style: { backgroundColor: "#1e1b4b" } });
+      const one = hashOf(text);
+      expect(hashOf(text, {}, unused)).toBe(one);
+      expect(hashOf(text, {}, { colors: { brand: "#654321" } })).toBe(one);
+      for (const [name, other] of Object.entries({
+        "another text color": hashOf(text, { style: { color: "#654321" } }),
+        "another language": hashOf(text, { props: { lang: "fr" } }),
+        "another fonts list": hashOf(text, inter(400)),
+      })) expect(other, name).not.toBe(one);
+      const branded = card({ style: { backgroundColor: { $token: "colors.brand" } } });
+      expect(hashOf(branded, {}, { colors: { brand: "#654321" } })).not.toBe(hashOf(branded, {}, unused));
+      // Text anywhere in it, and whatever could hold some: a Button, a Video (its title), Html, a List.
+      for (const child of [
+        { type: "Section", children: [{ type: "Text", children: ["Hi"] }] },
+        { type: "Button", props: { href: "https://example.com/" }, children: ["Go"] },
+        { type: "Html", props: { html: "<p>Hi</p>" } },
+        { type: "List", children: [{ type: "ListItem", children: ["One"] }] },
+      ]) expect(hashOf(box({ children: [child] }), { style: { color: "#654321" } }), child.type).not.toBe(hashOf(box({ children: [child] })));
+    });
+
+    it("draws a copy, from what its hash covers, as the picture itself is drawn", async () => {
+      for (const picture of [card({ style: { backgroundColor: "#1e1b4b" } }), card({ style: { backgroundColor: { $token: "colors.brand" } } })]) {
+        const template = { ...email([picture], { props: { width: 600, lang: "fr" }, style: { color: "#654321" } }), theme: { ...unused, components: { Text: { fontSize: 22, color: { $token: "colors.brand" } } } } };
+        const { url } = linker();
+        const [own] = (await finishRender(renderTemplate(template, { assets: { url } }), { assets: { url } })).pictures!;
+        const draw = drawer();
+        const [first, copy] = [await drawPicture(own!, draw), await drawPicture(structuredClone(own!), draw)];
+        expect([copy.name, copy.hash]).toEqual([first.name, first.hash]);
+        const [a, b] = draw.asked as Array<PictureSource & { root: ResolvedNode }>;
+        expect(b!.root).toEqual(a!.root);
+      }
+    });
+
+    it("draws one file for one hash where url links them, and one for each name where baseUrl does", async () => {
+      // One pattern under two text colors: one drawing. Its files' names are what they were before there was a hash.
+      const template = email([
+        { type: "Section", style: { color: "#111111" }, children: [box()] },
+        { type: "Section", style: { color: "#222222" }, children: [box()] },
+      ]);
+      const draw = drawer();
+      const { asked, url } = linker((p) => `https://images.example.com/${p.hash}.png`);
+      const linked = await finishRender(renderTemplate(template, { assets: { url, draw } }), { assets: { url, draw } });
+      expect([asked.length, linked.files!.length, draw.asked.length, new Set(images(linked.html).map((img) => img.src)).size]).toEqual([1, 1, 1, 1]);
+      const hosted = await finishRender(renderTemplate(template, { assets: assets() }), { assets: assets() });
+      expect(new Set(hosted.files!.map((f) => f.name)).size).toBe(2);
+      expect(images(hosted.html).map((img) => img.src.split("/").pop())).toEqual(hosted.files!.map((f) => f.name));
+    });
+  });
+
   it("without draw, returns the pictures to draw, once each, as plain data, instead of files", async () => {
     const { asked, url } = linker();
     const template = email([card(), moon, card(), card({}, [{ type: "Text", children: ["Doors at 8"] }])]);
@@ -756,6 +844,27 @@ describe("drawPicture()", () => {
     const error = await drawPicture(changed, drawer()).catch((e: unknown) => e as ElementsError);
     expect(error.diagnostics.map((d) => [d.code, d.path])).toEqual([["render/assets", "root.children[1]"]]);
     expect(error.diagnostics[0]!.message).toContain("isn't the one its hash is of");
+    // Changed where a plain copy wouldn't show it: in an own "__proto__", as JSON can hold, with other content in it;
+    // or at the document's top.
+    const withProto = (at: (copy: EmailPicture) => object) => {
+      const copy = structuredClone(first!);
+      Object.defineProperty(at(copy), "__proto__", { enumerable: true, configurable: true, writable: true, value: { children: [{ type: "Text", children: ["Other"] }], style: { backgroundColor: "#0000ff" } } });
+      return JSON.parse(JSON.stringify(copy)) as EmailPicture;
+    };
+    const { merged: _merged, ...unmerged } = structuredClone(first!).document as unknown as Record<string, unknown>;
+    for (const [name, other] of Object.entries({
+      "the root's __proto__": withProto((copy) => copy.document.root),
+      "a child's __proto__": withProto((copy) => copy.document.root.children![0] as object),
+      "its style's __proto__": withProto((copy) => copy.document.root.style as object),
+      "the document's __proto__": withProto((copy) => copy.document),
+      "a key more": { ...structuredClone(first!), document: { ...structuredClone(first!).document, other: 1 } },
+      "no merged": { ...structuredClone(first!), document: unmerged },
+    })) {
+      const draws = drawer();
+      const refused = await drawPicture(other as EmailPicture, draws).catch((e: unknown) => e as ElementsError);
+      expect((refused as ElementsError).diagnostics.map((d) => [d.code, d.path]), name).toEqual([["render/assets", "root.children[1]"]]);
+      expect(draws.asked, name).toEqual([]);
+    }
     // What's checked is what's drawn: a document read twice gives the drawer what it gave its hash.
     const tricky = structuredClone(first!);
     const style = tricky.document.root.style;

@@ -7,7 +7,7 @@ import { registryOf, type ComponentsOption } from "../registry";
 import type { Target } from "../define";
 import type { ElementsDocument, Json } from "../model";
 import { renderEmail, type EmailOptions } from "./email";
-import { checkAssetsOption, checkDrawer, cutOutPictures, frozenCopy, pictureHash, pictureName, type DrawnPicture, type EmailAssetsOption, type EmailPicture, type Picture, type PictureDrawer, type RenderedFile } from "./email/pictures";
+import { checkAssetsOption, checkDrawer, cutOutPictures, drawingOf, frozenCopy, pictureHash, pictureName, type DrawnPicture, type EmailAssets, type EmailPicture, type Picture, type PictureDrawer, type PictureFile } from "./email/pictures";
 import { emailSupport } from "./email/support";
 import { overflow, pagedSupport } from "./shared/paged";
 import { support } from "./shared/support";
@@ -19,7 +19,7 @@ import type { BlockMap } from "./shared/block-map";
 import { drawnInCell, type PartOptions } from "./shared/part";
 
 export { renderEmail, EMAIL_PHONE_MARGIN, type EmailHtml, type EmailOptions } from "./email";
-export { checkAssetsOption, cutOutPictures, pictureHash, pictureName, pictureUrl, type DrawnPicture, type EmailAssetsOption, type EmailPicture, type Picture, type PictureDrawer, type PictureSource, type PictureToDraw, type PictureUrl, type PlacedPicture, type RenderedFile } from "./email/pictures";
+export { checkAssetsOption, cutOutPictures, pictureHash, pictureName, pictureUrl, type DrawnPicture, type EmailAssets, type EmailAssetsOption, type EmailAssetsUrlOption, type EmailPicture, type Picture, type PictureDrawer, type PictureFile, type PictureSource, type PictureToDraw, type PictureUrl, type PlacedPicture, type RenderedFile } from "./email/pictures";
 export { renderPage, PAGE_PHONE_WIDTH, pagePhoneWidth, type PageHtml, type PageOptions } from "./page";
 export { renderText, type TextOptions } from "./plain-text";
 export { emailSupport } from "./email/support";
@@ -50,9 +50,9 @@ export interface RenderOptions extends PageOptions, EmailOptions, PluginsOption 
    *   render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } })
    *
    * with `emailImages` from `@hyper-elements/react/image`. To link each picture yourself (an editor's preview), `url`
-   * gives each one's address, from its hash; without `draw`, `render()` returns the pictures to draw in `pictures`.
+   * gives each one's address, from its hash; without `draw`, `render()` returns every picture, in `pictures`.
    */
-  assets?: EmailAssetsOption;
+  assets?: EmailAssets;
 }
 
 export interface RenderResult {
@@ -72,7 +72,7 @@ export interface RenderResult {
    * For an Email with a Canvas (or an Svg): the PNG files it links to, one per picture, named as the HTML links to them
    * under `assets.baseUrl` (with `assets.url`, each where it gave its hash). Upload them there before sending.
    */
-  files?: RenderedFile[];
+  files?: PictureFile[];
   /**
    * For an Email with a Canvas (or an Svg), rendered with `assets.url` and no `assets.draw`: its pictures to draw, each
    * once, in the template's order. `drawPicture(picture, emailImages({ fonts }))` draws one.
@@ -113,7 +113,7 @@ export interface Prepared {
  * what the plugins find on the laid-out tree (their `check`). What needs the
  * written output is left to rendering (their `checkOutput`).
  */
-export function prepareTemplate(input: unknown, options: ComponentsOption & PluginsOption & PartOptions & { assets?: EmailAssetsOption } = {}): Prepared {
+export function prepareTemplate(input: unknown, options: ComponentsOption & PluginsOption & PartOptions & { assets?: EmailAssets } = {}): Prepared {
   const accepted = acceptPlugins(options.plugins);
   const registry = registryOf(options);
   const checked = checkDocument(input, registry);
@@ -325,11 +325,13 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
     return { ...result, pictures: [...toDraw.values()] };
   }
   const unique = new Map<string, Picture>();
-  for (const picture of pictures) if (!unique.has(picture.name)) unique.set(picture.name, picture);
+  // By what links them: its hash where url gives each address (two names can be one drawing), else its file's name.
+  const linked = (picture: Picture) => (options.assets!.url ? picture.hash : picture.name);
+  for (const picture of pictures) if (!unique.has(linked(picture))) unique.set(linked(picture), picture);
   // What each picture's drawing says, in the pictures' order, whichever is drawn first.
   const found: Diagnostic[][] = [];
   // A few at a time: each holds its pixels (a 1200 by 630 Canvas at 2x is 12 MB) while it's drawn.
-  const files = await inTurns([...unique.values()], 4, async (picture, index): Promise<RenderedFile> => {
+  const files = await inTurns([...unique.values()], 4, async (picture, index): Promise<PictureFile> => {
     const { diagnostics, ...file } = await drawOne(picture, picture.name, draw, picture.at);
     found[index] = diagnostics;
     return file;
@@ -342,7 +344,8 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
  * One of the pictures render() returned to draw (rendered with `assets.url` and no `assets.draw`), drawn by `draw`
  * (`emailImages({ fonts })` from `@hyper-elements/react/image`): its PNG, named as `draw` names it under a `baseUrl`,
  * and what drawing it found. Rejects with an `ElementsError` where it can't be drawn. Its findings are said where they
- * are in the template; a copy of the picture (one posted to a Worker) says them at the picture.
+ * are in the template; a copy of the picture (one posted to a Worker) says them at the picture, and is drawn from what
+ * its hash covers (drawingOf()), so nothing is drawn that the hash doesn't say.
  */
 export async function drawPicture(picture: EmailPicture, draw: PictureDrawer): Promise<DrawnPicture> {
   const bad = checkDrawer(draw);
@@ -366,7 +369,7 @@ export async function drawPicture(picture: EmailPicture, draw: PictureDrawer): P
   const [width, height] = [Number(props.width), Number(props.height)];
   if (!(width > 0) || !(height > 0)) throw notOne();
   const at = own ?? (() => picture.path);
-  const drawn = await drawOne({ ...picture, width, height, document }, pictureName(document, draw), draw, at);
+  const drawn = await drawOne({ ...picture, width, height, document: own ? document : drawingOf(document) }, pictureName(document, draw), draw, at);
   // What the drawer says of every picture it draws (that its file names can't follow its engines' versions, say),
   // which a render says once: said with each picture here, at its place.
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: picture.path }));

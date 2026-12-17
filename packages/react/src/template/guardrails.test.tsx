@@ -701,6 +701,19 @@ describe("rules", () => {
         for (const address of ["//blocked.example.org/a.png", "\\\\blocked.example.org/a.png", "https://user:secret@cdn.example.com/a.png", "{{cdn}}/a.png"]) {
           expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["template/image-domain", "root.children[1]"]]);
         }
+        // A sending service's tag after the host leaves it on that host, as an Image's src: rendered, the tag kept.
+        for (const address of ["https://cdn.example.com/{{campaign}}/a.png", "https://cdn.example.com/a.png?u={{id}}", "https://cdn.example.com/a.png#{% x %}", "https://cdn.example.com/<%= id %>.png", "http{{s}}://cdn.example.com/a.png", "//cdn.example.com/{{id}}.png", "/previews/{{id}}.png", "previews/{{id}}.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([]);
+          const { html } = await render(<Offer title="Spring sale" />, linked(address));
+          expect(html, address).toContain(`src="${address.replace(/</g, "&lt;").replace(/>/g, "&gt;")}"`);
+        }
+        const tagged = await render(<Offer title="Spring sale" />, hosted("https://cdn.example.com/{{campaign}}/"));
+        expect(tagged.html).toMatch(/src="https:\/\/cdn\.example\.com\/\{\{campaign\}\}\/[0-9a-f]+-2x\.png"/);
+        // One in the host, or that could make it another, is refused, and so is another host, whatever its tags.
+        for (const address of ["https://blocked.example.org/{{id}}.png", "https://{{cdn}}/a.png", "{{cdn}}/a.png", "http{{s}}://blocked.example.org/a.png", "https://cdn.example.com{{x}}/a.png", "//{{cdn}}/a.png", "//blocked.example.org/{{id}}.png", "/{{x}}/a.png", "https://{{user}}@cdn.example.com/a.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["template/image-domain", "root.children[1]"]]);
+        }
+        expect(await refusal(render(<Offer title="Spring sale" />, hosted("https://blocked.example.org/{{campaign}}/")))).toEqual([["template/image-domain", "root.children[1]"]]);
         // With a slash missing, the page's scheme says which host it's on: refused before it's held to any domain.
         for (const address of ["https:/blocked.example.org/a.png", "https:/cdn.example.com/a.png", "http:cdn.example.com/a.png"]) {
           expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["render/assets", "root.children[1]"]]);

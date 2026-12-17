@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Canvas, Circle, defineElement, defineTheme, drawPicture, ElementsError, Email, G, Grid, Html, Image, Rect, Section, Svg, Text, Video, render, validate, type EmailPicture } from "@hyper-elements/react";
+import { Canvas, Circle, Column, defineElement, defineTheme, Divider, drawPicture, ElementsError, Email, G, Grid, Html, Image, Rect, Row, Section, Svg, Text, Video, render, validate, type EmailPicture } from "@hyper-elements/react";
 import { emailImages, renderImage, type ImageFont } from "../../src/image";
 import { pixel, pngSize } from "./png";
 
@@ -233,6 +233,48 @@ describe("an Email's pictures in an editor's preview: linked where the host says
     // A copy posted to a Worker draws the same.
     const copy = await drawPicture(structuredClone(pictures![1]!), draw);
     expect(Buffer.from(copy.bytes).equals(Buffer.from(drawn[1]!.bytes))).toBe(true);
+  });
+
+  it("gives pictures with one hash the same pixels: the Email's settings that change none aren't in it", async () => {
+    const draw = emailImages({ fonts });
+    const pattern = (
+      <Canvas width={120} height={60} alt="A pattern" style={{ backgroundColor: "#1e1b4b", padding: 6, gap: 4 }}>
+        <Row style={{ gap: 8 }}>
+          <Column>
+            <Divider style={{ borderTop: "4px solid #fde68a" }} />
+          </Column>
+          <Column style={{ backgroundColor: "#be185d", padding: 4 }}>
+            <Svg width={16} height={16}>
+              <Circle cx={8} cy={8} r={8} style={{ fill: "#ffffff" }} />
+            </Svg>
+          </Column>
+        </Row>
+        <Section style={{ backgroundColor: "#0f766e", padding: 3, border: "1px solid #ffffff" }}>
+          <Divider style={{ borderTop: "2px solid #ffffff" }} />
+        </Section>
+      </Canvas>
+    );
+    const words = (
+      <Canvas width={120} height={60} alt="Sale" style={{ backgroundColor: "#ffffff", color: "#1e1b4b", fontFamily: "Liberation Sans" }}>
+        <Text>Sale</Text>
+      </Canvas>
+    );
+    const theme = defineTheme({ colors: { unused: "#123456" } });
+    const drawn = async (picture: typeof pattern, props: Omit<Parameters<typeof Email>[0], "children"> = {}, themed = false) => {
+      const { pictures } = await render(<Email {...props}>{picture}</Email>, { assets: { url: (p) => `blob:${p.hash}` }, ...(themed ? { theme } : {}) });
+      const own = await drawPicture(pictures![0]!, draw);
+      // A copy, as a Worker gets it: the same bytes.
+      expect(Buffer.from((await drawPicture(structuredClone(pictures![0]!), draw)).bytes).equals(Buffer.from(own.bytes))).toBe(true);
+      return { hash: own.hash, png: Buffer.from(own.bytes).toString("base64") };
+    };
+    const settings = [{ lang: "fr" }, { style: { color: "#be185d" } }, { style: { fontFamily: "Georgia, serif", fontSize: 24, lineHeight: 2 } }, { fonts: [{ family: "Inter", src: "https://fonts.example.com/inter.woff2", weight: 400 }] }];
+    const one = await drawn(pattern);
+    for (const props of settings) expect(await drawn(pattern, props), JSON.stringify(props)).toEqual(one);
+    expect(await drawn(pattern, {}, true)).toEqual(one);
+    expect(await drawn(words, {}, true)).toEqual(await drawn(words));
+    // What does change its pixels changes its hash.
+    const turned = await drawn(pattern, { dir: "rtl" });
+    expect([turned.hash === one.hash, turned.png === one.png]).toEqual([false, false]);
   });
 
   it("says what drawing a picture finds where it is in the Email", async () => {

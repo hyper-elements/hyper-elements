@@ -9,7 +9,7 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { checkAssetsOption, pageBox, phoneWidth, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { checkAssetsOption, pageBox, phoneWidth, prepareTemplate, type EmailAssets, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
 import { add, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
@@ -77,7 +77,7 @@ const BROWSER_TEXT: Record<string, unknown> = { fontSize: 16, fontStyle: "normal
 
 export interface RaiseOptions {
   /** An Email's pictures' files (each Canvas's, and Svg's): render()'s assets. */
-  assets?: EmailAssetsOption;
+  assets?: EmailAssets;
 }
 
 /**

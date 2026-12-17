@@ -113,4 +113,4 @@ export { BLOCK_MAP_VERSION, ElementsError, formatDiagnostics, PLUGIN_API } from 
 export type { BlockMap, BlockMapEntry, Diagnostic, ElementsPlugin, PluginDiagnostic, PluginInput, PluginNode, PluginOutput, PluginsOption, Severity } from "@hyper-elements/core";
 // An Email's pictures: render()'s assets, and drawing one render() returned to draw (an editor's preview).
 export { drawPicture } from "@hyper-elements/core";
-export type { DrawnPicture, EmailAssetsOption, EmailPicture, PictureDrawer, PictureToDraw, PictureUrl, RenderedFile } from "@hyper-elements/core";
+export type { DrawnPicture, EmailAssets, EmailAssetsOption, EmailAssetsUrlOption, EmailPicture, PictureDrawer, PictureFile, PictureToDraw, PictureUrl, RenderedFile } from "@hyper-elements/core";

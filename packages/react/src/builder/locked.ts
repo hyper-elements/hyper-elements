@@ -3,7 +3,7 @@
  * markup for it, in an HTML block of the builder's. It can be moved, duplicated or deleted there, not edited; it
  * comes back as an `Html` block.
  */
-import { renderTemplate, type EmailAssetsOption, type Json, type Node } from "@hyper-elements/core";
+import { renderTemplate, type EmailAssets, type Json, type Node } from "@hyper-elements/core";
 import { block, type Block } from "./design";
 import { withParagraphMargin } from "./text";
 import { cssSides } from "./values";
@@ -47,7 +47,7 @@ export interface Where {
    * In an Email, where its pictures' files are (render()'s `assets`); the node's place as laid out (`at`); and the
    * pictures the whole template's render cut out of it, at their places as laid out: its markup links their files.
    */
-  assets?: EmailAssetsOption;
+  assets?: EmailAssets;
   at?: string;
   pictures?: ReadonlyArray<{ name: string; hash: string; src: string; laidOut: string; width: number; height: number }>;
 }
