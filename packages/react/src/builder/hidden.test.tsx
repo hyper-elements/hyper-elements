@@ -236,7 +236,7 @@ describe("what's hidden on a device in a Section: the space around what shows th
       expect(spacer.columns[0].contents).toEqual([]);
       // It comes back as a band of that space, on phones.
       const kept = back(design, "email");
-      const band = (kept.children ?? []).filter((child): child is Node => typeof child !== "string").at(-1)!;
+      const band = (kept.children ?? []).filter((child): child is Node => typeof child !== "string").slice(-1)[0];
       expect(band).toMatchObject({ type: "Section", hidden: { desktop: true }, style: { padding: { top: 48, bottom: 48 }, backgroundColor: "#eeeeee" } });
     });
   }

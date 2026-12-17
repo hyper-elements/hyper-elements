@@ -740,7 +740,7 @@ describe("toDesign", () => {
         <Text style={{ fontFamily: "Georgia, serif", fontWeight: 600 }}>More</Text>
       </Email>
     );
-    const [heading, text, button, georgia] = blocks(design) as Array<{ values: { fontFamily: { weights?: number[] }; fontWeight: number } }>;
+    const [heading, text, button, georgia] = blocks(design) as unknown as Array<{ values: { fontFamily: { weights?: number[] }; fontWeight: number } }>;
     expect([heading, text, button].map((block) => block.values.fontWeight)).toEqual([700, 600, 500]);
     for (const font of [design.body.values.fontFamily, heading.values.fontFamily, text.values.fontFamily, button.values.fontFamily]) expect(font).toMatchObject({ label: "Geist", weights: [300, 400, 500, 600, 700] });
     // A system font has no `url`, so the builder wouldn't read a list on it.
@@ -1007,7 +1007,7 @@ describe("a Table", () => {
 
   it("writes columns' percentages as their shares, as they're given, not as the whole pixels Elements lays them out in", () => {
     const shares = (template: React.ReactElement) => tables(toDesign(template).design)[0].values.table.rows[0].cells.map((cell: Values) => cell.width);
-    const given = (...widths: Array<string | undefined>) => (
+    const given = (...widths: Array<`${number}%` | undefined>) => (
       <Table>
         <TableRow>
           {widths.map((width, i) => (
@@ -1721,14 +1721,14 @@ describe("a Table", () => {
       expect(tableLines(toDesign(<Document><Column style={style}>{narrow}</Column></Document>).report)).toEqual([`root.children[0].children[0]: a table narrower than its place is at its left in the builder's, not ${where}`]);
     }
     // One wider than its place runs out of it, where the builder's stops at its place's edge.
-    const wide = (width: number | string, more: Record<string, unknown> = {}) => (
+    const wide = (width: number | `${number}%`, more: Record<string, unknown> = {}) => (
       <Table style={{ width, ...more }}>
         <TableRow>
           <TableCell>A</TableCell>
         </TableRow>
       </Table>
     );
-    for (const width of [800, "120%"]) {
+    for (const width of [800, "120%"] as const) {
       expect(toDesign(<Page width={600}>{wide(width)}</Page>).report, String(width)).toEqual([
         "root.children[0]: the builder's table doesn't draw it as it is (a width wider than its place): it's an HTML block of its own markup in the builder (it can be moved, not edited)",
       ]);
@@ -2174,8 +2174,8 @@ describe("a Table", () => {
     // A part in a system font has no list of its own, so builders before 1.547.0 offer its weight only from the table's
     // own font: without it there, selecting the table saves that part at 400 or 700.
     const faces = [{ family: "Geist", src: "https://fonts.example/geist-300.woff2", weight: 300 }];
-    const geist = { fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 };
-    const arial = { fontFamily: "Arial, sans-serif", fontWeight: 500 };
+    const geist = { fontFamily: "Geist, Arial, sans-serif", fontWeight: 300 as const };
+    const arial = { fontFamily: "Arial, sans-serif", fontWeight: 500 as const };
     for (const part of ["header", "content", "footer"]) {
       const style = (of: string) => (of === part ? arial : geist);
       // The content's font is the table's own.
