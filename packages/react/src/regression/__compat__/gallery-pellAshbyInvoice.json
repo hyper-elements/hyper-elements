@@ -5046,7 +5046,6 @@
    "schemaVersion": 28
   },
   "report": [
-   "root: a PageNumber goes to the builder as its token ({{page_number}}), which the editor's PDF prints as it is: the builder has no page numbers yet",
    "root.children[0].children[2]: the builder's row has no place for style.padding: left out",
    "root.children[0].children[4]: the builder's row has no place for style.padding: left out",
    "root.children[1].children[2].children[1].children[0].children[1]: a Svg isn't a tool of the builder's: it's an HTML block of its own markup in the design: the builder's document mode keeps it but doesn't draw or export it, so what's in it isn't in the builder's PDF",
@@ -5079,6 +5078,7 @@
     "content": [
      {
       "kind": "box",
+      "splits": "columns",
       "style": {
        "flexDirection": "row",
        "gap": 18,
@@ -5087,9 +5087,10 @@
       "children": [
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "width": 240.75,
-         "flexShrink": 0,
+         "flexShrink": 1,
          "flexGrow": 0,
          "flexDirection": "column",
          "gap": 3
@@ -5097,6 +5098,7 @@
         "children": [
          {
           "kind": "text",
+          "splits": "lines",
           "style": {
            "color": "#1c1b19",
            "fontFamily": "Times-Roman",
@@ -5109,10 +5111,12 @@
           },
           "runs": [
            "Pell & Ashby"
-          ]
+          ],
+          "path": "root.children[0].children[0].children[0].children[0]"
          },
          {
           "kind": "text",
+          "splits": "lines",
           "style": {
            "color": "#6b675f",
            "fontFamily": "Helvetica",
@@ -5126,21 +5130,25 @@
           },
           "runs": [
            "Architects"
-          ]
+          ],
+          "path": "root.children[0].children[0].children[0].children[1]"
          }
-        ]
+        ],
+        "path": "root.children[0].children[0].children[0]"
        },
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "width": 240.75,
-         "flexShrink": 0,
+         "flexShrink": 1,
          "flexGrow": 0,
          "flexDirection": "column"
         },
         "children": [
          {
           "kind": "text",
+          "splits": "lines",
           "style": {
            "color": "#6b675f",
            "fontFamily": "Helvetica",
@@ -5154,11 +5162,14 @@
            "14 Calvert Mews, London E2 7LL",
            "\n",
            "+44 20 7946 0321 · studio@pellashby.example"
-          ]
+          ],
+          "path": "root.children[0].children[0].children[1].children[0]"
          }
-        ]
+        ],
+        "path": "root.children[0].children[0].children[1]"
        }
-      ]
+      ],
+      "path": "root.children[0].children[0]"
      },
      {
       "kind": "box",
@@ -5170,9 +5181,10 @@
       "children": [
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "width": 241.5,
-         "flexShrink": 0,
+         "flexShrink": 1,
          "flexGrow": 0,
          "flexDirection": "column",
          "gap": 9
@@ -5180,6 +5192,8 @@
         "children": [
          {
           "kind": "text",
+          "splits": "lines",
+          "keepWithNext": true,
           "style": {
            "color": "#1c1b19",
            "fontFamily": "Times-Roman",
@@ -5192,10 +5206,12 @@
           },
           "runs": [
            "Invoice"
-          ]
+          ],
+          "path": "root.children[0].children[1].children[0].children[0]"
          },
          {
           "kind": "text",
+          "splits": "lines",
           "style": {
            "color": "#6b675f",
            "fontFamily": "Times-Roman",
@@ -5209,21 +5225,25 @@
            "Hawthorn Lane House, Stage 4",
            "\n",
            "1 September to 31 October 2026"
-          ]
+          ],
+          "path": "root.children[0].children[1].children[0].children[1]"
          }
-        ]
+        ],
+        "path": "root.children[0].children[1].children[0]"
        },
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "width": 240,
-         "flexShrink": 0,
+         "flexShrink": 1,
          "flexGrow": 0,
          "flexDirection": "column"
         },
         "children": [
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "flexDirection": "column",
            "gap": 4.5
@@ -5231,6 +5251,7 @@
           "children": [
            {
             "kind": "text",
+            "splits": "lines",
             "style": {
              "color": "#6b675f",
              "fontFamily": "Helvetica",
@@ -5244,10 +5265,12 @@
             },
             "runs": [
              "Billed to"
-            ]
+            ],
+            "path": "root.children[0].children[1].children[1].children[0].children[0]"
            },
            {
             "kind": "text",
+            "splits": "lines",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5261,16 +5284,21 @@
              "Clara Wendt, Wendt Family Trust",
              "\n",
              "3 Hawthorn Lane, Saffron Walden CB11 4QE"
-            ]
+            ],
+            "path": "root.children[0].children[1].children[1].children[0].children[1]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[1].children[1].children[0]"
          }
-        ]
+        ],
+        "path": "root.children[0].children[1].children[1]"
        }
-      ]
+      ],
+      "path": "root.children[0].children[1]"
      },
      {
       "kind": "box",
+      "splits": "children",
       "style": {
        "paddingTop": 9,
        "paddingRight": 0,
@@ -5285,6 +5313,7 @@
       "children": [
        {
         "kind": "box",
+        "splits": "columns",
         "style": {
          "flexDirection": "row",
          "gap": 18,
@@ -5293,15 +5322,17 @@
         "children": [
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111.75,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -5309,6 +5340,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -5322,10 +5354,12 @@
               },
               "runs": [
                "Invoice"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[0].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -5337,23 +5371,28 @@
               },
               "runs": [
                "PA-0114"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[0].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[2].children[0].children[0].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[2].children[0].children[0]"
          },
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111.75,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -5361,6 +5400,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -5374,10 +5414,12 @@
               },
               "runs": [
                "Issued"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[1].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -5389,23 +5431,28 @@
               },
               "runs": [
                "4 November 2026"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[1].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[2].children[0].children[1].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[2].children[0].children[1]"
          },
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -5413,6 +5460,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -5426,10 +5474,12 @@
               },
               "runs": [
                "Due"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[2].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -5441,23 +5491,28 @@
               },
               "runs": [
                "4 December 2026"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[2].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[2].children[0].children[2].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[2].children[0].children[2]"
          },
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -5465,6 +5520,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -5478,10 +5534,12 @@
               },
               "runs": [
                "Amount due"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[3].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#24513d",
                "fontFamily": "Times-Roman",
@@ -5493,30 +5551,39 @@
               },
               "runs": [
                "£17,731.20"
-              ]
+              ],
+              "path": "root.children[0].children[2].children[0].children[3].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[2].children[0].children[3].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[2].children[0].children[3]"
          }
-        ]
+        ],
+        "path": "root.children[0].children[2].children[0]"
        }
-      ]
+      ],
+      "path": "root.children[0].children[2]"
      },
      {
       "kind": "box",
+      "splits": "rows",
       "style": {
        "flexDirection": "column"
       },
       "children": [
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[0]",
+        "repeat": true,
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[0].children[0]",
           "style": {
            "paddingTop": 0,
            "paddingRight": 0,
@@ -5531,6 +5598,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[0].children[0]",
             "style": {
              "color": "#6b675f",
              "fontFamily": "Helvetica",
@@ -5550,6 +5618,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[0].children[1]",
           "style": {
            "paddingTop": 0,
            "paddingRight": 0,
@@ -5564,6 +5633,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[0].children[1]",
             "style": {
              "color": "#6b675f",
              "fontFamily": "Helvetica",
@@ -5583,6 +5653,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[0].children[2]",
           "style": {
            "paddingTop": 0,
            "paddingRight": 0,
@@ -5597,6 +5668,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[0].children[2]",
             "style": {
              "color": "#6b675f",
              "fontFamily": "Helvetica",
@@ -5616,6 +5688,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[0].children[3]",
           "style": {
            "paddingTop": 0,
            "paddingRight": 0,
@@ -5630,6 +5703,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[0].children[3]",
             "style": {
              "color": "#6b675f",
              "fontFamily": "Helvetica",
@@ -5651,12 +5725,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[1]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[1].children[0]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 12,
@@ -5671,6 +5747,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[1].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5703,6 +5780,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[1].children[1]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -5717,6 +5795,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[1].children[1]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5734,6 +5813,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[1].children[2]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -5748,6 +5828,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[1].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5765,6 +5846,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[1].children[3]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -5779,6 +5861,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[1].children[3]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5798,12 +5881,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[2]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[2].children[0]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 12,
@@ -5818,6 +5903,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[2].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5850,6 +5936,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[2].children[1]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -5864,6 +5951,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[2].children[1]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5881,6 +5969,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[2].children[2]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -5895,6 +5984,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[2].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5912,6 +6002,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[2].children[3]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -5926,6 +6017,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[2].children[3]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5945,12 +6037,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[3]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[3].children[0]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 12,
@@ -5965,6 +6059,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[3].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -5997,6 +6092,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[3].children[1]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6011,6 +6107,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[3].children[1]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6028,6 +6125,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[3].children[2]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6042,6 +6140,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[3].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6059,6 +6158,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[3].children[3]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6073,6 +6173,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[3].children[3]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6092,12 +6193,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[4]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[4].children[0]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 12,
@@ -6112,6 +6215,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[4].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6144,6 +6248,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[4].children[1]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6158,6 +6263,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[4].children[1]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6175,6 +6281,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[4].children[2]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6189,6 +6296,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[4].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6206,6 +6314,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[4].children[3]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6220,6 +6329,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[4].children[3]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6239,12 +6349,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[5]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[5].children[0]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 12,
@@ -6259,6 +6371,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[5].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6291,6 +6404,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[5].children[1]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6305,6 +6419,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[5].children[1]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6322,6 +6437,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[5].children[2]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6336,6 +6452,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[5].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6353,6 +6470,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[5].children[3]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6367,6 +6485,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[5].children[3]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6386,12 +6505,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[6]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[6].children[0]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 12,
@@ -6406,6 +6527,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[6].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6438,6 +6560,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[6].children[1]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6452,6 +6575,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[6].children[1]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6469,6 +6593,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[6].children[2]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6483,6 +6608,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[6].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6500,6 +6626,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[6].children[3]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6514,6 +6641,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[6].children[3]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6533,12 +6661,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[7]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[7].children[0]",
           "style": {
            "width": 295.5,
            "flexGrow": 0
@@ -6546,6 +6676,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[7].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6561,6 +6692,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[7].children[1]",
           "style": {
            "paddingTop": 6,
            "paddingRight": 0,
@@ -6572,6 +6704,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[7].children[1]",
             "style": {
              "color": "#6b675f",
              "fontFamily": "Times-Roman",
@@ -6589,6 +6722,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[7].children[2]",
           "style": {
            "paddingTop": 6,
            "paddingRight": 0,
@@ -6600,6 +6734,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[7].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6619,12 +6754,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[8]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[8].children[0]",
           "style": {
            "width": 295.5,
            "flexGrow": 0
@@ -6632,6 +6769,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[8].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6647,6 +6785,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[8].children[1]",
           "style": {
            "paddingTop": 6,
            "paddingRight": 0,
@@ -6658,6 +6797,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[8].children[1]",
             "style": {
              "color": "#6b675f",
              "fontFamily": "Times-Roman",
@@ -6675,6 +6815,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[8].children[2]",
           "style": {
            "paddingTop": 6,
            "paddingRight": 0,
@@ -6686,6 +6827,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[8].children[2]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6705,12 +6847,14 @@
        },
        {
         "kind": "box",
+        "path": "root.children[0].children[3].children[9]",
         "style": {
          "flexDirection": "row"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[9].children[0]",
           "style": {
            "width": 295.5,
            "flexGrow": 0
@@ -6718,6 +6862,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[9].children[0]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6733,6 +6878,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[9].children[1]",
           "style": {
            "paddingTop": 9,
            "paddingRight": 0,
@@ -6747,6 +6893,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[9].children[1]",
             "style": {
              "color": "#1c1b19",
              "fontFamily": "Times-Roman",
@@ -6764,6 +6911,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[0].children[3].children[9].children[2]",
           "style": {
            "paddingTop": 7.5,
            "paddingRight": 0,
@@ -6778,6 +6926,7 @@
           "children": [
            {
             "kind": "text",
+            "of": "root.children[0].children[3].children[9].children[2]",
             "style": {
              "color": "#24513d",
              "fontFamily": "Times-Roman",
@@ -6796,10 +6945,12 @@
          }
         ]
        }
-      ]
+      ],
+      "path": "root.children[0].children[3]"
      },
      {
       "kind": "box",
+      "splits": "children",
       "style": {
        "paddingTop": 9,
        "paddingRight": 0,
@@ -6814,6 +6965,7 @@
       "children": [
        {
         "kind": "box",
+        "splits": "columns",
         "style": {
          "flexDirection": "row",
          "gap": 18,
@@ -6822,15 +6974,17 @@
         "children": [
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111.75,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -6838,6 +6992,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -6851,10 +7006,12 @@
               },
               "runs": [
                "Pay by transfer"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[0].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -6866,23 +7023,28 @@
               },
               "runs": [
                "Within 30 days, please"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[0].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[4].children[0].children[0].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[4].children[0].children[0]"
          },
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111.75,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -6890,6 +7052,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -6903,10 +7066,12 @@
               },
               "runs": [
                "Account name"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[1].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -6918,23 +7083,28 @@
               },
               "runs": [
                "Pell & Ashby Ltd"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[1].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[4].children[0].children[1].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[4].children[0].children[1]"
          },
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -6942,6 +7112,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -6955,10 +7126,12 @@
               },
               "runs": [
                "Sort code · Account"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[2].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -6970,23 +7143,28 @@
               },
               "runs": [
                "20-45-77 · 63418820"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[2].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[4].children[0].children[2].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[4].children[0].children[2]"
          },
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "width": 111,
-           "flexShrink": 0,
+           "flexShrink": 1,
            "flexGrow": 0,
            "flexDirection": "column"
           },
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "flexDirection": "column",
              "gap": 4.5
@@ -6994,6 +7172,7 @@
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Helvetica",
@@ -7007,10 +7186,12 @@
               },
               "runs": [
                "Reference"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[3].children[0].children[0]"
              },
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7022,15 +7203,20 @@
               },
               "runs": [
                "PA-0114"
-              ]
+              ],
+              "path": "root.children[0].children[4].children[0].children[3].children[0].children[1]"
              }
-            ]
+            ],
+            "path": "root.children[0].children[4].children[0].children[3].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[0].children[4].children[0].children[3]"
          }
-        ]
+        ],
+        "path": "root.children[0].children[4].children[0]"
        }
-      ]
+      ],
+      "path": "root.children[0].children[4]"
      }
     ],
     "gap": 30,
@@ -7049,6 +7235,7 @@
      "children": [
       {
        "kind": "box",
+       "splits": "columns",
        "style": {
         "flexDirection": "row",
         "gap": 18,
@@ -7057,15 +7244,17 @@
        "children": [
         {
          "kind": "box",
+         "splits": "children",
          "style": {
           "width": 433.5,
-          "flexShrink": 0,
+          "flexShrink": 1,
           "flexGrow": 0,
           "flexDirection": "column"
          },
          "children": [
           {
            "kind": "text",
+           "splits": "lines",
            "style": {
             "color": "#6b675f",
             "fontFamily": "Helvetica",
@@ -7077,21 +7266,25 @@
            },
            "runs": [
             "Pell & Ashby Architects Ltd · Registered in England and Wales, 09412873 · VAT GB 318 4471 02"
-           ]
+           ],
+           "path": "root.children[2].children[0].children[0].children[0]"
           }
-         ]
+         ],
+         "path": "root.children[2].children[0].children[0]"
         },
         {
          "kind": "box",
+         "splits": "children",
          "style": {
           "width": 48,
-          "flexShrink": 0,
+          "flexShrink": 1,
           "flexGrow": 0,
           "flexDirection": "column"
          },
          "children": [
           {
            "kind": "text",
+           "splits": "lines",
            "style": {
             "color": "#6b675f",
             "fontFamily": "Helvetica",
@@ -7102,16 +7295,34 @@
             "textAlign": "right"
            },
            "runs": [
-            "1",
+            {
+             "kind": "span",
+             "style": {},
+             "runs": [
+              "1"
+             ],
+             "page": "number"
+            },
             " of ",
-            "2"
-           ]
+            {
+             "kind": "span",
+             "style": {},
+             "runs": [
+              "2"
+             ],
+             "page": "total"
+            }
+           ],
+           "path": "root.children[2].children[0].children[1].children[0]"
           }
-         ]
+         ],
+         "path": "root.children[2].children[0].children[1]"
         }
-       ]
+       ],
+       "path": "root.children[2].children[0]"
       }
-     ]
+     ],
+     "path": "root.children[2]"
     }
    },
    {
@@ -7143,15 +7354,17 @@
       "children": [
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "width": 240.75,
-         "flexShrink": 0,
+         "flexShrink": 1,
          "flexGrow": 0,
          "flexDirection": "column"
         },
         "children": [
          {
           "kind": "text",
+          "splits": "lines",
           "style": {
            "color": "#1c1b19",
            "fontFamily": "Times-Roman",
@@ -7164,21 +7377,25 @@
           },
           "runs": [
            "Pell & Ashby"
-          ]
+          ],
+          "path": "root.children[1].children[0].children[0].children[0]"
          }
-        ]
+        ],
+        "path": "root.children[1].children[0].children[0]"
        },
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "width": 240.75,
-         "flexShrink": 0,
+         "flexShrink": 1,
          "flexGrow": 0,
          "flexDirection": "column"
         },
         "children": [
          {
           "kind": "text",
+          "splits": "lines",
           "style": {
            "color": "#6b675f",
            "fontFamily": "Helvetica",
@@ -7192,14 +7409,18 @@
           },
           "runs": [
            "Invoice PA-0114 · Time summary"
-          ]
+          ],
+          "path": "root.children[1].children[0].children[1].children[0]"
          }
-        ]
+        ],
+        "path": "root.children[1].children[0].children[1]"
        }
-      ]
+      ],
+      "path": "root.children[1].children[0]"
      },
      {
       "kind": "box",
+      "splits": "children",
       "style": {
        "flexDirection": "column",
        "gap": 9
@@ -7207,6 +7428,8 @@
       "children": [
        {
         "kind": "text",
+        "splits": "lines",
+        "keepWithNext": true,
         "style": {
          "color": "#1c1b19",
          "fontFamily": "Times-Roman",
@@ -7219,10 +7442,12 @@
         },
         "runs": [
          "Where the hours went"
-        ]
+        ],
+        "path": "root.children[1].children[1].children[0]"
        },
        {
         "kind": "text",
+        "splits": "lines",
         "style": {
          "color": "#6b675f",
          "fontFamily": "Times-Roman",
@@ -7236,12 +7461,15 @@
         },
         "runs": [
          "Stage 4 took 156 hours between 1 September and 31 October. Here they are by phase, by week and by the people who worked them."
-        ]
+        ],
+        "path": "root.children[1].children[1].children[1]"
        }
-      ]
+      ],
+      "path": "root.children[1].children[1]"
      },
      {
       "kind": "box",
+      "splits": "children",
       "style": {
        "flexDirection": "column",
        "gap": 12
@@ -7249,6 +7477,7 @@
       "children": [
        {
         "kind": "text",
+        "splits": "lines",
         "style": {
          "color": "#1c1b19",
          "fontFamily": "Helvetica",
@@ -7269,10 +7498,12 @@
         },
         "runs": [
          "By phase"
-        ]
+        ],
+        "path": "root.children[1].children[2].children[0]"
        },
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "flexDirection": "column",
          "gap": 10.5
@@ -7288,15 +7519,17 @@
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 147,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7308,14 +7541,16 @@
               },
               "runs": [
                "Technical design drawings"
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[0].children[0].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[0].children[0]"
            },
            {
             "kind": "box",
             "style": {
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "alignSelf": "center"
             },
@@ -7339,19 +7574,22 @@
                }
               ]
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[0].children[1]"
            },
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 72,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7377,11 +7615,14 @@
                  "· 41%"
                 ]
                }
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[0].children[2].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[0].children[2]"
            }
-          ]
+          ],
+          "path": "root.children[1].children[2].children[1].children[0]"
          },
          {
           "kind": "box",
@@ -7393,15 +7634,17 @@
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 147,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7413,14 +7656,16 @@
               },
               "runs": [
                "Specification and schedules"
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[1].children[0].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[1].children[0]"
            },
            {
             "kind": "box",
             "style": {
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "alignSelf": "center"
             },
@@ -7444,19 +7689,22 @@
                }
               ]
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[1].children[1]"
            },
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 72,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7482,11 +7730,14 @@
                  "· 23%"
                 ]
                }
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[1].children[2].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[1].children[2]"
            }
-          ]
+          ],
+          "path": "root.children[1].children[2].children[1].children[1]"
          },
          {
           "kind": "box",
@@ -7498,15 +7749,17 @@
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 147,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7518,14 +7771,16 @@
               },
               "runs": [
                "Structural coordination"
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[2].children[0].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[2].children[0]"
            },
            {
             "kind": "box",
             "style": {
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "alignSelf": "center"
             },
@@ -7549,19 +7804,22 @@
                }
               ]
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[2].children[1]"
            },
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 72,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7587,11 +7845,14 @@
                  "· 14%"
                 ]
                }
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[2].children[2].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[2].children[2]"
            }
-          ]
+          ],
+          "path": "root.children[1].children[2].children[1].children[2]"
          },
          {
           "kind": "box",
@@ -7603,15 +7864,17 @@
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 147,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7623,14 +7886,16 @@
               },
               "runs": [
                "Planning conditions"
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[3].children[0].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[3].children[0]"
            },
            {
             "kind": "box",
             "style": {
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "alignSelf": "center"
             },
@@ -7654,19 +7919,22 @@
                }
               ]
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[3].children[1]"
            },
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 72,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7692,11 +7960,14 @@
                  "· 12%"
                 ]
                }
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[3].children[2].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[3].children[2]"
            }
-          ]
+          ],
+          "path": "root.children[1].children[2].children[1].children[3]"
          },
          {
           "kind": "box",
@@ -7708,15 +7979,17 @@
           "children": [
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 147,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7728,14 +8001,16 @@
               },
               "runs": [
                "Site visits and minutes"
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[4].children[0].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[4].children[0]"
            },
            {
             "kind": "box",
             "style": {
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "alignSelf": "center"
             },
@@ -7759,19 +8034,22 @@
                }
               ]
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[4].children[1]"
            },
            {
             "kind": "box",
+            "splits": "children",
             "style": {
              "width": 72,
-             "flexShrink": 0,
+             "flexShrink": 1,
              "flexGrow": 0,
              "flexDirection": "column"
             },
             "children": [
              {
               "kind": "text",
+              "splits": "lines",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -7797,18 +8075,24 @@
                  "· 10%"
                 ]
                }
-              ]
+              ],
+              "path": "root.children[1].children[2].children[1].children[4].children[2].children[0]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[2].children[1].children[4].children[2]"
            }
-          ]
+          ],
+          "path": "root.children[1].children[2].children[1].children[4]"
          }
-        ]
+        ],
+        "path": "root.children[1].children[2].children[1]"
        }
-      ]
+      ],
+      "path": "root.children[1].children[2]"
      },
      {
       "kind": "box",
+      "splits": "children",
       "style": {
        "flexDirection": "column",
        "gap": 12
@@ -7816,6 +8100,7 @@
       "children": [
        {
         "kind": "text",
+        "splits": "lines",
         "style": {
          "color": "#1c1b19",
          "fontFamily": "Helvetica",
@@ -7836,10 +8121,12 @@
         },
         "runs": [
          "By week"
-        ]
+        ],
+        "path": "root.children[1].children[3].children[0]"
        },
        {
         "kind": "box",
+        "splits": "children",
         "style": {
          "flexDirection": "column",
          "gap": 7.5
@@ -7960,10 +8247,12 @@
              }
             ]
            }
-          ]
+          ],
+          "path": "root.children[1].children[3].children[1].children[0]"
          },
          {
           "kind": "box",
+          "splits": "children",
           "style": {
            "flexDirection": "column",
            "gap": 0
@@ -7971,6 +8260,7 @@
           "children": [
            {
             "kind": "box",
+            "splits": "columns",
             "style": {
              "flexDirection": "row",
              "gap": 0,
@@ -7979,15 +8269,17 @@
             "children": [
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8014,21 +8306,25 @@
                    "31 Aug"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[0].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[0]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8055,21 +8351,25 @@
                    "7 Sep"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[1].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[1]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8096,21 +8396,25 @@
                    "14 Sep"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[2].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[2]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8137,21 +8441,25 @@
                    "21 Sep"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[3].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[3]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8178,21 +8486,25 @@
                    "28 Sep"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[4].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[4]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8219,21 +8531,25 @@
                    "5 Oct"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[5].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[5]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8260,21 +8576,25 @@
                    "12 Oct"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[6].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[6]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8301,21 +8621,25 @@
                    "19 Oct"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[7].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[7]"
              },
              {
               "kind": "box",
+              "splits": "children",
               "style": {
                "width": 55.5,
-               "flexShrink": 0,
+               "flexShrink": 1,
                "flexGrow": 0,
                "flexDirection": "column"
               },
               "children": [
                {
                 "kind": "text",
+                "splits": "lines",
                 "style": {
                  "color": "#1c1b19",
                  "fontFamily": "Times-Roman",
@@ -8342,20 +8666,27 @@
                    "26 Oct"
                   ]
                  }
-                ]
+                ],
+                "path": "root.children[1].children[3].children[1].children[1].children[0].children[8].children[0]"
                }
-              ]
+              ],
+              "path": "root.children[1].children[3].children[1].children[1].children[0].children[8]"
              }
-            ]
+            ],
+            "path": "root.children[1].children[3].children[1].children[1].children[0]"
            }
-          ]
+          ],
+          "path": "root.children[1].children[3].children[1].children[1]"
          }
-        ]
+        ],
+        "path": "root.children[1].children[3].children[1]"
        }
-      ]
+      ],
+      "path": "root.children[1].children[3]"
      },
      {
       "kind": "box",
+      "splits": "children",
       "style": {
        "flexDirection": "column",
        "gap": 12
@@ -8363,6 +8694,7 @@
       "children": [
        {
         "kind": "text",
+        "splits": "lines",
         "style": {
          "color": "#1c1b19",
          "fontFamily": "Helvetica",
@@ -8383,16 +8715,19 @@
         },
         "runs": [
          "By person"
-        ]
+        ],
+        "path": "root.children[1].children[4].children[0]"
        },
        {
         "kind": "box",
+        "splits": "rows",
         "style": {
          "flexDirection": "column"
         },
         "children": [
          {
           "kind": "box",
+          "path": "root.children[1].children[4].children[1].children[0]",
           "style": {
            "flexDirection": "row",
            "borderBottomWidth": 0.75,
@@ -8402,6 +8737,7 @@
           "children": [
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[0].children[0]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8416,6 +8752,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[0].children[0]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8433,6 +8770,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[0].children[1]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8447,6 +8785,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[0].children[1]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8464,6 +8803,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[0].children[2]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8478,6 +8818,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[0].children[2]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8495,6 +8836,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[0].children[3]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8509,6 +8851,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[0].children[3]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8528,6 +8871,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[1].children[4].children[1].children[1]",
           "style": {
            "flexDirection": "row",
            "borderBottomWidth": 0.75,
@@ -8537,6 +8881,7 @@
           "children": [
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[1].children[0]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8551,6 +8896,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[1].children[0]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8568,6 +8914,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[1].children[1]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8582,6 +8929,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[1].children[1]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8599,6 +8947,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[1].children[2]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8613,6 +8962,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[1].children[2]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8630,6 +8980,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[1].children[3]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8644,6 +8995,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[1].children[3]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8663,6 +9015,7 @@
          },
          {
           "kind": "box",
+          "path": "root.children[1].children[4].children[1].children[2]",
           "style": {
            "flexDirection": "row",
            "borderBottomWidth": 0.75,
@@ -8672,6 +9025,7 @@
           "children": [
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[2].children[0]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8686,6 +9040,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[2].children[0]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8703,6 +9058,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[2].children[1]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8717,6 +9073,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[2].children[1]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8734,6 +9091,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[2].children[2]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8748,6 +9106,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[2].children[2]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8765,6 +9124,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[2].children[3]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8779,6 +9139,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[2].children[3]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8798,12 +9159,14 @@
          },
          {
           "kind": "box",
+          "path": "root.children[1].children[4].children[1].children[3]",
           "style": {
            "flexDirection": "row"
           },
           "children": [
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[3].children[0]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8815,6 +9178,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[3].children[0]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8832,6 +9196,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[3].children[1]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8843,6 +9208,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[3].children[1]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8860,6 +9226,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[3].children[2]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8871,6 +9238,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[3].children[2]",
               "style": {
                "color": "#1c1b19",
                "fontFamily": "Times-Roman",
@@ -8888,6 +9256,7 @@
            },
            {
             "kind": "box",
+            "path": "root.children[1].children[4].children[1].children[3].children[3]",
             "style": {
              "paddingTop": 6.75,
              "paddingRight": 0,
@@ -8899,6 +9268,7 @@
             "children": [
              {
               "kind": "text",
+              "of": "root.children[1].children[4].children[1].children[3].children[3]",
               "style": {
                "color": "#6b675f",
                "fontFamily": "Times-Roman",
@@ -8916,12 +9286,15 @@
            }
           ]
          }
-        ]
+        ],
+        "path": "root.children[1].children[4].children[1]"
        }
-      ]
+      ],
+      "path": "root.children[1].children[4]"
      },
      {
       "kind": "text",
+      "splits": "lines",
       "style": {
        "color": "#6b675f",
        "fontFamily": "Helvetica",
@@ -8935,7 +9308,8 @@
       },
       "runs": [
        "Hours are recorded to the quarter hour and rounded here, so the phases add up to the total. The full timesheet is yours on request."
-      ]
+      ],
+      "path": "root.children[1].children[5]"
      }
     ],
     "gap": 27,
@@ -8954,6 +9328,7 @@
      "children": [
       {
        "kind": "box",
+       "splits": "columns",
        "style": {
         "flexDirection": "row",
         "gap": 18,
@@ -8962,15 +9337,17 @@
        "children": [
         {
          "kind": "box",
+         "splits": "children",
          "style": {
           "width": 433.5,
-          "flexShrink": 0,
+          "flexShrink": 1,
           "flexGrow": 0,
           "flexDirection": "column"
          },
          "children": [
           {
            "kind": "text",
+           "splits": "lines",
            "style": {
             "color": "#6b675f",
             "fontFamily": "Helvetica",
@@ -8982,21 +9359,25 @@
            },
            "runs": [
             "Pell & Ashby Architects Ltd · Registered in England and Wales, 09412873 · VAT GB 318 4471 02"
-           ]
+           ],
+           "path": "root.children[2].children[0].children[0].children[0]"
           }
-         ]
+         ],
+         "path": "root.children[2].children[0].children[0]"
         },
         {
          "kind": "box",
+         "splits": "children",
          "style": {
           "width": 48,
-          "flexShrink": 0,
+          "flexShrink": 1,
           "flexGrow": 0,
           "flexDirection": "column"
          },
          "children": [
           {
            "kind": "text",
+           "splits": "lines",
            "style": {
             "color": "#6b675f",
             "fontFamily": "Helvetica",
@@ -9007,16 +9388,34 @@
             "textAlign": "right"
            },
            "runs": [
-            "2",
+            {
+             "kind": "span",
+             "style": {},
+             "runs": [
+              "2"
+             ],
+             "page": "number"
+            },
             " of ",
-            "2"
-           ]
+            {
+             "kind": "span",
+             "style": {},
+             "runs": [
+              "2"
+             ],
+             "page": "total"
+            }
+           ],
+           "path": "root.children[2].children[0].children[1].children[0]"
           }
-         ]
+         ],
+         "path": "root.children[2].children[0].children[1]"
         }
-       ]
+       ],
+       "path": "root.children[2].children[0]"
       }
-     ]
+     ],
+     "path": "root.children[2]"
     }
    }
   ]
