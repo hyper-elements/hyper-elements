@@ -244,6 +244,30 @@ describe("what the builder draws around a design's rows", () => {
     expect(html).toContain('<p style="margin:0;font-size: 14px; margin-top: 8px;">Two</p>');
   });
 
+  it("reports HTML-safe design tags in destinations even without a tag in the text", async () => {
+    const url = "[[{image_url}]]";
+    const href = { name: "web", values: { href: "[[{button.url}]]", target: "_blank" } };
+    const contents = [
+      { type: "image", values: { src: { url } } },
+      { type: "button", values: { text: "Read", href } },
+      { type: "image", values: { src: { url } } },
+    ];
+    const { element, report } = fromDesign({ body: { rows: [{ cells: [1], columns: [{ contents }] }] } });
+    expect(report).toEqual(["body: [[{image_url}]], [[{button.url}]]: design tags are filled in by the builder, from what it's given: written as they are"]);
+    const { html } = await render(element);
+    expect(html).toContain('src="[[{image_url}]]"');
+    expect(html).toContain('href="[[{button.url}]]"');
+  });
+
+  it("reports tags in the preview text and title and skips metadata and unmatched braces", async () => {
+    const values = { preheaderText: "Hi [[first-name]]", accessibilityTitle: "[[title]]", _meta: { note: "[[internal]]" } };
+    const { element, report } = fromDesign({ body: { values, rows: [row("[[{open]] [[close}]] [[{ url }]]")] } });
+    expect(report).toEqual(["body: [[first-name]], [[title]], [[{ url }]]: design tags are filled in by the builder, from what it's given: written as they are"]);
+    const { html } = await render(element);
+    expect(html).toContain("Hi [[first-name]]");
+    expect(html).toContain("<title>[[title]]</title>");
+  });
+
   it("says a design tag, which the builder fills in, is written as it is", () => {
     const { report } = fromDesign({ body: { rows: [row("Hi [[name]], [[name]] and [[ city ]]")], values: {} } });
     expect(report).toEqual(["body: [[name]], [[ city ]]: design tags are filled in by the builder, from what it's given: written as they are"]);
