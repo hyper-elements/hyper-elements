@@ -37,6 +37,9 @@ describe("email clients", () => {
     // Yahoo Mail and AOL Mail have models (1.11.0), measured on the accuracy benchmark rather than the 0.3.0 captures.
     expect(EMAIL_CLIENTS.yahoo).toEqual({ name: "Yahoo Mail", widths: { desktop: 758 }, dark: true, approximate: false, measured: null });
     expect(EMAIL_CLIENTS.aol).toEqual({ name: "AOL Mail", widths: { desktop: 869 }, dark: true, approximate: true, measured: null });
+    // Dark modes the models draw (1.12): classic Outlook's and the Gmail app's. Not yet the Gmail app with another
+    // account, Outlook.com or Gmail on the web.
+    expect(ALL.filter((client) => EMAIL_CLIENTS[client].dark)).toEqual(["outlook", "outlook-mac", "gmail-app", "apple-mail", "yahoo", "aol"]);
   });
 
   it("is a plugin named email-clients, for the api core reads", async () => {
