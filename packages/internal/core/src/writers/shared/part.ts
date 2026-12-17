@@ -5,6 +5,7 @@
  */
 import type { TemplatePaths } from "../../expand";
 import { isNode, type ElementsDocument, type Json, type Node } from "../../model";
+import type { PlacedPicture } from "../email/pictures";
 
 export interface PartOptions {
   /**
@@ -24,10 +25,11 @@ export interface PartOptions {
    */
   cell?: { path: string; stacksOnPhones: boolean };
   /**
-   * An Email's pictures in it named by their places there, as laid out: each the file the wider design's render names
-   * at its place, which its markup links whatever it draws here. One given no name is named by what it draws.
+   * An Email's pictures in it by their places there, as laid out: each the picture the wider design's render has at its
+   * place (its file's name, its hash and its address), which its markup links whatever it draws here. One given none
+   * is named and linked by what it draws.
    */
-  pictureNames?: (laidOut: string) => string | undefined;
+  pictureAt?: (laidOut: string) => PlacedPicture | undefined;
 }
 
 /** What sizes a Row's child: what its Row gives it its cell by. */

@@ -17,11 +17,26 @@ Give satori's range as above: pnpm and yarn otherwise add satori's newest versio
 | `@hyper-elements/react` | `^0.3.0` | The elements, and this entry |
 | `satori` | `^0.33.5` | Lays out the Canvas and draws its text as paths, as SVG (optional: only for `/image`) |
 | `@resvg/resvg-js` | `^2.6.2` | Draws that SVG as a PNG (optional: only for `/image`) |
+| `@resvg/resvg-wasm` | `^2.6.2` | Draws that SVG as a PNG in a browser (optional: only for `/image/browser`) |
 | `react` | `>=18` | |
 
 The tree `prepare()` lays out says its format (its layout version), and `renderImage` reads the one it's built with. Where the `@hyper-elements/react` it loads writes another (a second install beside it), it throws an `ElementsError` (`image/version`) rather than drawing the design wrong.
 
-Node.js only: it writes the image on the server.
+It runs in Node.js. In a browser, `@hyper-elements/react/image/browser` is the same entry, drawn with resvg's
+WebAssembly build (`@resvg/resvg-wasm`) in place of its Node addon, with the same pixels. Call `loadResvg()` with
+resvg's `.wasm` file and `loadHarfBuzz()` with Satori's (`hb.wasm`, of the `harfbuzzjs` version Satori installs) once
+before drawing. Drawing before `loadResvg()` is `image/engine`; without `loadHarfBuzz()`, the first drawing fetches
+`hb.wasm` from beside the page or the worker's script, which finds nothing on a single-page app's nested route or in a
+Worker made from a `blob:` URL. Leave Node's `fs` out of the bundle (Vite does; esbuild: `external: ["fs"]`; webpack:
+`resolve.fallback: { fs: false }`). It's an ES module only.
+
+```tsx
+import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+
+await loadResvg(fetch(resvgWasmUrl)); // @resvg/resvg-wasm/index_bg.wasm, served by your app
+await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
+const { image } = await renderImage(<Banner />, { fonts });
+```
 
 ## Quick Start
 

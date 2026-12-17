@@ -129,8 +129,9 @@ try {
 | `id/invalid` | An `id` that doesn't start with a letter |
 | `mobile/invalid`, `hover/invalid`, `hidden/invalid` | A `mobile`, `hover` or `hidden` value that isn't one they take |
 | `target/unsupported` | An element the output can't draw, such as a `PageNumber` your own element renders in an email |
-| `email/canvas-assets` | An Email with a `Canvas` or an `Svg` rendered without `assets` (from the command line, without `--assets-url`): each is a picture, a PNG file the email links to (see [Email](/docs/outputs/email#a-canvas)) |
-| `render/assets` | An `assets` option `render()` can't use: a `baseUrl` that isn't an http or https URL, or a `draw` that isn't `emailImages()`'s |
+| `email/canvas-assets` | An Email with a `Canvas` or an `Svg` rendered without `assets` (from the command line, without `--assets-url`), one for each picture: each is a picture, a PNG file the email links to (see [Email](/docs/outputs/email#a-canvas)) |
+| `render/assets` | An `assets` option `render()` can't use: a `baseUrl` that isn't an http or https URL, a `draw` that isn't `emailImages()`'s, a `baseUrl` with no `draw`, both `url` and `baseUrl`, a `url` that isn't a function, or an address from `url` that isn't an image URL Elements writes (said at its picture). Also a drawer or a picture `drawPicture()` can't take |
+| `image/engine` | Drawing with `@hyper-elements/react/image/browser` before `loadResvg()` has loaded resvg's WebAssembly module, or where HarfBuzz's `hb.wasm` doesn't load (give `loadHarfBuzz()` its address) |
 | `email/canvas-merge-tag` | A `MergeTag` in a picture: it would be drawn as written, never filled in |
 | `email/canvas-draw` | A picture that couldn't be drawn: the message says why |
 | `document/page-number` | A `PageNumber` in a Page or a Canvas, which have no pages |
@@ -162,7 +163,7 @@ try {
 | `email/canvas-background` | warning | A picture with text and no `backgroundColor`: transparent, its text can be dark on dark in a dark mode |
 | `email/canvas-width` | warning | A picture wider than its column: classic Outlook shows it at its width, past the column |
 | `email/canvas-mobile` | warning | An Svg's phone styles: its picture is the same on phones |
-| `image/engine-version` | warning | Satori's or resvg's installed version can't be read (an app bundled into one file): the pictures' file names don't change with it |
+| `image/engine-version` | warning | Satori's or resvg's installed version can't be read (an app bundled into one file): the pictures' file names don't change with it. In a browser it's a note (`info`): draw the files you host on a server |
 | `image/font-family` | warning | Text in a picture whose font stack names no font given to `emailImages()`: it's drawn in the first font given |
 | `image/direction` | error | Text in a picture in a script written right to left (Hebrew, Arabic): an image draws it left to right. Put it in a `Text` beside or over the picture |
 | `email/canvas-text` | info | A picture holding body copy, which is best as `Text` |

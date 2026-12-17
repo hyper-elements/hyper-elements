@@ -5,7 +5,7 @@
 import { Button, Column, Email, Heading, Image, Link, Menu, Rect, Text, Row, Section, Span, Svg } from "./index";
 import type { ParagraphProps, TextProps } from "./index";
 import { BLOCK_MAP_VERSION, PLUGIN_API, prepare, render, validate } from "./index";
-import type { BlockMap, BlockMapEntry, Diagnostic, ElementsPlugin, PluginDiagnostic, PluginInput, PluginOutput, ValidateOptions } from "./index";
+import type { BlockMap, BlockMapEntry, Diagnostic, ElementsPlugin, EmailAssets, EmailAssetsOption, EmailAssetsUrlOption, PictureDrawer, PluginDiagnostic, PluginInput, PluginOutput, RenderedFile, RenderResult, ValidateOptions } from "./index";
 import { toDesign, type ToDesignOptions } from "../builder";
 
 // A block of text's props, by its name, and by 0.2's that a migrated module may still import.
@@ -227,3 +227,21 @@ export const badBlock = <WithSlot body={<Column />} sections={[{ type: "video", 
 export const designs = [<Email key="a" />, <Email key="b" />].map(toDesign);
 // Options that may be left out, passed on as they are.
 export const passedOn = (options: ToDesignOptions | undefined) => toDesign(<Email />, options);
+
+// An Email's pictures: what was written for `{ baseUrl, draw }` compiles as it did before `url`. The option can be
+// extended, its draw is there, and a file written by hand has no hash.
+export interface HostedAssets extends EmailAssetsOption {
+  bucket: string;
+}
+export const drawerOf = (assets: EmailAssetsOption): PictureDrawer => assets.draw;
+export const fileByHand: RenderedFile = { name: "a-2x.png", contentType: "image/png", bytes: new Uint8Array(), width: 300, height: 100 };
+// What render() returns has one, and a result made by hand, of files without one, is a result.
+export const hashOf = (result: RenderResult): string | undefined => result.files?.[0]?.hash;
+export const withFiles = (result: RenderResult, files: RenderedFile[]): RenderResult => ({ ...result, files: [...(result.files ?? []), ...files, fileByHand] });
+declare const draw: PictureDrawer;
+export const assetsForms: EmailAssets[] = [{ baseUrl: "https://cdn.example.com/email/", draw }, { url: (picture) => `blob:${picture.hash}` }, { url: () => "a.png", draw }];
+export const linkedBy = (assets: EmailAssetsUrlOption) => render(<Email />, { assets });
+// @ts-expect-error baseUrl names each file by what draws it, so it needs draw
+export const noDraw: EmailAssets = { baseUrl: "https://cdn.example.com/email/" };
+// @ts-expect-error the files are under baseUrl or where url says, not both
+export const bothPlaces: EmailAssets = { baseUrl: "https://cdn.example.com/email/", draw, url: () => "a.png" };

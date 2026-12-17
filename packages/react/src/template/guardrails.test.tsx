@@ -688,6 +688,36 @@ describe("rules", () => {
         const local = await render(<Offer title="Spring sale" />, { assets: standIn });
         expect(local.html).toMatch(/src="http:\/\/a\/[0-9a-f]+-2x\.png"/);
         expect(local.files).toHaveLength(1);
+        // Linked where assets.url says: a file on a host is held to the domains; a preview's blob: URL, a path or a
+        // data: image is on no host a reader loads it from.
+        const linked = (address: string) => ({ assets: { url: () => address } });
+        expect(await refusal(render(<Offer title="Spring sale" />, linked("https://blocked.example.org/a.png")))).toEqual([["template/image-domain", "root.children[1]"]]);
+        expect(await render(<Offer title="Spring sale" />, linked("https://blocked.example.org/a.png")).catch((e: { diagnostics: Diagnostic[] }) => e.diagnostics[0]!.message)).toContain("(assets.url)");
+        for (const address of ["https://cdn.example.com/a.png", "//cdn.example.com/a.png", "HTTPS://CDN.EXAMPLE.COM/a.png", "blob:https://blocked.example.org/0b7c", "/previews/a.png", "previews/a.png", "data:image/png;base64,iVBORw0KGgo="]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([]);
+        }
+        // Read as a browser reads it, on any page: with no scheme, or backslashes for slashes, it's on that host; with
+        // credentials, or a host a sending service's tag fills in, it's refused as an Image's src is.
+        for (const address of ["//blocked.example.org/a.png", "\\\\blocked.example.org/a.png", "https://user:secret@cdn.example.com/a.png", "{{cdn}}/a.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["template/image-domain", "root.children[1]"]]);
+        }
+        // A sending service's tag after the host leaves it on that host, as an Image's src: rendered, the tag kept.
+        for (const address of ["https://cdn.example.com/{{campaign}}/a.png", "https://cdn.example.com/a.png?u={{id}}", "https://cdn.example.com/a.png#{% x %}", "https://cdn.example.com/<%= id %>.png", "http{{s}}://cdn.example.com/a.png", "//cdn.example.com/{{id}}.png", "/previews/{{id}}.png", "previews/{{id}}.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([]);
+          const { html } = await render(<Offer title="Spring sale" />, linked(address));
+          expect(html, address).toContain(`src="${address.replace(/</g, "&lt;").replace(/>/g, "&gt;")}"`);
+        }
+        const tagged = await render(<Offer title="Spring sale" />, hosted("https://cdn.example.com/{{campaign}}/"));
+        expect(tagged.html).toMatch(/src="https:\/\/cdn\.example\.com\/\{\{campaign\}\}\/[0-9a-f]+-2x\.png"/);
+        // One in the host, or that could make it another, is refused, and so is another host, whatever its tags.
+        for (const address of ["https://blocked.example.org/{{id}}.png", "https://{{cdn}}/a.png", "{{cdn}}/a.png", "http{{s}}://blocked.example.org/a.png", "https://cdn.example.com{{x}}/a.png", "//{{cdn}}/a.png", "//blocked.example.org/{{id}}.png", "/{{x}}/a.png", "https://{{user}}@cdn.example.com/a.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["template/image-domain", "root.children[1]"]]);
+        }
+        expect(await refusal(render(<Offer title="Spring sale" />, hosted("https://blocked.example.org/{{campaign}}/")))).toEqual([["template/image-domain", "root.children[1]"]]);
+        // With a slash missing, the page's scheme says which host it's on: refused before it's held to any domain.
+        for (const address of ["https:/blocked.example.org/a.png", "https:/cdn.example.com/a.png", "http:cdn.example.com/a.png"]) {
+          expect(await refusal(render(<Offer title="Spring sale" />, linked(address))), address).toEqual([["render/assets", "root.children[1]"]]);
+        }
       }
       // A hosted Image beside them is checked as before.
       const Plain = offer(<Image src="https://blocked.example.org/a.png" alt="A" />);

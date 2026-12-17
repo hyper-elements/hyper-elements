@@ -170,7 +170,7 @@ describe("the built package's declarations", () => {
   // templateAssets() fonts) is written into that entry's declarations, not imported from it.
   it("name no package that isn't installed with it", () => {
     const declarations = fs.readdirSync(dist).filter((file) => /\.d\.c?ts$/.test(file));
-    expect(declarations).toEqual(expect.arrayContaining(["primitives.d.ts", "builder.d.ts", "inspect.d.ts", "pdf.d.ts", "pdf.d.cts", "image.d.ts", "image.d.cts"]));
+    expect(declarations).toEqual(expect.arrayContaining(["primitives.d.ts", "builder.d.ts", "inspect.d.ts", "pdf.d.ts", "pdf.d.cts", "image.d.ts", "image.d.cts", "image.browser.d.ts"]));
     for (const file of declarations) expect(fs.readFileSync(path.join(dist, file), "utf8"), file).not.toMatch(/@hyper-elements\/(core|template-loader)(["'\/]|$)/m);
   });
 });

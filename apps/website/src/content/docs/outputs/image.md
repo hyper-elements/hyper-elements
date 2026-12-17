@@ -49,11 +49,12 @@ Give satori's range as above. pnpm and yarn otherwise add satori's newest versio
 |-----------------|---------|-----|
 | `satori` | `^0.33.5` (optional: only for `/image`) | Lays out the Canvas and draws its text as paths, as SVG |
 | `@resvg/resvg-js` | `^2.6.2` (optional: only for `/image`) | Draws that SVG as a PNG |
+| `@resvg/resvg-wasm` | `^2.6.2` (optional: only for `/image/browser`) | Draws that SVG as a PNG in a browser |
 | `react`, `react-dom` | `>=18` | |
 
 `/image` is an entry of `@hyper-elements/react`. Its engines are optional peer dependencies, so a project that doesn't import `/image` installs nothing for them, and the main entry never loads them.
 
-It runs in Node.js only. If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderImage()` throws an `ElementsError` (`image/version`) rather than drawing the design wrong.
+It runs in Node.js. In a browser, import `@hyper-elements/react/image/browser` instead (see [In a browser](#in-a-browser)). If it loads a second copy of `@hyper-elements/react` that lays designs out in another version, `renderImage()` throws an `ElementsError` (`image/version`) rather than drawing the design wrong.
 
 > **Note:** Satori runs WebAssembly, which a Content-Security-Policy without `'wasm-unsafe-eval'` blocks. That's one reason image output is its own entry, `@hyper-elements/react/image`, which the main entry never loads.
 
@@ -65,6 +66,33 @@ export default { serverExternalPackages: ["@resvg/resvg-js", "satori"] };
 ```
 
 Satori lays out all of a Canvas's text, the part that's cut off too, so a very long text takes time and memory in proportion: about 1 GB for a 100,000-character title. Limit the length of text that comes from users to what the Canvas can show.
+
+## In a browser
+
+`@hyper-elements/react/image/browser` is the same entry for a browser: `renderImage()`, `layoutImage()`, `templateAssets()` and `emailImages()`. It draws with resvg's WebAssembly build, `@resvg/resvg-wasm`, in place of its Node addon, and gives the same pixels as Node. Use it to draw an image, or an email's pictures in an editor's preview (see [Email](/docs/outputs/email#in-an-editors-preview)), without a server.
+
+```bash
+npm install @hyper-elements/react satori@^0.33.5 harfbuzzjs@0.10.0 @resvg/resvg-wasm react react-dom
+```
+
+```tsx
+import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+import hbWasm from "harfbuzzjs/hb.wasm?url"; // each file's URL, as your bundler gives it (here, Vite's)
+import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm?url";
+
+await Promise.all([loadResvg(fetch(resvgWasm)), loadHarfBuzz(hbWasm)]);
+const { image } = await renderImage(<PostCard title="Launch week" author="Ada Lovelace" />, { fonts });
+```
+
+- **Load resvg once, before drawing**: `loadResvg()` takes its `.wasm` file's URL, a `fetch()` of it, its bytes or a compiled module. Drawing before it is an error (`image/engine`). A later call waits for the first. Where your app calls resvg's own `initWasm()` too, still call `loadResvg()`: it takes the module loaded already.
+- **Load HarfBuzz's `hb.wasm` once too**, with `loadHarfBuzz()`: its URL, a `fetch()` of it or its bytes. Satori shapes text with HarfBuzz (`harfbuzzjs`, 0.10.0 for Satori 0.33.5: give the file of the version Satori installs). Without it, the first drawing fetches `hb.wasm` from beside the page, or the worker's script. That finds nothing on a single-page app's nested route or in a Worker made from a `blob:` URL, so call it there. A file that doesn't load is an `image/engine` error with its address, and calling again tries again, with no reload.
+- **`@hyper-elements/react/image/browser` has to run before `satori`**, or HarfBuzz has looked beside the page by the time `loadHarfBuzz()` gives it its file. It does, unless your app imports `satori` itself, or your bundler puts `satori` in a chunk of its own. Then import this entry before `satori`, and put the two in one chunk (in Vite, the same name from `manualChunks`), or serve `hb.wasm` beside the page. Satori's own drawings then wait for `loadHarfBuzz()` too.
+- **With another bundler than Vite**, get each URL its way: webpack 5's `new URL("harfbuzzjs/hb.wasm", import.meta.url)`, esbuild's `file` loader, or copy both files to your public folder and give their paths.
+- **Leave Node's `fs` out of the bundle.** HarfBuzz's script names it for Node only. Vite does this for you; with esbuild, mark it external (`external: ["fs"]`); with webpack, `resolve.fallback: { fs: false }`.
+- **It's an ES module only**, for a bundler. In Node, import `@hyper-elements/react/image`.
+- **A picture's file name can't follow the engines' versions here**: a bundle doesn't say them. `emailImages()` says so with an `image/engine-version` note. Draw the files you host on a server, on Node; a preview links pictures by their hash, so it isn't affected.
+- **Fonts and images are given as bytes**, as on Node: nothing is fetched while drawing.
+- **Draw as often as you like**: what resvg holds for each drawing is let go of once it's drawn, so a page that draws again as a design is edited doesn't grow.
 
 ## The Canvas
 
@@ -108,6 +136,7 @@ An image with text needs at least one font. Text whose `fontFamily` has no file 
 | Code | Severity | When |
 |------|----------|------|
 | `image/root` | error | The design isn't a Canvas |
+| `image/engine` | error | In a browser (`/image/browser`), drawing before `loadResvg()`, or HarfBuzz's `hb.wasm` not loading |
 | `image/version` | error | A second copy of `@hyper-elements/react` lays the design out in another version |
 | `image/font` | error | The Canvas has text and no font is given |
 | `image/font` | warning | A font in the Canvas's `fonts` isn't given, or a file given is WOFF2 |

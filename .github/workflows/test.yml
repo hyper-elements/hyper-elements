@@ -149,13 +149,21 @@ jobs:
       # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
       # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
+      # 392,400 bytes (7,269 more: 391,924 measured) for an Email's pictures where no file is hosted: assets.url, called
+      # with each picture and its hash, render() returning the pictures to draw where there's no assets.draw,
+      # drawPicture() drawing one (an editor's preview), and every picture named where assets are missing; each
+      # picture's document frozen, a copy checked against its hash by drawPicture(), and assets.url's addresses and
+      # their hosts read as a browser reads them.
+      # 395,700 bytes (3,219 more: 395,320 measured) for a picture's address with a sending service's tag after its host
+      # held to a template's image domains (the address reader of /template's rules), and a picture's hash covering what's
+      # drawn alone: not a theme, a language, fonts or text styles it doesn't use.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=384800
+          MAX_SIZE=395700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -221,12 +229,16 @@ jobs:
       # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
       # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
+      # 595,700 bytes (3,765 more: 595,168 measured) for an Email's pictures linked where assets.url says, which the
+      # builder's copy of core writes too (each picture's document frozen, its address read as a browser reads it),
+      # and toDesign() taking assets.url.
+      # 596,700 bytes (931 more: 596,276 measured) for a picture's hash covering what's drawn alone, in the writers it shares.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=591700
+          MAX_SIZE=596700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

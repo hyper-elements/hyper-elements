@@ -3,7 +3,7 @@
  * markup for it, in an HTML block of the builder's. It can be moved, duplicated or deleted there, not edited; it
  * comes back as an `Html` block.
  */
-import { renderTemplate, type EmailAssetsOption, type Json, type Node } from "@hyper-elements/core";
+import { renderTemplate, type EmailAssets, type Json, type Node } from "@hyper-elements/core";
 import { block, type Block } from "./design";
 import { withParagraphMargin } from "./text";
 import { cssSides } from "./values";
@@ -47,9 +47,9 @@ export interface Where {
    * In an Email, where its pictures' files are (render()'s `assets`); the node's place as laid out (`at`); and the
    * pictures the whole template's render cut out of it, at their places as laid out: its markup links their files.
    */
-  assets?: EmailAssetsOption;
+  assets?: EmailAssets;
   at?: string;
-  pictures?: ReadonlyArray<{ name: string; laidOut: string; width: number; height: number }>;
+  pictures?: ReadonlyArray<{ name: string; hash: string; src: string; laidOut: string; width: number; height: number }>;
 }
 
 /** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet. */
@@ -82,10 +82,10 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   const page: Node = { type: root.type === "Email" ? "Email" : "Page", props: { width: Math.max(200, drawn), ...dir }, style: rootStyle, children: [placed] };
   const part = { ...(phoneWidth !== undefined ? { phoneBelow: phoneWidth } : {}), ...(cell ? { cell: { path: at, stacksOnPhones: cell.stacksOnPhones } } : {}) };
   // Its pictures, drawn on their own here (without the template's fonts and language around them, so not always as
-  // they are there), named by their places: each links the file the whole template's render names at its place.
+  // they are there), by their places: each links the file the whole template's render links at its place.
   const templates = new Map(pictures.map((picture) => [picture.laidOut.slice(place.length), picture]));
-  const pictureNames = (laidOut: string) => (laidOut.startsWith(at) ? templates.get(laidOut.slice(at.length))?.name : undefined);
-  const { head, body, pictures: drawnHere = [] } = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part, ...(assets ? { assets, pictureNames } : {}) });
+  const pictureAt = (laidOut: string) => (laidOut.startsWith(at) ? templates.get(laidOut.slice(at.length)) : undefined);
+  const { head, body, pictures: drawnHere = [] } = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part, ...(assets ? { assets, pictureAt } : {}) });
   // Each the template's at its place, at its size.
   for (const picture of drawnHere) {
     const template = picture.laidOut.startsWith(at) ? templates.get(picture.laidOut.slice(at.length)) : undefined;

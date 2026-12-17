@@ -116,7 +116,51 @@ for (const file of files ?? []) await upload(`email/${file.name}`, file.bytes, f
 - **Keep body copy in `Text`.** Text in a picture doesn't show where images don't load, can't be selected or found, and scores worse with spam filters. A `MergeTag` in a picture would be drawn as written, never filled in: that's an error.
 - **Make it no wider than its column.** Phones and most clients shrink it to fit, but classic Outlook shows it at its width. It's drawn on whole pixels: a width or height of 300.5 is drawn as 301.
 
-Without `assets`, `render()` rejects an Email with a Canvas or an Svg (`email/canvas-assets`), saying what to pass. `validate()` doesn't need them. In the Unlayer builder, `toDesign()` takes the same `assets`: each picture is an image linking the same file (see [Visual editor](/docs/guides/visual-editor#what-the-builder-holds)).
+Without `assets`, `render()` rejects an Email with a Canvas or an Svg (`email/canvas-assets`, one for each picture, at its place), saying what to pass. `validate()` doesn't need them. In the Unlayer builder, `toDesign()` takes the same `assets`: each picture is an image linking the same file (see [Visual editor](/docs/guides/visual-editor#what-the-builder-holds)).
+
+### In an editor's preview
+
+An editor shows the email while it's being made, before anything is hosted. Give `assets` a `url` in place of `baseUrl`: a function that gives each picture's address. With no `draw`, `render()` draws nothing and returns every picture, in `pictures`, in place of `files`, whether or not you've drawn it already: skip those you have, as below. Show a placeholder of each one's size, draw it with `drawPicture()`, then render again with a `blob:` URL of each drawing (`resvgWasmUrl` and `hbWasmUrl` are where your app serves `@resvg/resvg-wasm/index_bg.wasm` and `harfbuzzjs/hb.wasm`, see [Image](/docs/outputs/image#in-a-browser)):
+
+```tsx
+import { drawPicture, render, type EmailPicture } from "@hyper-elements/react";
+import { emailImages, loadHarfBuzz, loadResvg } from "@hyper-elements/react/image/browser";
+
+// The two WebAssembly files it draws with, once, before anything is drawn.
+await Promise.all([loadResvg(fetch(resvgWasmUrl)), loadHarfBuzz(hbWasmUrl)]);
+const draw = emailImages({ fonts });
+
+// Each drawing's blob: URL, by what draws it and what it draws: other fonts draw the same picture again.
+const drawn = new Map<string, string>();
+const key = (picture: EmailPicture) => `${draw.key}:${picture.hash}`;
+// Until it's drawn, an empty picture of its size, so nothing moves when the drawing comes.
+const placeholder = ({ width, height }: EmailPicture) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
+const preview = () => render(<Launch />, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
+
+const { pictures = [] } = await preview(); // a placeholder for each picture
+for (const picture of pictures) {
+  if (drawn.has(key(picture))) continue;
+  const { bytes, contentType } = await drawPicture(picture, draw);
+  drawn.set(key(picture), URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
+}
+const { html } = await preview(); // each picture drawn
+
+// Once the preview shows this HTML, let go of the drawings it no longer uses: a blob: URL keeps its file in memory.
+const used = new Set(pictures.map(key));
+for (const [name, url] of drawn) {
+  if (used.has(name)) continue;
+  URL.revokeObjectURL(url);
+  drawn.delete(name);
+}
+```
+
+- **`url` is called as the HTML is written**, once for each picture, with its `hash`, `width`, `height`, `path` (its place in the design), `nodeId` and `document` (what it draws). It returns an http or https URL, a `blob:` URL, a path or a `data:image` URI. Anything else is a `render/assets` error at that picture, and so is an http or https address without `//` after its scheme: a browser reads `https:/cdn.example.com/a.png` as a path on the page's own host if the page is https, and on `cdn.example.com` if it's http. A template's image domains check the host of each address on one (`//cdn.example.com/a.png` too): a sending service's tag may be in its path or query (`https://cdn.example.com/{{campaign}}/a.png`), not in its host. A path, a `blob:` URL and a `data:` image are on no host, so they pass (see [Rules](/docs/templates/rules)).
+- **The `hash` is the SHA-256 of what the picture draws**, with nothing of what draws it: the same picture has the same hash in every render, on Node and in a browser, so cache drawings by it, with the drawer's `key` (its scale, fonts and engines): a picture whose content changes gets a new hash, and new fonts a new key. Of the Email's own settings, a picture with text follows the text styles, the language (`lang`) and the `fonts` of where it is, so its hash changes with them; one with no text doesn't. A theme's token counts only where the picture uses it.
+- **A file's `name` isn't made from the `hash`**: it's the SHA-256 of the picture and what draws it (`6d1228f7…-2x.png`). Match a file to its picture by its `hash`.
+- **`pictures` is plain data**, each picture once: you can post them to a Worker and draw them there. Each picture, and what `url` gets, is frozen all the way down, and `drawPicture()` refuses a copy whose document no longer matches its hash, so nothing is drawn under another picture's hash. It says what drawing found at the picture's place in the design (at its `path`, for a copy).
+- **An email to send needs hosted files.** With `url` and `draw`, `render()` draws the files too, each with its `hash`, for you to host where `url` says. `baseUrl` and `draw` name and link them for you.
+- **In a browser, draw with `@hyper-elements/react/image/browser`** (see [Image](/docs/outputs/image#in-a-browser)). On a server, `@hyper-elements/react/image` draws the same pixels.
 
 ## What email can't do
 

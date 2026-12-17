@@ -62,7 +62,7 @@ function visibleShapes(drawing: Extract<Block, { kind: "drawing" }>): Shape[] {
   const [mx, my] = [w! / width, h! / height];
   const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${w} ${h}">`;
   const outside = (body: string) => {
-    const box = new Resvg(`${open}${body}</svg>`, { font: { loadSystemFonts: false } }).getBBox();
+    const box = measured(`${open}${body}</svg>`);
     return !!box && (box.x >= x! + w! + mx || box.y >= y! + h! + my || box.x + box.width <= x! - mx || box.y + box.height <= y! - my);
   };
   // In a group, measured inside its tags: its transform applies.
@@ -119,8 +119,7 @@ function topLevel(svg: string): { open: string; parts: string[] } {
  * lies there is cut off anyway, so the image is the same. Only where the content reaches that far; an SVG that doesn't
  * is drawn as it is.
  */
-function withinReach(svg: string, resvg: Resvg, width: number, height: number): string | undefined {
-  const box = resvg.getBBox();
+function withinReach(svg: string, box: Box | undefined, width: number, height: number): string | undefined {
   // A pixel short of the limit, as resvg widens each layer by 2px for its antialiasing.
   const reach = (side: number) => 2 * side - 4;
   // A part on the canvas is never far: a side of 1 or 2px has a reach of 0 or less, short of the canvas itself.
@@ -149,7 +148,7 @@ function withinReach(svg: string, resvg: Resvg, width: number, height: number): 
   };
   const kept = parts.filter((part) => {
     if (DEFINITION.test(part)) return true;
-    const own = new Resvg(`${open}${referred(part)}${part}</svg>`, { font: { loadSystemFonts: false } }).getBBox();
+    const own = measured(`${open}${referred(part)}${part}</svg>`);
     return !own || !far(own);
   });
   return `${open}${kept.join("")}</svg>`;
@@ -162,9 +161,61 @@ export const satoriResvg: Engine = async (canvas, output) => {
   if (output.format === "svg") return new TextEncoder().encode(svg);
   const options = { fitTo: { mode: "width" as const, value: Math.round(canvas.width * output.scale) }, font: { loadSystemFonts: false } };
   const resvg = new Resvg(svg, options);
-  const trimmed = withinReach(svg, resvg, canvas.width, canvas.height);
-  return new Uint8Array((trimmed === undefined ? resvg : new Resvg(trimmed, options)).render().asPng());
+  let trimmed: string | undefined;
+  try {
+    trimmed = withinReach(svg, boxOf(resvg), canvas.width, canvas.height);
+  } catch (error) {
+    release(resvg);
+    throw error;
+  }
+  if (trimmed === undefined) return png(resvg);
+  release(resvg);
+  return png(new Resvg(trimmed, options));
 };
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * What resvg made, let go of once it's read. Its WebAssembly build (/image/browser's) keeps each renderer's, box's and
+ * image's memory until its free() is called, so a page that draws as a design is edited would keep growing; its Node
+ * addon has no free(), and the garbage collector lets go of its objects.
+ */
+function release(made: unknown): void {
+  (made as { free?: () => void } | undefined)?.free?.();
+}
+
+/** The box around what resvg draws, as plain numbers. */
+function boxOf(resvg: Resvg): Box | undefined {
+  const box = resvg.getBBox();
+  if (!box) return undefined;
+  const read = { x: box.x, y: box.y, width: box.width, height: box.height };
+  release(box);
+  return read;
+}
+
+/** The box around what an SVG draws, with no system fonts. */
+function measured(svg: string): Box | undefined {
+  const resvg = new Resvg(svg, { font: { loadSystemFonts: false } });
+  try {
+    return boxOf(resvg);
+  } finally {
+    release(resvg);
+  }
+}
+
+/** A renderer's drawing as a PNG, the renderer and its image let go of. */
+function png(resvg: Resvg): Uint8Array {
+  try {
+    const image = resvg.render();
+    try {
+      return new Uint8Array(image.asPng());
+    } finally {
+      release(image);
+    }
+  } finally {
+    release(resvg);
+  }
+}
 
 /** A block's box as laid out, in px from the Canvas's top left. */
 export interface LaidOutBox {

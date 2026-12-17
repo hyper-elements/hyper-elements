@@ -84,13 +84,17 @@ export async function previewTemplate(context: TemplateContext, standIn = contex
   };
 }
 
-/** An email-clients that doesn't pass `assets` to render() fails as if none were given: it's the one to update. */
-function olderClients(failed: CommandResult): CommandResult {
-  if (!failed.diagnostics.some((d) => d.code === "email/canvas-assets")) return failed;
+/**
+ * An email-clients that doesn't pass `assets` to render() fails as if none were given: it's the one to update, said
+ * once (render() names each picture).
+ */
+export function olderClients(failed: CommandResult): CommandResult {
+  const first = failed.diagnostics.findIndex((d) => d.code === "email/canvas-assets");
+  if (first < 0) return failed;
   return {
     ...failed,
-    diagnostics: failed.diagnostics.map((d) =>
-      d.code === "email/canvas-assets" ? cliDiagnostic("preview-pictures", "error", "This @hyper-elements/email-clients can't draw an Email's pictures (a Canvas, or an Svg on its own)", "update @hyper-elements/email-clients") : d,
+    diagnostics: failed.diagnostics.flatMap((d, i) =>
+      d.code !== "email/canvas-assets" ? [d] : i === first ? [cliDiagnostic("preview-pictures", "error", "This @hyper-elements/email-clients can't draw an Email's pictures (a Canvas, or an Svg on its own)", "update @hyper-elements/email-clients")] : [],
     ),
   };
 }

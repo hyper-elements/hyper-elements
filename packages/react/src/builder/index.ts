@@ -4,7 +4,7 @@
  * tool has no field for is a hidden property of that tool (manifest.ts), kept in the design with no editor yet. What
  * the builder can't arrange comes back as the builder holds it: the same look, flatter.
  */
-import type { EmailAssetsOption } from "@hyper-elements/core";
+import type { EmailAssets } from "@hyper-elements/core";
 import type React from "react";
 import { printTemplate, toElement } from "./print";
 import { readDesign, type DisplayMode } from "./read";
@@ -16,10 +16,11 @@ export type { Design, DesignResult, DisplayMode };
 
 export interface ToDesignOptions {
   /**
-   * For an Email with a Canvas (or an Svg): where its pictures' files are hosted, and what draws them, as render()
-   * takes them. Each picture goes to the builder as an image linking the file render() returns for it.
+   * For an Email with a Canvas (or an Svg): where its pictures are, as render() takes it. With `{ baseUrl, draw }`, each
+   * goes to the builder as an image linking the file render() returns for it, to host there. With `{ url }`, as one
+   * linking the address `url` gives it (a `blob:` URL of a drawing, a placeholder): nothing needs to be drawn or hosted.
    */
-  assets?: EmailAssetsOption;
+  assets?: EmailAssets;
 }
 
 /**
