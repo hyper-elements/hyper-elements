@@ -5,7 +5,7 @@
 import type { ReactElement } from "react";
 import { describeComponents } from "@hyper-elements/core";
 import { toDesign } from "../../src/builder";
-import { Box, Button, Canvas, Column, Document, Email, Grid, List, ListItem, Heading, Image, Layer, outline, Page, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, validate, type ResolvedNode } from "../../src/primitives";
+import { Box, Button, Canvas, defineElement, Column, Document, Email, Grid, List, ListItem, Heading, Image, Layer, outline, Page, prepare, render, Row, Section, Span, Table, TableCell, TableRow, Text, validate, type ResolvedNode } from "../../src/primitives";
 
 const photo = { src: "https://example.com/p.png", width: 400, height: 300 };
 const find = (node: ResolvedNode, id: string): ResolvedNode | undefined =>
@@ -288,7 +288,7 @@ describe("fixes from review", () => {
     expect(html.match(/<main\b/g)?.length).toBe(1);
   });
 
-  it("gives the builder a Page's rem padding as the px it comes to (said), a radius as CSS, and stretches a locked Box written as main", () => {
+  it("gives the builder a Page's rem padding and radius as the px they come to (said), and stretches a locked Box written as main", () => {
     const { design, report } = toDesign(
       <Page width={600}>
         <Section>
@@ -304,7 +304,9 @@ describe("fixes from review", () => {
     const json = JSON.stringify(design);
     expect(json).not.toContain("NaN");
     expect(json).toContain('"padding":"16px 32px"');
-    expect(json).toContain('"borderRadius":"0.5rem"');
+    // fromDesign() reads a radius back in px only: a rem one is the px it comes to.
+    expect(json).toContain('"borderRadius":"8px"');
+    expect(report).toContain("root.children[0].children[0].children[0]: the builder's borderRadius is in px: style.borderRadius is the 8px it comes to in the Page's widest window");
     expect(report).toContain("root.children[0].children[0].children[0]: the builder's padding is in px: style.padding is the 16px 32px 16px 32px it comes to in the Page's widest window");
     // The locked Box's page: its wrapper a div (the Box is its main), filling its block.
     const htmls = [...json.matchAll(/"html":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string);
@@ -1204,5 +1206,132 @@ describe("fixes from the second review", () => {
       </Page>
     );
     expect(widthOf(page, "img")).toBe(300);
+  });
+});
+
+describe("the maintainer's review", () => {
+  it("refuses a grid line or span past 1000, and places a long span at once, without a cell for each", () => {
+    const tall = (row: string) => (
+      <Page width={800}>
+        <Box style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+          <Box id="tall" style={{ gridRow: row }} />
+          <Box id="next" />
+          <Box id="after" style={{ gridColumn: "1 / span 2" }} />
+        </Box>
+      </Page>
+    );
+    expect(errors(tall("1 / 9999999")).map((d) => d.code)).toEqual(["style/invalid"]);
+    const started = performance.now();
+    const page = tall("1 / 1000");
+    expect(["tall", "next", "after"].map((id) => widthOf(page, id))).toEqual([400, 400, 800]);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("refuses a steps() with a string in it, in a Box and in an element's own render (read once)", async () => {
+    const hostile = `all 1s steps('url("a;}body{background:red}")')`;
+    expect(errors(<Page width={600}><Box style={{ transition: hostile }} /></Page>).map((d) => d.code)).toEqual(["style/invalid"]);
+    const Card = defineElement({ type: "acme.Card", label: "Card", props: {}, render: () => <Box style={{ transition: hostile }} /> });
+    expect(errors(<Page width={600}><Card /></Page>).length).toBeGreaterThan(0);
+    await expect(render(<Page width={600}><Card /></Page>)).rejects.toThrow();
+    const Expression = defineElement({ type: "acme.Expression", label: "Expression", props: {}, render: () => <Box style={{ transition: "all 1s steps(expression(alert(1)))" }} /> });
+    await expect(render(<Page width={600}><Expression /></Page>)).rejects.toThrow();
+  });
+
+  it("gives a diagnostic, not a crash, for a calc() nested 20,000 deep and a repeat() past 1000 tracks", () => {
+    const deep = `${"calc(".repeat(20000)}1px${")".repeat(20000)}`;
+    expect(errors(<Page width={600}><Box style={{ width: deep as never }} /></Page>).map((d) => d.code)).toEqual(["style/invalid"]);
+    const wide = `repeat(1000, ${Array.from({ length: 200 }, () => "1px").join(" ")})`;
+    expect(errors(<Page width={600}><Box style={{ display: "grid", gridTemplateColumns: wide }} /></Page>).map((d) => d.code)).toEqual(["style/invalid"]);
+  });
+
+  it("writes border-box where a Page's side padding or border part frames a box, as its widths count them", async () => {
+    const page = (
+      <Page width={800}>
+        <Box id="padded" style={{ maxWidth: 600, paddingLeft: "2rem" }}>
+          <Text>a</Text>
+        </Box>
+        <Box id="bordered" style={{ maxWidth: 600, borderWidth: 4, borderStyle: "solid" }}>
+          <Text>b</Text>
+        </Box>
+      </Page>
+    );
+    expect([widthOf(page, "padded"), widthOf(page, "bordered")]).toEqual([600, 600]);
+    const { html } = await render(page);
+    expect(styleOf(html, "padded")).toContain("box-sizing:border-box");
+    expect(styleOf(html, "bordered")).toContain("box-sizing:border-box");
+  });
+
+  it("leaves a Row's Column of its content's width unknown, and what grows beside it", () => {
+    const page = (width: string) => (
+      <Page width={800}>
+        <Section>
+          <Row>
+            <Column id="sized" style={{ width: width as never }}>
+              <Text>a</Text>
+            </Column>
+            <Column id="rest">
+              <Text>b</Text>
+            </Column>
+            <Column id="fixed" style={{ width: 200, flex: "none" }}>
+              <Text>c</Text>
+            </Column>
+          </Row>
+        </Section>
+      </Page>
+    );
+    for (const width of ["auto", "max-content", "fit-content"]) expect([width, widthOf(page(width), "sized"), widthOf(page(width), "rest")]).toEqual([width, null, null]);
+  });
+
+  it("takes a child with display none out of a flex row, a grid and a Row", () => {
+    const page = (
+      <Page width={800}>
+        <Box style={{ width: 800, flexDirection: "row" }}>
+          <Box id="flex-shown" style={{ flex: 1 }} />
+          <Box id="flex-none" style={{ flex: 1, display: "none" }} />
+        </Box>
+        <Box style={{ width: 800, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))" }}>
+          <Box id="grid-shown" />
+          <Box id="grid-none" style={{ display: "none" }} />
+        </Box>
+        <Section>
+          <Row>
+            <Column id="row-shown">
+              <Text>a</Text>
+            </Column>
+            <Column id="row-none" style={{ display: "none" }}>
+              <Text>b</Text>
+            </Column>
+          </Row>
+        </Section>
+      </Page>
+    );
+    expect(["flex-shown", "flex-none", "grid-shown", "grid-none", "row-shown", "row-none"].map((id) => widthOf(page, id))).toEqual([800, null, 800, null, 800, null]);
+  });
+
+  it("gives the builder a Page's value as the px it comes to, or leaves it out where the builder can't hold it, and says which", () => {
+    const { design, report } = toDesign(
+      <Page width={600}>
+        <Section>
+          <Button href="https://example.com" style={{ padding: "0.5em 1em", width: "fit-content", borderRadius: "50%" }}>
+            Go
+          </Button>
+          <Button href="https://example.com" style={{ width: "20rem" }}>
+            Wide
+          </Button>
+        </Section>
+      </Page>
+    );
+    const json = JSON.stringify(design);
+    expect(json).not.toContain("0.5em");
+    expect(json).not.toContain("20rem");
+    expect(json).not.toContain("fit-content");
+    expect(json).not.toContain("50%");
+    // A Button's text is 14px: 0.5em 1em is 7px 14px.
+    expect(json).toContain('"padding":"7px 14px"');
+    expect(json).toContain('"width":"320px"');
+    expect(report.some((line) => /style\.padding/.test(line) && /7px 14px/.test(line))).toBe(true);
+    expect(report.some((line) => /no place for style\.width "fit-content"/.test(line))).toBe(true);
+    expect(report.some((line) => /no place for style\.borderRadius "50%"/.test(line))).toBe(true);
+    expect(report.some((line) => /style\.width is the 320px/.test(line))).toBe(true);
   });
 });

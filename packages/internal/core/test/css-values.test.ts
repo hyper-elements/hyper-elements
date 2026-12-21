@@ -13,6 +13,7 @@ import {
   images,
   integer,
   lengths,
+  MAX_DEPTH,
   origin,
   outline,
   position,
@@ -232,5 +233,62 @@ describe("fixes from the fifth review", () => {
   it("takes only a breadth at each end of minmax(): no function inside it", () => {
     for (const input of ["minmax(100px, minmax(200px, 300px))", "minmax(fit-content(100px), 1fr)", "repeat(auto-fill, minmax(100px, fit-content(200px)))", "minmax(100px, repeat(2, 1fr))"]) rejects(tracks(), input);
     for (const input of ["minmax(min-content, 1fr)", "minmax(auto, max-content)", "minmax(10%, 2fr)"]) expect(value(tracks(), input)).toBe(input);
+  });
+});
+
+describe("fixes from the maintainer's review", () => {
+  it("refuses a quote outside a url, so a url inside a string can't hide what ends a declaration", () => {
+    const hostile = `all 1s steps('url("a;}body{background:red}")')`;
+    rejects(transition(), hostile);
+    expect(readTerms(hostile).ok).toBe(false);
+    for (const input of ["'a'", '"1px"', `steps("x")`]) expect([input, readTerms(input).ok]).toEqual([input, false]);
+    // A quoted url still takes a ; or a brace (a data URL holds one).
+    expect(value(images(), 'url("data:image/svg+xml;utf8,a")')).toBe('url("data:image/svg+xml;utf8,a")');
+  });
+
+  it("checks steps(): a whole number of steps, and where they jump", () => {
+    for (const input of ["all 1s steps(expression(alert(1)))", "all 1s steps(0)", "all 1s steps(1.5)", "all 1s steps(2, sideways)", "all 1s steps(1, jump-none)", "all 1s steps(2, end, end)", "all 1s steps(1px)"]) rejects(transition(), input);
+    for (const input of ["all 1s steps(4)", "opacity 1s steps(4, jump-end)", "all 1s steps(2, jump-none)", "all 1s steps(1, start)"]) expect(value(transition(), input)).toBe(input);
+    rejects(transition(), "all 1s cubic-bezier(2, 0, 0.5, 1)");
+    expect(value(transition(), "all 1s cubic-bezier(0.4, -0.5, 0.6, 1.5)")).toBe("all 1s cubic-bezier(0.4, -0.5, 0.6, 1.5)");
+  });
+
+  it("reads a value it wrote as the same value: parsing twice gives what parsing once does", () => {
+    const kinds: Kind<any, any>[] = [richLength({ percent: true, words: ["auto"] }), tracks(), images(), shadows(), transform(), filter(), transition(), outline(), position(), gridPlace(), gridPlace(4), backgroundSize(), backgroundRepeat(), ratio(), origin(), lengths({ percent: true })];
+    const inputs = [
+      "1px", "+1.50rem", ".5em", "1e1px", "calc( 100%  -  2rem )", "clamp(1rem,2vw + 1px,3rem)", "repeat(auto-fill,minmax(200px,1fr))", "1fr 2FR",
+      'url("a.png") , linear-gradient(red,blue)', 'url(\'a.png\')', "0 1px 2px rgba(0,0,0,0.1)", "translateY(-2px) scale(1.05)", "blur(2px)",
+      "background-color 150ms ease", "all 1s steps(4, jump-end)", "2px solid #2563eb", "right 20px top 10px", "span 2 / 4", "a / b / c / d", "cover",
+      "16 / 9", "top left", "1px 2px", "repeat(2, 1px 2px)", `all 1s steps('url("a;}b{c:d}")')`, "steps(expression(x))",
+    ];
+    for (const kind of kinds) {
+      for (const input of inputs) {
+        const once = kind.parse(input);
+        if (!once.ok) continue;
+        const twice = kind.parse(once.value);
+        expect([kind.name, input, twice]).toEqual([kind.name, input, { ok: true, value: once.value }]);
+      }
+    }
+  });
+
+  it("refuses functions nested past MAX_DEPTH, with a message, not a stack overflow", () => {
+    const nest = (depth: number) => `${"calc(".repeat(depth)}1px${")".repeat(depth)}`;
+    expect(value(richLength(), nest(MAX_DEPTH))).toBe(nest(MAX_DEPTH));
+    for (const depth of [MAX_DEPTH + 1, 20000]) {
+      const parsed = richLength().parse(nest(depth));
+      expect(parsed.ok).toBe(false);
+    }
+    expect(readTerms(nest(20000))).toMatchObject({ ok: false, message: expect.stringContaining("nested more than") });
+  });
+
+  it("bounds a grid's lines and spans at 1000, and its tracks counted out at 1000", () => {
+    for (const input of ["1 / 9999999", "span 1001", "1001", "-1001", "1 / span 5000"]) rejects(gridPlace(), input);
+    for (const input of [1001, -1001]) rejects(gridPlace(), input);
+    for (const input of ["1 / 1000", "-1000", "span 1000", "2 / span 999"]) expect(value(gridPlace(), input)).toBe(input);
+    expect(value(gridPlace(), 1000)).toBe(1000);
+    rejects(tracks(), `repeat(1000, ${Array.from({ length: 200 }, () => "1px").join(" ")})`);
+    rejects(tracks(), "repeat(1000, 1px) 1px");
+    expect(value(tracks(), "repeat(500, 1px 2px)")).toBe("repeat(500, 1px 2px)");
+    rejects(areas(), [Array.from({ length: 1001 }, () => "a").join(" ")]);
   });
 });

@@ -7,7 +7,7 @@
 import type { ComponentDefinition, Target } from "./define";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { assetParts, readLength, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
-import { evalLength, MAX_REPEAT, readTerms, termLength, type Term } from "./css-kinds";
+import { evalLength, MAX_LINE, MAX_REPEAT, MAX_TRACKS, readTerms, termLength, type Term } from "./css-kinds";
 import { laysOutAsRow, pageLayout } from "./css-serialize";
 import { isNode, type ElementsDocument, type Json, type Node } from "./model";
 import { pageBox } from "./document";
@@ -514,6 +514,9 @@ const PLACED = new Set(["start", "center", "end", "baseline"]);
 /** Taken out of its parent's flow (position absolute or fixed): its width is its own, or unknown. */
 const outOfFlow = (resolved: ResolvedNode) => resolved.style.position === "absolute" || resolved.style.position === "fixed";
 
+/** Not drawn (a Page's display: none): it takes no room beside the others, and has no width of its own. */
+const notDrawn = (resolved: ResolvedNode) => resolved.style.display === "none";
+
 function resolveChildren(node: Node, path: string, parent: ResolvedNode, available: number | null, layout: Layout, context: Context): Array<ResolvedNode | string> {
   const out: Array<ResolvedNode | string> = [];
   const nodes: Array<{ source: Node; resolved: ResolvedNode; at: string }> = [];
@@ -542,6 +545,11 @@ function resolveChildren(node: Node, path: string, parent: ResolvedNode, availab
   // Its percentages are of its containing block, which the model doesn't follow (a positioned ancestor where it's
   // absolute; the window where it's fixed, unless an ancestor's transform or filter makes it that one): unknown.
   const flowing = nodes.filter(({ resolved }) => {
+    if (notDrawn(resolved)) {
+      resolved.available = null;
+      unknownWidth(resolved);
+      return false;
+    }
     if (!outOfFlow(resolved)) return true;
     resolved.available = null;
     const width = sizePx(resolved.style.width, null, resolved.text.fontSize);
@@ -710,6 +718,9 @@ function flexItem(resolved: ResolvedNode, available: number): FlexItem {
   const contentMin = typeof style.minWidth === "string" && /^(auto|min-content|max-content|fit-content)$/.test(style.minWidth);
   const sizing = !contentMin && frameOf(style, available, resolved.text.fontSize) !== null && limitsKnown(style, available, resolved.text.fontSize);
   const width = sizePx(style.width, available, resolved.text.fontSize);
+  // A width the model can't evaluate (auto, max-content, fit-content, a length in ch: a Page's) is written as its flex
+  // basis (`flex: 0 1 <width>`): its size is its content's, unknown, and it doesn't grow into what's left.
+  const unsized = style.width !== undefined && width === null;
   // An Svg is the size it says in a Row too (the Page draws it `flex: none`), not a share of what's left.
   const own = style.flex === "none" || style.flex === 0 || resolved.type === "Svg";
   const intrinsic = own && width === null ? intrinsicWidth(resolved, available) : null;
@@ -726,10 +737,10 @@ function flexItem(resolved: ResolvedNode, available: number): FlexItem {
     inner: Math.max(0, base - frame),
     min,
     max,
-    grow: typeof style.flexGrow === "number" ? style.flexGrow : width !== null || own ? 0 : typeof style.flex === "number" ? style.flex : 1,
+    grow: typeof style.flexGrow === "number" ? style.flexGrow : width !== null || own || unsized ? 0 : typeof style.flex === "number" ? style.flex : 1,
     shrink: typeof style.flexShrink === "number" ? style.flexShrink : own ? 0 : 1,
-    unknown: !sizing || basis === null || (basis === undefined && own && width === null && intrinsic === null),
-    strict: !sizing || basis === null,
+    unknown: !sizing || basis === null || (basis === undefined && own && width === null && intrinsic === null) || (basis === undefined && unsized),
+    strict: !sizing || basis === null || (basis === undefined && unsized),
   };
 }
 
@@ -909,15 +920,16 @@ function layOutGrid(parent: ResolvedNode, nodes: Array<{ resolved: ResolvedNode 
  * where the flow isn't row-sparse (column, dense): only those given a column are placed then.
  */
 function gridPlaces(items: Placement[], count: number, rowSparse: boolean): Array<{ column: number; span: number } | null> {
-  const taken = new Set<string>();
-  const free = (row: number, column: number, span: number, rowSpan: number) => {
-    if (column + span > count) return false;
-    for (let r = row; r < row + rowSpan; r++) for (let c = column; c < column + span; c++) if (taken.has(`${r}:${c}`)) return false;
-    return true;
-  };
+  // What's taken, as the rectangles items cover (not each cell: a span of a thousand rows is one rectangle).
+  const taken: Array<{ row: number; rowEnd: number; column: number; columnEnd: number }> = [];
+  /** The rectangle in the way of an item there, if any. */
+  const blocker = (row: number, column: number, span: number, rowSpan: number) => taken.find((r) => r.row < row + rowSpan && row < r.rowEnd && r.column < column + span && column < r.columnEnd);
+  const free = (row: number, column: number, span: number, rowSpan: number) => column + span <= count && !blocker(row, column, span, rowSpan);
   const take = (row: number, column: number, span: number, rowSpan: number) => {
-    for (let r = row; r < row + rowSpan; r++) for (let c = column; c < column + span; c++) taken.add(`${r}:${c}`);
+    taken.push({ row, rowEnd: row + rowSpan, column, columnEnd: column + span });
   };
+  // Each search steps at most this many times; one that doesn't end leaves its item unknown.
+  const STEPS = 10000;
   const out: Array<{ column: number; span: number } | null> = items.map(() => null);
   const span = (item: (typeof items)[number]) => Math.max(1, Math.min(item.span, count));
   // A row and a column.
@@ -930,7 +942,8 @@ function gridPlaces(items: Placement[], count: number, rowSparse: boolean): Arra
   items.forEach((item, index) => {
     if (item.start !== undefined || item.row === undefined) return;
     let column = 0;
-    while (column + span(item) <= count && !free(item.row, column, span(item), item.rowSpan)) column++;
+    // Past what's in the way each step: every column before its end is in its way too.
+    for (let b = blocker(item.row, column, span(item), item.rowSpan); b && column + span(item) <= count; b = blocker(item.row, column, span(item), item.rowSpan)) column = b.columnEnd;
     if (column + span(item) > count) return;
     take(item.row, column, span(item), item.rowSpan);
     out[index] = { column, span: item.span };
@@ -948,20 +961,32 @@ function gridPlaces(items: Placement[], count: number, rowSparse: boolean): Arra
       }
       if (item.start < cursor) row++;
       cursor = item.start;
-      for (let guard = 0; guard < 10000 && !free(row, item.start, width, item.rowSpan); guard++) row++;
+      // Down past what's in the way each step: every row before its end is in its way too.
+      let steps = 0;
+      for (let b = blocker(row, item.start, width, item.rowSpan); b; b = blocker(row, item.start, width, item.rowSpan)) {
+        if (++steps > STEPS) return;
+        row = b.rowEnd;
+      }
       take(row, item.start, width, item.rowSpan);
       out[index] = { column: item.start, span: item.span };
       return;
     }
     if (!rowSparse) return;
-    for (let guard = 0; guard < 10000; guard++) {
+    let placed = false;
+    for (let steps = 0; steps < STEPS; steps++) {
       if (cursor + width > count) {
         row++;
         cursor = 0;
       }
-      if (free(row, cursor, width, item.rowSpan)) break;
-      cursor++;
+      const b = blocker(row, cursor, width, item.rowSpan);
+      if (!b) {
+        placed = true;
+        break;
+      }
+      // Past what's in the way: every column before its end is in its way too.
+      cursor = b.columnEnd;
     }
+    if (!placed) return;
     take(row, cursor, width, item.rowSpan);
     out[index] = { column: cursor, span: item.span };
     cursor += width;
@@ -1023,7 +1048,13 @@ function gridTracks(template: Json | undefined, available: number, gap: number, 
     if (term.t === "fn" && term.name === "repeat" && term.args.length === 2) {
       const [countTerm] = term.args[0];
       const inner = term.args[1].map(one);
-      if (countTerm.t === "num") parts.push(Array.from({ length: Math.min(countTerm.value, MAX_REPEAT) }, () => inner).flat());
+      if (countTerm.t === "num") {
+        // More tracks than a grid takes (the kind refuses them; a value from elsewhere may not be checked): unknown.
+        if (countTerm.value * inner.length > MAX_TRACKS) return null;
+        const repeated: Track[] = [];
+        for (let i = 0; i < Math.min(countTerm.value, MAX_REPEAT); i++) for (const track of inner) repeated.push(track);
+        parts.push(repeated);
+      }
       else parts.push({ auto: countTerm.t === "word" && countTerm.name === "auto-fit" ? "auto-fit" : "auto-fill", inner });
     } else parts.push([one(term)]);
   }
@@ -1037,7 +1068,8 @@ function gridTracks(template: Json | undefined, available: number, gap: number, 
   const fit = new Set<number>();
   for (const part of parts) {
     if (Array.isArray(part)) {
-      tracks.push(...part);
+      for (const track of part) tracks.push(track);
+      if (tracks.length > MAX_TRACKS) return null;
       continue;
     }
     // As many repetitions as fit beside the other tracks and every gap (css-grid-1, "Resolving Auto Repetitions").
@@ -1047,7 +1079,7 @@ function gridTracks(template: Json | undefined, available: number, gap: number, 
     // 1px). More repetitions than the model makes leave the grid unknown.
     const step = part.inner.reduce((sum, track) => sum + Math.max(1, leastOf(track)), 0) + gap * part.inner.length;
     const fits = Math.floor(room / step);
-    if (fits > MAX_REPEAT) return null;
+    if (fits > MAX_REPEAT || tracks.length + Math.max(1, fits) * part.inner.length > MAX_TRACKS) return null;
     const times = Math.max(1, fits);
     for (let i = 0; i < times; i++) {
       for (const track of part.inner) {
@@ -1177,9 +1209,11 @@ function gridLines(value: Json | undefined, count: number, named: (name: string,
   const read = (part: string | undefined, end: boolean): { line?: number; span?: number } | null => {
     if (part === undefined || part === "" || /^auto$/i.test(part)) return {};
     const span = /^span\s+(\d+)$/i.exec(part);
-    if (span) return Number(span[1]) > 0 ? { span: Number(span[1]) } : null;
+    // Past MAX_LINE (which the kind refuses; a value from elsewhere may not be checked): not placed.
+    if (span) return Number(span[1]) > 0 && Number(span[1]) <= MAX_LINE ? { span: Number(span[1]) } : null;
     if (/^-?\d+$/.test(part)) {
       const line = Number(part);
+      if (Math.abs(line) > MAX_LINE) return null;
       if (line > 0) return { line: line - 1 };
       if (line === 0 || !Number.isFinite(count) || count + 1 + line < 0) return null;
       return { line: count + 1 + line };

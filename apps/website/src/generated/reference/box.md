@@ -30,9 +30,9 @@ Props:
 - `flexGrow`: a number from 0 to Infinity (Layout). Its share of the room left in its parent's flex box.
 - `flexShrink`: a number from 0 to Infinity (Layout). How much it gives up where its parent's flex box is too small.
 - `flexBasis`: a length (a number of px, rem, em, %, vw, vh, calc(), min(), max(), clamp(), "auto", "content") (Layout). Its size along its parent's flex box before what's left is shared.
-- `gridColumn`: a grid line, "span n", an area's name or "auto", up to 2 separated by " / " (Layout). The columns it takes in its parent's grid: "span 2", "1 / 3".
-- `gridRow`: a grid line, "span n", an area's name or "auto", up to 2 separated by " / " (Layout). The rows it takes in its parent's grid.
-- `gridArea`: a grid line, "span n", an area's name or "auto", up to 4 separated by " / " (Layout). The named area it takes in its parent's grid (gridTemplateAreas), or its lines.
+- `gridColumn`: a grid line (a whole number from -1000 to 1000, not 0), "span n" (n up to 1000), an area's name or "auto", up to 2 separated by " / " (Layout). The columns it takes in its parent's grid: "span 2", "1 / 3".
+- `gridRow`: a grid line (a whole number from -1000 to 1000, not 0), "span n" (n up to 1000), an area's name or "auto", up to 2 separated by " / " (Layout). The rows it takes in its parent's grid.
+- `gridArea`: a grid line (a whole number from -1000 to 1000, not 0), "span n" (n up to 1000), an area's name or "auto", up to 4 separated by " / " (Layout). The named area it takes in its parent's grid (gridTemplateAreas), or its lines.
 - `minHeight`: a length (a number of px, rem, em, %, vw, vh, calc(), min(), max(), clamp(), "auto", "min-content", "max-content", "fit-content") (Size)
 - `maxHeight`: a length (a number of px, rem, em, %, vw, vh, calc(), min(), max(), clamp(), "none", "min-content", "max-content", "fit-content") (Size)
 - `aspectRatio`: *ratio* (Size). Its height from its width: "16 / 9".

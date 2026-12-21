@@ -29,6 +29,9 @@ A `Page` takes CSS's own layout, with typed styles. Templates that use none of i
   `backdropFilter`, `mixBlendMode`, `maskImage`, `cursor`, `pointerEvents`). A Box takes every one; Section, Row and
   Column their layout and how they're drawn; Text and Heading their wrapping and how they're drawn; every block its
   place in a flex box or a grid. Under another root a page style is `style/not-supported`.
+  A value takes a quote only around a url (`url("…")`), nests functions at most 32 deep, and a grid's lines and
+  spans are at most 1000 and its tracks at most 1000: past those it's `style/invalid`. A value read back reads as
+  itself.
 - New: on a Page, a length style also takes rem, em, %, viewport units and calc(), min(), max() and clamp()
   (`fontSize: "clamp(2rem, 5vw, 3.5rem)"`, `padding: "4rem 1.5rem"`). A value accepted before keeps its meaning and
   output.

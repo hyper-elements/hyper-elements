@@ -573,13 +573,47 @@ function inPx(node: Node, path: string, at: (path: string) => ResolvedNode[], vi
       node[where] = { ...node[where], [key]: px };
     }
     // The builder reads a box's gaps from its laid-out nodes, under the keys they're laid out with (a Grid's rowGap is
-    // its arranged Column's gap): each in px too.
+    // its arranged Column's gap): each in px too. And its padding, which its blocks are written from.
     for (const resolved of all) {
       const values = resolved[where];
       for (const key of ["gap", "rowGap"] as const) {
         if (values && typeof values[key] === "string") values[key] = Math.max(0, Math.round(lengthPx(values[key], resolved.contentWidth ?? resolved.available, resolved.text.fontSize, viewport) ?? 0));
       }
+      const sides = node[where]?.padding;
+      if (values && values.padding && typeof values.padding === "object" && Object.values(values.padding as Record<string, Json>).some((side) => typeof side === "string") && sides) values.padding = sides;
+    }
+    // Every other style the builder takes, where it holds a Page's value (rem, em, a viewport unit, calc(), a word such
+    // as fit-content): the px it comes to where the style takes px, else left out. Its laid-out nodes get the same.
+    for (const [key, value] of Object.entries(node[where] ?? {})) {
+      if (key === "padding" || key === "gap" || key === "rowGap" || value === undefined) continue;
+      const spec = own.definition.style[key] as { kind: { parse(input: unknown): { ok: boolean } }; pageKind?: unknown } | undefined;
+      if (!spec?.pageKind || spec.kind.parse(value).ok) continue;
+      const px = pageValuePx(key, value, where, own, viewport);
+      const taken = px === null ? undefined : [px, `${px}px`].find((candidate) => spec.kind.parse(candidate).ok);
+      if (taken !== undefined) report.push(`${path}: the builder's ${key} is in px: ${where}.${key} is the ${px}px it comes to in the Page's widest window`);
+      else report.push(`${path}: the builder has no place for ${where}.${key} ${JSON.stringify(value)}, a Page's value: left out`);
+      const put = (values: Record<string, Json> | undefined) => {
+        if (!values || values[key] === undefined) return values;
+        const { [key]: _, ...rest } = values;
+        return taken === undefined ? rest : { ...rest, [key]: taken };
+      };
+      node[where] = put(node[where] as Record<string, Json>) as never;
+      for (const resolved of all) if (resolved[where]) (resolved as { [K in typeof where]?: Record<string, Json> })[where] = put(resolved[where] as Record<string, Json>);
     }
   }
   node.children?.forEach((child, index) => typeof child !== "string" && inPx(child, `${path}.children[${index}]`, at, viewport, report));
+}
+
+/**
+ * A Page's value of a style as the px it comes to in the Page's widest window, rounded; null where it isn't a length
+ * the layout knows (fit-content, a percentage of what the builder doesn't hold, a length in ch). A font size and a line
+ * height are the node's text's, as laid out.
+ */
+function pageValuePx(key: string, value: Json, where: "style" | "mobile", own: ResolvedNode, viewport: { width: number; height: number }): number | null {
+  if (where === "style" && key === "fontSize") return Math.round(own.text.fontSize);
+  if (where === "style" && key === "lineHeight") return Math.round(own.text.lineHeightPx);
+  // A width's percentages are of where it is; a corner's of its own box, which the builder doesn't hold.
+  const of = /^(width|minWidth|maxWidth)$/.test(key) ? own.available : null;
+  const px = lengthPx(value, of, own.text.fontSize, viewport);
+  return px === null ? null : Math.round(px);
 }

@@ -2,7 +2,10 @@
  * A Page's CSS values: the kinds of its page styles (Decision 5), each parsing CSS's value syntax for it. A value is
  * read into terms (numbers with units, words, colours, functions with their arguments), checked against its kind's
  * grammar, and kept as written: tokens joined by single spaces. Nothing that could end a declaration, a rule or a
- * `<style>` gets through (`;`, braces, angle brackets, backslashes, `!`, `@`, quotes outside a url or an area's row).
+ * `<style>` gets through (`;`, braces, angle brackets, backslashes, `!`, `@`, quotes outside a url or an area's row),
+ * and a value read back reads the same (`parse(parse(x))` is `parse(x)`). Functions nest at most `MAX_DEPTH` deep, a
+ * grid's lines and spans are at most `MAX_LINE`, and its tracks at most `MAX_TRACKS`: a value past them is refused,
+ * not worked through.
  *
  * Lengths evaluate to px where the resolver needs a number (`evalLength`): rem against 16px, em against a font size,
  * % against what it's a share of, viewport units against a viewport, and calc(), min(), max() and clamp() of those.
@@ -31,12 +34,17 @@ export type Group = Seq;
 /** Characters no value takes: they could end a declaration, a rule or the `<style>`. */
 const UNSAFE = /[;{}<>\\!@`\u0000-\u001f\u007f]/;
 
+/** How deep functions and parentheses nest in a value: calc() in calc() in clamp() is 3; no page needs 32. */
+export const MAX_DEPTH = 32;
+
 const LENGTH_UNITS = new Set(["px", "rem", "em", "vw", "vh", "vmin", "vmax", "svw", "svh", "dvw", "dvh", "lvw", "lvh", "ch", "ex"]);
 const ANGLE_UNITS = new Set(["deg", "turn", "rad", "grad"]);
 const TIME_UNITS = new Set(["s", "ms"]);
 
 class Reader {
   at = 0;
+  /** How many functions and parentheses the reader is inside. */
+  depth = 0;
   constructor(readonly text: string) {}
   peek(offset = 0): string {
     return this.text[this.at + offset] ?? "";
@@ -53,6 +61,9 @@ export function readTerms(input: string): Parsed<Group[]> {
   // A control character (a form feed is a line break to CSS) ends a string, so none is let in anywhere.
   const outside = input.replace(/url\(\s*(["'])([^"'<>\\\u0000-\u001f\u007f]*)\1\s*\)/gi, "url()");
   if (UNSAFE.test(outside)) return fail(`${show(input)} holds a character a CSS value here can't (; { } < > \\ ! @)`);
+  // A quote is a url's only (`url("…")`): no value here takes a string, and a url inside one (`steps('url("…")')`)
+  // would hide what the check above refuses.
+  if (/["']/.test(outside)) return fail(`${show(input)} holds a quote: a value here takes one only around a url, url("…")`);
   const reader = new Reader(input.trim());
   const groups = readGroups(reader, false);
   if (!groups.ok) return groups;
@@ -125,15 +136,11 @@ function readTerm(reader: Reader, before: Seq): Parsed<Term> {
     reader.at += hash.length;
     return ok({ t: "hash", value: hash });
   }
-  if (char === '"' || char === "'") {
-    const end = rest.indexOf(char, 1);
-    if (end < 0) return fail(`a string isn't closed: ${show(rest)}`);
-    reader.at += end + 1;
-    return ok({ t: "str", value: rest.slice(1, end) });
-  }
+  // A string is a url's only (readTerms refuses a quote anywhere else).
+  if (char === '"' || char === "'") return fail(`a quote isn't a value here: ${show(rest.slice(0, 12))}`);
   if (char === "(") {
     reader.at++;
-    const args = readGroups(reader, true);
+    const args = inside(reader);
     if (!args.ok) return args;
     reader.at++;
     return ok({ t: "fn", name: "", args: args.value });
@@ -160,7 +167,7 @@ function readTerm(reader: Reader, before: Seq): Parsed<Term> {
       if (/["'\n]/.test(url)) return fail(`a url can't hold a quote: ${show(url)}`);
       return ok({ t: "fn", name: "url", args: [[{ t: "str", value: url }]] });
     }
-    const args = readGroups(reader, true);
+    const args = inside(reader);
     if (!args.ok) return args;
     reader.at++;
     // Its name is compared lowercased and written as given ("translateY").
@@ -169,6 +176,15 @@ function readTerm(reader: Reader, before: Seq): Parsed<Term> {
   // A word is compared lowercased (CSS's keywords aren't case-sensitive) and written as given: an area's or a line's
   // name is.
   return ok({ t: "word", name, text: word });
+}
+
+/** A function's or parentheses' arguments, one level deeper: refused past MAX_DEPTH, not read (nor recursed into). */
+function inside(reader: Reader): Parsed<Group[]> {
+  if (reader.depth >= MAX_DEPTH) return fail(`functions nested more than ${MAX_DEPTH} deep`);
+  reader.depth++;
+  const args = readGroups(reader, true);
+  reader.depth--;
+  return args;
 }
 
 /** Terms written back: single spaces, commas followed by a space. */
@@ -386,6 +402,10 @@ export function richLength<const W extends string = never>(options: RichLengthOp
       if (!isLength(term, options)) return fail(`expected ${accepts}, not ${show(input)}`);
       // The least value is in px: a rem, an em or a viewport unit isn't compared to it (0.875rem is 14px).
       if (term.t === "num" && term.unit === "px" && term.value < min) return fail(`can't be less than ${min}px, not ${show(input)}`);
+      // px however it's written ("1e1px", "0") is a number, and a percentage "50%", as a plain one is: what it gives
+      // reads back as itself.
+      if (term.t === "num" && (term.unit === "px" || term.unit === "")) return ok(term.value);
+      if (term.t === "num" && term.unit === "%") return ok(`${term.value}%`);
       return ok(writeTerm(term));
     },
     jsonSchema: () => ({ anyOf: [{ type: "number", ...(Number.isFinite(min) ? { minimum: min } : {}) }, { type: "string" }] }),
@@ -436,6 +456,12 @@ export function lengths(options: RichLengthOptions & { most?: number } = {}): Ki
 /** The most a repeat() repeats its tracks. */
 export const MAX_REPEAT = 1000;
 
+/** The most tracks a grid's template makes, repeat()s counted out (a browser keeps that many at least). */
+export const MAX_TRACKS = 1000;
+
+/** The furthest grid line, and the longest span, an item takes (a browser clamps lines near there). */
+export const MAX_LINE = 1000;
+
 /** A grid's tracks: lengths, %, fr, auto, min-content, max-content, minmax(), fit-content() and repeat(). */
 export function tracks(): Kind<string | number, string | number> {
   const track = (term: Term, inRepeat: boolean): boolean => {
@@ -468,6 +494,9 @@ export function tracks(): Kind<string | number, string | number> {
       if (!seq || !seq.length) return fail("tracks are space-separated, not comma-separated");
       if (seq.length === 1 && isWord(seq[0], "none")) return ok(true);
       for (const term of seq) if (!track(term, false)) return fail(`${show(writeTerm(term))} isn't a track`);
+      // Counted out, at most MAX_TRACKS tracks (an auto repeat() counts its tracks once here, and is counted at layout).
+      const count = seq.reduce((sum, term) => sum + (term.t === "fn" && term.name === "repeat" ? (term.args[0][0].t === "num" ? term.args[0][0].value : 1) * term.args[1].length : 1), 0);
+      if (count > MAX_TRACKS) return fail(`${count} tracks: a grid takes at most ${MAX_TRACKS}`);
       // With an auto-fill or auto-fit repeat() (one at most), every track is a fixed size, as CSS's <auto-track-list>
       // has it: a length, or minmax() with a length at one end (and no share or content size as its minimum).
       const autos = seq.filter((term) => term.t === "fn" && term.name === "repeat" && term.args[0][0].t === "word");
@@ -505,6 +534,8 @@ export function areas(): Kind<string | readonly string[], string[]> {
       const rows = typeof input === "string" ? [input] : Array.isArray(input) ? input : undefined;
       if (!rows || !rows.length || rows.some((row) => typeof row !== "string")) return fail(`expected ${accepts}, not ${show(input)}`);
       const cells = (rows as string[]).map((row) => row.trim().split(/\s+/));
+      // At most MAX_LINE rows and columns, as an item's lines are.
+      if (cells.length > MAX_LINE || cells.some((row) => row.length > MAX_LINE)) return fail(`at most ${MAX_LINE} rows of at most ${MAX_LINE} cells`);
       for (const row of cells) for (const cell of row) if (!AREA.test(cell)) return fail(`${show(cell)} isn't an area's name (letters, digits and hyphens) or "."`);
       if (cells.some((row) => row.length !== cells[0].length)) return fail("each row names as many cells as the first");
       // Each named area is a rectangle: every cell of the box from its first row and column to its last holds its name.
@@ -521,14 +552,17 @@ export function areas(): Kind<string | readonly string[], string[]> {
   });
 }
 
+/** A grid line's number: a whole number other than 0, from -MAX_LINE to MAX_LINE. */
+const lineNumber = (n: number) => Number.isInteger(n) && n !== 0 && Math.abs(n) <= MAX_LINE;
+
 /** Where an item sits in a grid: a line ("1", "1 / 3", "span 2", "2 / span 2"), an area's name, or "auto". */
 export function gridPlace(most = 2): Kind<string | number, string | number> {
   const line = (seq: Seq) =>
-    (seq.length === 1 && (isWord(seq[0], "auto") || (seq[0].t === "word" && AREA.test(seq[0].name)) || (seq[0].t === "num" && seq[0].unit === "" && Number.isInteger(seq[0].value) && seq[0].value !== 0))) ||
-    (seq.length === 2 && isWord(seq[0], "span") && ((seq[1].t === "num" && seq[1].unit === "" && Number.isInteger(seq[1].value) && seq[1].value > 0) || seq[1].t === "word"));
+    (seq.length === 1 && (isWord(seq[0], "auto") || (seq[0].t === "word" && AREA.test(seq[0].name)) || (seq[0].t === "num" && seq[0].unit === "" && lineNumber(seq[0].value)))) ||
+    (seq.length === 2 && isWord(seq[0], "span") && ((seq[1].t === "num" && seq[1].unit === "" && Number.isInteger(seq[1].value) && seq[1].value > 0 && seq[1].value <= MAX_LINE) || seq[1].t === "word"));
   return termsKind(
     "gridPlace",
-    `a grid line, "span n", an area's name or "auto", up to ${most} separated by " / "`,
+    `a grid line (a whole number from -${MAX_LINE} to ${MAX_LINE}, not 0), "span n" (n up to ${MAX_LINE}), an area's name or "auto", up to ${most} separated by " / "`,
     (groups) => {
       const seq = one(groups);
       if (!seq) return fail("no commas");
@@ -538,7 +572,7 @@ export function gridPlace(most = 2): Kind<string | number, string | number> {
       if (parts.length > most || !parts.every(line)) return fail(`${show(writeSeq(seq))} isn't a grid line`);
       return ok(true);
     },
-    { number: (n) => (Number.isInteger(n) && n !== 0 ? ok(n) : fail("a grid line is a whole number other than 0")) }
+    { number: (n) => (lineNumber(n) ? ok(n) : fail(`a grid line is a whole number from -${MAX_LINE} to ${MAX_LINE}, other than 0`)) }
   );
 }
 
@@ -654,6 +688,23 @@ export function filter(): Kind<string, string> {
 }
 
 const EASINGS = ["ease", "linear", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end"];
+const STEP_POSITIONS = ["jump-start", "jump-end", "jump-none", "jump-both", "start", "end"];
+
+/** steps(<integer>[, <step-position>]): a whole number of steps from 1 (from 2 with jump-none), and where they jump. */
+function isSteps(term: Term): boolean {
+  if (term.t !== "fn" || term.name !== "steps" || term.args.length < 1 || term.args.length > 2 || term.args.some((seq) => seq.length !== 1)) return false;
+  const [count, at] = [term.args[0][0], term.args[1]?.[0]];
+  if (count.t !== "num" || count.unit !== "" || !Number.isInteger(count.value) || count.value < 1) return false;
+  if (at === undefined) return true;
+  return isWord(at, ...STEP_POSITIONS) && !(isWord(at, "jump-none") && count.value < 2);
+}
+
+/** cubic-bezier(x1, y1, x2, y2): its x values from 0 to 1. */
+function isBezier(term: Term): boolean {
+  if (term.t !== "fn" || term.name !== "cubic-bezier" || term.args.length !== 4 || !term.args.every((s) => s.length === 1 && isNumber(s[0]))) return false;
+  const [x1, , x2] = term.args.map((s) => (s[0] as { value: number }).value);
+  return x1 >= 0 && x1 <= 1 && x2 >= 0 && x2 <= 1;
+}
 const PROPERTY = /^[a-z][a-z-]*$/;
 
 /** Transitions: [property] duration [easing] [delay], several separated by commas, or "none". */
@@ -662,7 +713,7 @@ export function transition(): Kind<string, string> {
     if (groups.length === 1 && groups[0].length === 1 && isWord(groups[0][0], "none")) return ok(true);
     for (const seq of groups) {
       const times = seq.filter(isTime);
-      const easings = seq.filter((t) => isWord(t, ...EASINGS) || (t.t === "fn" && (t.name === "cubic-bezier" ? t.args.length === 4 && t.args.every((s) => s.length === 1 && isNumber(s[0])) : t.name === "steps" && t.args.length >= 1 && t.args.length <= 2)));
+      const easings = seq.filter((t) => isWord(t, ...EASINGS) || isBezier(t) || isSteps(t));
       const properties = seq.filter((t) => t.t === "word" && !EASINGS.includes(t.name) && PROPERTY.test(t.name));
       if (times.length < 1 || times.length > 2 || easings.length > 1 || properties.length > 1 || times.length + easings.length + properties.length !== seq.length) return fail(`${show(writeSeq(seq))} isn't a transition`);
     }

@@ -73,7 +73,8 @@ export function encode(kind: string, value: Json): unknown {
     case "line":
       return builderBorder({ top: value as Border["top"] });
     case "radius":
-      // A Page's radius in rem, em or % is CSS as written ("1rem", "50%").
+      // A string is CSS the builder takes as it is: a Page's radius in rem or em is px by now, and one in % left out
+      // (raise.ts, inPx()).
       if (typeof value === "string") return value;
       return typeof value === "number" ? cssPx(value) : [value as Record<string, number>].map((c) => [c.topLeft, c.topRight, c.bottomRight, c.bottomLeft].map(cssPx).join(" "))[0];
     case "lineHeight":

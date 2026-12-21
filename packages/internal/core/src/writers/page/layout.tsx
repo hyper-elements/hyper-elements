@@ -71,10 +71,17 @@ export function rowPlacement(child: ResolvedNode, row: ResolvedNode): Declaratio
   return out;
 }
 
-/** A box's styles; `withWidth` false where its parent's layout sets its width (in a Row). */
+/** A Page's styles that frame a box (a side's padding, a border's part), written after its own: border-box with them too. */
+const PAGE_FRAME = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTop", "borderRight", "borderBottom", "borderLeft", "borderWidth", "borderStyle"] as const;
+
+/**
+ * A box's styles; `withWidth` false where its parent's layout sets its width (in a Row). Border-box where it has a
+ * padding or a border (its border's or a Page's side or part) or a width, as the resolver counts its widths: its
+ * width, minWidth and maxWidth hold its padding and border.
+ */
 export function box(node: ResolvedNode, withWidth = true): Style {
   const { style } = node;
-  const framed = style.padding !== undefined || style.border !== undefined;
+  const framed = style.padding !== undefined || style.border !== undefined || PAGE_FRAME.some((key) => style[key] !== undefined);
   return {
     boxSizing: framed || (withWidth && style.width !== undefined) ? "border-box" : undefined,
     width: withWidth ? style.width : undefined,
