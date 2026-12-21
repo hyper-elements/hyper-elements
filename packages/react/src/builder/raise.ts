@@ -9,7 +9,7 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { checkAssetsOption, pageBox, phoneWidth, pictureUrl, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { baseViewport, checkAssetsOption, lengthPx, pageBox, phoneWidth, pictureUrl, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
 import { add, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
@@ -163,6 +163,14 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   };
   index(resolvedRoot);
   const at = (path: string) => resolved.get(path)!;
+  // The template's nodes by their place in it: a Grid's children are in the Rows and cells it's laid out in.
+  const templatePath = prepared.resolved.templatePath ?? ((path: string) => path);
+  const inTemplate = new Map<string, ResolvedNode[]>();
+  for (const node of resolved.values()) {
+    const place = templatePath(node.path);
+    inTemplate.set(place, [...(inTemplate.get(place) ?? []), node]);
+  }
+  inPx(document.root, "root", (path) => inTemplate.get(path) ?? [], baseViewport(resolvedRoot), report);
 
   /** A part, with its hidden properties. */
   const put = <T extends { values: Values }>(made: T, values: Values = {}): T => {
@@ -193,7 +201,8 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   const inheritedText = (path: string, dir?: Json): Record<string, Json> => {
     const parent = parentOf(path);
     if (!parent) return {};
-    const { lineHeightPx: _px, ...text } = parent.text;
+    // (Its text metrics as px: what they came to, not as written in rem or em.)
+    const { lineHeightPx: _px, authored: _authored, ...text } = parent.text;
     const given = dir === undefined || root.style?.textAlign !== undefined ? resolvedRoot.text : { ...resolvedRoot.text, textAlign: dir === "rtl" ? "right" : "left" };
     return Object.fromEntries(Object.entries(text).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(given[key as keyof typeof text]))) as Record<string, Json>;
   };
@@ -201,7 +210,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   const textAround = (path: string): Record<string, Json> => {
     const parent = parentOf(path);
     if (!parent) return {};
-    const { lineHeightPx: _px, ...text } = parent.text;
+    const { lineHeightPx: _px, authored: _authored, ...text } = parent.text;
     const given: Record<string, unknown> = { ...BROWSER_TEXT, color: resolvedRoot.text.color, fontFamily: resolvedRoot.text.fontFamily, fontWeight: resolvedRoot.text.fontWeight };
     return Object.fromEntries(Object.entries(text).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(given[key]))) as Record<string, Json>;
   };
@@ -535,4 +544,76 @@ export function nodeOf(node: ResolvedNode): Node {
     ...(node.hidden ? { hidden: node.hidden } : {}),
     children: node.children.map((child) => (typeof child === "string" ? child : nodeOf(child))),
   };
+}
+
+/**
+ * A Page's padding and gaps in rem, em, % or a viewport unit as the px they come to at the base window: the builder's
+ * rows, columns and blocks take them in px, and add them up. Said in the report. `at`: a template node's resolved node.
+ */
+function inPx(node: Node, path: string, at: (path: string) => ResolvedNode[], viewport: { width: number; height: number }, report: string[]): void {
+  // Its resolved node, and those laid out from it (a Grid's Rows and cells), whose styles the builder also reads.
+  const all = at(path);
+  const own = all.find((resolved) => resolved.type === node.type) ?? all[0];
+  for (const where of ["style", "mobile"] as const) {
+    if (!own) break;
+    const padding = node[where]?.padding as Record<string, Json> | undefined;
+    if (padding && typeof padding === "object" && Object.values(padding).some((side) => typeof side === "string")) {
+      // A padding's percentages are of the width it's in; a Section's, of the window it spans.
+      const of = own.type === "Section" ? viewport.width : own.available;
+      const sides = Object.fromEntries(Object.entries(padding).map(([side, value]) => [side, Math.max(0, Math.round(lengthPx(value, of, own.text.fontSize, viewport) ?? 0))]));
+      report.push(`${path}: the builder's padding is in px: ${where}.padding is the ${["top", "right", "bottom", "left"].map((side) => `${sides[side]}px`).join(" ")} it comes to in the Page's widest window`);
+      node[where] = { ...node[where], padding: sides };
+    }
+    for (const key of ["gap", "rowGap"] as const) {
+      const value = node[where]?.[key];
+      if (typeof value !== "string") continue;
+      // A gap's percentages are of the box's own width inside its padding.
+      const px = Math.max(0, Math.round(lengthPx(value, own.contentWidth ?? own.available, own.text.fontSize, viewport) ?? 0));
+      report.push(`${path}: the builder's gaps are in px: ${where}.${key} is the ${px}px it comes to in the Page's widest window`);
+      node[where] = { ...node[where], [key]: px };
+    }
+    // The builder reads a box's gaps from its laid-out nodes, under the keys they're laid out with (a Grid's rowGap is
+    // its arranged Column's gap): each in px too. And its padding, which its blocks are written from.
+    for (const resolved of all) {
+      const values = resolved[where];
+      for (const key of ["gap", "rowGap"] as const) {
+        if (values && typeof values[key] === "string") values[key] = Math.max(0, Math.round(lengthPx(values[key], resolved.contentWidth ?? resolved.available, resolved.text.fontSize, viewport) ?? 0));
+      }
+      const sides = node[where]?.padding;
+      if (values && values.padding && typeof values.padding === "object" && Object.values(values.padding as Record<string, Json>).some((side) => typeof side === "string") && sides) values.padding = sides;
+    }
+    // Every other style the builder takes, where it holds a Page's value (rem, em, a viewport unit, calc(), a word such
+    // as fit-content): the px it comes to where the style takes px, else left out. Its laid-out nodes get the same.
+    for (const [key, value] of Object.entries(node[where] ?? {})) {
+      if (key === "padding" || key === "gap" || key === "rowGap" || value === undefined) continue;
+      const spec = own.definition.style[key] as { kind: { parse(input: unknown): { ok: boolean } }; pageKind?: unknown } | undefined;
+      if (!spec?.pageKind || spec.kind.parse(value).ok) continue;
+      const px = pageValuePx(key, value, where, own, viewport);
+      const taken = px === null ? undefined : [px, `${px}px`].find((candidate) => spec.kind.parse(candidate).ok);
+      if (taken !== undefined) report.push(`${path}: the builder's ${key} is in px: ${where}.${key} is the ${px}px it comes to in the Page's widest window`);
+      else report.push(`${path}: the builder has no place for ${where}.${key} ${JSON.stringify(value)}, a Page's value: left out`);
+      const put = (values: Record<string, Json> | undefined) => {
+        if (!values || values[key] === undefined) return values;
+        const { [key]: _, ...rest } = values;
+        return taken === undefined ? rest : { ...rest, [key]: taken };
+      };
+      node[where] = put(node[where] as Record<string, Json>) as never;
+      for (const resolved of all) if (resolved[where]) (resolved as { [K in typeof where]?: Record<string, Json> })[where] = put(resolved[where] as Record<string, Json>);
+    }
+  }
+  node.children?.forEach((child, index) => typeof child !== "string" && inPx(child, `${path}.children[${index}]`, at, viewport, report));
+}
+
+/**
+ * A Page's value of a style as the px it comes to in the Page's widest window, rounded; null where it isn't a length
+ * the layout knows (fit-content, a percentage of what the builder doesn't hold, a length in ch). A font size and a line
+ * height are the node's text's, as laid out.
+ */
+function pageValuePx(key: string, value: Json, where: "style" | "mobile", own: ResolvedNode, viewport: { width: number; height: number }): number | null {
+  if (where === "style" && key === "fontSize") return Math.round(own.text.fontSize);
+  if (where === "style" && key === "lineHeight") return Math.round(own.text.lineHeightPx);
+  // A width's percentages are of where it is; a corner's of its own box, which the builder doesn't hold.
+  const of = /^(width|minWidth|maxWidth)$/.test(key) ? own.available : null;
+  const px = lengthPx(value, of, own.text.fontSize, viewport);
+  return px === null ? null : Math.round(px);
 }

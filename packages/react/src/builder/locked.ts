@@ -96,6 +96,7 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   if (drawnHere.length !== pictures.length) throw new Error(`[Elements] This block's pictures (${drawnHere.length}) aren't the template's here (${pictures.length}): it can't link the files render() returns`);
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
-  const filled = body.replace(/^<main( class="[^"]*")? style="/, '<main$1 style="width:100%;');
+  // (A div where a Box in it is the page's main.)
+  const filled = body.replace(/^<(main|div)( class="[^"]*")? style="/, '<$1$2 style="width:100%;');
   return withParagraphMargin(style + filled, "margin-top:1em;margin-bottom:1em");
 }

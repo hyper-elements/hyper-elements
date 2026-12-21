@@ -116,7 +116,9 @@ jobs:
       # said (every root's formats, `by` values, root variants, a theme at a document's
       # top level), about 42KB; defineTheme(), extendTheme()
       # and token(), about 4KB), its JSX API (about 17KB) and the
-      # render that collects a template (about 5KB). Raise it on purpose, with what grew:
+      # render that collects a template (about 5KB), and a Page's styles (Box, the CSS value kinds that check each
+      # page style, their serializer, the flex and grid layout model and outline(), about 88KB). Raise it on purpose,
+      # with what grew:
       # 322KB for plain text's one-pass scan of service tags in large headings and
       # the email's encoding of URLs in CSS; 317,000 bytes for a Table's free column
       # written for classic Outlook apart (its own col and first-row cell, without width: auto);
@@ -149,13 +151,16 @@ jobs:
       # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
       # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
+      # 473,700 bytes (88,877 more than 384,800: 473,177 measured) for a Page's styles: Box, the CSS value kinds that
+      # check each page style (calc() typed as CSS types it; quotes, nesting, grid lines and tracks bounded), their
+      # serializer, and the flex and grid layout model (CSS grid's placement and track sizing, border overrides).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=384800
+          MAX_SIZE=473700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -221,12 +226,15 @@ jobs:
       # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
       # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
+      # 683,800 bytes (91,568 more than 591,700: 683,268 measured) for a Page's styles in the core and writers it shares
+      # (Box, their CSS value kinds and serializer, the flex and grid layout model), and a Page's values given to the
+      # builder as the px they come to, or left out and said.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=591700
+          MAX_SIZE=683800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
