@@ -80,8 +80,8 @@ const load = async (source: Source | Promise<Source>) => {
  *
  *   await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, of the version satori installs
  *
- * This entry has to run before satori: an app that imports satori itself imports this first, and one that splits them
- * keeps the two in one chunk.
+ * This entry has to run before satori and harfbuzzjs: an app that imports satori itself imports this first, and one
+ * that splits its packages keeps the three in one chunk.
  */
 export function loadHarfBuzz(wasm: Source | Promise<Source>): Promise<void> {
   if (file.given) return Promise.resolve();
@@ -111,6 +111,6 @@ export async function harfBuzzLoaded(): Promise<void> {
 export function ofHarfBuzz(error: unknown): unknown {
   if (!/^Aborted\(/.test(reason(error))) return error;
   return file.asked === undefined
-    ? problem(`couldn't be loaded from beside the page, where HarfBuzz looks if satori runs before @hyper-elements/react/image/browser (loadHarfBuzz() can't give it its file then): ${reason(error)}`, "import @hyper-elements/react/image/browser before satori, and keep the two in one chunk where your bundler splits them; or serve hb.wasm beside the page", error)
+    ? problem(`couldn't be loaded from beside the page, where HarfBuzz looks if satori or harfbuzzjs runs before @hyper-elements/react/image/browser (loadHarfBuzz() can't give it its file then): ${reason(error)}`, "import @hyper-elements/react/image/browser before satori, and keep it, satori and harfbuzzjs in one chunk where your bundler splits them; or serve hb.wasm beside the page", error)
     : problem(`isn't one this version of satori can use: ${reason(error)}`, "give loadHarfBuzz() the hb.wasm of the harfbuzzjs version satori installs, then reload the page", error);
 }

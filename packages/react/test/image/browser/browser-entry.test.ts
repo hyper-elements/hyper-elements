@@ -54,6 +54,8 @@ async function bundle(entry = "in-browser.mjs"): Promise<string> {
           setup(b) {
             const built: Record<string, string> = { "@hyper-elements/react": "dist/primitives.js", "@hyper-elements/react/image/browser": "dist/image.browser.js" };
             b.onResolve({ filter: /^@hyper-elements\/react(\/image\/browser)?$/ }, (args) => ({ path: join(packageDir, built[args.path]!) }));
+            // The copy satori imports, which this package doesn't install by name (harfbuzz-first.mjs).
+            b.onResolve({ filter: /^harfbuzzjs$/ }, (args) => (args.importer.startsWith(here) ? { path: createRequire(require.resolve("satori")).resolve("harfbuzzjs") } : undefined));
           },
         },
       ],
@@ -305,11 +307,12 @@ describe("@hyper-elements/react/image/browser in Chromium", () => {
       await page.close();
     });
 
-    it("says so where the app imported satori first, which loaded the file itself, or didn't", async () => {
-      const first = await bundle("satori-first.mjs");
+    // satori imported by the app, or harfbuzzjs in a chunk of its own: a Vite 6 build's, where the two others share one.
+    it.each(["satori", "harfbuzz"])("says so where %s ran first, which loaded the file itself, or didn't", async (ran) => {
+      const first = await bundle(`${ran}-first.mjs`);
       const broken = await app(first);
       const { error } = await broken.drawWith([["address", "/assets/hb.wasm"]]);
-      expect([error!.codes, error!.message, error!.fix]).toEqual([["image/engine"], expect.stringContaining("couldn't be loaded from beside the page, where HarfBuzz looks if satori runs before"), expect.stringContaining("before satori")]);
+      expect([error!.codes, error!.message, error!.fix]).toEqual([["image/engine"], expect.stringContaining("couldn't be loaded from beside the page, where HarfBuzz looks if satori or harfbuzzjs runs before"), expect.stringContaining("keep it, satori and harfbuzzjs in one chunk")]);
       await broken.page.close();
       const served = await app(first, () => ({ status: 200, contentType: "application/wasm", body: HB }));
       const drawn = await served.drawWith();

@@ -183,8 +183,8 @@ const { image } = await renderImage(<Banner />, { fonts });
   installs): its URL, a `fetch()` of it or its bytes. Without it, the first drawing fetches `hb.wasm` from beside the
   page, or the worker's script, which finds nothing on a single-page app's nested route or in a Worker made from a
   `blob:` URL. A file that doesn't load is an `image/engine` error with its address, and the next call or drawing tries
-  again, with no reload. This entry has to run before `satori`: import it first where your app imports `satori` itself,
-  and keep the two in one chunk where you split them.
+  again, with no reload. This entry has to run before `satori` and `harfbuzzjs`: import it first where your app imports
+  `satori` itself, and keep the three in one chunk where you split them.
 - A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild: `external: ["fs"]`;
   webpack: `resolve.fallback: { fs: false }`). Vite does it for you.
 - It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` says so there with an
