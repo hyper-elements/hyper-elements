@@ -708,6 +708,24 @@ describe("a picture linked where a host says (assets.url)", () => {
     expect(result.files![0]!.name).toBe(sent.files![0]!.name);
   });
 
+  it("says what it got where it isn't a string, and that it has to be one", () => {
+    const cases: Array<[unknown, string]> = [
+      [new URL("https://cdn.example.com/a.png"), "assets.url gave a URL object for this picture: return its address as a string, url.href"],
+      [Promise.resolve("https://cdn.example.com/a.png"), "assets.url gave a promise for this picture: return its address as a string, not from an async function (render() doesn't wait for it)"],
+      [{ src: "https://cdn.example.com/a.png" }, "assets.url gave an object for this picture: return its address as a string"],
+      [["https://cdn.example.com/a.png"], "assets.url gave an array for this picture: return its address as a string"],
+      [undefined, "assets.url gave undefined for this picture: return its address as a string"],
+      [null, "assets.url gave null for this picture: return its address as a string"],
+      [42, "assets.url gave 42 for this picture: return its address as a string"],
+    ];
+    for (const [given, message] of cases) {
+      const error = thrown(() => renderTemplate(email([card()]), { assets: { url: () => given as never } }));
+      expect(error.diagnostics.map((d) => [d.code, d.path, d.message])).toEqual([["render/assets", "root.children[0]", message]]);
+    }
+    // A string that isn't an address is still said as it was given.
+    expect(thrown(() => renderTemplate(email([card()]), { assets: { url: () => "mailto:art@example.com" } })).diagnostics[0]!.message).toContain('assets.url gave "mailto:art@example.com" for this picture, which isn\'t an image URL');
+  });
+
   it("refuses an address that isn't an image URL Elements writes, at the picture, and writes one that is as given, escaped", () => {
     for (const bad of [42, "", "   ", "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", " VBScript:x", "file:///etc/passwd", "mailto:art@example.com", "tel:+15550100", "ftp://files.example.com/a.png", "https://", "http://", "//", "\\\\"]) {
       const error = thrown(() => renderTemplate(email([{ type: "Text", children: ["x"] }, card()]), { assets: { url: () => bad as never } }));

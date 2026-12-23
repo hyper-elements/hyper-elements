@@ -28,7 +28,8 @@ resvg's `.wasm` file and `loadHarfBuzz()` with Satori's (`hb.wasm`, of the `harf
 before drawing. Drawing before `loadResvg()` is `image/engine`; without `loadHarfBuzz()`, the first drawing fetches
 `hb.wasm` from beside the page or the worker's script, which finds nothing on a single-page app's nested route or in a
 Worker made from a `blob:` URL. Leave Node's `fs` out of the bundle (Vite does; esbuild: `external: ["fs"]`; webpack:
-`resolve.fallback: { fs: false }`). It's an ES module only.
+`resolve.fallback: { fs: false }`; Next.js 16's Turbopack: `resolveAlias: { fs: { browser: "./empty.js" } }`, an empty
+file, with `satori` in `serverExternalPackages`). It's an ES module only.
 
 ```tsx
 import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";

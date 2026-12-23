@@ -81,14 +81,25 @@ import hbWasm from "harfbuzzjs/hb.wasm?url"; // each file's URL, as your bundler
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm?url";
 
 await Promise.all([loadResvg(fetch(resvgWasm)), loadHarfBuzz(hbWasm)]);
-const { image } = await renderImage(<PostCard title="Launch week" author="Ada Lovelace" />, { fonts });
+const logo = new Uint8Array(await (await fetch("/logo.png")).arrayBuffer()); // PostCard's, from your app
+const { image } = await renderImage(<PostCard title="Launch week" author="Ada Lovelace" />, {
+  fonts, // each font's file, as above
+  images: { "https://example.com/logo.png": logo },
+});
 ```
 
 - **Load resvg once, before drawing**: `loadResvg()` takes its `.wasm` file's URL, a `fetch()` of it, its bytes or a compiled module. Drawing before it is an error (`image/engine`). A later call waits for the first. Where your app calls resvg's own `initWasm()` too, still call `loadResvg()`: it takes the module loaded already.
 - **Load HarfBuzz's `hb.wasm` once too**, with `loadHarfBuzz()`: its URL, a `fetch()` of it or its bytes. Satori shapes text with HarfBuzz (`harfbuzzjs`, 0.10.0 for Satori 0.33.5: give the file of the version Satori installs). Without it, the first drawing fetches `hb.wasm` from beside the page, or the worker's script. That finds nothing on a single-page app's nested route or in a Worker made from a `blob:` URL, so call it there. A file that doesn't load is an `image/engine` error with its address, and calling again tries again, with no reload.
 - **`@hyper-elements/react/image/browser` has to run before `satori` and `harfbuzzjs`**, or HarfBuzz has looked beside the page by the time `loadHarfBuzz()` gives it its file. It does, unless your app imports `satori` itself, or your bundler puts `satori` or `harfbuzzjs` in a chunk of its own. Then import this entry before `satori`, and put `@hyper-elements/react`, `satori` and `harfbuzzjs` in one chunk (in Vite, the same name from `manualChunks`), or serve `hb.wasm` beside the page. Satori's own drawings then wait for `loadHarfBuzz()` too.
 - **With another bundler than Vite**, get each URL its way: webpack 5's `new URL("harfbuzzjs/hb.wasm", import.meta.url)`, esbuild's `file` loader, or copy both files to your public folder and give their paths.
-- **Leave Node's `fs` out of the bundle.** HarfBuzz's script names it for Node only. Vite does this for you; with esbuild, mark it external (`external: ["fs"]`); with webpack, `resolve.fallback: { fs: false }`.
+- **Leave Node's `fs` out of the bundle.** HarfBuzz's script names it for Node only. Vite does this for you; with esbuild, mark it external (`external: ["fs"]`); with webpack, `resolve.fallback: { fs: false }`. Next.js 16 builds with Turbopack: point `fs` at an empty file for the browser, and keep `satori` out of the server's bundle, or the server logs that it can't find `hb.wasm`:
+  ```ts
+  // next.config.ts, with an empty.js beside it that holds only: module.exports = {};
+  export default {
+    serverExternalPackages: ["satori"], // and "@resvg/resvg-js", where a route draws with /image
+    turbopack: { resolveAlias: { fs: { browser: "./empty.js" } } },
+  };
+  ```
 - **It's an ES module only**, for a bundler. In Node, import `@hyper-elements/react/image`.
 - **A picture's file name can't follow the engines' versions here**: a bundle doesn't say them. `emailImages()` says so with an `image/engine-version` note. Draw the files you host on a server, on Node; a preview links pictures by their hash, so it isn't affected.
 - **Fonts and images are given as bytes**, as on Node: nothing is fetched while drawing.

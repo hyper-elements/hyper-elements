@@ -186,7 +186,8 @@ const { image } = await renderImage(<Banner />, { fonts });
   again, with no reload. This entry has to run before `satori` and `harfbuzzjs`: import it first where your app imports
   `satori` itself, and keep the three in one chunk where you split them.
 - A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild: `external: ["fs"]`;
-  webpack: `resolve.fallback: { fs: false }`). Vite does it for you.
+  webpack: `resolve.fallback: { fs: false }`; Next.js 16's Turbopack: `resolveAlias: { fs: { browser: "./empty.js" } }`,
+  an empty file, with `satori` in `serverExternalPackages`). Vite does it for you.
 - It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` says so there with an
   `image/engine-version` note: draw the files you host on a server.
 - What resvg holds for each drawing (each renderer, box and image) is let go of once it's read, so a page that draws
