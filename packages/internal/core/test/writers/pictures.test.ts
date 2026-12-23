@@ -710,13 +710,12 @@ describe("a picture linked where a host says (assets.url)", () => {
 
   it("says what it got where it isn't a string, and that it has to be one", () => {
     const cases: Array<[unknown, string]> = [
-      [new URL("https://cdn.example.com/a.png"), "assets.url gave a URL object for this picture: return its address as a string, url.href"],
-      [Promise.resolve("https://cdn.example.com/a.png"), "assets.url gave a promise for this picture: return its address as a string, not from an async function (render() doesn't wait for it)"],
-      [{ src: "https://cdn.example.com/a.png" }, "assets.url gave an object for this picture: return its address as a string"],
-      [["https://cdn.example.com/a.png"], "assets.url gave an array for this picture: return its address as a string"],
-      [undefined, "assets.url gave undefined for this picture: return its address as a string"],
-      [null, "assets.url gave null for this picture: return its address as a string"],
-      [42, "assets.url gave 42 for this picture: return its address as a string"],
+      [new URL("https://cdn.example.com/a.png"), "assets.url gave a URL object (return its href), not a string, for this picture"],
+      [Promise.resolve("https://cdn.example.com/a.png"), "assets.url gave a promise (render() doesn't wait), not a string, for this picture"],
+      [{ src: "https://cdn.example.com/a.png" }, 'assets.url gave {"src":"https://cdn.example.com/a.png"}, not a string, for this picture'],
+      [undefined, "assets.url gave undefined, not a string, for this picture"],
+      [null, "assets.url gave null, not a string, for this picture"],
+      [42, "assets.url gave 42, not a string, for this picture"],
     ];
     for (const [given, message] of cases) {
       const error = thrown(() => renderTemplate(email([card()]), { assets: { url: () => given as never } }));

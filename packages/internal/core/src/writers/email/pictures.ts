@@ -383,15 +383,6 @@ const BODY_COPY_WORDS = 30;
 /** A picture as a wider template's render has it at a place: what a part drawn on its own links there (PartOptions). */
 export type PlacedPicture = Pick<Picture, "name" | "hash" | "src">;
 
-/** What `assets.url` gave where it isn't a string: a URL object prints as its address, and a promise as `{}`. */
-function notAString(given: unknown): string {
-  const say = (what: string, how = "") => `assets.url gave ${what} for this picture: return its address as a string${how}`;
-  if (given === null || (typeof given !== "object" && typeof given !== "function")) return say(String(given));
-  if (Object.prototype.toString.call(given) === "[object URL]") return say("a URL object", ", url.href");
-  if (typeof (given as { then?: unknown }).then === "function") return say("a promise", ", not from an async function (render() doesn't wait for it)");
-  return say(Array.isArray(given) ? "an array" : typeof given === "function" ? "a function" : "an object");
-}
-
 /**
  * Each Canvas in an Email, and each Svg there not in a Canvas, cut out as a picture and put back as an Image of its file
  * (under `assets.baseUrl`, or where `assets.url` says; a name alone where there's no `assets`, as for validate()). The
@@ -414,7 +405,11 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
     // What it's given is frozen, its document too (the one drawn): what the host does with it changes nothing here.
     const { name: _name, ...shown } = picture;
     const given = assets.url(Object.freeze(shown));
-    if (typeof given !== "string") return { problem: notAString(given) };
+    if (typeof given !== "string") {
+      // JSON writes a URL object as its address, and a promise as {}.
+      const kind = Object.prototype.toString.call(given).slice(8, -1);
+      return { problem: `assets.url gave ${kind === "URL" ? "a URL object (return its href)" : kind === "Promise" ? "a promise (render() doesn't wait)" : JSON.stringify(given) ?? typeof given}, not a string, for this picture` };
+    }
     const read = asset().parse(given);
     if (!read.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given)} for this picture, which isn't an image URL Elements will write: an http or https URL (with // after its scheme), a blob: URL, a path, or a data:image URI` };
     const src = String(read.value);
