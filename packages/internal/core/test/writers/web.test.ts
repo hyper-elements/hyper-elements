@@ -255,6 +255,19 @@ describe("web HTML", () => {
     expect(body).toContain('<ol start="5" style="margin:0;padding:4px 4px 4px 34px;list-style-type:decimal;box-sizing:border-box"><li style="margin:0">c</li><li style="margin:0;margin-top:6px">d</li></ol>');
   });
 
+  it("keeps a numbered list's indent when phone padding is zero", () => {
+    const { head, body } = web(page([{ type: "List", props: { type: "number" }, style: { indent: 36, padding: 12 }, mobile: { padding: 0 }, children: [{ type: "ListItem", children: ["one"] }] }]));
+    const list = /<ol class="([^"]+)"/.exec(body)![1];
+    expect(body).toContain("padding:12px 12px 12px 48px");
+    expect(head).toContain(`@media (max-width: 480px){.${list}{padding:0 0 0 36px!important}}`);
+  });
+
+  it("adds the default bullet indent to the right of a right-to-left list's phone padding", () => {
+    const { head, body } = web(page([{ type: "List", mobile: { padding: [1, 2, 3, 4] }, children: [{ type: "ListItem", children: ["one"] }] }], { props: { dir: "rtl" } }));
+    const list = /<ul class="([^"]+)"/.exec(body)![1];
+    expect(head).toContain(`.${list}{padding:1px 26px 3px 4px!important}`);
+  });
+
   it("puts a list's gap above an item only where an item before it shows, the phone gap on phones", () => {
     const { head, body } = web(page([{ type: "List", style: { gap: 12 }, children: [{ type: "ListItem", hidden: { desktop: true }, children: ["one"] }, { type: "ListItem", children: ["two"] }] }]));
     // Desktop doesn't show "one", so "two" is first there; phones show both.
