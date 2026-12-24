@@ -25,6 +25,23 @@ const template = (root: "Page" | "Email") => ({
 });
 
 for (const root of ["Page", "Email"] as const) {
+  it.each(["mobile", "desktop"] as const)(`hides merge tags and line breaks only on %s (${root})`, async (device) => {
+    const hidden = { [device]: true };
+    const fallback = { type: "Span", hidden: device === "mobile" ? { desktop: true } : { mobile: true }, children: ["there"] };
+    const children = [
+      { type: "Text", children: ["Hello ", { type: "MergeTag", props: { name: "first_name" }, hidden }, fallback] },
+      { type: "Text", children: ["Order ", { type: "LineBreak", hidden }, "ready"] },
+    ];
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.setContent(renderTemplate({ root: { type: root, props: { width: 600 }, children } }).html);
+    const desktop = await page.locator("p").allInnerTexts();
+    await page.setViewportSize({ width: 375, height: 600 });
+    const mobile = await page.locator("p").allInnerTexts();
+    await page.close();
+    expect(device === "mobile" ? mobile : desktop).toEqual(["Hello there", "Order ready"]);
+    expect(device === "mobile" ? desktop : mobile).toEqual(["Hello {{first_name}}", "Order\nready"]);
+  });
+
   it(`keeps a line with a superscript or subscript as tall as one without (${root})`, async () => {
     const page = await browser.newPage();
     await page.setContent(renderTemplate(template(root)).html);

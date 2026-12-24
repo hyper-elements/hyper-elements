@@ -74,6 +74,11 @@ The lines describe editor 1.521.0 and later; earlier editors draw a `Document`'s
 
 The builder design `toDesign()` writes is the same as before; only `report` has the new lines.
 
+### Merge tags and line breaks respect `hidden`
+
+In an `Email` or a `Page`, `MergeTag` and `LineBreak` now hide on phones or desktop as requested. Previously,
+a personalized greeting and its fallback could appear together unless you wrapped the tag in a `Span`.
+
 ### A block map for every root
 
 `render(design, { blockMap: true })` now returns `blocks` for a Page, a Document (its print HTML) and a Canvas (as HTML),
