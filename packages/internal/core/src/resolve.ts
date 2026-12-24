@@ -7,7 +7,7 @@
 import type { ComponentDefinition, Target } from "./define";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { assetParts, readLength, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
-import { isNode, type ElementsDocument, type Json, type Node } from "./model";
+import { isNode, type Child, type ElementsDocument, type Json, type Node } from "./model";
 import { pageBox } from "./document";
 import { expandDocument, templatePathsOf, type TemplatePaths } from "./expand";
 import { propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
@@ -147,6 +147,39 @@ export function horizontalFrame(style: Record<string, Json>): number {
   return (padding ? padding.left + padding.right : 0) + (border?.left?.width ?? 0) + (border?.right?.width ?? 0);
 }
 
+/** The px of a box's borders at its sides that have a width but no style: kept in its width, and not drawn. */
+function undrawnBorder(style: Record<string, Json>): number {
+  const border = style.border as Border | undefined;
+  return [border?.left, border?.right].reduce((sum, side) => sum + (side?.style === "none" ? side.width : 0), 0);
+}
+
+/** Whether a child has anything to show on desktop: a box of spaces (zero-width ones too) is a rule or a swatch, and loses nothing. */
+function showsOnDesktop(child: Child, registry: Registry): boolean {
+  if (!isNode(child)) return /[^\s\u200b-\u200d\u2060]/.test(child);
+  if (child.hidden?.desktop || child.type === "LineBreak" || (child.type === "Html" && child.props?.html === "")) return false;
+  const background = child.style?.backgroundColor;
+  if (background !== undefined && background !== "transparent") return true;
+  if (child.children?.length) return child.children.some((inner) => showsOnDesktop(inner, registry));
+  // With nothing in it: an Image, a Divider or a Video shows, and an empty Text or Column doesn't.
+  const rule = registry.get(child.type)?.children;
+  return !(rule?.text || rule?.types || rule?.categories);
+}
+
+/**
+ * The px of a box's width its padding and border take, where that's all of it and what it holds is lost; otherwise 0.
+ * `spare`: how much wider it may show, for the borders that aren't drawn beside and around it.
+ */
+function takenByFrame(source: Node, { type, style, width }: ResolvedNode, spare: number, context: Context): number {
+  const frame = horizontalFrame(style) - undrawnBorder(style);
+  // Under half a px left is none: what it holds is rounded to 0.
+  if (context.unsure || width === null || width <= 0 || frame <= 0 || width + spare - frame >= 0.5) return 0;
+  // An Svg's frame is around its drawing, and an Email's Button grows to its label.
+  if (type === "Svg" || (type === "Button" && context.root === "Email")) return 0;
+  // On a Page a content-box Button's frame is around the width it's given. A Document's PDF has no content-box.
+  if (context.root === "Page" && style.boxSizing === "content-box" && (style.width ?? style.maxWidth) !== undefined) return 0;
+  return source.children?.some((child) => showsOnDesktop(child, context.registry)) ? frame : 0;
+}
+
 interface Context {
   d: Diagnostics;
   registry: Registry;
@@ -154,6 +187,13 @@ interface Context {
   responsive: boolean;
   /** The root's type: a Row wraps on a Page, and in an Email where it stays side by side on phones. A PDF and an image draw one line. */
   root: string;
+  /**
+   * In a box whose padding and border aren't checked against its width: it shows at another (it's in one hidden on
+   * desktop, or in a Row that wraps its words), or it's the box around it that has no room.
+   */
+  unsure?: boolean;
+  /** The px of the borders around it that aren't drawn: how much wider than laid out it may show. */
+  spare?: number;
 }
 
 /**
@@ -304,9 +344,23 @@ function resolveChildren(node: Node, path: string, parent: ResolvedNode, availab
     }
   }
 
+  const noRoom = available !== null && available < 0.5;
+  const wrapsWords = layout === "row" && parent.style.flexWrap === "words" && (context.root === "Page" || (context.root === "Email" && parent.props.stackOnMobile === false));
+  // In a Row, what a neighbour's undrawn border takes goes to the others, but for one of a width in px or hidden on desktop.
+  const givesWay = ({ style, hidden }: ResolvedNode) => (layout !== "row" || typeof style.width === "number" || hidden?.desktop ? 0 : undrawnBorder(style));
+  const beside = nodes.reduce((sum, { resolved }) => sum + givesWay(resolved), 0);
   for (const { source, resolved, at } of nodes) {
+    const undrawn = undrawnBorder(resolved.style);
+    // A width in px is its width, whatever is around it.
+    const spare = typeof resolved.style.width === "number" ? 0 : (context.spare ?? 0) + beside - givesWay(resolved);
+    const inside: Context = { ...context, unsure: context.unsure || noRoom || wrapsWords || resolved.hidden?.desktop, spare: spare + undrawn };
+    // Padding and border that take all of a box's width leave what it holds 0px wide: say so.
+    const taken = takenByFrame(source, resolved, spare, inside);
+    if (taken > 0) {
+      context.d.warning("layout/overflow", `This ${source.type}'s padding and border take ${Math.round(taken)}px of its ${resolved.width}px width: no room is left for its content`, at, source.id);
+    }
     if (source.type === "Table") {
-      resolved.children = resolveTable(source, at, resolved, context);
+      resolved.children = resolveTable(source, at, resolved, inside);
       continue;
     }
     const own: Layout = source.type === "Row" ? "row" : resolved.definition.children.text ? "text" : "stack";
@@ -314,7 +368,7 @@ function resolveChildren(node: Node, path: string, parent: ResolvedNode, availab
     let inner = resolved.contentWidth ?? resolved.available ?? (layout === "text" ? available : null);
     // A List's items are beside its markers' column.
     if (source.type === "List" && inner !== null) inner = Math.max(0, inner - (toPx(resolved.style.indent, null) ?? 0));
-    resolved.children = resolveChildren(source, at, resolved, inner, own, context);
+    resolved.children = resolveChildren(source, at, resolved, inner, own, inside);
     // A block Link around an image is as wide as it; inside text, a Link is a run and takes no width.
     if (resolved.width === null && source.type === "Link" && layout !== "text") {
       const image = resolved.children.find((c): c is ResolvedNode => typeof c !== "string" && c.type === "Image");

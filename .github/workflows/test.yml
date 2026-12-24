@@ -149,13 +149,14 @@ jobs:
       # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
       # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
+      # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=384800
+          MAX_SIZE=387150
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -221,12 +222,14 @@ jobs:
       # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
       # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
+      # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
+      # builder's copy of core has too.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=591700
+          MAX_SIZE=593900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

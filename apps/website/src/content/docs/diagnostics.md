@@ -174,7 +174,7 @@ try {
 | `plugin/failed` | warning | A plugin's hook threw, or returned something other than a list |
 | `web/unsupported` | warning | The same, for a page |
 | `layout/shrunk` | warning | A Row's children's widths add up to more than it has. They're narrowed to fit, as a browser does |
-| `layout/overflow` | warning | Content wider than the space it has: a Row's children at their minimum widths, a box wider than its parent, a Table's columns wider than the Table |
+| `layout/overflow` | warning | Content wider than the space it has: a Row's children at their minimum widths, a box wider than its parent, a Table's columns wider than the Table, a box whose padding and border take all of its width |
 | `style/ignored` | warning | A style that does nothing where it is, such as `flex` on a child that isn't in a Row |
 | `email/layer-phone` | info | On phones, an email keeps a Layer's height and cuts its image at the sides |
 | `hidden/everywhere` | warning | Hidden on phones and on desktop, so it never shows |
