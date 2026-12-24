@@ -230,6 +230,40 @@ describe("web HTML", () => {
     expect(web({ root: { type: "Canvas", props: { width: 600, height: 400 }, children: [shown] } }).html).toContain('alt="Shown" width="300" style="');
   });
 
+  it("keeps a Page's Link around an Image no wider than what it's in, so a file that fails to load keeps its box", () => {
+    const image = { type: "Image", props: { src: { src: "https://example.com/a.png", width: 1200, height: 600 }, alt: "Banner" } };
+    const link = (children: unknown[]) => ({ type: "Link", props: { href: "https://example.com" }, children });
+    const tag = (root: Record<string, unknown>) => /<a [^>]*>/.exec(web({ root } as Parameters<typeof web>[0]).html)![0];
+    const of = (child: unknown) => tag({ type: "Page", props: { width: 600 }, children: [child] });
+    expect(of(link([image]))).toContain("max-width:100%");
+    // Around no image, in a Row (its placement says how wide it is), or inside text: as it was.
+    expect(of(link(["Text"]))).not.toContain("max-width");
+    expect(of({ type: "Row", children: [link([image])] })).not.toContain("max-width");
+    expect(of({ type: "Text", children: ["See ", link([image])] })).not.toContain("max-width");
+    expect(tag({ type: "Document", children: [link([image])] })).not.toContain("max-width");
+    // An Image with a maxWidth in px may be wider than what it's in: the Link's own width places it, on phones and on desktop.
+    const sized = (style: Record<string, unknown>) => web({ root: { type: "Page", props: { width: 600 }, children: [link([{ ...image, style }])] } } as Parameters<typeof web>[0]);
+    const limits = (style: Record<string, unknown>) => {
+      const { html } = sized(style);
+      const own = /<a [^>]*?class="([^" ]+)"/.exec(html)?.[1];
+      return [/<a [^>]*max-width:100%/.test(html), own ? new RegExp(`\\.${own}\\{max-width:([^}]*)\\}`).exec(html)?.[1] : undefined];
+    };
+    expect(limits({ maxWidth: 390 })).toEqual([false, undefined]);
+    expect(limits({ maxWidth: "50%" })).toEqual([true, undefined]);
+    expect(limits({ maxWidth: 390, mobile: { maxWidth: "100%" } })).toEqual([false, "100%!important"]);
+    expect(limits({ mobile: { maxWidth: 390 } })).toEqual([true, "none!important"]);
+    expect(limits({ maxWidth: 390, mobile: { maxWidth: 200 } })).toEqual([false, undefined]);
+  });
+
+  it("keeps a Link's generated classes beside a class of its own", () => {
+    const image = { type: "Image", props: { src: { src: "https://example.com/a.png", width: 1200, height: 600 }, alt: "Banner" }, style: { mobile: { maxWidth: 390 } } };
+    const { html } = web(page([{ type: "Link", props: { href: "https://example.com", attrs: { class: "hero" } }, style: { hover: { color: "#ff0000" } }, children: [image] }]));
+    const classes = /<a [^>]*?class="([^"]+)"/.exec(html)![1].split(" ");
+    expect(classes).toHaveLength(3);
+    expect(classes[2]).toBe("hero");
+    expect(html).toContain(`.${classes[1]}{max-width:none!important}`);
+  });
+
   it("writes the root's web fonts as @font-face rules, a face each, its format from its file where not given", () => {
     const { head, body } = web(
       page([{ type: "Text", style: { fontFamily: "'Brand Sans', Arial, sans-serif" }, children: ["x"] }], {
