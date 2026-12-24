@@ -2,7 +2,8 @@
  * Printed documents: a Document's children on pages of its size, as print HTML (a page writer's
  * output with each page a box of the page's size, and CSS's @page) and as PDF (@hyper-elements/react/pdf, without a
  * browser). Pages are given (Document.Page) or made by PageBreaks; a PageHeader and a PageFooter go on every page, and a
- * PageNumber says which page it's on. Nothing flows from one page to the next: a page holds what it's given.
+ * PageNumber says which page it's on. In the PDF, what doesn't fit a page goes on to pages after it (src/pdf/flow.ts);
+ * the print HTML's pages hold what they're given, and cut what doesn't fit.
  */
 import { defineComponent, prop, type SupportByTarget } from "./define";
 import { boolean, enumOf, insets } from "./kinds";
@@ -69,7 +70,7 @@ export const Document = defineComponent({
   roles: SURFACE_ROLES,
   label: "Document",
   description:
-    "A printed document: its children on pages of its size (Document.Page, or split by PageBreaks), a PageHeader and a PageFooter on each. Renders to print HTML, and to PDF with @hyper-elements/react/pdf.",
+    "A printed document: its children on pages of its size (Document.Page, or split by PageBreaks), a PageHeader and a PageFooter on each. Renders to print HTML, and to PDF with @hyper-elements/react/pdf, where it flows onto new pages.",
   categories: ["root"],
   props: {
     size: prop(enumOf(["A3", "A4", "A5", "Letter", "Legal", "Tabloid"]), { support: WRITTEN, label: "Page size", default: "A4" }),
@@ -165,6 +166,35 @@ export const PageNumber = defineComponent({
   roots: ["Document"],
   notAllowed: { code: "document/page-number", message: (root) => `A PageNumber is a page's number in a Document; this ${root} has no pages` },
 });
+
+/**
+ * What a ListItem holds, in order: each run of text (and the runs in it) a paragraph of its own, and each List in it,
+ * which ends the paragraph before it. A run of spaces only, beside a List, is no paragraph.
+ */
+export function itemParts<N extends { type: string; children: Array<N | string> }>(item: N): Array<{ text: Array<N | string> } | { list: N }> {
+  const parts: Array<{ text: Array<N | string> } | { list: N }> = [];
+  let text: Array<N | string> = [];
+  const flush = () => {
+    if (text.some((child) => typeof child !== "string" || child.trim() !== "")) parts.push({ text });
+    text = [];
+  };
+  for (const child of item.children) {
+    if (typeof child !== "string" && child.type === "List") {
+      flush();
+      parts.push({ list: child });
+    } else text.push(child);
+  }
+  flush();
+  return parts;
+}
+
+/**
+ * Whether a Row can go on to the next page by its columns (as a PDF's pages, and the print HTML drawn from its plan, do):
+ * one of Columns of known widths, at its top or stretched down it, that doesn't wrap. Any other stays whole.
+ */
+export function rowSplits(columns: ReadonlyArray<{ type: string; width: number | null }>, style: Readonly<Record<string, Json | undefined>>): boolean {
+  return columns.length > 0 && columns.every((child) => child.type === "Column" && child.width !== null) && (style.alignItems ?? "start") !== "center" && style.alignItems !== "end" && style.flexWrap !== "wrap" && style.flexWrap !== "words";
+}
 
 /**
  * A Document's pages: each Document.Page, and the other content between them in runs a PageBreak ends (an empty run

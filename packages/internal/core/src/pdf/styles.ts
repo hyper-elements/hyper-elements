@@ -20,7 +20,11 @@ const STANDARD: Array<[RegExp, string]> = [
 export function pdfFamily(stack: string, given: ReadonlySet<string>): string {
   const families = fontStack(stack);
   const known = families.find((family) => given.has(family.toLowerCase()));
-  if (known) return known.toLowerCase();
+  return known ? known.toLowerCase() : standardFamily(families);
+}
+
+/** The standard PDF font a stack's text is drawn in where none of its families' files is given: the closest to it. */
+export function standardFamily(families: readonly string[]): string {
   for (const family of families) for (const [pattern, standard] of STANDARD) if (pattern.test(family)) return standard;
   return "Helvetica";
 }

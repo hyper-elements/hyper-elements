@@ -18,7 +18,7 @@ export const Image: Component = ({ node, style, parent, placement, classes }) =>
     style={[
       placement,
       {
-        display: "block",
+        display: node.inLine ? "inline-block" : "block",
         maxWidth: style.maxWidth ?? "100%",
         width: parent.type === "Row" ? undefined : style.width,
         height: style.height ?? "auto",

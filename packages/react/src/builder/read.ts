@@ -11,6 +11,7 @@ import { familyKey } from "./fonts";
 import { readHidden } from "./hide";
 import { withoutMalformed } from "./malformed";
 import { readRow } from "./rows";
+import { mark } from "./parts";
 import { sayUnread } from "./unread";
 
 export type DisplayMode = "email" | "web" | "document";
@@ -23,6 +24,8 @@ const wordsIn = (value: unknown, depth: number): string[] => (typeof value === "
 const ROOTS: Record<DisplayMode, string> = { email: "Email", web: "Page", document: "Document" };
 /** The page sizes a Document takes. */
 const SIZES = new Set(["A3", "A4", "A5", "Letter", "Legal", "Tabloid"]);
+/** The builder's blocks that only a document has (its display modes: document only). */
+const DOCUMENT_TOOLS = new Set(["page_break", "page_number"]);
 
 export function readDesign(given: unknown, displayMode: DisplayMode | undefined, report: string[], toSafeHtml?: (html: string) => string): Node {
   const design = withoutMalformed(given, report);
@@ -37,9 +40,10 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   const rows = rowsOf("rows");
   const headers = rowsOf("headers");
   const footers = rowsOf("footers");
-  // A design made in the builder with no mode given is an Email, or a Document where it has a document's parts.
-  const breaks = rows.some((row) => arr(obj(row).columns).some((column) => arr(obj(column).contents).some((content) => obj(content).type === "page_break")));
-  const mode: DisplayMode = displayMode && Object.hasOwn(ROOTS, displayMode) ? displayMode : headers.length || footers.length || breaks ? "document" : "email";
+  // A design made in the builder with no mode given is an Email, or a Document where it has a document's parts: a
+  // header, a footer, or a block only a document has (a page break, a page number) in its body.
+  const paged = rows.some((row) => arr(obj(row).columns).some((column) => arr(obj(column).contents).some((content) => DOCUMENT_TOOLS.has(obj(content).type as string))));
+  const mode: DisplayMode = displayMode && Object.hasOwn(ROOTS, displayMode) ? displayMode : headers.length || footers.length || paged ? "document" : "email";
   const root = rootOf(mode, values, (message) => report.push(`body: ${message}`));
   sayUnread("body", obj(body.values), undefined, (message) => report.push(`body: ${message}`));
   const context = (where: string): Context => ({
@@ -49,15 +53,16 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
     safe: (html) => (toSafeHtml ? toSafeHtml(html) : html),
     document: mode === "document",
     say: (message) => report.push(`${where}: ${message}`),
+    at: where,
   });
   const children: Child[] = [];
   const place = (list: unknown[], part: string) => list.flatMap((row, r) => readRow(obj(row), `${part}[${r}]`, { context, body: values, document: mode === "document", part: mode === "document" && part !== "rows" }));
   if (mode === "document") {
     const header = place(headers, "headers");
-    if (header.length) children.push({ type: "PageHeader", children: header.filter((c) => c.type !== "PageBreak") });
+    if (header.length) children.push(mark({ type: "PageHeader", children: header.filter((c) => c.type !== "PageBreak") }, "headers"));
     children.push(...place(rows, "rows"));
     const footer = place(footers, "footers");
-    if (footer.length) children.push({ type: "PageFooter", children: footer.filter((c) => c.type !== "PageBreak") });
+    if (footer.length) children.push(mark({ type: "PageFooter", children: footer.filter((c) => c.type !== "PageBreak") }, "footers"));
   } else {
     // Elsewhere the builder draws them as rows, above and below the others.
     children.push(...place(headers, "headers"), ...place(rows, "rows"), ...place(footers, "footers"));
