@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { ElementsError } from "../../src";
-import { renderTemplate, validateTemplate } from "../../src/writers";
+import { phoneWidth, prepareTemplate, renderTemplate, validateTemplate } from "../../src/writers";
 
 const page = (children: unknown[], extra: Record<string, unknown> = {}) => ({ root: { type: "Page", props: { width: 600 }, children, ...extra } });
 const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
@@ -107,6 +107,46 @@ describe("web HTML", () => {
     expect(() => web(page([]), { classPrefix: "1x" })).toThrow(/class prefix/);
   });
 
+  it("is on a phone where a wider page is when it's drawn as part of one (phoneBelow), and fills the window there past its width", () => {
+    const words = [{ type: "Text", hidden: { mobile: true }, mobile: { fontSize: 20 }, children: ["Words"] }];
+    const part = (children: unknown[], width: number) => ({ root: { type: "Page", props: { width, breakpoints: { mobile: 360 } }, children } });
+    // Its phone styles and hiding at the wider page's phone width, not its own breakpoint.
+    const { head, body } = web(part(words, 300), { phoneBelow: 480 });
+    expect(head).toMatch(/@media \(max-width: 480px\)\{[^@]*font-size:20px!important[^@]*display:none!important/);
+    expect(head).not.toContain("360px");
+    const main = /<main class="(\w+)"[^>]*style="max-width:300px;/.exec(body)?.[1];
+    expect(head).toMatch(new RegExp(`@media \\(max-width: 480px\\)\\{[^@]*\\.${main}\\{max-width:none!important\\}`));
+    // Its runs between Sections too.
+    const sections = web(part([...words, { type: "Section", children: [{ type: "Text", children: ["Band"] }] }], 300), { phoneBelow: 480 });
+    const run = /<div class="(?:\w+ )?(\w+)" style="width:100%;max-width:300px;/.exec(sections.body)?.[1];
+    expect(sections.head).toContain(`.${run}{max-width:none!important}`);
+    // As wide as a phone's window or wider, or not told: nothing to fill.
+    for (const [width, options] of [[480, { phoneBelow: 480 }], [300, {}]] as const) expect(web(part(words, width), options).head).not.toContain("max-width:none");
+  });
+
+  it("says where each root is on a phone (phoneWidth), as its writer puts its phone styles", () => {
+    const rootOf = (type: string, props: Record<string, unknown> = {}) => prepareTemplate({ root: { type, props, children: [{ type: "Text", children: ["Words"] }] } }).resolved!.root;
+    // An Email's width and 20px, a Page's breakpoint, none for a Document.
+    expect(phoneWidth(rootOf("Email"))).toBe(620);
+    expect(phoneWidth(rootOf("Email", { width: 480 }))).toBe(500);
+    expect(phoneWidth(rootOf("Page"))).toBe(480);
+    expect(phoneWidth(rootOf("Page", { breakpoints: { mobile: 360 } }))).toBe(360);
+    expect(phoneWidth(rootOf("Document"))).toBeUndefined();
+    // Where the writers put them.
+    expect(renderTemplate({ root: { type: "Email", props: { width: 480 }, children: [{ type: "Text", hidden: { mobile: true }, children: ["x"] }] } }).html).toContain("@media (max-width: 500px)");
+    expect(renderTemplate({ root: { type: "Page", props: { breakpoints: { mobile: 360 } }, children: [{ type: "Text", hidden: { mobile: true }, children: ["x"] }] } }).html).toContain("@media (max-width: 360px)");
+  });
+
+  it("leaves out a Row child's phone limit that's a share of the Row where it's drawn as its cell (cell) in a Row side by side on phones", () => {
+    // In a Page a Row's child is its cell, so a share of it is of the Row; a limit in px is its own.
+    const row = (mobile: Record<string, unknown>) => ({ root: { type: "Page", props: { width: 300 }, children: [{ type: "Row", children: [{ type: "Text", mobile, children: ["Words"] }] }] } });
+    const cell = (stacksOnPhones: boolean) => ({ cell: { path: "root.children[0].children[0]", stacksOnPhones } });
+    expect(web(row({ maxWidth: "50%" })).head).toContain("max-width:50%!important");
+    expect(web(row({ maxWidth: "50%" }), cell(false)).head).not.toContain("50%");
+    expect(web(row({ maxWidth: "50%" }), cell(true)).head).toContain("max-width:50%!important");
+    expect(web(row({ maxWidth: 120 }), cell(false)).head).toContain("max-width:120px!important");
+  });
+
   it("writes links, images, dividers, line breaks and merge tags", () => {
     const { body } = web(
       page([
@@ -155,9 +195,8 @@ describe("web HTML", () => {
         { type: "Image", props: { src: file, alt: "Tall" }, style: { width: 300, height: 200 } },
         // In a Layer with no height it covers nothing: an image as any other.
         { type: "Layer", children: [{ type: "Image", props: { src: file, alt: "Layered" }, style: { width: 300 } }, { type: "Column", children: [{ type: "Text", children: ["Over"] }] }] },
-        // No height a browser could hold a place with: under 1px, not a number of px, or millions of them; nor beside a width of millions.
+        // No height a browser could hold a place with: under 1px, or millions of them; nor beside a width of millions.
         { type: "Image", props: { src: { src: "https://example.com/e.png", width: 2000, height: 1 }, alt: "Rule" }, style: { width: 300 } },
-        { type: "Image", props: { src: { src: "https://example.com/f.png", width: 1200, height: Infinity }, alt: "Endless" }, style: { width: 300 } },
         { type: "Image", props: { src: { src: "https://example.com/g.png", width: 1, height: 1e13 }, alt: "Vast" }, style: { width: 300 } },
         { type: "Image", props: { src: { src: "https://example.com/h.png", width: 1e21, height: 100 }, alt: "Wider" }, style: { width: 1e21 } },
         // The least a height may be, the last px each may be, and the first it may not.
@@ -178,7 +217,6 @@ describe("web HTML", () => {
     expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:200px">');
     expect(body).toContain('alt="Layered" width="300" height="150" style="');
     expect(body).toContain('alt="Rule" width="300" style="');
-    expect(body).toContain('alt="Endless" width="300" style="');
     expect(body).toContain('alt="Vast" width="300" style="');
     expect(body).toMatch(/alt="Wider" width="[^"]*" style="/);
     expect(body).toContain('alt="Hairline" width="600" height="1" style="');
@@ -426,6 +464,34 @@ describe("web HTML", () => {
         '<path d="M60 10 L100 10 L80 50 Z" fill="#000000"></path></svg>'
     );
     expect(text).toBe("[Logo]");
+  });
+
+  it("writes an Svg's groups and transforms as SVG's, and each shape's and group's id, which CSS finds it by", () => {
+    const { body } = web(
+      page([
+        {
+          type: "Svg",
+          props: { width: 100, height: 100 },
+          children: [
+            { type: "G", id: "jelly", props: { transform: "translate(50 50) rotate(90)" }, children: [{ type: "Rect", id: "bell", props: { width: 40, height: 20 }, style: { fill: "#ff0000" } }] },
+            { type: "Rect", props: { width: 10, height: 10, transform: "translate(85 5)" } },
+          ],
+        },
+      ])
+    );
+    expect(body).toContain(
+      '<g id="jelly" transform="translate(50 50) rotate(90)"><rect id="bell" x="0" y="0" width="40" height="20" fill="#ff0000"></rect></g>' +
+        '<rect x="0" y="0" width="10" height="10" transform="translate(85 5)" fill="#000000"></rect></svg>'
+    );
+    // Any way SVG spells one, kept in one spelling, which every output reads alike.
+    const spelled = (transform: string) => /transform="([^"]*)"/.exec(web(page([{ type: "Svg", props: { width: 10, height: 10 }, children: [{ type: "Rect", props: { width: 5, height: 5, transform } }] }])).body)?.[1];
+    expect(spelled("rotate(+9e1, 30 30)")).toBe("rotate(90 30 30)");
+    expect(spelled("translate (30,\t10)  scale(.5)")).toBe("translate(30 10) scale(0.5)");
+    expect(spelled("translate(30-4)")).toBe("translate(30 -4)");
+    // A transform SVG doesn't take: refused where it's written, with the forms it takes.
+    const wrong = validateTemplate(page([{ type: "Svg", props: { width: 10, height: 10 }, children: [{ type: "G", props: { transform: "rotate(45deg)" }, children: [] }] }]));
+    expect(wrong.diagnostics.map((d) => [d.severity, d.path])).toEqual([["error", "root.children[0].children[0].props.transform"]]);
+    expect(wrong.diagnostics[0]!.message).toContain("translate(x y), rotate(angle cx cy)");
   });
 
   it("writes a Canvas as a box of its size, its content laid out in it, what's past it cut", () => {

@@ -263,7 +263,7 @@ export function template<const F extends PropSpecs, const Fm extends Record<stri
       own.push(...built.own.map(tag));
       diagnostics.push(...built.design.map(tag), ...built.own.map(tag));
       results.push(...built.rules);
-      if (built.snapshot) snapshots[format ?? "default"] = withTemplate(built.snapshot, base.template, built.rules);
+      if (built.snapshot) snapshots[format ?? "default"] = withTemplate(built.snapshot, base.template, built.rules, built.pictures?.length ? rules.images?.domains : undefined);
     }
     const valid = !hasErrors(diagnostics);
     return { ...base, rules: results, valid, values: values as FieldValues<F>, diagnostics, own, snapshots: (valid ? snapshots : {}) as CheckResult<F, Fm>["snapshots"] };
@@ -344,6 +344,8 @@ export function template<const F extends PropSpecs, const Fm extends Record<stri
       for (const format of names.length ? names : [undefined]) {
         const built = build(definition, example, format, context());
         if (built.root) laidOut.push({ format, values: example, root: built.root });
+        // An Email's pictures are laid out on their own: what's bound in them has its region there.
+        for (const picture of built.pictures ?? []) laidOut.push({ format, values: example, root: picture.root });
         if (theme === null && built.snapshot) theme = inspect(built.snapshot).theme;
       }
     }

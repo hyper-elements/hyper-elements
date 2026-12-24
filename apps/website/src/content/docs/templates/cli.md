@@ -168,6 +168,13 @@ npx hyper-elements check designs/ --require-template acme.Newsletter
 | A TSX design | Code. The command line runs it to read its props, before the template checks anything | No: review it as you review any code |
 | A values file with a slot module | Data that names code. The module runs to render the slot's content | No: review the module |
 
+A values file's images are data too. Where the command line reads or draws them (a Canvas, a Document, an Email's
+pictures), it reads a file only inside the values file's project: its workspace's root, else the nearest folder with
+a `package.json`. It fetches a URL only from the public internet, at each redirect too: not `localhost`, nor a
+loopback, private, link-local or reserved address. An image it won't load is left out with a `cli/asset` warning
+saying why, and the renderer's own diagnostic for the missing image follows. A template's own images load as before.
+On Node, it connects to the addresses it checked; on Bun, the host is looked up again when it connects.
+
 Code that runs can do what its process can: read and write files, the template's among them. A TSX design could
 change a trusted template for the length of a run and put it back, and the run would pass. The list and the guard
 stop a template from loading code outside the list; they don't stop a design's own code.

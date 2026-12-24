@@ -14,6 +14,7 @@ import type { Template } from "@hyper-elements/react/template";
 import { ROOT } from "../_scripts/assets";
 import { brandBlock, swapBrand, templateFiles } from "../_scripts/single-file";
 import { brands, companies, templates } from "./discover";
+import { nextTurn } from "./event-loop";
 
 const OUT = join(ROOT, ".single");
 const [made, sampleBrands, owned] = [await templates(), await brands(), await companies()];
@@ -45,25 +46,40 @@ it("gives a brand's file when another brand's block is swapped in, as the playgr
   }
 });
 
-it("typechecks every copy, under strict", () => {
-  const program = ts.createProgram(
-    copies.flatMap((c) => [c.single, ...c.designs.map((d) => d.file)]),
-    {
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      target: ts.ScriptTarget.ES2022,
-      lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
-      types: [],
-      isolatedModules: true,
-    },
-  );
-  const problems = ts
-    .getPreEmitDiagnostics(program)
-    .map((d) => `${d.file ? relative(ROOT, d.file.fileName) : ""}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+it("typechecks every copy, under strict", async () => {
+  const options: ts.CompilerOptions = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    jsx: ts.JsxEmit.ReactJSX,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ts.ScriptTarget.ES2022,
+    lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
+    types: [],
+    isolatedModules: true,
+  };
+  // A brand's copies at a time, with a turn for the worker between them (see event-loop.ts): every copy in one program
+  // kept it busy for over a minute on a slow machine. The files they share, TypeScript's and the packages' types, are
+  // read once.
+  const host = ts.createCompilerHost(options);
+  const read = host.getSourceFile.bind(host);
+  const parsed = new Map<string, ts.SourceFile | undefined>();
+  host.getSourceFile = (fileName, ...rest) => {
+    if (!parsed.has(fileName)) parsed.set(fileName, read(fileName, ...rest));
+    return parsed.get(fileName);
+  };
+  const problems: string[] = [];
+  for (const brand of new Set(copies.map((c) => c.brand))) {
+    const files = copies.filter((c) => c.brand === brand).flatMap((c) => [c.single, ...c.designs.map((d) => d.file)]);
+    const program = ts.createProgram(files, options, host);
+    problems.push(
+      ...ts
+        .getPreEmitDiagnostics(program)
+        .map((d) => `${d.file ? relative(ROOT, d.file.fileName) : ""}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`),
+    );
+    await nextTurn();
+  }
   expect(problems).toEqual([]);
 });
 

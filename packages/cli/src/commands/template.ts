@@ -7,14 +7,15 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
-import { loadAssets, offlineFailure } from "../assets";
+import { loadAssets, offlineFailure, type ValuesImages } from "../assets";
 import type { TemplateModule, TemplateObject } from "../elements";
 import type { ChildOptions, Diagnostic, DesignRequest, ResultMessage, SlotsNeeded, SlotsReply, TemplateLayout } from "../protocol";
 import { checkTemplate } from "./check";
 import { inspectTemplate } from "./inspect";
 import { outlineTemplate } from "./outline";
 import { loadEntry, renderTemplate } from "./render";
-import { cliDiagnostic, hasErrors, type CommandResult, type TemplateContext } from "./shared";
+import { containedFile, projectOf } from "../values-images";
+import { cliDiagnostic, elementsErrorDiagnostics, hasErrors, type CommandResult, type TemplateContext } from "./shared";
 
 const RECORD = Symbol.for("hyper-elements.template");
 
@@ -56,6 +57,19 @@ export function imageValues(values: unknown, prefix = ""): Array<{ path: string;
   return out;
 }
 
+/**
+ * Every string in some values, trimmed as an image field reads it. Each image a values file gives is among them however
+ * it's written (`"https://…"`, `{ src }`, `{ src, width, height }`), so it's loaded as the values file's data
+ * (values-images.ts), never as its template's own. (A text the same as an image's src only holds that image to those
+ * rules too.)
+ */
+export function valueStrings(values: unknown, out = new Set<string>()): Set<string> {
+  if (typeof values === "string") out.add(values).add(values.trim());
+  else if (Array.isArray(values)) for (const item of values) valueStrings(item, out);
+  else if (values && typeof values === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(values))) for (const item of Object.values(values)) valueStrings(item, out);
+  return out;
+}
+
 /** Values with each local image's path read from one folder and written relative to another (`./art/x.png`). */
 export function rebase<T>(values: T, from: string, to: string): T {
   const copy = JSON.parse(JSON.stringify(values)) as T;
@@ -92,8 +106,8 @@ async function fragmentsFor(run: TemplateRun, values: Record<string, unknown>, f
 }
 
 /** Each local file a design names (an image, a slot's module), by field path, as its values give it. */
-function filesOf(tpl: TemplateObject, values: Record<string, unknown>): Array<{ path: string; src: string }> {
-  return [...imageValues(values).filter(({ value }) => local(value.src)).map(({ path, value }) => ({ path, src: value.src })), ...storedModules(tpl, values).map(({ path, module }) => ({ path, src: module }))];
+function filesOf(tpl: TemplateObject, values: Record<string, unknown>): Array<{ path: string; src: string; module?: true }> {
+  return [...imageValues(values).filter(({ value }) => local(value.src)).map(({ path, value }) => ({ path, src: value.src })), ...storedModules(tpl, values).map(({ path, module }) => ({ path, src: module, module: true as const }))];
 }
 
 export interface TemplateRun {
@@ -120,10 +134,18 @@ async function measure(run: TemplateRun, context: TemplateContext, checked: Retu
     const missing = Array.isArray(entry) ? entry.join(" and ") : "@hyper-elements/react/image's layoutImage()";
     return { usage: true, diagnostics: [cliDiagnostic("engine-missing", "error", `Checking a Canvas template's design measures it with ${missing}, not installed where its template is`, Array.isArray(entry) ? `npm i ${entry.join(" ")}` : undefined)], layout: {} };
   }
-  const loaded = await loadAssets(entry.templateAssets(context.element), { template: context.file, cwd: context.cwd, public: run.options.public, refreshSince: run.options.refreshSince, offline: run.options.offline });
+  const loaded = await loadAssets(entry.templateAssets(context.element), { template: context.file, fromValues: context.fromValues, cwd: context.cwd, public: run.options.public, refreshSince: run.options.refreshSince, offline: run.options.offline });
   if (offlineFailure(loaded)) return { diagnostics: loaded.diagnostics, layout: {} };
   const scale = run.options.scale ?? (format !== undefined ? run.tpl.formats?.[format]?.scale : undefined) ?? 1;
-  const layout = await entry.layoutImage(context.element, { fonts: loaded.fonts, images: loaded.images, scale, strict: true });
+  let layout: Awaited<ReturnType<NonNullable<typeof entry.layoutImage>>>;
+  try {
+    layout = await entry.layoutImage(context.element, { fonts: loaded.fonts, images: loaded.images, scale, strict: true });
+  } catch (error) {
+    // Strict, it stops at an image or font left out: why it was left out is said first, as a render says it.
+    const thrown = elementsErrorDiagnostics(error);
+    if (thrown) return { diagnostics: [...loaded.diagnostics, ...thrown], layout: {} };
+    throw error;
+  }
   // Each image's file, sniffed: by the src its value gives (as rebased for this run).
   const files: Record<string, unknown> = {};
   for (const { path, value } of imageValues(checked.values)) {
@@ -147,13 +169,16 @@ async function measure(run: TemplateRun, context: TemplateContext, checked: Retu
  * checked against its rules (its type, its transparency, the size it's given as). One that isn't a file there (a URL,
  * a service's tag) isn't read, and what only its file says stays undecided (`template/asset-unread`).
  */
-function checkFiles(run: TemplateRun, checked: ReturnType<TemplateObject["check"]>, format: string | undefined, folder: string): { diagnostics: Diagnostic[]; filesRead: string[] } {
+function checkFiles(run: TemplateRun, checked: ReturnType<TemplateObject["check"]>, format: string | undefined, folder: string, fromValues?: ValuesImages): { diagnostics: Diagnostic[]; filesRead: string[] } {
   const files: Record<string, unknown> = {};
   for (const { path, value } of imageValues(checked.values)) {
     if (!local(value.src)) continue;
+    // A values file's file outside its project isn't read (template/asset-unread stays).
+    const file = fromValues ? containedFile(fromValues.project, resolve(folder, value.src)) : { path: resolve(folder, value.src) };
+    if ("why" in file) continue;
     let bytes: Uint8Array;
     try {
-      bytes = readFileSync(resolve(folder, value.src));
+      bytes = readFileSync(file.path);
     } catch {
       continue;
     }
@@ -200,15 +225,20 @@ const unique = (diagnostics: Diagnostic[]): Diagnostic[] => {
 };
 
 /** One format of a template's design: its command run on the snapshot the check returned. */
-async function runFormat(run: TemplateRun, checked: ReturnType<TemplateObject["check"]>, format: string | undefined, folder: string): Promise<CommandResult & { layout?: TemplateLayout; filesRead?: string[]; decided?: string[] }> {
+async function runFormat(run: TemplateRun, checked: ReturnType<TemplateObject["check"]>, format: string | undefined, folder: string, project?: string, given?: unknown): Promise<CommandResult & { layout?: TemplateLayout; filesRead?: string[]; decided?: string[] }> {
   const snapshot = checked.snapshots[format ?? "default"];
   const inspection = run.inspect(snapshot);
-  const context: TemplateContext = { ...run.context, element: snapshot, root: run.tpl.root as TemplateContext["root"], inspection, strict: true, ...(format !== undefined && run.tpl.formats?.[format]?.scale !== undefined ? { scale: run.tpl.formats[format].scale } : {}) };
+  // A design whose images are kept as written (an Email's): its pictures read them from `folder`, as checkFiles() does.
+  const imageFolders = readsImages(run.tpl.root) ? undefined : new Map(imageValues(checked.values).flatMap(({ value }) => (local(value.src) ? [[value.src, folder] as const] : [])));
+  // A values file's images (not a template module's example): its data, loaded inside its project or from the public internet.
+  // Only what the file gives (`given`, before its template's defaults): a default is the template's own.
+  const fromValues: ValuesImages | undefined = project !== undefined ? { srcs: valueStrings(given), project } : undefined;
+  const context: TemplateContext = { ...run.context, element: snapshot, root: run.tpl.root as TemplateContext["root"], inspection, strict: true, ...(imageFolders?.size ? { imageFolders } : {}), ...(fromValues?.srcs.size ? { fromValues } : {}), ...(format !== undefined && run.tpl.formats?.[format]?.scale !== undefined ? { scale: run.tpl.formats[format].scale } : {}) };
   if (run.command === "render") {
     // A Canvas is measured first, as check measures it: one its template's checks fail isn't drawn (Decision 25).
     if (run.tpl.root !== "Canvas") {
       // Its images' files checked first, as a Canvas's are: one its template's rules refuse isn't written.
-      const files = checkFiles(run, checked, format, folder);
+      const files = checkFiles(run, checked, format, folder, context.fromValues);
       if (hasErrors(files.diagnostics)) return { status: "error", diagnostics: files.diagnostics, filesRead: files.filesRead };
       const written = await renderTemplate(context);
       return { ...written, filesRead: files.filesRead };
@@ -223,7 +253,7 @@ async function runFormat(run: TemplateRun, checked: ReturnType<TemplateObject["c
   // check: the design's own checks with the CLI's plugins, then a Canvas measured.
   const own = await checkTemplate(context);
   if (run.tpl.root !== "Canvas") {
-    const files = checkFiles(run, checked, format, folder);
+    const files = checkFiles(run, checked, format, folder, context.fromValues);
     const diagnostics = [...own.diagnostics, ...files.diagnostics];
     return { ...own, status: hasErrors(diagnostics) ? "error" : own.status, diagnostics, filesRead: files.filesRead };
   }
@@ -251,12 +281,20 @@ export async function runValues(run: TemplateRun, input: { file: string; values:
   // Its images are relative to the values file; the run reads them as its template's own, relative to the module.
   // A file whose hash isn't the one recorded changed under the same name (Decision 7): said, never refused.
   const recordedAssets = (read.assets ?? {}) as Record<string, { sha256?: string }>;
-  for (const { path, src } of filesOf(tpl, read.values)) {
+  const project = projectOf(dirname(input.values.file));
+  for (const { path, src, module } of filesOf(tpl, read.values)) {
     const expected = recordedAssets[path]?.sha256;
     if (!expected) continue;
+    // An image's file is read only inside its project (one outside is said where it's drawn, or stays unread). A slot's
+    // module is hashed where the run loads it from: a path relative to the values file, wherever it leads. The run
+    // refuses any other (cli/slot-module), so it isn't read.
+    if (module && !(src.startsWith("./") || src.startsWith("../"))) continue;
+    const at = resolve(dirname(input.values.file), src);
+    const file = module ? { path: at } : containedFile(project, at);
+    if ("why" in file) continue;
     let actual: string | undefined;
     try {
-      actual = sha256(readFileSync(resolve(dirname(input.values.file), src)));
+      actual = sha256(readFileSync(file.path));
     } catch {
       continue;
     }
@@ -267,6 +305,8 @@ export async function runValues(run: TemplateRun, input: { file: string; values:
   // Where the CLI draws the design it reads its images, as its template's own: relative to the module. An Email's or
   // a Page's src is a URL its HTML holds, kept as written.
   const values = readsImages(tpl.root) ? rebase(read.values, dirname(input.values.file), dirname(input.file)) : read.values;
+  // What the file itself gives, as the run reads it: read.values holds its template's defaults too, which are the template's.
+  const given = readsImages(tpl.root) ? rebase(envelope.values, dirname(input.values.file), dirname(input.file)) : envelope.values;
   const format = input.templateFormat;
   // A template with formats is checked in the ones the file lists: a file that lists none can't pass by checking nothing.
   const names = Object.keys(tpl.formats ?? {});
@@ -283,7 +323,7 @@ export async function runValues(run: TemplateRun, input: { file: string; values:
   const layout: TemplateLayout = { rules: checked.rules, review };
   if (!checked.valid) return { status: "error", template, layout, diagnostics: [...notes, ...read.diagnostics, ...withoutHint(checked.diagnostics)] };
   // Its images' files are beside the values file; where the CLI draws it, they were written relative to the module.
-  const { filesRead, decided, ...result } = await runFormat(run, checked, format, readsImages(tpl.root) ? dirname(input.file) : dirname(input.values.file));
+  const { filesRead, decided, ...result } = await runFormat(run, checked, format, readsImages(tpl.root) ? dirname(input.file) : dirname(input.values.file), project, given);
   const said = run.command === "check" || run.command === "render" ? withoutStaleNote(checked.diagnostics, result.diagnostics) : checked.diagnostics;
   const diagnostics = settled(measuredHere(run, unique([...notes, ...read.diagnostics, ...said, ...result.diagnostics])), filesRead, decided);
   return { ...result, status: hasErrors(diagnostics) ? "error" : result.status, template, layout: { ...layout, ...result.layout, review }, diagnostics };

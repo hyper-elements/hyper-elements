@@ -7,6 +7,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["_test/*.test.{ts,tsx}"],
+    setupFiles: ["_test/setup.ts"],
     testTimeout: 120_000,
     hookTimeout: 120_000,
   },
