@@ -69,7 +69,8 @@ jobs:
       # ── Type contract ───────────────────────────────────────────
       # tsc gate over the components' prop types, render()'s and component()'s
       # (src/primitives/types.test-d.tsx and the other files in
-      # tsconfig.typecheck.json, which include /pdf and /image and their tests)
+      # tsconfig.typecheck.json, which include /builder, /pdf and /image and their
+      # tests: a test's expectTypeOf is checked here, not when vitest runs it)
       # and the core's sources. The build only type-checks each entry's import
       # graph, so this catches a relaxed or broken input type.
       - name: Type contract
@@ -128,34 +129,33 @@ jobs:
       # once as inert data (snapshot(), slotMark(), captureFragment() and readFragment(), with their plain-data
       # grammar and limits), the blocks kind, and frozen kinds and definitions; 348,700 bytes (3,554 more) for fitted
       # text in a Canvas: the fit kind and prop, style/fit, and a fitted node laid out at its largest size; 349,800
-      # bytes for the two together, templates and the `elements` key (349,212 measured); 350,800 bytes for a block
-      # map of every root, the page writer marking its blocks as the email writer does (829 bytes more, 350,381 measured);
-      # 352,600 bytes for a design drawn as part of a wider one (the builder's HTML blocks), on a phone where that one
-      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured).
-      # 374,700 bytes (24,924 more: 374,136 measured) for a Canvas (and an Svg) in an Email as a picture: cut out of the
-      # Email and checked as a Canvas, an Image of its PNG in its place, named by a SHA-256 written in (the package has
-      # no dependencies), render()'s assets option and files, and what it says of a picture (a merge tag or a link in
-      # one, text with no alt or no background, one wider than its column), with an Image's background and alt where it
-      # doesn't load (in a color that reads on it, the CSS names' values for it). 377,600 bytes (2,817 more: 377,075
-      # measured) for an Svg's groups and transforms: G, each shape's transform, checked and kept in one spelling, drawn
-      # by the page writer. 378,500 bytes (377,904 measured) for the two together, the block map and the pictures.
-      # 380,400 bytes (379,909 measured) for the pictures and a design drawn as part of a wider one together.
-      # 382,600 bytes (525 more: 382,137 measured) for a Canvas in a themed Email taking the colors of where it is, and
-      # templateAssets() listing an Email's pictures. Before that, 381,900 bytes (1,477 more: 381,386 measured) for the
-      # review's fixes to the pictures: right-to-left text refused by
-      # validate() too, an Svg's file named by what it draws only, whole pixels, a background drawn once, the warnings
-      # for a blank alt or a background that doesn't show, a Grid in one with no phone values, and the Svg transform hint.
-      # 384,800 bytes (2,163 more: 384,300 measured) for knowing a picture drawer's error from another copy of Elements
-      # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
-      # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
-      # its image domains at render(), and assets.baseUrl read as a browser reads it.
+      # bytes for the two together, templates and the `elements` key (349,212 measured);
+      # 355,100 bytes for those with defineProperty(): a team's own property as data (one of prop's
+      # helpers, its editor's name and its options, each checked by its kind), a text's enum, what's refused of one,
+      # prop's helpers and the list, blocks and object refusing an option they don't take (an editor named by its name
+      # among them), and a color's transparency (355,065 bytes measured); 355,200 bytes for prop's helpers and
+      # defineProperty() in modules of their own, apart from defineElement()'s React and render (78 bytes more, each
+      # module's path comment; 355,143 measured); 355,600 bytes with main's #266 merged in (a Document's page writer, the
+      # collecting render and render(); 399 bytes more, 355,542 measured); 356,350 bytes for checkValue(), what a field
+      # holds checked as its prop checks it (758 bytes more, 356,300 measured); 357,200 bytes with main's block map of
+      # every root merged in, the page writer marking its blocks as the email writer does (829 bytes more, 357,129 measured);
+      # 358,100 bytes for defineElement()'s roots, the formats an element is for (checked where it's defined, kept frozen,
+      # and a custom element's roots and its props' checkable as another root's; 887 bytes more, 358,016 measured);
+      # 360,100 bytes with main's #349 merged in (a design drawn as part of a wider one, the builder's HTML blocks, on
+      # a phone where that one is and filling its column there, and a Row's child in it drawn as its cell; 2,005 bytes
+      # more, 360,021 measured); 361,600 bytes for checkValue() refusing an empty text an item of a list or an object
+      # needs, and defineProperty() refusing an option named editorOptions or as what every object has (1,490 bytes
+      # more, 361,511 measured).
+      # 393,900 bytes with main's #307 merged in: a Canvas (and an Svg) in an Email as a picture, cut out of the
+      # Email, an Image of its PNG named by a SHA-256, render()'s assets option and files, what it says of a picture,
+      # and the fixes after testing (32,269 bytes more, 393,780 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=384800
+          MAX_SIZE=393900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -188,45 +188,61 @@ jobs:
       # it as it is, an HTML block with the reason said where it doesn't (3,431 bytes measured);
       # 511,000 for its columns' percentages as given, a header's or a footer's background shared only where all its rows
       # have it, its words read at the page's line height, and a row below a footer row said (1,927 bytes measured).
-      # 521,700 bytes for templates and the builder's table together (521,210 measured); 522,500 bytes for a block map of
-      # every root, in the writers it shares (844 bytes more, 522,115 measured); 524,800 bytes for saying what the builder
-      # changes when it loads a design: an email wider than 900px, a Document's page with and without page format controls,
-      # and its header and footer (2,285 bytes more, 524,400 measured). Then, for what's hidden on a device, raised from
-      # 522,500 bytes before those lines: 539,800 bytes for a Grid's hiding on each of its rows, a text or a button with
-      # part of it hidden on a device as an HTML block, its reason said, and an HTML block drawn as wide as its stack gives
-      # it (a Row's child filling its cell), placed by the stack's alignItems, in its root's direction, hidden where it is,
-      # and on a phone where its root is, filling its column there, in the writers it shares, and the space between a
-      # Section's rows and blocks on each device, around what shows there, with a Section's, a Row's and a plain Column's
-      # phone padding and gap (17,341 bytes more, 539,456 measured); 540,600 bytes for a hidden plain Column of blocks in a
-      # Column written as its blocks, each hidden there, and space where nothing shows split at its top and bottom (540,394
-      # measured); 543,000 bytes for the two together (542,764 measured);
-      # 555,500 bytes for a Table's lines, cells across columns, border, width and ids as the builder's table's, written
-      # and read back (12,476 bytes more, 555,240 measured).
-      # 548,700 bytes (26,897 more than 522,500: 548,107 measured) for a Canvas (and an Svg) in an Email as a picture,
-      # which the builder's copy of core writes too, and toDesign()'s assets option, each picture an image of its file.
-      # 549,800 bytes (1,072 more: 549,179 measured) for the pictures in a block drawn as HTML matched to their files by
-      # their places. 552,600 bytes (2,882 more: 552,061 measured) for an Svg's groups and transforms, which the
-      # builder's copy of core writes too. 553,500 bytes (552,905 measured) for the two together, the block map and the
-      # pictures.
-      # 586,000 bytes (585,546 measured) for the pictures with what the builder changes, what's hidden on a device and a
-      # Table's lines together (585,778 measured with an HTML block drawn in the direction its place gives it, and its
-      # pictures named by their places).
-      # 588,300 bytes (265 more: 587,798 measured) for a Canvas in a themed Email taking the colors of where it is, which
-      # the builder's copy of core writes too. Before that, 587,800 bytes (1,526 more: 587,304 measured) for the review's
-      # fixes to the pictures, which the builder's copy of
-      # core writes too, and an image in a Row sized as a share of its own column.
-      # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
-      # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
-      # more: 554,877 measured before, 557,907 with them).
-      # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
-      # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
-      # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
+      # 521,700 bytes for templates and the builder's table together (521,210 measured).
+      # 537,800 for a template's own elements as the builder's custom tools too (custom.ts: their blocks in a
+      # design both ways, and registerTools(), with a field for every kind of prop and a team's own editors; and what
+      # the builder keeps on such a block that isn't read, said as a built-in block's is), and fromDesign()'s code
+      # writing each such element by the name its type ends with, with its namespace where that's another's too
+      # (537,771 bytes measured); 542,100 for a block that can't be drawn as it's set said, not drawn otherwise: a value
+      # its prop doesn't take said in the canvas, its tool's validator checking a block's values and expanding its
+      # element with them (an error in the builder's audit), a text the builder gives as HTML (safeHtml) read as typed
+      # where its prop takes it only so, and an element its tool can't draw at the room its column leaves it (a theme's
+      # token in its render) kept an HTML block by toDesign() (4,310 bytes more; 542,081 measured); 542,200 with main's
+      # #266 merged in (66 bytes more, 542,147 measured); 548,100 for the tools' fields keeping only a value their prop
+      # takes (field.ts: registerTools()'s own text field, giving a tool the text as it's typed, and a team's control
+      # checked; what isn't kept said under the field, and an export failing while a field holds it, or naming the block
+      # it can't draw) in place of reading a text the builder gives as HTML, and a value its field can't read refused (7,401 bytes
+      # more, 549,548 measured); 550,400 for an input method's composition kept once it's done, what a failed export says
+      # written as plain text, and a color that can't be see-through telling the builder's picker so (775 bytes more,
+      # 550,323 measured); 569,400 for a field for a list, an object and a list of blocks (list.ts: an item per box, a
+      # field for each part, moved, removed and added, its value kept only where its prop takes it), the schema of
+      # what's kept for the builder's AI, and the tools in a document builder (19,004 bytes more, 569,327 measured); 571,600 for
+      # the list field keeping what its user didn't change and giving an edit left as the panel moves, fromDesign()
+      # leaving out a block its element can't render, and toDesign() refusing two elements that are one tool (2,207 bytes
+      # more, 571,534 measured); 572,450 with main's block map of every root merged in, in the writers it shares (845 bytes
+      # more, 572,379 measured); 573,600 for a tool offered in the display modes of its element's roots, an element that
+      # goes only in a Canvas refused, and a block in a document drawn as a page's with its element's roots checked as a
+      # Document's (1,117 bytes more, 573,496 measured); 606,400 with main's #358, #349 and #339 merged in, in the
+      # writers and readers it shares: what the builder changes when it loads a design said, what's hidden on a device
+      # kept and HTML blocks drawn as the design does, and a Table's lines, cells across columns, border, width and ids
+      # as the builder's table's (32,845 bytes more, 606,341 measured); 607,100 for an HTML block in place of a custom
+      # tool's block that can't be drawn kept where that block was: hidden where its Column is, and given the space it
+      # holds on each device (667 bytes more, 607,008 measured); 610,100 with main's #359 merged in: each web font's
+      # weights, in the writers it shares (3,030 bytes more, 610,038 measured); 616,900 for a review's round: a field's
+      # value that isn't kept in its block's audit and a control's typing held, a Document's block read and drawn as a
+      # Document's, a list field's unticked box and Add, a choice read as the value it is, prop names and choices a tool
+      # can't keep refused, a value saved in another shape refused, what a block starts with and the defaults refused,
+      # a font weight control's schema, and a block drawn in the design's text direction (6,750 bytes more, 616,788
+      # measured); 619,700 for the next round: a text of more than one line typed in a box of lines, which keeps its
+      # line breaks, a Yes or No for a yes or no an item needs with no default, an image or a link saved with something
+      # in another shape refused, and the builder told its audit is out of date as what a field holds changes (2,790
+      # bytes more, 619,578 measured).
+      # 653,200 with main's #307 merged in, in the writers and readers it shares: an Email's Canvas and Svg as an
+      # image of its file, which the builder's copy of core writes too, toDesign()'s assets option, and the pictures in
+      # a block drawn as HTML matched to their files (33,462 bytes more, 653,040 measured).
+      # 656,400 for the next round: a field closing told to the builder (its page watched while one holds something), a
+      # value put back as it was saved or typed again over one its prop doesn't take, in a text, a list's part and a
+      # team's control, a link's address looked for wherever one may hold it, and a prop a display mode can't be given,
+      # or named as what every object has, refused (3,284 bytes more, 656,333 measured); 656,900 for a link its user
+      # emptied, read as a link to nothing and told from one never given, in a prop, a list's part and a team's control
+      # (523 bytes more, 656,856 measured); 657,100 for the same rule in a part an item needs, with the link's target
+      # kept (196 bytes more, 657,052 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=591700
+          MAX_SIZE=657100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
