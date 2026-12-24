@@ -141,7 +141,8 @@ what the client changed. To show a preview, write the files and open them in you
 - `diagnostics`: `render()`'s, with the plugin's checks for the clients previewed (unless you passed your own
   `emailClients()` in `plugins`, which is used as it is).
 - `files`: with `assets`, `render()`'s `files`, the PNG of each Canvas and Svg the email links to. Upload them under
-  `assets.baseUrl`; the previews show them from there.
+  `assets.baseUrl`; the previews show them from there. With `assets: { url }`, a `blob:` URL shows in a preview only in
+  an `<iframe>` of the page that made it; in a file, give `data:` ones.
 
 A preview isn't an email: what you send is `render()`'s `html`.
 

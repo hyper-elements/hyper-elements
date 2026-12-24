@@ -34,9 +34,13 @@ file, with `satori` in `serverExternalPackages`). It's an ES module only.
 ```tsx
 import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
 
-await loadResvg(fetch(resvgWasmUrl)); // @resvg/resvg-wasm/index_bg.wasm, served by your app
-await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
-const { image } = await renderImage(<Banner />, { fonts });
+async function drawBanner() {
+  // Loaded once: a later call waits for the first.
+  await loadResvg(resvgWasmUrl); // @resvg/resvg-wasm/index_bg.wasm, served by your app
+  await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
+  const { image } = await renderImage(<Banner />, { fonts });
+  return image;
+}
 ```
 
 ## Quick Start

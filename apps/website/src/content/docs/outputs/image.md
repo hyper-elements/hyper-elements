@@ -80,12 +80,16 @@ import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/imag
 import hbWasm from "harfbuzzjs/hb.wasm?url"; // each file's URL, as your bundler gives it (here, Vite's)
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm?url";
 
-await Promise.all([loadResvg(fetch(resvgWasm)), loadHarfBuzz(hbWasm)]);
-const logo = new Uint8Array(await (await fetch("/logo.png")).arrayBuffer()); // PostCard's, from your app
-const { image } = await renderImage(<PostCard title="Launch week" author="Ada Lovelace" />, {
-  fonts, // each font's file, as above
-  images: { "https://example.com/logo.png": logo },
-});
+async function drawCard() {
+  // Loaded once: a later call waits for the first.
+  await Promise.all([loadResvg(resvgWasm), loadHarfBuzz(hbWasm)]);
+  const logo = new Uint8Array(await (await fetch("/logo.png")).arrayBuffer()); // PostCard's, from your app
+  const { image } = await renderImage(<PostCard title="Launch week" author="Ada Lovelace" />, {
+    fonts, // each font's file, as above
+    images: { "https://example.com/logo.png": logo },
+  });
+  return image;
+}
 ```
 
 - **Load resvg once, before drawing**: `loadResvg()` takes its `.wasm` file's URL, a `fetch()` of it, its bytes or a compiled module. Drawing before it is an error (`image/engine`). A later call waits for the first. Where your app calls resvg's own `initWasm()` too, still call `loadResvg()`: it takes the module loaded already.

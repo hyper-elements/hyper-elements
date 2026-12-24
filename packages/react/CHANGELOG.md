@@ -108,35 +108,54 @@ show a placeholder of each one's size, draw those it hasn't yet with the new `dr
 `blob:` URL of each drawing:
 
 ```tsx
+import type { ReactElement } from "react";
 import { drawPicture, render, type EmailPicture } from "@hyper-elements/react";
 import { emailImages, loadHarfBuzz, loadResvg } from "@hyper-elements/react/image/browser";
 
-// The two WebAssembly files it draws with, once, before anything is drawn.
-await Promise.all([loadResvg(fetch(resvgWasmUrl)), loadHarfBuzz(hbWasmUrl)]);
 const draw = emailImages({ fonts });
-
 // Each drawing's blob: URL, by what draws it and what it draws: other fonts draw the same picture again.
 const drawn = new Map<string, string>();
 const key = (picture: EmailPicture) => `${draw.key}:${picture.hash}`;
 // Until it's drawn, an empty picture of its size, so nothing moves when the drawing comes.
 const placeholder = ({ width, height }: EmailPicture) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
-const preview = () => render(<Launch />, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
 
-const { pictures = [] } = await preview(); // a placeholder for each picture
-for (const picture of pictures) {
-  if (drawn.has(key(picture))) continue;
-  const { bytes, contentType } = await drawPicture(picture, draw);
-  drawn.set(key(picture), URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
-}
-const { html } = await preview(); // each picture drawn
+let latest = 0;
 
-// Once the preview shows this HTML, let go of the drawings it no longer uses: a blob: URL keeps its file in memory.
-const used = new Set(pictures.map(key));
-for (const [name, url] of drawn) {
-  if (used.has(name)) continue;
-  URL.revokeObjectURL(url);
-  drawn.delete(name);
+/** Call it on each change, with the design and what puts HTML in your preview. */
+async function updatePreview(design: ReactElement, show: (html: string) => void) {
+  const run = ++latest;
+  const preview = () => render(design, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
+
+  const { html, pictures = [] } = await preview(); // a placeholder for each picture not drawn yet
+  if (run !== latest) return; // the design changed meanwhile: the newer call shows it
+  show(html);
+
+  // The two WebAssembly files it draws with: loaded once, a later call waits for the first.
+  await Promise.all([loadResvg(resvgWasmUrl), loadHarfBuzz(hbWasmUrl)]);
+  for (const picture of pictures) {
+    if (drawn.has(key(picture))) continue;
+    try {
+      const { bytes, contentType } = await drawPicture(picture, draw);
+      // A newer call may have drawn it meanwhile: keep that one, which its HTML may link.
+      if (!drawn.has(key(picture))) drawn.set(key(picture), URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
+    } catch (error) {
+      console.error(error); // this picture keeps its placeholder, and the others are still drawn
+    }
+    if (run !== latest) return;
+  }
+  const { html: complete } = await preview(); // each picture drawn
+  if (run !== latest) return;
+  if (complete !== html) show(complete);
+
+  // Let go of the drawings this HTML doesn't use: a blob: URL keeps its file in memory. Only the latest call does, as
+  // an older one doesn't know what a newer one uses.
+  const used = new Set(pictures.map(key));
+  for (const [name, url] of drawn) {
+    if (used.has(name)) continue;
+    URL.revokeObjectURL(url);
+    drawn.delete(name);
+  }
 }
 ```
 
@@ -173,9 +192,13 @@ peer) in place of its Node addon. It draws the same pixels as Node. Node's bundl
 ```tsx
 import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
 
-await loadResvg(fetch(resvgWasmUrl)); // @resvg/resvg-wasm/index_bg.wasm, served by your app
-await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
-const { image } = await renderImage(<Banner />, { fonts });
+async function drawBanner() {
+  // Loaded once: a later call waits for the first.
+  await loadResvg(resvgWasmUrl); // @resvg/resvg-wasm/index_bg.wasm, served by your app
+  await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
+  const { image } = await renderImage(<Banner />, { fonts });
+  return image;
+}
 ```
 
 - Call `loadResvg()` once before drawing; drawing before it is an `image/engine` error.
