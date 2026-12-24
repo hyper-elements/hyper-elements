@@ -4,6 +4,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### Lists on a Page keep their indent on phones
+
+Setting `mobile.padding` on a `List` now leaves room for its numbers or bullets. Previously, setting it to zero
+could put the markers outside the screen.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
