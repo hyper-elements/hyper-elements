@@ -4,6 +4,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+- `fromDesign()` now reports design tags in body settings such as the email preheader and HTML-safe tags such as
+  `[[{image_url}]]` in image and link URLs. The tags still appear as written until the host supplies their values.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows

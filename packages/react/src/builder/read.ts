@@ -75,7 +75,8 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   const named = (family: Values) => (family.label ?? family.value) !== undefined;
   const webFonts = [...new Set([values, ...items].flatMap(fontsOf).filter((family) => typeof family.url === "string" && family.url && named(family) && !ownFonts.has(familyKey(family.label))).map((family) => String(family.label ?? family.value)))];
   if (webFonts.length) report.push(`body: ${webFonts.join(", ")}: web fonts the builder loads from a stylesheet, which a root doesn't take (its fonts are font files): left out, so text shows in the next font of its stack`);
-  const tags = [...new Set(wordsIn(all, 12).flatMap((text) => [...text.matchAll(/\[\[\s*[\w.-]+\s*\]\]/g)].map((match) => match[0])))];
+  // The builder accepts both [[name]] and the HTML-safe form [[{name}]], often used in URLs.
+  const tags = [...new Set(wordsIn([root.props?.previewText, root.props?.title, ...all], 12).flatMap((text) => text.match(/\[\[\s*(?:[\w.-]+|\{\s*[\w.-]+\s*\})\s*\]\]/g) ?? []))];
   if (tags.length) report.push(`body: ${tags.join(", ")}: design tags are filled in by the builder, from what it's given: written as they are`);
   return { ...root, children };
 }
