@@ -78,7 +78,7 @@ describe("composite editors", () => {
 
 describe("types from definitions", () => {
   it("derives props and styles authors write", () => {
-    expectTypeOf<PropsInput<(typeof Button)["props"]>["href"]>().toEqualTypeOf<string | { href: string; target?: "_blank" | "_self" }>();
+    expectTypeOf<PropsInput<(typeof Button)["props"]>["href"]>().toEqualTypeOf<string | { href: string; target?: "_blank" | "_self" | "_parent" | "_top" }>();
     // href is required
     expectTypeOf<{}>().not.toMatchTypeOf<PropsInput<(typeof Button)["props"]>>();
     expectTypeOf<PropsInput<(typeof Heading)["props"]>["level"]>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | undefined>();

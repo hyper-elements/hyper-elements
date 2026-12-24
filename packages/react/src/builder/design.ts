@@ -23,6 +23,7 @@ import {
   VideoDefaults,
 } from "./tool-defaults";
 import { merge } from "./hide";
+import { markupIds } from "./ids";
 import type { Values } from "./values";
 
 /** The builder's tools toDesign() writes blocks as, by their type in the design. */
@@ -143,8 +144,16 @@ const EDITABLE = { selectable: true, draggable: true, duplicatable: true, deleta
 
 /** A template's parts as the builder's design JSON. */
 export function writeParts(body: Body): Design {
+  // Each number past the ids the template has (one the builder numbered that the design refers to): its counters too,
+  // so neither this nor the builder gives a second item one of them.
+  const used = idsIn([body.rows, body.headers, body.footers]);
   const counters: Record<string, number> = {};
-  const next = (key: string) => (counters[key] = (counters[key] ?? 0) + 1);
+  const next = (key: string) => {
+    let n = counters[key] ?? 0;
+    do n++;
+    while (used.has(`${key}_${n}`));
+    return (counters[key] = n);
+  };
   const rowsOf = (rows: Row[], kind = "u_row") => rows.map((row) => designRow(row, `${kind}_${next(kind)}`, kind, next));
   const design: Design = { counters, body: { rows: rowsOf(body.rows), values: merge(bodyValues(body), body.values) }, schemaVersion };
   if (body.headers && body.footers) {
@@ -154,7 +163,23 @@ export function writeParts(body: Body): Design {
     design.body.footers = rowsOf(body.footers, "u_footer");
   }
   if (body.root === "Document") documentMargin(design.body.values);
+  for (const id of used) {
+    const [, key, n] = /^(u_(?:row|header|footer|column|content_[a-z0-9_]+))_(\d+)$/.exec(id) ?? [];
+    if (key) counters[key] = Math.max(counters[key] ?? 0, Number(n));
+  }
   return design;
+}
+
+/** The ids in what's given (an item's `_meta.htmlID`, a table's rows' and cells' `id`, one in an html tool's markup). */
+function idsIn(value: unknown, ids = new Set<string>()): Set<string> {
+  if (typeof value === "string") for (const id of markupIds(value)) ids.add(id);
+  else if (Array.isArray(value)) for (const held of value) idsIn(held, ids);
+  else if (value && typeof value === "object")
+    for (const [key, held] of Object.entries(value)) {
+      if ((key === "htmlID" || key === "id") && typeof held === "string") ids.add(held);
+      else idsIn(held, ids);
+    }
+  return ids;
 }
 
 /** A row, its columns and their blocks, numbered in that order, each part's values from the template over its own. */

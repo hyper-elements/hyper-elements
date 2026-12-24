@@ -9,11 +9,11 @@ import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDef
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
 import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
-import { color, fontWeight, font, givenId, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, type Values } from "./read-values";
+import { color, fontWeight, font, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
-import { DEEPEST, mergeTags, richText, tooDeep, withParagraphMargin } from "./text";
+import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
 import { textTool } from "./text-tool";
 import { sayUnread } from "./unread";
 import { readBorder } from "./values";
@@ -23,7 +23,7 @@ export type { Context, Slot };
 /**
  * A link as Elements', read as Elements 0.2's components read one (every shape their writers read: a URL, the builder's
  * `{ name, values, attrs }`, an email's or a phone's link with its URL in `attrs`, `{ url, target }`): its target
- * where it says a new window, the URL alone otherwise. None where it has no URL; where it holds what a link here
+ * where it opens somewhere other than its own window, the URL alone otherwise. None where it has no URL; where it holds what a link here
  * can't (a class, attributes of its own, a click handler, another target), that's said and it's left out.
  */
 function link(value: unknown, say: (message: string) => void, what = "its link"): Json | undefined {
@@ -33,7 +33,8 @@ function link(value: unknown, say: (message: string) => void, what = "its link")
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
   const given = obj(value);
   const target = str(obj(given.values).target) || str(obj(given.attrs).target) || ("url" in given ? str(given.target) : undefined);
-  return target === "_blank" ? { href, target: "_blank" } : href;
+  // ("_self" is where a link opens with no target.)
+  return target && target !== "_self" && LINK_TARGETS.includes(target) ? { href, target } : href;
 }
 
 function button(values: Values, context: Context): Node[] {
@@ -61,9 +62,9 @@ function button(values: Values, context: Context): Node[] {
   });
   const hover = defined({ color: unless(color(colors.hoverColor), base.color), backgroundColor: unless(color(colors.hoverBackgroundColor), base.backgroundColor) });
   const href = link(values.href, context.say);
-  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set');
+  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset");
   const rich = richText(values, "button", str(values.textDirection) ?? context.dir);
-  if (rich.said) context.say(rich.said);
+  sayRichText(rich, context.say);
   const labelHtml = context.safe(rich.html);
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
@@ -71,13 +72,13 @@ function button(values: Values, context: Context): Node[] {
   tagged(rich.html, "its label", context.say);
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
-  const node = make("Button", { id: givenId(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false) });
+  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags) });
   return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
 /** Says where text holds an email service's tag (<%name%>, {% if %}), which Elements writes escaped: the service can't fill it in. */
-function tagged(text: string, what: string, say: (message: string) => void): void {
-  if (serviceTag(text)) say(`${what} has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in`);
+function tagged(text: string, what: string, say: Context["say"]): void {
+  if (serviceTag(text)) say(`${what} has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in`, "builder/written-otherwise");
 }
 
 /** A button's width (its `size`): px or a share, where it isn't its own size. */
@@ -93,7 +94,7 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
   const src = obj(values.src);
   const url = str(src.url);
   if (!url) {
-    context.say("an image with no URL in the builder: left out");
+    context.say("an image with no URL in the builder: left out", "builder/block-left-out");
     return [];
   }
   const hidden = readHidden("image", "Image", values, context.say);
@@ -107,7 +108,7 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
   const node = make("Image", { props: defined({ src: asset, ...(alt ? { alt } : {}), ...hidden.props }), style, mobile });
   const href = link(values.action, context.say);
   const linked = href ? make("Link", { props: { href }, children: [node] }) : node;
-  const withId = givenId(values) ? { ...linked, id: givenId(values) } : linked;
+  const withId = context.id(values) ? { ...linked, id: context.id(values) } : linked;
   return [placed(withId, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -141,7 +142,7 @@ function divider(values: Values, context: Context): Node[] {
   const borderTop = { width: px(line.borderTopWidth) ?? 1, style: str(line.borderTopStyle) ?? "solid", color: str(line.borderTopColor) ?? "#BBBBBB" };
   const width = values.width === undefined || values.width === "100%" ? undefined : lineWidth(values.width);
   const node = make("Divider", {
-    id: givenId(values),
+    id: context.id(values),
     style: defined({ borderTop: unless(borderTop, { width: 1, style: "solid", color: "#bbbbbb" }), width, padding: some(sides(values.containerPadding ?? "10px")), ...hidden.style }),
     mobile: defined({ padding: sides(obj(obj(values._override).mobile).containerPadding), width: unless(lineWidth(obj(obj(values._override).mobile).width), width ?? "100%"), ...hidden.mobile }),
     hidden: { ...hiddenOn(values), ...hidden.hidden },
@@ -155,7 +156,7 @@ function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
   const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
-  if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set");
+  if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set", "builder/link-unset");
   for (const item of items) tagged(item.text, "a menu item's text", context.say);
   const size = px(values.fontSize ?? "14px");
   const style = defined({
@@ -171,7 +172,7 @@ function menu(values: Values, context: Context): Node[] {
   });
   const props = defined({ items: items.map((item) => ({ text: item.text, href: item.href ?? "#" })) as Json, separator: str(values.separator) || undefined, layout: values.layout === "vertical" ? "vertical" : undefined, ...hidden.props });
   const phoneSize = px(obj(obj(values._override).mobile).fontSize);
-  const node = make("Menu", { id: givenId(values), props, style, mobile: { ...(phoneSize !== undefined && phoneSize !== size ? { fontSize: phoneSize } : {}), ...hidden.mobile } });
+  const node = make("Menu", { id: context.id(values), props, style, mobile: { ...(phoneSize !== undefined && phoneSize !== size ? { fontSize: phoneSize } : {}), ...hidden.mobile } });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -180,14 +181,14 @@ function social(values: Values, context: Context): Node[] {
   const hidden = readHidden("social", "Social", values, context.say);
   const icons = (Array.isArray(obj(values.icons).icons) ? (obj(values.icons).icons as unknown[]) : []).map(obj).filter((icon) => str(icon.name) && /[A-Za-z0-9]/.test(String(icon.name)));
   if (!icons.length) {
-    context.say("a social block with no icons in the builder: left out");
+    context.say("a social block with no icons in the builder: left out", "builder/block-left-out");
     return [];
   }
   const iconType = obj(values.icons).iconType;
-  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`);
+  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`, "builder/written-otherwise");
   const props = defined({ icons: icons.map((icon) => ({ name: String(icon.name), href: str(icon.url) ? String(icon.url) : { href: "" } })) as Json, iconType: iconType === "rounded" || iconType === "squared" ? iconType : undefined, size: unless(px(values.iconSize), 32), ...hidden.props });
   const style = defined({ gap: unless(px(values.spacing), defaults.gap), justifyContent: unless(alignOf(values.align ?? "center"), defaults.justifyContent), ...hidden.style });
-  const node = make("Social", { id: givenId(values), props, style, mobile: hidden.mobile });
+  const node = make("Social", { id: context.id(values), props, style, mobile: hidden.mobile });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -197,13 +198,13 @@ function video(values: Values, context: Context): Node[] {
   const value = obj(values.video);
   const url = typeof value.videoId === "string" && /^[\w-]+$/.test(value.videoId) ? (typeof value.type === "string" && Object.hasOwn(VIDEO_URLS, value.type) ? VIDEO_URLS[value.type](value.videoId) : undefined) : str(value.url);
   if (!url) {
-    context.say("a video with no YouTube or Vimeo URL in the builder: left out");
+    context.say("a video with no YouTube or Vimeo URL in the builder: left out", "builder/block-left-out");
     return [];
   }
   const hidden = readHidden("video", "Video", values, context.say);
   // Its picture, where it isn't the one a video of its kind takes anyway.
   const thumbnail: Record<string, Json> = str(value.thumbnail) && value.thumbnail !== videoParts(url)?.thumbnail ? { thumbnail: value.thumbnail as string } : {};
-  const node = make("Video", { id: givenId(values), props: { src: url, ...thumbnail, ...hidden.props }, style: hidden.style, mobile: hidden.mobile });
+  const node = make("Video", { id: context.id(values), props: { src: url, ...thumbnail, ...hidden.props }, style: hidden.style, mobile: hidden.mobile });
   return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -229,7 +230,7 @@ function withoutDefaultLine(html: string): string {
 
 function html(values: Values, context: Context): Node[] {
   const hidden = readHidden("html", "Html", values, context.say);
-  const node = make("Html", { id: givenId(values), props: { html: context.safe(withParagraphMargin(typeof values.html === "string" ? withoutDefaultLine(values.html) : "", "margin:0")), ...hidden.props } });
+  const node = make("Html", { id: context.id(values), props: { html: context.safe(withParagraphMargin(typeof values.html === "string" ? withoutDefaultLine(values.html) : "", "margin:0")), ...hidden.props } });
   return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
 
@@ -267,7 +268,7 @@ const DEFAULTS = new Map<string, Values>([
 export function readBlock(type: unknown, values: Values, context: Context, slot?: Slot): Node[] {
   const read = typeof type === "string" ? READERS.get(type) : undefined;
   if (!read) {
-    context.say(`a ${typeof type === "string" ? type : "block"} of the builder's has no element in Elements: left out`);
+    context.say(`a ${typeof type === "string" ? type : "block"} of the builder's has no element in Elements: left out`, "builder/block-left-out");
     return [];
   }
   sayUnread(type as string, values, DEFAULTS.get(type as string), context.say);
