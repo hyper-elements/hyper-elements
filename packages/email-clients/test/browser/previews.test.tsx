@@ -432,4 +432,27 @@ describe("HTML given as a string", () => {
       }
     }
   });
+
+  it("draws the blob: images of the page that shows it, as an editor shows pictures it hasn't hosted", async () => {
+    const page = await browser.newPage();
+    try {
+      await page.route(/^https?:/, (route) => (route.request().url() === "https://editor.test/" ? route.fulfill({ status: 200, contentType: "text/html", body: "<body></body>" }) : route.abort()));
+      await page.goto("https://editor.test/");
+      const src = await page.evaluate((png) => URL.createObjectURL(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" })), PNG.toString("base64"));
+      const { previews } = await renderInEmailClients(`<html><body><img src="${src}" width="40" height="40" alt="Drawn"></body></html>`, { emailClients: ["gmail"], computers: ["windows"] });
+      const iframe = await page.evaluateHandle((html) => {
+        const el = document.createElement("iframe");
+        el.srcdoc = html;
+        document.body.append(el);
+        return el;
+      }, previews[0]!.html);
+      const preview = (await iframe.asElement()!.contentFrame())!;
+      await preview.waitForFunction(() => document.documentElement.hasAttribute("data-email-client-ready"), null, { timeout: 20000 });
+      const { error, missing }: Findings = await preview.evaluate(() => JSON.parse(document.getElementById("email-client-findings")!.textContent!));
+      expect([error, missing.filter((m) => m.kind === "image")]).toEqual([null, []]);
+      expect(await preview.childFrames()[0]!.evaluate(() => document.images[0]!.naturalWidth)).toBe(1);
+    } finally {
+      await page.close();
+    }
+  });
 });

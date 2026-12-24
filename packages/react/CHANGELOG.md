@@ -100,6 +100,122 @@ the root from the map's first entry.
   whose host is a tag, an inline `data:` image and a relative one. It's off unless given, so templates without it
   check as before. `describe()` lists it in `rules.images`.
 
+### An Email's pictures in an editor's preview
+
+`assets` takes `url` in place of `baseUrl`: a function that gives each picture's address. `draw` is optional with it.
+With no `draw`, `render()` draws nothing and returns every picture, in `pictures`, in place of `files`. An editor can
+show a placeholder of each one's size, draw those it hasn't yet with the new `drawPicture()`, and render again with a
+`blob:` URL of each drawing:
+
+```tsx
+import type { ReactElement } from "react";
+import { drawPicture, render, type EmailPicture } from "@hyper-elements/react";
+import { emailImages, loadHarfBuzz, loadResvg } from "@hyper-elements/react/image/browser";
+
+const draw = emailImages({ fonts });
+// Each drawing's blob: URL, by what draws it and what it draws: other fonts draw the same picture again.
+const drawn = new Map<string, string>();
+const key = (picture: EmailPicture) => `${draw.key}:${picture.hash}`;
+// Until it's drawn, an empty picture of its size, so nothing moves when the drawing comes.
+const placeholder = ({ width, height }: EmailPicture) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
+
+let latest = 0;
+
+/** Call it on each change, with the design and what puts HTML in your preview. */
+async function updatePreview(design: ReactElement, show: (html: string) => void) {
+  const run = ++latest;
+  const preview = () => render(design, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
+
+  const { html, pictures = [] } = await preview(); // a placeholder for each picture not drawn yet
+  if (run !== latest) return; // the design changed meanwhile: the newer call shows it
+  show(html);
+
+  // The two WebAssembly files it draws with: loaded once, a later call waits for the first.
+  await Promise.all([loadResvg(resvgWasmUrl), loadHarfBuzz(hbWasmUrl)]);
+  for (const picture of pictures) {
+    if (drawn.has(key(picture))) continue;
+    try {
+      const { bytes, contentType } = await drawPicture(picture, draw);
+      // A newer call may have drawn it meanwhile: keep that one, which its HTML may link.
+      if (!drawn.has(key(picture))) drawn.set(key(picture), URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
+    } catch (error) {
+      console.error(error); // this picture keeps its placeholder, and the others are still drawn
+    }
+    if (run !== latest) return;
+  }
+  const { html: complete } = await preview(); // each picture drawn
+  if (run !== latest) return;
+  if (complete !== html) show(complete);
+
+  // Let go of the drawings this HTML doesn't use: a blob: URL keeps its file in memory. Only the latest call does, as
+  // an older one doesn't know what a newer one uses.
+  const used = new Set(pictures.map(key));
+  for (const [name, url] of drawn) {
+    if (used.has(name)) continue;
+    URL.revokeObjectURL(url);
+    drawn.delete(name);
+  }
+}
+```
+
+- `url` is called as the HTML is written, once for each picture, with its `hash`, `width`, `height`, `path`, `nodeId`
+  and `document` (what it draws). It returns an http or https URL, a `blob:` URL, a path or a `data:image` URI.
+  Anything else is a `render/assets` error at that picture, and so is an http or https address without `//` after its
+  scheme: a browser reads `https:/cdn.example.com/a.png` as a path on the page's own host if the page is https, and on
+  `cdn.example.com` if it's http. A template's image domains check the host of each address on one, as a browser reads
+  it (`//cdn.example.com/a.png` too), and a sending service's tag may be in its path or query. A path, a `blob:` URL and
+  a `data:` image pass.
+- `hash` is the SHA-256 of what the picture draws, with nothing of what draws it: the same picture has the same hash
+  in every render, on Node and in a browser. A picture with text follows the Email's text styles, `lang` and `fonts`;
+  one with none doesn't, and a theme's token counts only where the picture uses it. Each file `render()` returns has
+  its picture's `hash` too (its `name` isn't made from it). Cache drawings by it and the drawer's `key`.
+- `pictures` is plain data, each picture once, so it can be posted to a Worker and drawn there. Each picture, and what
+  `url` gets, is frozen all the way down: it's what's drawn. `drawPicture()` refuses a copy whose document no longer
+  matches its hash (`render/assets`), and draws it at its document's size. It says what drawing found at the
+  picture's place in the design, and the drawer's notes (`image/engine-version`) with it.
+- With `url` and `draw`, `render()` draws the files as with `baseUrl`, to host where `url` says. With `baseUrl` and
+  `draw`, the HTML and files are the same as before.
+- `EmailAssetsOption` is the type it was (`{ baseUrl, draw }`). The `url` form is `EmailAssetsUrlOption`, and either is
+  `EmailAssets`.
+- **⚠️ Breaking, in types only:** `RenderOptions["assets"]` is `EmailAssets` now, so its `baseUrl` and `draw` can be
+  undefined. Type what you read them from as `EmailAssetsOption` where it's always `{ baseUrl, draw }`.
+- `toDesign(element, { assets: { url } })` links each picture where `url` says.
+- Without `assets`, `email/canvas-assets` names every picture, each at its place, and says how to pass `url`.
+
+### `/image` in a browser
+
+`@hyper-elements/react/image/browser` is `/image` for a browser: `renderImage()`, `layoutImage()`,
+`templateAssets()` and `emailImages()`, drawn with resvg's WebAssembly build (`@resvg/resvg-wasm`, a new optional
+peer) in place of its Node addon. It draws the same pixels as Node. Node's bundles hold none of it.
+
+```tsx
+import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+
+async function drawBanner() {
+  // Loaded once: a later call waits for the first.
+  await loadResvg(resvgWasmUrl); // @resvg/resvg-wasm/index_bg.wasm, served by your app
+  await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
+  const { image } = await renderImage(<Banner />, { fonts });
+  return image;
+}
+```
+
+- Call `loadResvg()` once before drawing; drawing before it is an `image/engine` error.
+- Call `loadHarfBuzz()` with the file Satori shapes text with (`hb.wasm`, of the `harfbuzzjs` version Satori
+  installs): its URL, a `fetch()` of it or its bytes. Without it, the first drawing fetches `hb.wasm` from beside the
+  page, or the worker's script, which finds nothing on a single-page app's nested route or in a Worker made from a
+  `blob:` URL. A file that doesn't load is an `image/engine` error with its address, and the next call or drawing tries
+  again, with no reload. This entry has to run before `satori` and `harfbuzzjs`: import it first where your app imports
+  `satori` itself, and keep the three in one chunk where you split them.
+- A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild: `external: ["fs"]`;
+  webpack: `resolve.fallback: { fs: false }`; Next.js 16's Turbopack: `resolveAlias: { fs: { browser: "./empty.js" } }`,
+  an empty file, with `satori` in `serverExternalPackages`). Vite does it for you.
+- It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` says so there with an
+  `image/engine-version` note: draw the files you host on a server.
+- What resvg holds for each drawing (each renderer, box and image) is let go of once it's read, so a page that draws
+  again as a design is edited doesn't grow.
+
 ### A Canvas in an Email
 
 A `Canvas` goes in an Email now, as a picture: a banner, a chart or a badge, laid out as any Canvas is and drawn as a

@@ -16,6 +16,7 @@ import { errorLine } from "../src/errors";
 import { hasDefaultExport } from "../src/inputs";
 import { cleanFiles, formatToken, hostName, loaderModuleText, parseToken, stale, startTime } from "../src/loader-module";
 import { orphansOf } from "../src/kill";
+import { olderClients } from "../src/commands/preview";
 import { cli, email, lines, project, WINDOWS } from "./helpers";
 
 /** A process id that isn't running: one that just ended. */
@@ -298,5 +299,14 @@ describe("design's arguments", () => {
     expect(parseArgs(["check", "a.values.json", "--template-format", "square"]).templateFormat).toBe("square");
     expect(() => parseArgs(["check", "a.values.json", "--template-format", "Square"])).toThrow(UsageError);
     expect(() => parseArgs(["preview", "a.tsx", "--template-format", "square"])).toThrow(UsageError);
+  });
+});
+
+describe("preview with an email-clients that can't draw an Email's pictures", () => {
+  it("says to update it once, where render() names each picture", () => {
+    const picture = (path: string) => ({ code: "email/canvas-assets", severity: "error" as const, message: "a picture", path });
+    const other = { code: "email/size", severity: "warning" as const, message: "large", path: "root" };
+    const said = olderClients({ status: "error", diagnostics: [picture("root.children[0]"), other, picture("root.children[2]")] });
+    expect(said.diagnostics.map((d) => d.code)).toEqual(["cli/preview-pictures", "email/size"]);
   });
 });
