@@ -16,11 +16,11 @@ We reverse-engineered each of these email clients, classic Outlook included, by 
 
 | Client | ID | Accuracy |
 |--------|------|----------|
-| Classic Outlook for Windows | `outlook` | 97% |
+| Classic Outlook for Windows, light and dark | `outlook`, `outlook.dark` | 97% |
 | Outlook.com and new Outlook | `outlook-com`, `outlook-com.mac` | 99% |
 | Outlook for Mac, light and dark | `outlook-mac`, `outlook-mac.dark` | 98% |
 | Gmail on the web | `gmail`, `gmail.mac` | 99% |
-| Gmail app on Android and an iPhone | `gmail-app`, `gmail-app-other`, `gmail-app.iphone` | 98% |
+| Gmail app on Android and an iPhone, light and dark | `gmail-app`, `gmail-app-other`, `gmail-app.iphone`, `gmail-app.dark`, `gmail-app.iphone.dark` | 98% |
 | Apple Mail on a Mac and an iPhone, light and dark | `apple-mail`, `apple-mail.dark`, `apple-mail.iphone`, `apple-mail.iphone.dark` | 98% |
 | Yahoo Mail, light and dark | `yahoo`, `yahoo.mac`, `yahoo.dark`, `yahoo.mac.dark` | 99% |
 | AOL Mail | `aol`, `aol.mac` | 99% |
@@ -34,7 +34,7 @@ Name the clients you want with `emailClients: ["outlook", "gmail-app"]`; without
 The emulator isn't a guess from a table of supported CSS. We tested thousands of emails in each real client, measured what it removes, rewrites and how it lays out the rest, and reverse-engineered a model of it. Every release is tested against the real clients again, on emails the models weren't built from.
 
 - **Classic Outlook is drawn as Word draws it.** Classic Outlook lays email out with Word, and the emulator follows Word's rules, so spacing, line wrapping, tables and what Outlook ignores come out as Outlook draws them.
-- **Dark mode too.** Apple Mail, Outlook for Mac, Yahoo Mail and AOL Mail are previewed in dark mode, reverse-engineered the same way, with more clients' dark modes on the way.
+- **Dark mode too.** Apple Mail, classic Outlook, Outlook for Mac, the Gmail app, Yahoo Mail and AOL Mail are previewed in dark mode, reverse-engineered the same way, with more clients' dark modes on the way.
 
 Classic Outlook's engine runs only on Windows with Office installed. The emulator runs anywhere your code does, on a Mac or Linux, in CI and in an agent's loop, in milliseconds, with the same result every time.
 
@@ -61,7 +61,7 @@ const welcome = (
 const { previews, skipped, diagnostics } = await renderInEmailClients(welcome, { dark: true });
 
 previews.map((preview) => preview.id);
-// ["outlook", "outlook-com", "outlook-com.mac", "gmail", "gmail.mac",
+// ["outlook", "outlook.dark", "outlook-com", "outlook-com.mac", "gmail", "gmail.mac",
 //  "apple-mail", "apple-mail.iphone", "apple-mail.dark", "apple-mail.iphone.dark"]
 
 const outlook = previews.find((preview) => preview.id === "outlook");
@@ -69,7 +69,7 @@ const outlook = previews.find((preview) => preview.id === "outlook");
 //   filename: "outlook.html", html: "<!doctype html>…" }
 
 skipped[0];
-// { client: "outlook", dark: true, reason: "Classic Outlook's dark mode isn't measured" }
+// { client: "outlook-com", dark: true, reason: "Outlook.com and new Outlook's dark mode isn't measured" }
 
 diagnostics[0].message;
 // "borderRadius on this Column in classic Outlook: square corners"
@@ -190,7 +190,7 @@ The emulator checks every change in the clients above; a screenshot service cove
 | Option | What it does |
 |--------|--------------|
 | `emailClients` | The clients to emulate (default: `outlook`, `outlook-com`, `gmail`, `apple-mail`) |
-| `dark` | Also a dark-mode preview, for the clients that have one (Apple Mail on a Mac and an iPhone, Outlook for Mac, Yahoo Mail and AOL Mail, today) |
+| `dark` | Also a dark-mode preview, for the clients that have one (Apple Mail on a Mac and an iPhone, classic Outlook, Outlook for Mac, the Gmail app on Android and an iPhone, Yahoo Mail and AOL Mail, today) |
 | `widths` | The width a client's preview draws the email at, where it isn't the client's own: `{ "outlook-com": 540 }` for Outlook.com's reading pane beside the message list. Webmail matches media queries at the browser window's width, not the pane's, so a narrow pane keeps the email's desktop styles, as it does for its readers |
 | `computers` | Webmail draws with the reader's computer's fonts. Outlook.com, Gmail, Yahoo Mail and AOL Mail on the web are each previewed on Windows (`outlook-com`, `gmail`, `yahoo`, `aol`) and on a Mac (`outlook-com.mac`, `gmail.mac`, `yahoo.mac`, `aol.mac`). `computers: ["windows"]` keeps one |
 | `fonts` | `"url"` (the default) loads the open fonts the previews draw with from a CDN; `"inline"` puts them in each preview, so it draws offline |
