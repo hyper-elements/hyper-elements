@@ -245,6 +245,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **Editing an item schema.** Changing the `required` fields in a `Menu` or `Social` schema from `describeElement()`
+  no longer changes which fields later calls to `inspect()` accept or what the next description lists.
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
   a share of the whole Row, and the builder drew it at that share of its own column: a 260px image filling a column
   half the Row's width came back from `fromDesign()` 130px wide. It's now sized against its own column.

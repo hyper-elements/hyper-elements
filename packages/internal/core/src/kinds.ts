@@ -629,7 +629,7 @@ export function items<const F extends Record<string, Kind<any, Json>>>(
     },
     jsonSchema: () => ({
       type: "array",
-      items: { type: "object", required: names, properties: Object.fromEntries(names.map((name) => [name, fields[name].jsonSchema()])), additionalProperties: false },
+      items: { type: "object", required: [...names], properties: Object.fromEntries(names.map((name) => [name, fields[name].jsonSchema()])), additionalProperties: false },
     }),
   });
 }

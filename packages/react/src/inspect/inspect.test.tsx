@@ -1,5 +1,5 @@
 import React from "react";
-import { Button, Canvas, Column, component, defineElement, Document, Email, Heading, Page, PageNumber, prop, Row, Section, Span, Svg, Text, validate } from "../primitives/index";
+import { Button, Canvas, Column, component, defineElement, Document, Email, Heading, Menu, Page, PageNumber, prop, Row, Section, Social, Span, Svg, Text, validate } from "../primitives/index";
 import { describeComponent, describeComponents, describeElement, describeElements, inspect, INSPECT_VERSION } from "./index";
 
 describe("describeElements()", () => {
@@ -15,6 +15,20 @@ describe("describeElements()", () => {
       { name: "mobile", on: "on phones", roots: ["Email", "Page"] },
       { name: "hover", on: "on hover", roots: ["Email", "Page", "Document", "Canvas"] },
     ]);
+  });
+
+  it("keeps edits to an item schema out of later descriptions and inspections", () => {
+    const href = "https://example.com";
+    for (const [type, path, fields, element] of [
+      ["Menu", "props.items", ["text", "href"], <Menu items={[{ text: "Shop", href }]} />],
+      ["Social", "props.icons", ["name", "href"], <Social icons={[{ name: "Facebook", href }]} />],
+    ] as const) {
+      const schema = () => describeElement(type)!.properties.find((p) => p.path === path)!.schema.items as { required: string[] };
+      const draft = schema();
+      draft.required.pop();
+      expect(inspect(<Email>{element}</Email>).valid).toBe(true);
+      expect(schema().required).toEqual(fields);
+    }
   });
 
   it("narrows to what one root takes", () => {
