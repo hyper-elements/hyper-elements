@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { ElementsError } from "../../src/diagnostics";
 import { finishRender, prepareTemplate, renderTemplate, validateTemplate, type PictureDrawer, type PictureSource } from "../../src/writers";
 import { stylesOfText, type ResolvedNode } from "../../src/resolve";
-import { defineCustomComponent } from "../../src";
+import { defineCustomComponent, PLUGIN_API } from "../../src";
 
 const email = (children: unknown[], extra: Record<string, unknown> = {}) => ({ root: { type: "Email", props: { width: 600 }, children, ...extra } });
 
@@ -316,6 +316,21 @@ describe("a Canvas in an Email", () => {
     await expect(finishRender(renderTemplate(many, { assets: assets() }))).rejects.toThrow("pass them to finishRender() too");
   });
 
+  it("skips a repeated drawing note but keeps a warning with the same message", async () => {
+    const note = { code: "image/note", severity: "info", message: "Limited support", path: "root" } as const;
+    const draw: PictureDrawer = {
+      ...drawer(),
+      notes: [note],
+      draw: async () => ({ bytes: Uint8Array.of(1), diagnostics: [note, { ...note, severity: "warning" }] }),
+    };
+    const options = { assets: { baseUrl: "https://example.com/", draw } };
+    const result = await finishRender(renderTemplate(email([card()]), options), options);
+    expect(result.diagnostics.map((d) => [d.path, d.severity])).toEqual([
+      ["root.children[0]", "info"],
+      ["root.children[0]", "warning"],
+    ]);
+  });
+
   it("says what each drawing found in the pictures' order, whichever is drawn first", async () => {
     // The first picture takes longest: its finding still comes first.
     const late: PictureDrawer = {
@@ -372,6 +387,18 @@ describe("a Canvas in an Email", () => {
 
 describe("an Svg on its own in an Email", () => {
   const svg = (extra: Record<string, unknown> = {}) => ({ type: "Svg", props: { width: 40, height: 20, title: "A moon" }, children: [{ type: "Circle", props: { cx: 20, cy: 10, r: 8 } }], ...extra });
+
+  it("keeps plugin findings in order when drawing the picture, even when their messages match", async () => {
+    const finding = { code: "email/support", message: "Limited support", path: "root" };
+    const info = { ...finding, severity: "info", clients: ["gmail"] } as const;
+    const warning = { ...finding, severity: "warning", clients: ["outlook"] } as const;
+    for (const diagnostics of [[info, warning], [warning, info]]) {
+      const options = { assets: assets(), plugins: [{ name: "support", api: PLUGIN_API, check: () => diagnostics }] } as const;
+      const written = renderTemplate(email([svg()]), options);
+      expect(written.diagnostics).toEqual(diagnostics);
+      expect((await finishRender(written, options)).diagnostics).toEqual(diagnostics);
+    }
+  });
 
   it("is a picture of its box: a Canvas that size, its padding and background drawn in, its title its alt", async () => {
     const draw = drawer();
