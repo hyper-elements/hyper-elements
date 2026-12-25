@@ -262,6 +262,9 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
   an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
   (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
+- **Lists in a custom element's object prop.** When an optional `prop.list()` or `prop.blocks()` field is left out
+  of a `prop.object()`, the element's render function now gets an empty array, as its type promises. The same
+  minimum length applies as when you pass `[]` yourself.
 - **A root's font named in another case, or with an apostrophe, in the builder.** `toDesign()` gave a font from the
   root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
   Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next
