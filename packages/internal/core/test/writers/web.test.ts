@@ -178,6 +178,92 @@ describe("web HTML", () => {
     expect(web(quoted, { mergeTag: (name: string) => `<span data-name="${name}">tag</span>` }).body).toContain('<span data-name="a&quot; onmouseover=&quot;x">tag</span>');
   });
 
+  it("writes an Image's height with its width where its file's size is known, so the page holds its place before the file arrives", () => {
+    const file = { src: "https://example.com/a.png", width: 1200, height: 600 };
+    const { body } = web(
+      page([
+        { type: "Image", props: { src: file, alt: "Fills" } },
+        { type: "Image", props: { src: file, alt: "Shown" }, style: { width: 300 } },
+        { type: "Row", children: [{ type: "Image", props: { src: file, alt: "Row" }, style: { width: 84 } }, { type: "Column", children: [{ type: "Text", children: ["Beside"] }] }] },
+        // In proportion, to the nearest px.
+        { type: "Image", props: { src: { src: "https://example.com/d.png", width: 1200, height: 680 }, alt: "Rounds" }, style: { width: 100 } },
+        // Nothing to go by: a URL alone, a file with no height, a share of its parent.
+        { type: "Image", props: { src: "https://example.com/b.png", alt: "Url" }, style: { width: 300 } },
+        { type: "Image", props: { src: { src: "https://example.com/c.png", width: 1200 }, alt: "Wide" } },
+        { type: "Image", props: { src: file, alt: "Half" }, style: { width: "50%" } },
+        // A height of its own is the style's.
+        { type: "Image", props: { src: file, alt: "Tall" }, style: { width: 300, height: 200 } },
+        // In a Layer with no height it covers nothing: an image as any other.
+        { type: "Layer", children: [{ type: "Image", props: { src: file, alt: "Layered" }, style: { width: 300 } }, { type: "Column", children: [{ type: "Text", children: ["Over"] }] }] },
+        // No height a browser could hold a place with: under 1px, or millions of them; nor beside a width of millions.
+        { type: "Image", props: { src: { src: "https://example.com/e.png", width: 2000, height: 1 }, alt: "Rule" }, style: { width: 300 } },
+        { type: "Image", props: { src: { src: "https://example.com/g.png", width: 1, height: 1e13 }, alt: "Vast" }, style: { width: 300 } },
+        { type: "Image", props: { src: { src: "https://example.com/h.png", width: 1e21, height: 100 }, alt: "Wider" }, style: { width: 1e21 } },
+        // The least a height may be, the last px each may be, and the first it may not.
+        { type: "Image", props: { src: { src: "https://example.com/m.png", width: 600, height: 1 }, alt: "Hairline" }, style: { width: 600 } },
+        { type: "Image", props: { src: { src: "https://example.com/i.png", width: 1, height: 99999.99 }, alt: "Tallest" }, style: { width: 100 } },
+        { type: "Image", props: { src: { src: "https://example.com/j.png", width: 1, height: 100000 }, alt: "Taller" }, style: { width: 100 } },
+        { type: "Image", props: { src: { src: "https://example.com/k.png", width: 9999999, height: 100 }, alt: "Widest" }, style: { width: 9999999 } },
+        { type: "Image", props: { src: { src: "https://example.com/l.png", width: 1e7, height: 100 }, alt: "Wider still" }, style: { width: 1e7 } },
+      ])
+    );
+    expect(body).toContain('alt="Fills" width="600" height="300" style="align-self:flex-start;display:block;max-width:100%;height:auto">');
+    expect(body).toContain('alt="Shown" width="300" height="150" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:auto">');
+    expect(body).toContain('alt="Row" width="84" height="42" style="flex:0 1 84px;');
+    expect(body).toContain('alt="Rounds" width="100" height="57" style="');
+    expect(body).toContain('alt="Url" width="300" style="');
+    expect(body).toContain('alt="Wide" width="600" style="');
+    expect(body).toContain('alt="Half" style="');
+    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:200px">');
+    expect(body).toContain('alt="Layered" width="300" height="150" style="');
+    expect(body).toContain('alt="Rule" width="300" style="');
+    expect(body).toContain('alt="Vast" width="300" style="');
+    expect(body).toMatch(/alt="Wider" width="[^"]*" style="/);
+    expect(body).toContain('alt="Hairline" width="600" height="1" style="');
+    expect(body).toContain('alt="Tallest" width="100" height="9999999" style="');
+    expect(body).toContain('alt="Taller" width="100" style="');
+    expect(body).toContain('alt="Widest" width="9999999" height="100" style="');
+    expect(body).toContain('alt="Wider still" width="10000000" style="');
+    // A Page alone waits for its files in a window: a Document's print HTML and a Canvas's HTML are as they were.
+    const shown = { type: "Image", props: { src: file, alt: "Shown" }, style: { width: 300 } };
+    expect(web({ root: { type: "Document", children: [shown] } }).html).toContain('alt="Shown" width="300" style="');
+    expect(web({ root: { type: "Canvas", props: { width: 600, height: 400 }, children: [shown] } }).html).toContain('alt="Shown" width="300" style="');
+  });
+
+  it("keeps a Page's Link around an Image no wider than what it's in, so a file that fails to load keeps its box", () => {
+    const image = { type: "Image", props: { src: { src: "https://example.com/a.png", width: 1200, height: 600 }, alt: "Banner" } };
+    const link = (children: unknown[]) => ({ type: "Link", props: { href: "https://example.com" }, children });
+    const tag = (root: Record<string, unknown>) => /<a [^>]*>/.exec(web({ root } as Parameters<typeof web>[0]).html)![0];
+    const of = (child: unknown) => tag({ type: "Page", props: { width: 600 }, children: [child] });
+    expect(of(link([image]))).toContain("max-width:100%");
+    // Around no image, in a Row (its placement says how wide it is), or inside text: as it was.
+    expect(of(link(["Text"]))).not.toContain("max-width");
+    expect(of({ type: "Row", children: [link([image])] })).not.toContain("max-width");
+    expect(of({ type: "Text", children: ["See ", link([image])] })).not.toContain("max-width");
+    expect(tag({ type: "Document", children: [link([image])] })).not.toContain("max-width");
+    // An Image with a maxWidth in px may be wider than what it's in: the Link's own width places it, on phones and on desktop.
+    const sized = (style: Record<string, unknown>) => web({ root: { type: "Page", props: { width: 600 }, children: [link([{ ...image, style }])] } } as Parameters<typeof web>[0]);
+    const limits = (style: Record<string, unknown>) => {
+      const { html } = sized(style);
+      const own = /<a [^>]*?class="([^" ]+)"/.exec(html)?.[1];
+      return [/<a [^>]*max-width:100%/.test(html), own ? new RegExp(`\\.${own}\\{max-width:([^}]*)\\}`).exec(html)?.[1] : undefined];
+    };
+    expect(limits({ maxWidth: 390 })).toEqual([false, undefined]);
+    expect(limits({ maxWidth: "50%" })).toEqual([true, undefined]);
+    expect(limits({ maxWidth: 390, mobile: { maxWidth: "100%" } })).toEqual([false, "100%!important"]);
+    expect(limits({ mobile: { maxWidth: 390 } })).toEqual([true, "none!important"]);
+    expect(limits({ maxWidth: 390, mobile: { maxWidth: 200 } })).toEqual([false, undefined]);
+  });
+
+  it("keeps a Link's generated classes beside a class of its own", () => {
+    const image = { type: "Image", props: { src: { src: "https://example.com/a.png", width: 1200, height: 600 }, alt: "Banner" }, style: { mobile: { maxWidth: 390 } } };
+    const { html } = web(page([{ type: "Link", props: { href: "https://example.com", attrs: { class: "hero" } }, style: { hover: { color: "#ff0000" } }, children: [image] }]));
+    const classes = /<a [^>]*?class="([^"]+)"/.exec(html)![1].split(" ");
+    expect(classes).toHaveLength(3);
+    expect(classes[2]).toBe("hero");
+    expect(html).toContain(`.${classes[1]}{max-width:none!important}`);
+  });
+
   it("writes the root's web fonts as @font-face rules, a face each, its format from its file where not given", () => {
     const { head, body } = web(
       page([{ type: "Text", style: { fontFamily: "'Brand Sans', Arial, sans-serif" }, children: ["x"] }], {

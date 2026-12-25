@@ -245,6 +245,22 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **A Page's images hold their place while they load.** An Image with its file's size (`src={{ src, width, height }}`)
+  and a width in px was written with its `width` attribute alone, so a browser gave it no height until the file
+  arrived, and what's under it moved down then. A Page now writes its `height` attribute too, in proportion, as an
+  Email does. So do the HTML blocks `toDesign()` writes for what the builder's tools don't hold (a Layer, a custom
+  element, a Table with an image in a cell), a Document's included, as they're drawn as a page's. With the file loaded
+  the page is laid out as before, but for an SVG with no proportion of its own, which now takes the one the design
+  gives: one with neither a `viewBox` nor both a width and a height, or one stretched with `preserveAspectRatio="none"`
+  and not both, such as a wave divider. An image that fails to load now keeps its box too, in a `Link` as well: in
+  Chromium, unless its alternate text wraps to more lines than a small box holds, and in Safari where it has no
+  alternate text. A `Link` around an image, outside a Row, is no wider than what it's in, so a failed one no longer
+  runs off a phone's screen at its full size; around an image with a `maxWidth` in px it's as wide as before. An Image
+  with a height of its own, or covering a Layer, gets no `height` attribute, as before, and a linked one whose width is
+  in %, on phones too, can still move what's under it. `render()` writes no `height` attribute for a Document's or a
+  Canvas's images, as before.
+- **A Link with a class of its own keeps its hover and phone styles**, in a Page, a Document and a Canvas.
+  `attrs={{ class }}` replaced the class they're written with. It now has both, as a Button does.
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
   a share of the whole Row, and the builder drew it at that share of its own column: a 260px image filling a column
   half the Row's width came back from `fromDesign()` 130px wide. It's now sized against its own column.
