@@ -276,6 +276,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow
   column. Classic Outlook now gets its own `<col>` and opening tag for that column, with the width attribute alone,
   which Word scales to the table with the others; every other client reads `width: auto` as before.
+- **Plugin warnings in emails with pictures.** Drawing an `Svg` or `Canvas` no longer drops a warning from
+  `render().diagnostics` when a plugin also reports an info message with the same code, path and text.
 
 ## 0.4.1
 

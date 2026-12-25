@@ -5,7 +5,7 @@
  */
 import { CONDITION_NAMES, CONDITIONS, shownAnywhere } from "./conditions";
 import { rootInside, type ComponentDefinition, type RootName, type StyleSpecs } from "./define";
-import { Diagnostics, ElementsError, type Diagnostic } from "./diagnostics";
+import { addDiagnosticsOnce, Diagnostics, ElementsError, type Diagnostic } from "./diagnostics";
 import { type Child, type ElementsDocument, type Json, type Node } from "./model";
 import { CUSTOM_TYPE, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
 import { a, nearest, show } from "./nearest";
@@ -89,18 +89,7 @@ export function checkDocument(input: unknown, options?: ComponentsOption | Regis
   const root = input.root === undefined ? null : readNode(input.root, "root", null, context);
   if (input.root === undefined) d.error("document/root", 'A document has a root: { type: "Email" }, "Page", …', "root");
   if (context.mode === "authored") theme = context.theme ?? (context.sawScope ? {} : undefined);
-  return { document: root ? (theme !== undefined ? { root, theme, merged: true } : { root }) : null, diagnostics: once(d.list) };
-}
-
-/** Each diagnostic once: a theme's problem is found at every node that uses it. */
-function once(list: Diagnostic[]): Diagnostic[] {
-  const seen = new Set<string>();
-  return list.filter((diagnostic) => {
-    const key = `${diagnostic.code}\n${diagnostic.path}\n${diagnostic.message}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return { document: root ? (theme !== undefined ? { root, theme, merged: true } : { root }) : null, diagnostics: addDiagnosticsOnce(d.list) };
 }
 
 function themeContext(d: Diagnostics, registry: Registry) {
@@ -135,7 +124,7 @@ export function checkFragment(
   const d = new Diagnostics();
   const context: Context = { d, registry: options.registry, idPrefix: options.idPrefix, used: new Set(options.taken), root: options.root, mode: "authored", environment: options.environment };
   const node = readNode(input, options.path, options.parent, context);
-  return { node, diagnostics: once(d.list) };
+  return { node, diagnostics: addDiagnosticsOnce(d.list) };
 }
 
 /** "an Email or a Page", "a Document": the roots something is for, in a message. */
