@@ -63,6 +63,41 @@ describe("defineElement(), and component(), its name before", () => {
     expect(validate(<Email><Note title="a" /></Email>).valid).toBe(true);
   });
 
+  it("passes empty arrays to render for omitted lists and blocks in an object prop", async () => {
+    const Product = defineElement({
+      type: "acme.Product",
+      label: "Product",
+      props: {
+        product: prop.object({
+          tags: prop.list(prop.text({ label: "Tag" }), { label: "Tags" }),
+          details: prop.blocks({ note: prop.object({ text: prop.text({ label: "Text" }) }, { label: "Note" }) }, { label: "Details" }),
+        }, { label: "Product", required: true }),
+      },
+      render: ({ product }) => <Text>{product.tags.join(", ")} ({product.details.length})</Text>,
+    });
+    const omitted = <Email><Product product={{}} /></Email>;
+    const empty = <Email><Product product={{ tags: [], details: [] }} /></Email>;
+    expect(validate(omitted).valid).toBe(true);
+    expect((await render(omitted)).text).toBe((await render(empty)).text);
+    const filled = <Email><Product product={{ tags: ["New", "Sale"], details: [{ type: "note", text: "In stock" }] }} /></Email>;
+    expect((await render(filled)).text).toContain("New, Sale (1)");
+  });
+
+  it("checks the minimum length of an omitted list in an object prop", () => {
+    const Product = defineElement({
+      type: "acme.Product",
+      label: "Product",
+      props: {
+        product: prop.object({
+          tags: prop.list(prop.text({ label: "Tag" }), { label: "Tags", min: 1 }),
+        }, { label: "Product", required: true }),
+      },
+      render: () => <Text>Product</Text>,
+    });
+    const omitted = validate(<Email><Product product={{}} /></Email>);
+    expect(omitted.diagnostics).toMatchObject([{ code: "prop/invalid", message: expect.stringContaining("tags: has 0 items") }]);
+  });
+
   it("says to render the template when an element is rendered on its own", () => {
     expect(() => renderToStaticMarkup(<ProductCard name="a" photo="https://example.com/a.png" href="#" />)).toThrow("not this element on its own");
   });
