@@ -900,6 +900,8 @@ describe("a Document's print HTML and its PDF, side by side", () => {
       for (const end of pages === 1 ? lines.slice(0, -2) : lines) expect(Math.abs(end - 383.53), `${pages}: PDF line end`).toBeLessThan(0.5);
       const page = await browser.newPage();
       await page.setContent((await render(design, { plan })).html);
+      // Chromium on Linux otherwise rounds each glyph's advance to a whole pixel on a screen, and a line ends a pixel or two off.
+      await page.addStyleTag({ content: "#text { text-rendering: geometricPrecision; }" });
       await page.evaluate(() => document.fonts.ready);
       const short = await page.evaluate(() => {
         const text = document.querySelector("#text")!;
