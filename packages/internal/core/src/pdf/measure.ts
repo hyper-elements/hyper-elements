@@ -5,6 +5,7 @@
 import type { MeasuredBlock, MeasuredLine, MeasuredPage } from "../plan";
 import type { Block, DrawnDocument, PlacedBlock, PlacedPage } from "./model";
 import { plainText, runsLineEnds } from "./runs";
+import { visibleEnds } from "./visible";
 
 /** A length to a thousandth of a point (no negative zero). */
 const thousandth = (points: number) => Math.round(points * 1000) / 1000 || 0;
@@ -85,13 +86,15 @@ function blockLines(texts: TextBlock[], laid: NonNullable<PlacedBlock["textLines
 export function measure(document: DrawnDocument, placed: PlacedPage[]): MeasuredPage[] {
   return placed.map(({ room, blocks }, i) => {
     const written = document.pages[i] ? blocksOf(document.pages[i]) : new Map<string, Block>();
+    const seen = visibleEnds(document.pages[i]?.content ?? [], new Map(blocks.map((block) => [block.path, block])));
     return {
       room,
       blocks: blocks.map(({ path, x, y, width, height, lines: own, textLines }): MeasuredBlock => {
         const found = written.get(path);
         // A block of text's lines, or a block's whose text is its own texts'.
         const lines = blockLines(textsOf(found), found?.kind === "text" ? [own ?? []] : (textLines ?? []));
-        return { path, x, y, width, height, ...(lines ? { lines } : {}) };
+        const end = seen.get(path);
+        return { path, x, y, width, height, ...(lines ? { lines } : {}), ...(end !== undefined ? { seen: end } : {}) };
       }),
     };
   });

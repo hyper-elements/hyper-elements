@@ -26,6 +26,7 @@
  */
 import type { Block, Page, Style } from "./model";
 import { isWhole, type MeasuredBlock, type MeasuredLine, type MeasuredPage, type PlannedLine, type PlannedPage, type PlannedPart } from "../plan";
+import { ROUNDING } from "./visible";
 
 /** How far past the room a block may end and still fit: the engine lays out in 32-bit floats. */
 const SLACK = 0.01;
@@ -130,6 +131,27 @@ function heightOf(piece: Piece): number {
   const style = styleOf(piece.block);
   if (piece.row) return Math.max(0, ...children.map(heightOf)) + edgeBottom(style);
   return children.reduce((sum, child) => sum + heightOf(child), 0) + gapOf(style) * Math.max(0, children.length - 1) + edgeBottom(style);
+}
+
+/** How far down what's seen of what's left of a piece goes, drawn as it would be: heightOf() less the empty room at its end (0: nothing's seen of it). */
+function seenOf(piece: Piece): number {
+  const { measured } = piece;
+  if (piece.ended) return 0;
+  const seen = measured.seen ?? measured.y + measured.height;
+  if (piece.whole) return Math.max(0, seen - measured.y);
+  if (piece.text) return Math.max(0, seen - measured.lines![piece.text.from].top);
+  const style = styleOf(piece.block);
+  if (number(style.borderBottomWidth)) return heightOf(piece);
+  const children = piece.children ?? [];
+  if (piece.row) return Math.max(0, ...children.map(seenOf));
+  let top = 0;
+  let end = 0;
+  for (const child of children) {
+    const own = seenOf(child);
+    if (own > 0) end = top + own;
+    top += heightOf(child) + gapOf(style);
+  }
+  return end;
 }
 
 /** A measured line as a plan's: what painting it takes. */
@@ -364,8 +386,17 @@ class Planner {
       } else left = children.slice(i);
       break;
     }
-    // A heading (or headings) that would end the page goes on with what follows, where something else stays.
-    while (left.length && placed.length > 1 && placed[placed.length - 1].whole && keptWithNext(placed[placed.length - 1].whole!)) left = [placed.pop()!.whole!, ...left];
+    // A heading (or headings) that would end the page goes on with what follows, where something else stays, and where
+    // they fit a page with it: a run of headings with nothing else after it, or longer than a page, fills this one.
+    const heading = (entry: (typeof placed)[number] | undefined) => entry?.whole !== undefined && keptWithNext(entry.whole);
+    const next = left.findIndex((child) => !keptWithNext(child));
+    let run = left.slice(0, Math.max(next, 0)).reduce((sum, child) => sum + heightOf(child) + gap, 0);
+    for (let i = placed.length - 1; heading(placed[i]); i--) run += placed[i].height + gap;
+    const goOn = next >= 0 && run <= this.room + SLACK;
+    // (All of this page headings: the last one only.)
+    if (goOn && placed.every(heading) && force) {
+      if (placed.length > 1) left = [placed.pop()!.whole!, ...left];
+    } else if (goOn) while (placed.length > 1 && heading(placed[placed.length - 1])) left = [placed.pop()!.whole!, ...left];
     // Where they go on without it (it's too tall to be on a page with them), a table's footer rows go on together.
     if (left.length && left.every((child) => footer.includes(child)) && headHeight + footHeight + edgeBottom(style) <= this.room + SLACK) {
       const rows = placed.filter((entry) => !entry.whole || !footer.includes(entry.whole));
@@ -374,7 +405,7 @@ class Planner {
     // A table whose header rows alone would end the page goes on whole.
     if (left.length && placed.every((entry) => entry.whole && header.includes(entry.whole)) && !force) return undefined;
     // A Section or a Column that would end the page with the headings it opens with goes on whole, with them.
-    if (left.length && placed.length && placed.every((entry) => entry.whole && keptWithNext(entry.whole)) && !force) return undefined;
+    if (goOn && placed.length && placed.every(heading) && !force) return undefined;
     if (!placed.length) return undefined;
     // A table that goes on: its footer rows at this page's foot too, below a row of it.
     if (repeatFoot && left.length && !footer.includes(left[0]) && !headed() && used() + footHeight <= room + SLACK) for (const row of footer) placed.push({ part: rest(row), height: heightOf(row), whole: row });
@@ -392,11 +423,11 @@ class Planner {
 
 /**
  * A page's content as planned pages, from its blocks as written and as measured at full height, its content's room
- * that tall; `from`, the page's index. Undefined where a block wasn't measured. `whole`: the page fits as its engine
- * laid it out (give or take its rounding), so it's one page, each block whole on it with its lines, rather than planned
- * again against its room here, where a hair past it would go on to another page the PDF doesn't have.
+ * that tall; `from`, the page's index. Undefined where a block wasn't measured. Where all that's seen of it fits as its
+ * engine laid it out (give or take its rounding), it's one page, each block whole on it with its lines, whatever the
+ * Document's other pages do.
  */
-export function flowPage(page: Page, measured: MeasuredPage, from: number, whole = false): PlannedPage[] | undefined {
+export function flowPage(page: Page, measured: MeasuredPage, from: number): PlannedPage[] | undefined {
   const byPath = new Map(measured.blocks.map((block) => [block.path, block]));
   const pieces: Piece[] = [];
   for (const block of page.content) {
@@ -405,7 +436,8 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number, whole
     pieces.push(piece);
   }
   const room = measured.room.bottom - measured.room.top;
-  if (whole || room < LEAST_ROOM) return [{ from, parts: pieces.map(entire) }];
+  const seen = Math.max(measured.room.top, ...pieces.map((piece) => piece.measured.seen ?? piece.measured.y + piece.measured.height));
+  if (room < LEAST_ROOM || seen <= measured.room.bottom + ROUNDING) return [{ from, parts: pieces.map(entire) }];
   // The page's content as a stack of its own: its gap between, no edges.
   const top = measured.room.top;
   const bottom = Math.max(top, ...pieces.map((piece) => piece.measured.y + piece.measured.height));
@@ -428,8 +460,9 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number, whole
       left = undefined;
     } else {
       const taken = planner.take(left, room, true);
-      // Nothing of it could be placed (a fault here): what's left is cut off on this page rather than lost.
-      if (!taken) {
+      // Nothing of it could be placed (a fault here): what's left is cut off on this page rather than lost. Nor is there a
+      // page after this one for what's empty (an empty Text, a spacer at the end): it would be blank.
+      if (!taken || (taken.rest && !seenOf(taken.rest))) {
         pages.push({ from, parts: rest(left).children ?? left.children!.map(rest) });
         break;
       }

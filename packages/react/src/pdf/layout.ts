@@ -4,7 +4,7 @@
  * `document/overflow` from an estimate (validate()'s, which has no fonts) into a measurement.
  */
 import type { Plan, PlannedPart } from "@hyper-elements/core";
-import { LEAST_ROOM, type Page, type PlacedBlock, type PlacedPage } from "@hyper-elements/core/pdf";
+import { blocksOf, LEAST_ROOM, visibleEnd, type Page, type PlacedBlock, type PlacedPage } from "@hyper-elements/core/pdf";
 import type { Diagnostic, ResolvedNode } from "@hyper-elements/react";
 import { documentLines, type DocumentLine, type NodeTexts } from "./lines";
 
@@ -155,6 +155,21 @@ export function documentLayout(root: ResolvedNode, pages: Page[], placed: Placed
 }
 
 /**
+ * Whether all that's past a page's room is empty: a line's space below its letters, a Section's padding below what's in
+ * it. Not a page with nothing on it, or a block given a height past it: a box taller than its page is said.
+ */
+function spare(page: Page, placed: PlacedPage, content: PlacedBlock[]): boolean {
+  const { room } = placed;
+  const end = visibleEnd(page, placed);
+  if (end <= room.top || end > room.bottom + SLACK) return false;
+  const written = blocksOf({ ...page, header: undefined, footer: undefined });
+  return !content.some((block) => {
+    const at = written.get(block.path);
+    return at && "style" in at && at.style.height !== undefined && cutOf(block, room);
+  });
+}
+
+/**
  * Each page whose content runs past its room once it's flowed (what can't go on to another page), measured: said at the
  * first block cut off (the deepest one, so a long Text in a Column is named rather than the Column), with how tall the
  * content is beside its room.
@@ -166,7 +181,7 @@ export function measuredOverflow(root: ResolvedNode, pages: Page[], placed: Plac
     const outside = chrome(pages[i]);
     const content = blocks.filter((block) => !outside.some((path) => inside(block.path, path)));
     const bottom = Math.max(room.top, ...content.map((block) => block.y + block.height));
-    if (bottom <= room.bottom + SLACK) return;
+    if (bottom <= room.bottom + SLACK || (pages[i] && spare(pages[i], placed[i], content))) return;
     let first = content.find((block) => cutOf(block, room));
     for (const block of content) if (first && block !== first && inside(block.path, first.path) && cutOf(block, room)) first = block;
     const height = room.bottom - room.top;

@@ -33,6 +33,8 @@ export interface MeasuredBlock {
   height: number;
   /** A block of text's lines, where they match its text. */
   lines?: MeasuredLine[];
+  /** Where what's seen of it ends, from its page's top, less the empty room under it (-Infinity: nothing of it is seen). */
+  seen?: number;
 }
 
 /** A page's blocks, measured, and the room its content has: below its header, above its footer. */

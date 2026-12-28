@@ -395,7 +395,7 @@ function planned(document: ReturnType<typeof written>, laid: PlacedPage[] | unde
     plan = { ...flowed.plan, design: document.print };
   } else if (laid) {
     // Each page as written, each block whole with its lines as laid out, which the print HTML draws as the PDF does.
-    plan = { pages: planPages(written, laid, true).planned, ...said };
+    plan = { pages: planPages(written, laid).planned, ...said };
   }
   return { pages, plan };
 }

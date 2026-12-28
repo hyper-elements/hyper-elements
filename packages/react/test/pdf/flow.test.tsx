@@ -1615,7 +1615,7 @@ describe("a Document's content that doesn't fit its page", () => {
     // Under something else on its page, it still goes on to the next whole.
     const { pdf } = await renderPdf(
       <Document size="A5">
-        <Text>Above</Text>
+        <Text style={{ fontSize: 100 }}>Above</Text>
         <Text style={{ fontSize: 150, lineHeight: 1.5 }}>{"N1\nN2\nN3"}</Text>
       </Document>
     );
@@ -1624,7 +1624,7 @@ describe("a Document's content that doesn't fit its page", () => {
 
   it("goes on with a line a page where not even one fits, and says what's cut off", async () => {
     const design = (
-      <Document size="A5" margin={{ top: 388, bottom: 388, left: 48, right: 48 }}>
+      <Document size="A5" margin={{ top: 390, bottom: 390, left: 48, right: 48 }}>
         <Text>{Array.from({ length: 5 }, (_, i) => `Record ${i + 1}`).join("\n")}</Text>
       </Document>
     );
@@ -1866,6 +1866,90 @@ describe("a Document's content at a page's edge", () => {
     const over = async (height: number) => (await renderPdf(box(height))).diagnostics.filter(({ code }) => code === "document/overflow").length;
     expect(await over(1026.75)).toBe(0);
     expect(await over(1028)).toBe(1);
+  });
+
+  it("keeps a one-page Document on its page where only empty room is past its foot: a line's space, a Section's padding, an empty Text", async () => {
+    // A4's room is 1,026.5px: 1,008.5px above the last block.
+    const page = (last: ReactElement, before = 1008.5) => (
+      <Document>
+        <Column style={{ height: before }}>
+          <Text>Above</Text>
+        </Column>
+        {last}
+      </Document>
+    );
+    const kept: Array<[string, ReactElement]> = [
+      // Its words end at the foot of the room, its line 6px past it.
+      ["a line's space", page(<Text>The end</Text>)],
+      ["a Section's padding", page(<Section style={{ padding: { bottom: 40 }, backgroundColor: "#eeeeee" }}><Text style={{ fontSize: 10, lineHeight: 1.2 }}>The end</Text></Section>)],
+      ["an empty Text", page(<Text />)],
+      ["a spacer", page(<Column style={{ height: 300 }} />)],
+    ];
+    for (const [what, design] of kept) {
+      const { pdf, plan, diagnostics } = await renderPdf(design);
+      expect(plan.pages, what).toHaveLength(1);
+      expect((await words(pdf))[0], what).toMatch(what.includes("line") || what.includes("padding") ? /^Above The end$/ : /^Above$/);
+      if (what !== "a spacer") expect(diagnostics, what).toEqual([]);
+      expect((await paginate(design)).plan, what).toEqual(plan);
+    }
+    // What's seen past it still goes on: words, a border under them, a Button's fill.
+    for (const last of [
+      <Text key="a" style={{ fontSize: 40 }}>The end</Text>,
+      <Section key="b" style={{ padding: { bottom: 40 }, border: { bottom: { width: 2, style: "solid", color: "#000000" } } }}><Text style={{ fontSize: 10, lineHeight: 1.2 }}>The end</Text></Section>,
+      <Button key="c" href="https://example.test" style={{ padding: { bottom: 40 }, backgroundColor: "#000000", fontSize: 10, lineHeight: 1.2 }}>The end</Button>,
+    ])
+      expect((await paginate(page(last))).plan.pages).toHaveLength(2);
+  });
+
+  it("adds no blank page for what's empty at the end of a Document that goes on", async () => {
+    const lines = Array.from({ length: 84 }, (_, i) => <Text key={i}>{`Line ${i + 1}`}</Text>);
+    for (const last of [<Text key="empty" />, <Column key="spacer" style={{ height: 200 }} />]) {
+      const { plan, pdf } = await renderPdf(<Document>{[...lines, last]}</Document>);
+      expect(plan.pages).toHaveLength(2);
+      expect((await words(pdf)).every(Boolean)).toBe(true);
+    }
+  });
+
+  it("keeps a full page that ends a hair past its room whole, whatever the pages after it do", async () => {
+    // A cover of 823px and 300px on A4 (1,122.52px).
+    const cover = (more: number) => (
+      <Document margin={0}>
+        <Column style={{ height: 823, backgroundColor: "#eeeeee" }}>
+          <Text>Cover</Text>
+        </Column>
+        <Column style={{ height: 300, backgroundColor: "#333333" }}>
+          <Text>Band</Text>
+        </Column>
+        <PageBreak />
+        <Text>{sentences(more, "the body")}</Text>
+      </Document>
+    );
+    for (const more of [5, 400]) {
+      const { plan, pdf } = await renderPdf(cover(more));
+      expect(plan.pages.length > 2).toBe(more === 400);
+      expect((await words(pdf))[0]).toBe("Cover Band");
+    }
+  });
+
+  it("fills its pages with a run of headings: one after another, in a Section, before a Text", async () => {
+    const headings = Array.from({ length: 40 }, (_, i) => <Heading key={i} level={2}>{`Heading ${i + 1}`}</Heading>);
+    for (const [content, after] of [
+      [headings, false],
+      [<Section key="s">{headings}</Section>, false],
+      [[...headings, <Text key="t">After</Text>], true],
+    ] as const) {
+      const { pdf, plan } = await renderPdf(
+        <Document>
+          <Heading>Agenda</Heading>
+          {content}
+        </Document>
+      );
+      const pages = await words(pdf);
+      expect(plan.pages.length).toBeLessThanOrEqual(3);
+      expect(pages[0]).toMatch(/^Agenda Heading 1 .*Heading 15/);
+      // The last heading still goes with the Text after it.
+      if (after) expect(pages[pages.length - 1]).toMatch(/Heading 40 After$/);
+    }
   });
 
   it("plans a Document that fits, give or take its engine's rounding, on the pages its PDF has", async () => {
