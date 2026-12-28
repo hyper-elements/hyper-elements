@@ -212,6 +212,10 @@ export function designIds(design: Values, report: string[]): DesignIds {
       note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
     }
   }
+  // One another differs from by its spaces is found as it is, before that other.
+  for (const name of written) if (name !== name.trim() && exact.has(name.trim()) && VALID.test(name.trim()) && !renamed.has(name.trim())) renamed.set(name.trim(), name.trim());
+  // A link to one as it's written, its spaces too, goes where a link to it without them does.
+  for (const [name, raw] of without) if (raw !== name && renamed.has(name)) renamed.set(raw, renamed.get(name)!);
   const bodyId = text(obj(obj(body.values)._meta).htmlID);
   if (bodyId && (!NUMBERED.test(bodyId) || referred.has(bodyId))) report.push(`body: its id ${JSON.stringify(bodyId)} isn't written: a root has no id in Elements: left out`);
   const unheld = (root: Node) => {
@@ -232,12 +236,16 @@ export function withRenamedLinks(root: Node, renamed: ReadonlyMap<string, string
   /** Where a link to a renamed id goes now (spaces around the id aside, as designIds() reads one); none for another link. */
   const target = (href: string) => {
     if (!href.trim().startsWith("#")) return undefined;
-    const fragment = href.trimStart().slice(1);
-    let decoded = fragment;
-    try {
-      decoded = decodeURIComponent(fragment);
-    } catch {}
-    const id = renamed.get(fragment) ?? renamed.get(decoded) ?? renamed.get(fragment.trim()) ?? renamed.get(decoded.trim());
+    const held = href.trimStart().slice(1);
+    // As a browser goes to it (it drops the spaces a URL ends in, but not `%20`), then as it's written, then without spaces.
+    const names = [held.replace(/[\0-\x20]+$/, ""), held].flatMap((name) => {
+      try {
+        return [name, decodeURIComponent(name)];
+      } catch {
+        return [name];
+      }
+    });
+    const id = [...names, ...names.map((name) => name.trim())].map((name) => renamed.get(name)).find((id) => id !== undefined);
     return id && `#${id}`;
   };
   /** A value with its links (each `href` in it) going to the renamed ids. */

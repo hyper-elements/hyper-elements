@@ -563,6 +563,11 @@ describe("email HTML", () => {
     };
     expect(tall({ fontSize: 20 })).toBe("font-size:20px!important;line-height:35px!important");
     expect(tall({ lineHeight: "normal" })).toBe("line-height:normal!important");
+    // One the same as its Text's is still its own where its Text's is another on phones.
+    for (const verticalAlign of ["super", undefined]) {
+      const { body } = render(email([{ type: "Text", style: { lineHeight: "48px" }, mobile: { lineHeight: "normal" }, children: ["A", { type: "Span", style: { ...(verticalAlign ? { verticalAlign } : {}), lineHeight: "48px" }, children: ["1"] }] }]));
+      expect(body).toMatch(/A<(sup|span) style="line-height:48px;mso-line-height-rule:exactly">1</);
+    }
     const { head } = render(email([{ type: "Text", mobile: { lineHeight: "normal" }, children: ["A"] }]));
     expect(head).toContain("{line-height:normal!important}");
   });

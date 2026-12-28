@@ -42,7 +42,7 @@ export function intoMarkup(values: Values): { style: string; values: Values } {
 
 /** A border's one line as the builder's values (`1px solid #000`), or undefined where it isn't one. */
 function line(value: string, side: string): Values | undefined {
-  const match = IMPORTANT.test(value) ? null : /^(\d*\.?\d+px)\s+(solid|dashed|dotted|double)\s+(.+)$/.exec(value.trim());
+  const match = /^(\d*\.?\d+px)\s+(solid|dashed|dotted|double)\s+(.+)$/.exec(value.trim());
   return match ? { [`border${side}Width`]: match[1], [`border${side}Style`]: match[2], [`border${side}Color`]: match[3] } : undefined;
 }
 
@@ -55,9 +55,9 @@ function painted(css: string): { values: Values; rest: string } {
     const [name, value] = Object.entries(declarations(piece))[0] ?? [];
     if (name === undefined) continue;
     const side = /^border(?:-(top|right|bottom|left))?$/.exec(name);
-    const lines = side && (side[1] ? [side[1][0].toUpperCase() + side[1].slice(1)] : SIDES).map((s) => line(value, s));
-    if (KEYS[name]) values[KEYS[name]] = wins[name].replace(IMPORTANT, "");
-    else if (lines?.every(Boolean)) values.border = Object.assign({ ...values.border }, ...(lines as Values[]));
+    const lines = side && !IMPORTANT.test(piece) && (side[1] ? [side[1][0].toUpperCase() + side[1].slice(1)] : SIDES).map((s) => line(value, s));
+    if (KEYS[name]) values[KEYS[name]] = wins[name];
+    else if (lines && lines.every(Boolean)) values.border = Object.assign({ ...values.border }, ...(lines as Values[]));
     else rest.push(piece.trim());
   }
   return { values, rest: rest.join(";") };
