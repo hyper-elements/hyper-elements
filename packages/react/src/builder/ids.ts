@@ -150,11 +150,14 @@ export function designIds(design: Values, report: string[]): DesignIds {
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  /** The ids and anchors held with no space around them. One with spaces that's another of these without is its own, changed as any a template doesn't take. */
+  const exact = new Set(items.flatMap(([, values]) => [obj(values._meta).htmlID, values.anchor]).filter((name) => name !== undefined && name === text(name)));
+  const named = (value: unknown) => (exact.has(text(value)) ? (value as string) : text(value));
   const own = (values: Values) => {
-    const id = text(obj(values._meta).htmlID);
+    const id = named(obj(values._meta).htmlID);
     return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
   };
-  const anchor = (values: Values) => text(values.anchor);
+  const anchor = (values: Values) => named(values.anchor);
   const owned = new Set(items.map(([, values]) => own(values)).filter((id): id is string => !!id && VALID.test(id)));
   const taken = new Set([...reserved].filter((id) => VALID.test(id)));
   /** Each id a template doesn't take, by the one it does (none where nothing of it is left). */
@@ -180,8 +183,6 @@ export function designIds(design: Values, report: string[]): DesignIds {
     const name = anchor(values);
     return (id === undefined ? undefined : valid(id)) ?? (name === undefined ? undefined : valid(name));
   };
-  /** The ids and anchors held as they are, which another's with spaces around it takes no link from. */
-  const exact = new Set(items.flatMap(([, values]) => [obj(values._meta).htmlID, values.anchor]).filter((name) => name === text(name)));
   /** Each item's id in the template: where it is, whether it's its anchor, and the id. */
   const given: Array<[string, string, string]> = [];
   for (const [where, values, whose = "its"] of items) {
@@ -200,7 +201,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
     if (name && kept && name !== kept) {
-      if (!owned.has(name) && (values.anchor === name || !exact.has(name))) renamed.set(name, kept);
+      if (!owned.has(name)) renamed.set(name, kept);
       note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
     }
   }
@@ -224,12 +225,12 @@ export function withRenamedLinks(root: Node, renamed: ReadonlyMap<string, string
   /** Where a link to a renamed id goes now (spaces around the id aside, as designIds() reads one); none for another link. */
   const target = (href: string) => {
     if (!href.trim().startsWith("#")) return undefined;
-    const fragment = href.trim().slice(1);
+    const fragment = href.trimStart().slice(1);
     let decoded = fragment;
     try {
       decoded = decodeURIComponent(fragment);
     } catch {}
-    const id = renamed.get(fragment.trim()) ?? renamed.get(decoded.trim());
+    const id = renamed.get(fragment) ?? renamed.get(decoded) ?? renamed.get(fragment.trim()) ?? renamed.get(decoded.trim());
     return id && `#${id}`;
   };
   /** A value with its links (each `href` in it) going to the renamed ids. */

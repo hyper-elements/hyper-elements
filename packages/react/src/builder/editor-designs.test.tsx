@@ -879,11 +879,14 @@ describe("a design's ids, where the editor writes them", () => {
   it("an anchor with spaces around it takes no link from another's without", () => {
     for (const own of [undefined, "details"]) for (const turned of [false, true]) {
       const target = (anchor: string, htmlID?: string) => ({ type: "text", values: { text: "<p>Words</p>", anchor, ...(htmlID ? { _meta: { htmlID } } : {}) } });
-      const link = { type: "html", values: { html: '<a href="#signup">Start</a>' } };
+      const link = { type: "html", values: { html: '<a href="#signup">Start</a> <a href="#%20signup%20">Spaced</a> <a href="# signup ">Same</a>' } };
       const both = [target("signup", "hero"), target(" signup ", own)];
       const design = holding(link);
       design.body.rows[0].columns[0].contents.push(...(turned ? both.reverse() : both));
-      expect(JSON.stringify(read(design).root), `${own} ${turned}`).toContain('href=\\"#hero\\"');
+      const out = read(design);
+      const html = JSON.stringify(out.root);
+      expect([...html.matchAll(/href=\\"([^"\\]*)/g)].map((match) => match[1]), `${own} ${turned}`).toEqual(["#hero", `#${own ?? "signup-2"}`, `#${own ?? "signup-2"}`]);
+      for (const id of ["hero", own ?? "signup-2"]) expect(idsIn(out.root).filter(([, held]) => held === id), id).toHaveLength(1);
     }
   });
 
