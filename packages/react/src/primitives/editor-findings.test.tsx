@@ -186,16 +186,13 @@ describe("a builder design's ids and fields", () => {
     expect((element.props as { id?: string }).id).toBeUndefined();
     expect(issues.find((i) => i.path === "body")).toMatchObject({ field: "_meta.htmlID" });
   });
-  it("a block whose id holds nothing goes by its anchor", () => {
-    const { element } = fromDesign(design([{ type: "button", values: { text: "Up", href: href("#top") } }, { type: "text", values: { text: "<p>x</p>", anchor: "top", _meta: { htmlID: "-" } } }], { _meta: { htmlID: "top" } }));
-    expect((element.props as { id?: string }).id).toBeUndefined();
-    expect(JSON.stringify(snapshotRoot(element))).toContain('"id":"top"');
-  });
   it("the body keeps its id where the other isn't drawn: a header row that's off, or an anchor beside an id", () => {
     const row = { id: "top", cells: [{ text: "H" }] };
     const table = { type: "table", values: { enableHeader: false, table: { headers: [row], rows: [{ cells: [{ text: "A" }] }], footers: [] } } };
     const both = { type: "text", values: { text: "<p>x</p>", anchor: "top", _meta: { htmlID: "mine" } } };
-    for (const other of [table, both]) {
+    // (An id with nothing a template takes is `id`: its own still.)
+    const dash = { type: "text", values: { text: "<p>x</p>", anchor: "top", _meta: { htmlID: "-" } } };
+    for (const other of [table, both, dash]) {
       const { element } = fromDesign(design([{ type: "button", values: { text: "Up", href: href("#top") } }, other], { _meta: { htmlID: "top" } }));
       expect((element.props as { id?: string }).id).toBe("top");
     }

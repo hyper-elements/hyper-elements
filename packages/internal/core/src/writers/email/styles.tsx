@@ -55,7 +55,8 @@ export function phoneText(node: ResolvedNode, mobile: MobileText): Declarations 
     const written = textValue(key, value);
     if (written !== undefined) out.push([key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), written]);
   }
-  // (A font's own line height needs nothing: it goes with its size.)
+  // A font's own line height goes with its size: it's only written over another.
+  if (mobile.lineHeight === "normal" && (node.text.lineHeight !== "normal" || node.mobile?.lineHeight === "normal")) out.push(["line-height", "normal"]);
   if ((mobile.fontSize !== undefined || mobile.lineHeight !== undefined) && (mobile.lineHeight ?? node.text.lineHeight) !== "normal") {
     const size = (mobile.fontSize as number | undefined) ?? node.text.fontSize;
     out.push(["line-height", px(lineHeightPx((mobile.lineHeight as never) ?? node.text.lineHeight, size))]);
@@ -85,9 +86,9 @@ export function fullText(node: ResolvedNode, { weight = false, align = true } = 
   };
 }
 
-/** Text inside text: only what differs from its parent, and its line height in px where its size changes it. */
+/** Text inside text: only what differs from its parent, and its line height in px where its size changes it, or it's its own (its parent's may be another on phones). */
 export function runText(node: ResolvedNode, parent: ResolvedNode, always: Array<"color"> = []): Declarations {
   const out = textDeclarations(node.text, parent.text, always).filter(([property]) => property !== "line-height");
-  if (node.text.lineHeightPx !== parent.text.lineHeightPx) out.push(["line-height", px(node.text.lineHeightPx)]);
+  if (node.style.lineHeight !== undefined || node.text.lineHeightPx !== parent.text.lineHeightPx) out.push(["line-height", px(node.text.lineHeightPx)]);
   return out;
 }

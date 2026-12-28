@@ -555,6 +555,23 @@ describe("email HTML", () => {
     expect(body).toContain('C<span style="line-height:30px;mso-line-height-rule:exactly">3</span>');
   });
 
+  it("gives a raised Span's own line height its size on phones, and a font's own there where it's set back to it", () => {
+    const tall = (mobile: Record<string, unknown>) => {
+      const { body, head } = render(email([{ type: "Text", children: ["A", { type: "Span", style: { verticalAlign: "super", fontSize: 16, lineHeight: 1.75 }, mobile, children: ["1"] }] }]));
+      const [, own] = /<sup class="(e[0-9a-z]{5})" style="[^"]*line-height:28px/.exec(body)!;
+      return new RegExp(`\\.${own}\\{([^}]*)\\}`).exec(head)![1];
+    };
+    expect(tall({ fontSize: 20 })).toBe("font-size:20px!important;line-height:35px!important");
+    expect(tall({ lineHeight: "normal" })).toBe("line-height:normal!important");
+    // One the same as its Text's is still its own where its Text's is another on phones.
+    for (const verticalAlign of ["super", undefined]) {
+      const { body } = render(email([{ type: "Text", style: { lineHeight: "48px" }, mobile: { lineHeight: "normal" }, children: ["A", { type: "Span", style: { ...(verticalAlign ? { verticalAlign } : {}), lineHeight: "48px" }, children: ["1"] }] }]));
+      expect(body).toMatch(/A<(sup|span) style="line-height:48px;mso-line-height-rule:exactly">1</);
+    }
+    const { head } = render(email([{ type: "Text", mobile: { lineHeight: "normal" }, children: ["A"] }]));
+    expect(head).toContain("{line-height:normal!important}");
+  });
+
   it("writes a link's, a button's and an image's title and aria-label", () => {
     const { body } = render(
       email([

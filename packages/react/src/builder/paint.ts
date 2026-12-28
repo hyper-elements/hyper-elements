@@ -5,7 +5,7 @@
  * can't be in markup: those stay hidden properties. Styles a block's paragraphs don't share aren't read here: they're
  * left to read as its markup.
  */
-import { closing, declarations, styleOf, tagsIn } from "./text";
+import { closing, declarations, IMPORTANT, styleOf, tagsIn } from "./text";
 import type { Values } from "./values";
 
 const CSS: Record<string, string> = {
@@ -50,13 +50,14 @@ function line(value: string, side: string): Values | undefined {
 function painted(css: string): { values: Values; rest: string } {
   const values: Values = {};
   const rest: string[] = [];
+  const wins = declarations(css);
   for (const piece of css.split(";")) {
     const [name, value] = Object.entries(declarations(piece))[0] ?? [];
     if (name === undefined) continue;
     const side = /^border(?:-(top|right|bottom|left))?$/.exec(name);
-    const lines = side && (side[1] ? [side[1][0].toUpperCase() + side[1].slice(1)] : SIDES).map((s) => line(value, s));
-    if (KEYS[name]) values[KEYS[name]] = value;
-    else if (lines?.every(Boolean)) values.border = Object.assign({ ...values.border }, ...(lines as Values[]));
+    const lines = side && !IMPORTANT.test(piece) && (side[1] ? [side[1][0].toUpperCase() + side[1].slice(1)] : SIDES).map((s) => line(value, s));
+    if (KEYS[name]) values[KEYS[name]] = wins[name];
+    else if (lines && lines.every(Boolean)) values.border = Object.assign({ ...values.border }, ...(lines as Values[]));
     else rest.push(piece.trim());
   }
   return { values, rest: rest.join(";") };

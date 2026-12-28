@@ -175,6 +175,17 @@ describe("links the editor fills in from their values", () => {
     }
   });
 
+  it("half an emoji in a value (text cut short) is the character a browser draws for it, and the design is read", () => {
+    for (const cut of ["Hi \ud83d", "\ude00 Hi"]) {
+      const drawn = encodeURIComponent(cut.replace(/[\ud83d\ude00]/, "\ufffd"));
+      const attrs = { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" };
+      expect(hrefOf(button({ name: "email", attrs, values: { email: "a@b.co", subject: cut, body: "" } }))).toBe(`mailto:a@b.co?subject=${drawn}`);
+      expect(hrefOf(button({ name: "email", attrs, values: { email: "a@b.co", subject: "", body: cut } }))).toBe(`mailto:a@b.co?body=${drawn}`);
+      expect(hrefOf(button({ name: "search", attrs: { href: "https://x.test/?q={{q}}" }, values: { q: cut } }))).toBe(`https://x.test/?q=${drawn}`);
+    }
+    expect(hrefOf(button({ name: "search", attrs: { href: "https://x.test/?q={{q}}" }, values: { q: "\ud83d\ude00" } }))).toBe("https://x.test/?q=%F0%9F%98%80");
+  });
+
   it("a web link reads as before, and an anchor with no name is no link", () => {
     expect(button({ name: "web", attrs: { href: "{{href}}", target: "{{target}}" }, values: { href: "https://example.com/a?b=1&c=2", target: "_blank" } }).root.children[0].props.href).toEqual({ href: "https://example.com/a?b=1&c=2", target: "_blank" });
     expect(hrefOf(button({ name: "web", values: { href: "https://example.com", target: "_self" } }))).toBe("https://example.com");
@@ -455,6 +466,16 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
       { type: "MergeTag", props: { name: "city" } },
     ]);
     expect(button.children[1]).toEqual({ type: "MergeTag", props: { name: "first_name" } });
+  });
+
+  it("keeps the label and sample of a merge tag named as an object's own property is", () => {
+    for (const name of ["constructor", "__proto__", "first_name"]) {
+      const paragraph = toolOf("paragraph");
+      paragraph.values.textJson = lexical([{ type: "merge_tag", version: 1, format: 0, style: "", text: `{{${name}}}`, properties: { name: "Label", sample: "Sample", value: `{{${name}}}` } }]);
+      const out = read(holding(paragraph));
+      expect(out.report, name).toEqual([]);
+      expect(JSON.stringify(out.root), name).toContain(`{"name":"${name}","label":"Label","sample":"Sample"}`);
+    }
   });
 
   it("writes a raised or lowered merge tag as its text, its label and sample left out, so it stays raised", () => {
@@ -1403,6 +1424,41 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
     expect(JSON.stringify(one.root)).toContain("background-color:#eee");
   });
 
+  it("draws what its paragraphs share on them alone, not on a list, a heading or a line beside them", () => {
+    const paint = "background-color: #ff0000; padding: 12px; font-style: italic";
+    const p = (words: string, own = "") => `<p${own} style="${paint}">${words}</p>`;
+    for (const before of [p("One"), p("One") + p("Two"), p("One") + p("Two", ' class="x"')]) {
+      for (const beside of ["<ul><li>Plain</li></ul>", "<h2>Plain</h2>", "Plain", '<ul class="x"><li>Plain</li></ul>', '<div class="x">Plain</div>']) {
+        // The tool's own background is still behind all of it.
+        for (const own of [false, true]) {
+          const parts = read(holding(text(before + beside, own ? { backgroundColor: "#00ff00" } : {}))).root.children[0].children;
+          const [first, last] = [parts[0], parts[parts.length - 1]];
+          expect(first.style, before + beside).toMatchObject({ backgroundColor: "#ff0000", fontStyle: "italic" });
+          expect(JSON.stringify(last), before + beside).toContain("Plain");
+          expect(JSON.stringify(last), before + beside).not.toMatch(/#ff0000|italic|12px/);
+          expect(/background-?color"?:"?#00ff00/i.test(JSON.stringify(last)), before + beside).toBe(own);
+        }
+      }
+    }
+  });
+
+  it("reads the background that wins where an !important one comes before another", () => {
+    for (const tail of ["", '<p class="x" style="background-color: #ff0000 !important; background-color: #0000ff">Two</p>']) {
+      const out = read(holding(text(`<p style="background-color: #ff0000 !important; background-color: #0000ff">One</p>${tail}`)));
+      const all = JSON.stringify(out.root);
+      expect(all).toContain('"backgroundColor":"#ff0000"');
+      expect(all).not.toContain('"backgroundColor":"#0000ff"');
+    }
+  });
+
+  it("reads an !important value as the one that wins, a heading's color and a kept paragraph's margin too", () => {
+    const heading = read(holding(text('<h2 style="color:#ffffff!important;color:#000000">One</h2><p>Two</p>')));
+    expect(JSON.stringify(heading.root)).toContain('"color":"#ffffff"');
+    const kept = JSON.stringify(read(holding(text('<p>One</p><p class="x" style="margin:20px 0 !important">Two</p>'))).root);
+    expect(kept).toContain("margin:20px 0 !important;margin:0!important");
+    expect(kept).toContain('"top":20');
+  });
+
   it("keeps what paints each paragraph on those in a table's cells too, not once around the table", () => {
     const p = (words: string) => `<p style="background-color:#dadada;padding:12px;border-radius:8px">${words}</p>`;
     const out = read(holding(text(`${p("Before")}<table><tr><td>${p("Left")}</td><td>${p("Right")}</td></tr></table>${p("After")}`)));
@@ -1515,15 +1571,52 @@ describe("a design's ids, where the editor writes them", () => {
     expect(out.report).toEqual([
       'rows[0].columns[0].contents[0]: its id "9intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id-9intro", and the design\'s links to it are too',
       'rows[0].columns[0].contents[2]: its id "my intro" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "my-intro", and the design\'s links to it are too',
-      'rows[0].columns[0].contents[3]: its id "???" has nothing a template\'s id takes: left out',
+      'rows[0].columns[0].contents[3]: its id "???" isn\'t one a template takes (a letter, then letters, digits, - and _): it\'s "id", and the design\'s links to it are too',
     ]);
     expect(idsIn(out.root)).toEqual([
       ["Heading", "id-9intro"],
       ["Button", "bt"],
       ["Text", "my-intro"],
+      ["Table", "id"],
     ]);
     expect(linksIn(out.root)).toEqual(["#id-9intro", "#my-intro"]);
     expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a> <a href=#id-9intro data-href="#9intro">Top</a> <a href="#id-9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } }] });
+  });
+
+  it("anchors that differ only by the spaces around them are each their own links' target, and so are ones in no Latin letter", () => {
+    for (const [first, second, ids] of [
+      [" intro", "  intro", ["intro", "intro-2"]],
+      ["  intro", "intro", ["intro-2", "intro"]],
+      ["تسجيل", "登録", ["id", "id-2"]],
+    ] as const) {
+      const design = written();
+      const { button } = Object.fromEntries(contents(design).map((tool) => [tool.type, tool]));
+      const to = (href: string) => ({ ...structuredClone(button), values: { ...structuredClone(button.values), _meta: {}, href: { name: "anchor", attrs: { href: "#{{href}}" }, values: { href } } } });
+      const at = (anchor: string) => ({ type: "text", values: { text: `<p>${anchor}</p>`, anchor } });
+      const links = [first, second].map((anchor) => `<a href="#${anchor}">a</a> <a href="#${encodeURIComponent(anchor)}">b</a>`).join(" ");
+      design.body.rows[0].columns[0].contents = [to(first), to(second), { type: "text", values: { text: `<p>${links}</p>` } }, { type: "html", values: { html: links } }, at(first), at(second)] as Tool[];
+      const out = read(design);
+      const [one, two] = ids.map((id) => `#${id}`);
+      expect(idsIn(out.root), first).toEqual(ids.map((id) => ["Text", id]));
+      expect(linksIn(out.root), first).toEqual([one, two, one, one, two, two]);
+      expect([...JSON.stringify(out.root).matchAll(/href=\\"(#[^"\\]*)/g)].map((match) => match[1]), first).toEqual([one, one, two, two]);
+      expect(out.report.every((line) => line.includes("the design's links to it are too")), out.report.join("\n")).toBe(true);
+    }
+  });
+
+  it("a link's spaces at its end are none of the id it goes to, as in a browser, but where `%20`", () => {
+    for (const [anchors, links] of [
+      [[" intro", " intro "], [["# intro ", "#intro"], ["#%20intro%20", "#intro-2"], ["# intro", "#intro"]]],
+      [["intro", " intro "], [["#intro ", "#intro"], ["# intro ", "#intro-2"], ["#%20intro%20", "#intro-2"]]],
+      [["intro", "intro "], [["#intro ", "#intro"], ["#intro%20", "#intro-2"], ["#intro", "#intro"]]],
+    ] as const) {
+      const design = written();
+      const html = links.map(([href]) => `<a href="${href}">a</a>`).join(" ");
+      design.body.rows[0].columns[0].contents = [{ type: "text", values: { text: `<p>${html}</p>` } }, { type: "html", values: { html } }, ...anchors.map((anchor) => ({ type: "text", values: { text: "<p>x</p>", anchor } }))] as Tool[];
+      const out = read(design);
+      expect(linksIn(out.root)).toEqual(links.map(([, to]) => to));
+      expect([...JSON.stringify(out.root).matchAll(/href=\\"(#[^"\\]*)/g)].map((match) => match[1])).toEqual(links.map(([, to]) => to));
+    }
   });
 
   it("an id or an anchor with spaces around it, which links to it may have too, is found by them once it has none", () => {

@@ -24,7 +24,22 @@ export interface TextPart {
 
 const TAG = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(\/?)\s*>/g;
 export const styleOf = (attrs: string) => /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs)?.slice(1).find((v) => v !== undefined) ?? "";
-export const declarations = (css: string) => Object.fromEntries(css.split(";").map((d) => d.split(":")).filter((p) => p.length >= 2 && p[0].trim()).map(([name, ...rest]) => [name.trim().toLowerCase(), rest.join(":").trim()]));
+/** Whether a declaration's value is `!important`. */
+export const IMPORTANT = /\s*!\s*important\s*$/i;
+/** A style's declarations, each name's value the one that wins: the last, or the last `!important` one (without saying so). */
+export const declarations = (css: string) => {
+  const out: Record<string, string> = {};
+  const strong = new Set<string>();
+  for (const [first, ...rest] of css.split(";").map((d) => d.split(":"))) {
+    const name = first.trim().toLowerCase();
+    const value = rest.join(":").trim();
+    const important = IMPORTANT.test(value);
+    if (!rest.length || !name || (strong.has(name) && !important)) continue;
+    if (important) strong.add(name);
+    out[name] = value.replace(IMPORTANT, "");
+  }
+  return out;
+};
 /**
  * Markup to find its tags in, with TAG or closing(): no `<` or `>` in an attribute's value, every position its own. What's
  * read or kept is cut from the markup itself.
@@ -69,7 +84,8 @@ export function withoutOwnMargin(html: string): string {
     const own = /(?:^|[\s/])style\s*=\s*(["'])/i.exec(attrs);
     if (!own) return /(?:^|[\s/])style\s*=/i.test(attrs) ? tag : `<${name} style="margin:0"${attrs}>`;
     const end = attrs.indexOf(own[1], own.index + own[0].length);
-    return `<${name}${attrs.slice(0, end)};margin:0${attrs.slice(end)}>`;
+    // (Over a margin of its own that's !important too.)
+    return `<${name}${attrs.slice(0, end)};margin:0${/!\s*important/i.test(attrs) ? "!important" : ""}${attrs.slice(end)}>`;
   });
 }
 
