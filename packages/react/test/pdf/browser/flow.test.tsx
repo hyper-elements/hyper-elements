@@ -337,7 +337,7 @@ describe("a Document's print HTML drawn from its plan", () => {
       </Document>,
       filed,
     ],
-    "images in lines of text and of cells": [
+    "images in lines of text and of cells, no taller than their lines": [
       <Document {...liberated}>
         {numbered}
         <Table>
@@ -346,7 +346,7 @@ describe("a Document's print HTML drawn from its plan", () => {
               <TableCell>
                 <Image src={{ src: png(24, 24), width: 24, height: 24 }} alt="" /> Product {i + 1}
               </TableCell>
-              <TableCell>{i % 10 ? `${i + 1}` : <Image src={{ src: png(120, 60), width: 120, height: 60 }} alt="" style={{ width: 60 }} />}</TableCell>
+              <TableCell>{i % 10 ? `${i + 1}` : <Image src={{ src: png(120, 60), width: 120, height: 60 }} alt="" style={{ width: 48 }} />}</TableCell>
             </TableRow>
           ))}
         </Table>
@@ -354,7 +354,7 @@ describe("a Document's print HTML drawn from its plan", () => {
           {Array.from({ length: 24 }, (_, i) => [
             <Span key={i}>{`run ${i + 1} of the text `}</Span>,
             <Link key={`link ${i}`} href="https://example.test">
-              <Image src={{ src: png(40, 40), width: 40, height: 40 }} alt="" />
+              <Image src={{ src: png(24, 24), width: 24, height: 24 }} alt="" />
             </Link>,
             " ",
           ])}
@@ -538,6 +538,101 @@ describe("a Document's print HTML drawn from its plan", () => {
       );
       // The picture on two sheets of its own (1,400px on 1,122px of paper), and what's after it on the next.
       expect(printed, name).toEqual(["ABOVE", name === "a Layer" ? "OVER" : "", "", "BELOW"]);
+    }
+  });
+
+  it("gives a picture taller than its line its own room, not the next line's: nothing is printed over it", async () => {
+    // The PDF draws it over the lines around it; the HTML's page takes another sheet where it has to.
+    const design = (
+      <Document {...liberated}>
+        <Text>BEFORE</Text>
+        <Text>
+          Its line <Image src={{ src: onePixel, width: 40, height: 90 }} alt="" style={{ height: 90 }} /> and what follows it. {sentences(3)}
+        </Text>
+        <Text id="after">AFTER</Text>
+      </Document>
+    );
+    const { plan } = await renderPdf(design, filed);
+    const page = await browser.newPage();
+    await page.setContent((await render(design, { plan })).html);
+    const over = await page.evaluate(() => {
+      const picture = document.querySelector("img")!.getBoundingClientRect();
+      const out: string[] = [];
+      const walker = document.createTreeWalker(document.querySelector(".elements-page")!, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) if (rect.left < picture.right - 1 && rect.right > picture.left + 1 && rect.top < picture.bottom - 1 && rect.bottom > picture.top + 1) out.push(node.textContent!);
+      }
+      return { out, height: picture.height };
+    });
+    await page.close();
+    expect(over).toEqual({ out: [], height: 90 });
+    // A page full of them goes on to another sheet, with every word of it.
+    const full = await compared(
+      <Document {...liberated}>
+        <Text>
+          {Array.from({ length: 60 }, (_, i) => [`picture ${i + 1} `, <Image key={i} src={{ src: onePixel, width: 40, height: 40 }} alt="" />, " and more words "])}
+        </Text>
+        {numbered}
+        <Text>{sentences(20)}</Text>
+      </Document>,
+      filed
+    );
+    expect(full.hidden).toEqual([]);
+    expect(full.printed.length).toBeGreaterThan(full.pdf.length);
+    const letters = (pages: string[]) => [...pages.join("")].filter((c) => /[a-z]/i.test(c)).sort().join("");
+    expect(letters(full.printed)).toBe(letters(full.pdf));
+  });
+
+  it("goes on with a Row's Texts, Rows and Links where the PDF does, each in its own place", async () => {
+    const many = (word: string, count: number) => Array.from({ length: count }, (_, i) => `${word}${i}`).join(" ");
+    const designs: Record<string, ReactElement> = {
+      "Texts beside an Image and a Button": (
+        <Row style={{ gap: 20 }}>
+          <Image src={{ src: onePixel, width: 80, height: 60 }} alt="" />
+          <Text>{many("a", 900)}</Text>
+          <Button href="https://example.test">Go</Button>
+        </Row>
+      ),
+      "a Row in a Row, beside a Column as wide as its text": (
+        <Row style={{ gap: 20 }}>
+          <Column style={{ flex: "none", padding: 14 }}>
+            <Text>{many("b", 3)}</Text>
+          </Column>
+          <Column style={{ padding: 9 }}>
+            <Row style={{ gap: 10 }}>
+              <Text>{many("a", 600)}</Text>
+              <Text>{many("c", 40)}</Text>
+            </Row>
+          </Column>
+        </Row>
+      ),
+      "a Link": <Link href="https://example.test">{many("a", 1500)}</Link>,
+      "a Link as wide as its text, centered": (
+        <Section style={{ alignItems: "center" }}>
+          <Link href="https://example.test">{many("a", 80).replace(/ /g, "\n")}</Link>
+        </Section>
+      ),
+    };
+    for (const [name, block] of Object.entries(designs)) {
+      const design = <Document {...liberated}>{block}</Document>;
+      const { hidden, pdf, printed, html } = await compared(design, filed);
+      expect(pdf.length, name).toBeGreaterThan(1);
+      const letters = (pages: string[]) => pages.map((text) => [...text].sort().join(""));
+      expect(letters(printed), name).toEqual(letters(pdf));
+      expect(hidden, name).toEqual([]);
+      const page = await browser.newPage();
+      await page.setContent(html);
+      // How far across each run of words starts: the same on the first page and the next.
+      const starts = await page.evaluate(() =>
+        [...document.querySelectorAll(".elements-page")].slice(0, 2).map((sheet) => {
+          const line = [...sheet.querySelectorAll("p, a")].find((block) => /^a\d/.test(block.textContent!))!;
+          return Math.round(line.getBoundingClientRect().left - sheet.getBoundingClientRect().left);
+        })
+      );
+      await page.close();
+      expect(starts[1], name).toBe(starts[0]);
     }
   });
 

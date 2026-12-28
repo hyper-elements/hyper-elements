@@ -942,10 +942,23 @@ export function lineHeight(): Kind<LineHeightInput, LineHeight> {
  */
 const SERVICE_TAG = /<%[\s\S]*?%>|\{%[\s\S]*?%\}|\{\{[\s\S]*?\}\}|\uFDD0\d+\uFDD1/g;
 
-/** A URL scheme that runs code or reads local files, after the characters browsers ignore in one, and without what a service fills in. */
+/** What starts a service's tag. */
+const TAG_START = /<%|\{%|\{\{|\uFDD0/;
+/** More characters than any scheme unsafeUrl() looks for takes. */
+const SCHEME = 64;
+
+/** A URL without what a service fills in and the characters browsers ignore in a scheme, in lower case. */
+// eslint-disable-next-line no-control-regex
+const compacted = (url: string) => url.replace(SERVICE_TAG, "").replace(/[\u0000- \u007f-\u009f]/g, "").toLowerCase();
+
+/**
+ * A URL scheme that runs code or reads local files, after the characters browsers ignore in one, and without what a
+ * service fills in. Of a long URL (an image as a data: URI), only its start is read, where that has its scheme whole:
+ * no tag starts in it, which could hold more of it, and enough is left of it.
+ */
 function unsafeUrl(url: string, allowedData?: RegExp): boolean {
-  // eslint-disable-next-line no-control-regex
-  const compact = url.replace(SERVICE_TAG, "").replace(/[\u0000- \u007f-\u009f]/g, "").toLowerCase();
+  const start = url.length > 1024 && !TAG_START.test(url.slice(0, 1025)) ? compacted(url.slice(0, 1024)) : "";
+  const compact = start.length >= SCHEME ? start : compacted(url);
   if (compact.startsWith("data:")) return !allowedData || !allowedData.test(compact);
   return /^(javascript|vbscript|file):/.test(compact);
 }

@@ -745,6 +745,28 @@ describe("a paginator's layout with its lines", () => {
     expect(mono).not.toBe(inter);
   });
 
+  it("reads an image or a font in the design once, not again with each edit, and still tells one from another", async () => {
+    const paginator = await createPaginator();
+    const image = (end: string) => `data:image/png;base64,${png(10, 10).split(",")[1].replace(/=*$/, "")}${"A".repeat(4_000_000)}${end}`;
+    const [one, other] = [image("AAAA"), image("AAAB")];
+    const design = (src: string, text: string) => (
+      <Document>
+        <Image src={{ src, width: 10, height: 10 }} alt="" />
+        <Text>{text}</Text>
+      </Document>
+    );
+    const plan = (src: string, text: string) => paginator.paginate(design(src, text), { diagnostics: false }).plan;
+    const first = plan(one, "Text");
+    expect(plan(other, "Text").design).not.toBe(first.design);
+    expect(plan(one, "Text")).toEqual(first);
+    // What's read of it: a string's characters, all of them by their place.
+    const read = vi.spyOn(String.prototype, "charCodeAt");
+    plan(one, "Text, edited");
+    const calls = read.mock.calls.length;
+    read.mockRestore();
+    expect(calls).toBeLessThan(200_000);
+  });
+
   it("puts a caret between characters, never inside one: a letter and its accent, a pair of UTF-16 units", async () => {
     // "é" as e and an acute accent, and "𝐀" (a pair of UTF-16 units), in a font with each.
     const words = "Café and 𝐀 bold";

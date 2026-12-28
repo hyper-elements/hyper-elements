@@ -189,11 +189,12 @@ export function itemParts<N extends { type: string; children: Array<N | string> 
 }
 
 /**
- * Whether a Row can go on to the next page by its columns (as a PDF's pages, and the print HTML drawn from its plan, do):
- * one of Columns of known widths, at its top or stretched down it, that doesn't wrap. Any other stays whole.
+ * Whether a Row can go on to the next page by its columns, whatever each of them is (as a PDF's pages, and the print HTML
+ * drawn from its plan, do): one with something in it, at its top or stretched down it, that doesn't wrap. Any other stays
+ * whole.
  */
-export function rowSplits(columns: ReadonlyArray<{ type: string; width: number | null }>, style: Readonly<Record<string, Json | undefined>>): boolean {
-  return columns.length > 0 && columns.every((child) => child.type === "Column" && child.width !== null) && (style.alignItems ?? "start") !== "center" && style.alignItems !== "end" && style.flexWrap !== "wrap" && style.flexWrap !== "words";
+export function rowSplits(columns: readonly unknown[], style: Readonly<Record<string, Json | undefined>>): boolean {
+  return columns.length > 0 && style.alignItems !== "center" && style.alignItems !== "end" && style.flexWrap !== "wrap" && style.flexWrap !== "words";
 }
 
 /**

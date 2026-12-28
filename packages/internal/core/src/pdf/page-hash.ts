@@ -5,25 +5,22 @@
  * before, moves them, though a space at a line's end draws nothing). The same where nothing drawn on it changed and
  * nothing on it moved in its text, so a page view keeps a page it drew, and its carets.
  */
-import { hasher, type PlannedPart } from "../plan";
+import { hasher, hashOf, type PlannedPart } from "../plan";
 import { fingerprint } from "./bytes";
 import type { Block, Page, Run } from "./model";
 import { SourceCache } from "./source-cache";
 
 /**
- * An image file's own hash, in a page's (its data URI can be large: hashed once, the last used kept, source-cache.ts):
- * from its bytes, so the same page has the same hash in any process, and another file another.
+ * A source's own hash (an image's data URI, which can be large: hashed once, the last used kept, source-cache.ts): from
+ * what's in it, so the same page has the same hash in any process, and another file another.
  */
-const files = new SourceCache<string>();
-const fileOf = (src: string): string => {
-  let hex = files.get(src);
-  if (hex === undefined) {
-    const file = hasher();
-    file.add(src);
-    files.set(src, (hex = file.hex()));
-  }
-  return `#${hex}`;
-};
+const sources = new SourceCache<string>();
+export function sourceHash(src: string): string {
+  let hex = sources.get(src);
+  if (hex === undefined) sources.set(src, (hex = hashOf(src)));
+  return hex;
+}
+const fileOf = (src: string): string => `#${sourceHash(src)}`;
 
 /**
  * `fonts`: what the page's text is drawn in (its font files', fontsKey()): another file under the same family is another

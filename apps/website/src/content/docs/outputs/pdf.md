@@ -162,9 +162,9 @@ A `Video` shows its thumbnail where its file is given (its own, or a YouTube vid
 
 Content that doesn't fit its page goes on to the next, with the `PageHeader` and `PageFooter` on each page and each `PageNumber` numbered for the pages there are:
 
-- **Text** splits between its lines, leaving two lines at least on each side. Text written right to left is laid out right to left and splits the same way.
+- **Text**, and a `Link` of words, splits between its lines, leaving two lines at least on each side. Text written right to left is laid out right to left and splits the same way.
 - **A Section and a Column** split between and inside what they hold, **a List** between its items. A Section's top padding and border stay on its first part, its bottom ones on its last. A part that goes on to the next page fills the rest of its page, its background down to the page's foot.
-- **A Row of Columns** that fits on a page goes on to the next whole. One taller than a page goes on by its columns, each in its own place, a column that has ended keeping its room empty.
+- **A Row** that fits on a page goes on to the next whole. One taller than a page goes on by its columns, whatever they are (Columns, Texts, a Table, another Row), each in its own place and as wide on every page, a column that has ended keeping its room empty.
 - **A Table** splits between its rows. Its header rows start each page it goes on to, and its footer rows end each page it goes on from.
 - **A Heading** isn't left last on a page: it goes on with what follows it, and a Section or a Column it opens goes on with it.
 - **A `Document.Page`** that's too long goes on to pages after it, with its background. A `PageBreak` still starts a new page.
@@ -183,6 +183,7 @@ In that print HTML:
 - **Fonts:** text is drawn in the font its PDF measured it with. Where no file is given for its `fontFamily`, that's a standard font (Helvetica, Times or Courier, or one as wide), not the family it names.
 - **Merge tags:** a [`MergeTag`](/docs/elements/mergetag) is filled in after the pages are planned, so the browser breaks the lines of a text that has one.
 - **`Html` blocks:** paragraphs and headings have no margins of the browser's own, as in the PDF. Give them the margins you want.
+- **Pictures in a line of text:** one taller than its line gets its own room, so nothing is printed over it. The PDF draws it over the lines around it, so a page with such pictures can take another sheet.
 - **What still doesn't fit** isn't hidden: the page grows into its bottom margin, then past it, and prints on another sheet.
 
 `paginate(design, { fonts })` gives the plan alone, measured without drawing the PDF: install `@react-pdf/textkit` beside `@react-pdf/renderer` for that (without it, `paginate()` draws the PDF to measure it). A plan is drawn only for the Document it was made from: `render()` draws one made from another version of it, or one without its `design`, as written, with a `render/plan` warning. Something that isn't a plan is a `render/plan` error.

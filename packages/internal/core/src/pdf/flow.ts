@@ -11,9 +11,10 @@
  *   there goes on whole, where it fits on a page. A stack that's cut has its top edge on its first part only, its
  *   bottom edge on its last (paint.ts slices its style); what it ends with goes on with that edge where the edge
  *   doesn't fit below it.
- * - A Row of Columns taller than a page is split by its columns: each goes on to the next page in its own place, split
- *   its own way; one that has ended, or can't start on a page, keeps its room there empty. One that fits on a page goes
- *   on to the next whole, as side-by-side blocks read best together. A Row in a Row that's split stays whole.
+ * - A Row taller than a page is split by its columns, whatever they are (Columns, texts, Rows): each goes on to the next
+ *   page in its own place, as wide as it was measured, split its own way; one that has ended, or can't start on a page,
+ *   keeps its room there empty. One that fits on a page goes on to the next whole, as side-by-side blocks read best
+ *   together.
  * - Anything else stays whole: an image, a drawing, a Button, a block with a set height. One taller than a page stays
  *   where it starts and is cut off there (it would be on any page).
  * - A heading isn't left last on a page: it goes on with what follows it, and a Section or a Column it opens with it.
@@ -80,28 +81,28 @@ function within(block: Block): Block[] {
 
 /**
  * A block as a piece to place, with what it can be split by; undefined where it wasn't measured (then the page isn't
- * flowed). `inRow`: it's in a Row that's split by its columns, where a Row stays whole.
+ * flowed).
  */
-function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>, inRow = false): Piece | undefined {
+function pieceOf(block: Block, measured: ReadonlyMap<string, MeasuredBlock>): Piece | undefined {
   const measures = block.path !== undefined ? measured.get(block.path) : undefined;
   if (!measures) return undefined;
   const piece: Piece = { block, measured: measures, whole: true, parts: 0 };
-  const splits = (block.kind === "box" || block.kind === "text") && block.style.height === undefined ? block.splits : undefined;
+  const splits = (block.kind === "box" || block.kind === "text" || block.kind === "link") && block.style.height === undefined ? block.splits : undefined;
   // One that stays whole, with the blocks in it, where each was measured.
   const whole = (): Piece => {
-    const blocks = within(block).map((child) => pieceOf(child, measured, inRow));
+    const blocks = within(block).map((child) => pieceOf(child, measured));
     if (blocks.length && blocks.every((child): child is Piece => child !== undefined)) piece.inside = blocks;
     return piece;
   };
   // (One of fewer lines than leave two on each side is split only where it's taller than a page: Planner.lines.)
   if (splits === "lines" && measures.lines && measures.lines.length >= 2) {
     piece.text = { from: 0 };
-  } else if ((splits === "children" || splits === "rows" || (splits === "columns" && !inRow)) && block.kind === "box") {
+  } else if ((splits === "children" || splits === "rows" || splits === "columns") && block.kind === "box") {
     // A stack with nothing in it can't be split: it stays whole (cut off where it's taller than a page).
     if (!block.children.length) return piece;
     const children: Piece[] = [];
     for (const child of block.children) {
-      const childPiece = pieceOf(child, measured, inRow || splits === "columns");
+      const childPiece = pieceOf(child, measured);
       // A child that wasn't measured: the stack stays whole.
       if (!childPiece) return whole();
       children.push(childPiece);
@@ -160,6 +161,33 @@ const planned = ({ start, end, hyphenated, wordSpacing, height, over }: Measured
 /** A Row's column with nothing on a page: its room, empty. */
 const empty = (piece: Piece): PlannedPart => ({ path: piece.measured.path, part: piece.parts, first: false, last: false, empty: true });
 
+/**
+ * How wide a Row's child (or a Link) is measured to be, for a part of it to keep: where it has no width of its own (as
+ * wide as what it holds, which is another width on each page), or its Row shrank it. Undefined where its own width is
+ * the one it has.
+ */
+function widthOf(piece: Piece): number | undefined {
+  const own = styleOf(piece.block).width;
+  return typeof own === "number" && Math.abs(own - piece.measured.width) < 0.5 ? undefined : widened(piece);
+}
+
+/**
+ * A piece's measured width, a hair more (up to a fiftieth of a point): at just its width, a line that just fits could be
+ * broken again. In steps of a fiftieth that start between the widths a design is likely to give, so it's the same
+ * measured with or without drawing (measure.ts).
+ */
+const widened = ({ measured }: Piece): number => (Math.floor(measured.width * 50 + 0.3) + 1) / 50;
+
+/**
+ * A part of a Row's child, with its width where its block doesn't say it (not one that's drawn whole and stays whole: an
+ * image), or where nothing of it's drawn: with no padding, its share of its Row would be another.
+ */
+function across(part: PlannedPart, child: Piece): PlannedPart {
+  const splits = "splits" in child.block && child.block.splits !== undefined;
+  const width = part.empty ? widened(child) : splits ? widthOf(child) : undefined;
+  return width === undefined ? part : { ...part, width };
+}
+
 /** A Row's column once its last part is placed: it keeps its room on the pages its Row goes on to. */
 const ended = (piece: Piece): Piece => ({ ...piece, whole: false, ended: true, parts: piece.parts + 1 });
 
@@ -196,8 +224,8 @@ function rest(piece: Piece): PlannedPart {
   const { path } = piece.measured;
   if (piece.ended) return empty(piece);
   if (piece.whole) return entire(piece);
-  if (piece.text) return { path, part: piece.parts, first: false, last: true, lines: piece.measured.lines!.slice(piece.text.from).map(planned) };
-  return { path, part: piece.parts, first: false, last: true, children: (piece.children ?? []).map(rest) };
+  if (piece.text) return { path, part: piece.parts, ...(piece.block.kind === "link" ? { width: widthOf(piece) } : {}), first: false, last: true, lines: piece.measured.lines!.slice(piece.text.from).map(planned) };
+  return { path, part: piece.parts, first: false, last: true, children: (piece.children ?? []).map((child) => (piece.row ? across(rest(child), child) : rest(child))) };
 }
 
 interface Taken {
@@ -241,7 +269,7 @@ class Planner {
       const left: Piece[] = [];
       let tallest = 0;
       const place = (part: PlannedPart, height: number, next: Piece) => {
-        parts.push(part);
+        parts.push(across(part, next));
         tallest = Math.max(tallest, height);
         left.push(next);
       };
@@ -316,10 +344,13 @@ class Planner {
       while (to + 1 < lines.length && fits(to + 1)) to += 1;
     }
     if (to < 0) return undefined;
+    // A Link's part is as wide as all of it, whichever lines it has.
+    const width = piece.block.kind === "link" ? widthOf(piece) : undefined;
+    const wide = width === undefined ? {} : { width };
     // Forced to take its last line (a page with less room than a line): its last part, nothing left to go on.
-    if (to >= lines.length) return { part: { path: measured.path, part: piece.parts, first: from === 0, last: true, lines: lines.slice(from).map(planned) }, height: bottom(lines.length) };
+    if (to >= lines.length) return { part: { path: measured.path, part: piece.parts, ...wide, first: from === 0, last: true, lines: lines.slice(from).map(planned) }, height: bottom(lines.length) };
     return {
-      part: { path: measured.path, part: piece.parts, first: from === 0, last: false, lines: lines.slice(from, to).map(planned) },
+      part: { path: measured.path, part: piece.parts, ...wide, first: from === 0, last: false, lines: lines.slice(from, to).map(planned) },
       height: bottom(to),
       rest: { ...piece, whole: false, parts: piece.parts + 1, text: { from: to } },
     };

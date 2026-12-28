@@ -293,6 +293,7 @@ class Writer {
         const words = node.children.some((child) => typeof child === "string" || child.definition.categories.includes("inline"));
         return {
           kind: "link",
+          ...(words ? { splits: "lines" as const } : {}),
           href: linkParts(node.props.href as LinkValue).href,
           style: { ...placed, textDecoration: "none" },
           children: words ? [{ kind: "text", of: node.path, style: this.text(node), runs: this.runs(node) }] : present(nodes(node).map((child) => this.block(child, node))),
@@ -303,8 +304,8 @@ class Writer {
         return { kind: "box", style: { ...boxStyle(node), ...placed, width: node.width !== null ? pt(node.width) : undefined }, children: [{ kind: "box", style: borderStyle(line ? { top: line } : undefined), children: [] }] };
       }
       case "Row": {
-        // A Row of Columns goes on to the next page by its columns, each in its own place (each its own width), where
-        // they sit at its top or are stretched down it and don't wrap.
+        // A Row goes on to the next page by what's in it, each in its own place (its width as it's measured), where they
+        // sit at its top or are stretched down it and don't wrap.
         const columns = nodes(node);
         const splits = rowSplits(columns, node.style);
         return {

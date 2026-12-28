@@ -1165,6 +1165,127 @@ describe("a Document's content that doesn't fit its page", () => {
     expect(parts.filter((part) => part.empty).every((part) => !part.first && !part.last && !part.children)).toBe(true);
   });
 
+  const numbered = (word: string, count: number) => Array.from({ length: count }, (_, i) => `${word}${i}`).join(" ");
+  const across: Record<string, ReactElement> = {
+    "a Text in a Row": <Row>{<Text>{numbered("a", 1000)}</Text>}</Row>,
+    "Texts side by side": (
+      <Row style={{ gap: 20 }}>
+        <Text>{numbered("a", 1000)}</Text>
+        <Text>{numbered("b", 400)}</Text>
+      </Row>
+    ),
+    "a Text beside an Image, which isn't drawn again": (
+      <Row style={{ gap: 20 }}>
+        <Image src={{ src: png(80, 60), width: 80, height: 60 }} alt="" />
+        <Text>{numbered("a", 1000)}</Text>
+      </Row>
+    ),
+    "a Column as wide as its text beside one that goes on": (
+      <Row style={{ gap: 20 }}>
+        <Column style={{ flex: "none", padding: 14 }}>
+          <Text>{numbered("b", 3)}</Text>
+        </Column>
+        <Column>
+          <Text>{numbered("a", 1000)}</Text>
+        </Column>
+      </Row>
+    ),
+    "a centered Text as wide as its longest line": (
+      <Row style={{ gap: 20 }}>
+        <Text style={{ flex: "none", textAlign: "center" }}>{numbered("a", 80).replace(/ /g, "\n")}</Text>
+        <Text>{numbered("b", 700)}</Text>
+      </Row>
+    ),
+    "a Table in a Row": (
+      <Row style={{ gap: 20 }}>
+        <Table>
+          {Array.from({ length: 60 }, (_, i) => (
+            <TableRow key={i}>
+              <TableCell>{`a${i}`}</TableCell>
+              <TableCell>{`b${i}`}</TableCell>
+            </TableRow>
+          ))}
+        </Table>
+        <Text>{numbered("c", 100)}</Text>
+      </Row>
+    ),
+    "a Row in a Row's Column": (
+      <Row style={{ gap: 16 }}>
+        <Column style={{ width: 150 }}>
+          <Text>{numbered("c", 40)}</Text>
+        </Column>
+        <Column style={{ padding: 10 }}>
+          <Row style={{ gap: 12 }}>
+            <Column>
+              <Text>{numbered("a", 700)}</Text>
+            </Column>
+            <Column style={{ width: 100 }}>
+              <Text>{numbered("b", 300)}</Text>
+            </Column>
+          </Row>
+          <Text>{numbered("d", 30)}</Text>
+        </Column>
+      </Row>
+    ),
+    "a Row right in a Row": (
+      <Row style={{ gap: 10 }}>
+        <Row style={{ gap: 10 }}>
+          <Text>{numbered("a", 600)}</Text>
+          <Text>{numbered("b", 300)}</Text>
+        </Row>
+        <Text>{numbered("c", 50)}</Text>
+      </Row>
+    ),
+    "a Link": <Link href="https://example.test">{numbered("a", 1500)}</Link>,
+    "a Link as wide as its text, centered": (
+      <Section style={{ alignItems: "center" }}>
+        <Link href="https://example.test">{numbered("a", 80).replace(/ /g, "\n")}</Link>
+      </Section>
+    ),
+  };
+  for (const [name, block] of Object.entries(across)) {
+    it(`goes on to the next page in its own place, all its words once, the same without drawing: ${name}`, async () => {
+      const design = (
+        <Document fonts={[{ family: "Liberation", src: `data:font/ttf;base64,${Buffer.from(liberation).toString("base64")}` }]} style={{ fontFamily: "Liberation" }}>
+          <Text>ABOVE</Text>
+          {block}
+          <Text>END</Text>
+        </Document>
+      );
+      const options = { fonts: [{ family: "Liberation", src: liberation }] };
+      expect(validate(design).diagnostics).toEqual([]);
+      const { pdf, plan, diagnostics } = await renderPdf(design, options);
+      expect(diagnostics).toEqual([]);
+      expect(plan.pages.length).toBeGreaterThan(1);
+      const texts = (element: unknown): string[] =>
+        typeof element === "string" ? element.split(/\s+/) : Array.isArray(element) ? element.flatMap(texts) : texts((element as ReactElement<{ children?: unknown }> | undefined)?.props?.children ?? []);
+      expect((await words(pdf)).join(" ").split(" ").sort()).toEqual(["ABOVE", ...texts(block), "END"].sort());
+      // Each block as far across, and as wide, on every page it's on.
+      const places = new Map<string, { x: number; width: number }>();
+      for (const { path, page, x, width } of (await layoutDocument(design, options)).nodes) {
+        const first = places.get(path) ?? { x, width };
+        places.set(path, first);
+        expect(Math.abs(x - first.x) + Math.abs(width - first.width), `${path} on page ${page}`).toBeLessThan(0.2);
+      }
+      expect((await createPaginator(options)).paginate(design).plan).toEqual(plan);
+    });
+  }
+
+  it("links every page of a Link that goes on, and keeps a Button whole", async () => {
+    const { pdf } = await renderPdf(<Document><Link href="https://example.test/long">{numbered("a", 1500)}</Link></Document>);
+    const read = await getDocument({ data: pdf.slice(), verbosity: 0 }).promise;
+    expect(read.numPages).toBeGreaterThan(1);
+    for (let n = 1; n <= read.numPages; n++) expect((await (await read.getPage(n)).getAnnotations()).map(({ url }) => url), `page ${n}`).toContain("https://example.test/long");
+    const { plan } = await renderPdf(
+      <Document>
+        <Text>{numbered("line", 41).replace(/ /g, "\n")}</Text>
+        <Button href="https://example.test">{"Two\nlines"}</Button>
+      </Document>
+    );
+    expect(plan.pages[1].parts).toHaveLength(1);
+    expect(plan.pages[1].parts[0]).toMatchObject({ path: "root.children[1]", first: true, last: true });
+  });
+
   it("keeps a Row of Columns that fits on a page together: it goes on to the next page whole, with its heading", async () => {
     const { nodes } = await layoutDocument(
       <Document>
@@ -1685,7 +1806,7 @@ describe("a Document longer than a page, checked without rendering it", () => {
       [<List><ListItem>Short</ListItem><ListItem>{long}</ListItem></List>, "root.children[0].children[1]"],
       [<Table><TableRow><TableCell>{long}</TableCell></TableRow></Table>, "root.children[0].children[0]"],
       [<Row style={{ alignItems: "center" }}><Column><Text>{long}</Text></Column></Row>, "root.children[0]"],
-      [<Row><Column><Row><Column><Text>{long}</Text></Column></Row></Column></Row>, "root.children[0].children[0].children[0]"],
+      [<Row><Column><Row style={{ alignItems: "center" }}><Column><Text>{long}</Text></Column></Row></Column></Row>, "root.children[0].children[0].children[0]"],
     ] as const) {
       const document = <Document>{design}</Document>;
       const said = validate(document).diagnostics.filter(({ code }) => code === "document/overflow");

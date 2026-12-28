@@ -41,8 +41,8 @@ export interface Shape {
 
 /**
  * Where a block can be split when a page ends inside it (what the writer knows of it, which an engine doesn't read):
- * a block of text between its lines, a stack of blocks between and inside them, a table between its rows, a Row of
- * Columns by its columns (each going on in its own place). A block without one stays whole.
+ * a block of text (and a link of words) between its lines, a stack of blocks between and inside them, a table between its
+ * rows, a Row by its columns (each going on in its own place). A block without one stays whole.
  */
 export interface Flow {
   splits?: "lines" | "children" | "rows" | "columns";
@@ -60,7 +60,7 @@ export type Block =
   /** `of`: a text with no path of its own that's the text of the block with this path (a ListItem's, a TableCell's, a Button's; a line of a part drawn line by line). */
   | ({ kind: "text"; path?: string; of?: string; style: Style; runs: Run[] } & Flow)
   | Picture
-  | { kind: "link"; path?: string; href: string; style: Style; children: Block[] }
+  | ({ kind: "link"; path?: string; href: string; style: Style; children: Block[] } & Flow)
   | { kind: "drawing"; path?: string; width: number; height: number; viewBox: string; style: Style; shapes: Shape[] };
 
 export interface Page {

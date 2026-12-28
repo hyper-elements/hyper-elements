@@ -18,6 +18,7 @@
  * - A part that goes on to the next page fills the rest of its page (`fills`), as its PDF's does (src/pdf/paint.ts): its
  *   background and side borders down to the room's foot. A table's doesn't, as its rows would be stretched with it.
  */
+import { Column } from "../../components";
 import { documentPages } from "../../document";
 import type { Json } from "../../model";
 import { isWhole, type Plan, type PlannedPart } from "../../plan";
@@ -89,6 +90,13 @@ function sliced(style: Record<string, Json>, first: boolean, last: boolean): Rec
   return out;
 }
 
+/** A style with the width its part says, in points (plan.ts): its share of its Row, or as wide as what it holds, no more. */
+function wide(style: Record<string, Json>, points: number | undefined): Record<string, Json> {
+  if (points === undefined) return style;
+  const { flex, minWidth, maxWidth, ...rest } = style;
+  return { ...rest, width: Math.round((points / 0.75) * 1000) / 1000 };
+}
+
 /** A node and what it holds without their ids, which name what's drawn first: a table's header row on the pages it goes on to. */
 const unnamed = (node: ResolvedNode): ResolvedNode => ({ ...node, id: undefined, children: node.children.map((child) => (typeof child === "string" ? child : unnamed(child))) });
 
@@ -102,12 +110,15 @@ const tagged = (runs: ResolvedNode["children"]): boolean => runs.some((run) => t
 /** The node a part shows: as written, or a copy of it with the part's blocks or lines; `page`, the numbers it was measured with. */
 function copy(part: PlannedPart, nodes: Nodes, page: { number: number; total: number }, numbered?: Plan["numbered"]): ResolvedNode | undefined {
   let node = nodes.at.get(part.path);
-  if (!node || isWhole(part)) return node;
+  if (!node) return undefined;
+  if (part.width !== undefined) node = { ...node, style: wide(node.style, part.width) };
+  if (isWhole(part)) return node;
   const wraps = part.lines !== undefined && tagged(node.children);
   // Drawn line by line, its capitals are its PDF's.
   if (part.lines && !wraps) node = asWritten({ ...node, children: capitalized(node.children, node) });
-  // A Row's column with nothing on this page: its place across the Row (its width or share), and nothing drawn.
-  if (part.empty) return { ...node, id: undefined, style: Object.fromEntries(Object.entries(node.style).filter(([key]) => PLACE.has(key))), children: [] };
+  // A Row's column with nothing on this page: its place across the Row (its width or share), and nothing drawn (an Image or
+  // a Table there would be, with nothing in it).
+  if (part.empty) return { ...node, type: "Column", definition: Column, id: undefined, style: Object.fromEntries(Object.entries(node.style).filter(([key]) => PLACE.has(key))), children: [] };
   const base: ResolvedNode = { ...node, id: part.first ? node.id : undefined, style: sliced(node.style, part.first, part.last), ...(part.last || node.type === "Table" ? {} : { fills: true as const }) };
   // Its page numbers as it was measured with them: its own (Plan's `numbered`), else its page's.
   if (part.lines) base.flowed = { lines: part.lines, page: numbered?.[part.path] ?? page, ...(wraps ? { tagged: true as const } : {}), ...(nodes.tight.has(part.path) ? { tight: true as const } : {}) };

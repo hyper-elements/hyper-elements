@@ -157,6 +157,9 @@ function filling(block: Block, inRow: boolean): Block {
   return { ...block, style: { ...block.style, ...(inRow ? { alignSelf: "stretch" } : { flexGrow: 1 }) } } as Block;
 }
 
+/** A block as wide as its part says (a Row's child with no width of its own, a Link), no less, or as it is. */
+const wide = (block: Block, width: number | undefined): Block => (width === undefined || !("style" in block) ? block : ({ ...block, style: { ...block.style, width, flexShrink: 0 } } as Block));
+
 export class Painter {
   /** `blocks`: the page as written, each block by its path. */
   constructor(private readonly blocks: ReadonlyMap<string, Block>) {}
@@ -165,14 +168,19 @@ export class Painter {
   part(part: PlannedPart, inRow = false): Block {
     const block = this.blocks.get(part.path)!;
     // A Row's column with nothing on this page: its width, so the others stay in their places, and nothing drawn.
-    if (part.empty) return { kind: "box", style: { width: "style" in block ? block.style.width : undefined, flexShrink: 1, flexGrow: 0 }, children: [] };
+    if (part.empty) return { kind: "box", style: { width: part.width ?? ("style" in block ? block.style.width : undefined), flexShrink: part.width === undefined ? 1 : 0, flexGrow: 0 }, children: [] };
     // All of it on this page: drawn as written (its lines, where the plan lists them, are those it's laid out in).
-    if (isComplete(part)) return block;
-    const painted = this.painted(part, block);
+    if (isComplete(part)) return wide(block, part.width);
+    const painted = wide(this.painted(part, block), part.width);
     return part.last || (block.kind === "box" && block.splits === "rows") ? painted : filling(painted, inRow);
   }
 
   private painted(part: PlannedPart, block: Block): Block {
+    // A Link's words: its text, drawn so, in the link.
+    if (part.lines && block.kind === "link") {
+      const { path, ...lines } = this.painted(part, block.children[0]);
+      return { ...block, children: [lines as Block] };
+    }
     if (part.lines && block.kind === "text") {
       const { lines } = part;
       const justified = block.style.textAlign === "justify";

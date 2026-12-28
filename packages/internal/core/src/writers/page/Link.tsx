@@ -10,7 +10,7 @@ export const Link: Component = ({ node, style, parent, placement, classes, child
     id={node.id}
     class={classes()}
     {...link(node.props)}
-    style={[placement, textDeclarations(node.text, parent.text, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }]}
+    style={[placement, textDeclarations(node.text, parent.text, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, width: node.flowed && parent.type !== "Row" ? style.width : undefined }]}
   >
     {node.flowed ? flowedLines({ node, render, rtl }) : children()}
   </a>

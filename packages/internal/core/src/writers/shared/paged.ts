@@ -152,9 +152,9 @@ function noRoom({ pages, most, width }: ReturnType<typeof rooms>, d: Diagnostics
 /**
  * The blocks in a block that stay whole where it goes on to the next page, as its PDF's pages do (src/pdf/flow.ts): all
  * but a text (split between its lines), a Section, a Column, a List and a Table (between what they hold) and a Row that
- * goes on by its columns, unless it's in one that does (`inRow`).
+ * goes on by its columns.
  */
-function staysWhole(node: ResolvedNode, inRow = false): ResolvedNode[] {
+function staysWhole(node: ResolvedNode): ResolvedNode[] {
   if (node.hidden?.desktop) return [];
   if (toPx(node.style.height, null) !== null) return [node];
   const children = node.children.filter(isNode);
@@ -162,13 +162,15 @@ function staysWhole(node: ResolvedNode, inRow = false): ResolvedNode[] {
     case "Text":
     case "Heading":
       return [];
+    case "Link":
+      return children.some((child) => child.definition.categories.includes("inline")) || children.length < node.children.length ? [] : [node];
     case "Section":
     case "Column":
     case "List":
     case "Table":
-      return children.flatMap((child) => staysWhole(child, inRow));
+      return children.flatMap((child) => staysWhole(child));
     case "Row":
-      return !inRow && rowSplits(children.filter((child) => !child.hidden?.desktop), node.style) ? children.flatMap((child) => staysWhole(child, true)) : [node];
+      return rowSplits(children.filter((child) => !child.hidden?.desktop), node.style) ? children.flatMap((child) => staysWhole(child)) : [node];
     default:
       return [node];
   }

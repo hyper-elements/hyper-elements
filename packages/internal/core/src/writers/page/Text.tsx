@@ -2,6 +2,7 @@
  * A Text: a `<p>` with the text styles that differ from its parent's. A
  * Heading is the same with its own tag.
  */
+import { assetParts, type Asset } from "../../kinds";
 import type { PlannedLine } from "../../plan";
 import type { ResolvedNode, ResolvedText } from "../../resolve";
 import { Fragment, h, type Html, type Style } from "../jsx";
@@ -13,8 +14,16 @@ import { box } from "./layout";
 /** Runs with nothing in them a browser draws: spaces only, or nothing (in a Span or a Link, or not). */
 const blank = (runs: Array<ResolvedNode | string>): boolean => runs.every((run) => (typeof run === "string" ? !run.trim() : (run.type === "Span" || run.type === "Link") && blank(run.children)));
 
-/** Whether runs have an image among them. */
-const pictured = (runs: Array<ResolvedNode | string>): boolean => runs.some((run) => typeof run !== "string" && (run.type === "Image" || pictured(run.children)));
+/** The images among runs. */
+const pictures = (runs: Array<ResolvedNode | string>): ResolvedNode[] => runs.flatMap((run) => (typeof run === "string" ? [] : run.type === "Image" ? [run] : pictures(run.children)));
+
+/** How tall an image is drawn, in px; where nothing says (its file's shape isn't known), as if it were as tall as it's wide. */
+function tallOf({ props, style, width }: ResolvedNode): number {
+  if (typeof style.height === "number") return style.height;
+  const file = assetParts(props.src as Asset);
+  const wide = width ?? file.width ?? 0;
+  return file.width && file.height ? (wide * file.height) / file.width : wide;
+}
 
 /** Whether runs have text of another font, size or line height than their block's, which a browser would make its line taller for. */
 const mixed = (runs: Array<ResolvedNode | string>, text: ResolvedText): boolean =>
@@ -53,9 +62,9 @@ function unbroken(lines: PlannedLine[], runs: Array<ResolvedNode | string>, from
  * where a browser draws it much wider (not in a block as wide as its text), with the room its spaces between words were
  * given (in px: a point is 4/3 px), and its hyphen where it ends in a broken word (not in a merge tag, drawn whole where
  * it starts). A line with nothing drawn in it (between two line breaks, or spaces only) is as tall as it was measured, as
- * in the PDF: a browser draws a line of nothing 0 tall. So is one with an image in it, which a browser makes as tall as
- * the image. And each line's height is the
- * one measured, whatever fonts and sizes are in it (its runs' own line heights are none, so they don't push it apart).
+ * in the PDF: a browser draws a line of nothing 0 tall. So is one with an image no taller than it, which a browser makes
+ * a little taller. One with a taller image has the room the image takes, so it isn't drawn over the lines around it, as its
+ * PDF draws it (the page may then take another sheet). And each line's height is the one measured, whatever fonts and sizes are in it (its runs' own line heights are none, so they don't push it apart).
  * A text with a merge tag in it is written up to each line break, for a browser to break. `own`: only the lines
  * of some of its children (a ListItem's paragraph), which are its text's characters `from` and up `to`.
  */
@@ -70,8 +79,9 @@ export function flowedLines({ node, render, rtl }: Pick<Props, "node" | "render"
       {lines.map((line) => {
         const runs = runsBetween(own.runs, line.start - own.from, line.end - own.from, page);
         const height = line.height / 0.75;
-        const images = !tagged && pictured(runs);
-        const fixed = blank(runs) || images;
+        const inLine = tagged ? [] : pictures(runs);
+        const images = inLine.length > 0;
+        const fixed = blank(runs) || (images && inLine.every((image) => tallOf(image) <= height + 0.5));
         const otherwise = text.lineHeight === "normal" || Math.abs(height - text.lineHeightPx) > 0.1;
         const drawn = runs.map((child) => (typeof child === "string" ? child : render(child, [])));
         return (

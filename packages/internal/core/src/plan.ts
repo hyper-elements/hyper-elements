@@ -83,6 +83,11 @@ export interface PlannedPart {
    * its last, and carries the number its block's next part has.
    */
   empty?: boolean;
+  /**
+   * How wide it's drawn, in points: a Row's child's or a Link's part whose block has no width of its own (it's as wide
+   * as what it holds), or another than its Row gave it. So it keeps its place across the Row on each page.
+   */
+  width?: number;
 }
 
 /** A page as planned: the page as written it goes on from (its paper, margins, background), and the parts on it. */
@@ -146,20 +151,33 @@ export function hasher(): { add(text: string): void; hex(): string } {
   };
 }
 
+/** A string longer than this (an image or a font as a data: URI) is in a design's hash as its own hash. */
+const LONG = 1000;
+const longIn = (value: unknown): boolean => (typeof value === "string" ? value.length > LONG : typeof value === "object" && value !== null && Object.values(value).some(longIn));
+
+/** A string's own hash. */
+export function hashOf(text: string): string {
+  const hash = hasher();
+  hash.add(text);
+  return hash.hex();
+}
+
 /**
  * A Document as laid out, as a hash: the same for the same design, different (all but certainly) for any change to its
- * nodes, their props, styles (inherited ones too), widths or text. 64 bits of FNV-1a, as hex.
+ * nodes, their props, styles (inherited ones too), widths or text. 64 bits of FNV-1a, as hex. `long`: a long string's own
+ * hash (hashOf()), which a page view keeps from one edit to the next, so an image in the design is read once.
  */
-export function designPrint(root: ResolvedNode): string {
+export function designPrint(root: ResolvedNode, long: (text: string) => string = hashOf): string {
   const hash = hasher();
+  const written = (value: object) => JSON.stringify(value, longIn(value) ? (_, inner) => (typeof inner === "string" && inner.length > LONG ? `#${long(inner)}` : inner) : undefined);
   const visit = (node: ResolvedNode | string) => {
     if (typeof node === "string") {
       hash.add(`"${node}`);
       return;
     }
     hash.add(node.type);
-    hash.add(JSON.stringify(node.props));
-    hash.add(JSON.stringify(node.style));
+    hash.add(written(node.props));
+    hash.add(written(node.style));
     // Its text styles as inherited (an alignment or a direction from above lays its text out).
     hash.add(JSON.stringify(node.text));
     if (node.hidden) hash.add(JSON.stringify(node.hidden));
@@ -179,6 +197,7 @@ const plannedPart = (part: unknown): boolean =>
   typeof part.part === "number" &&
   typeof part.first === "boolean" &&
   typeof part.last === "boolean" &&
+  (part.width === undefined || typeof part.width === "number") &&
   (part.lines === undefined || (Array.isArray(part.lines) && part.lines.every(plannedLine))) &&
   (part.children === undefined || (Array.isArray(part.children) && part.children.every(plannedPart)));
 

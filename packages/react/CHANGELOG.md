@@ -13,7 +13,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   padding and border on their first part and their bottom ones on the page they end on. A list item, a table row and
   an `Html` block stay whole (see Known limits in `docs/render-pdf.md`).
 - A Table splits between its rows, its header rows again on top of each page and its footer rows at the foot of each.
-- A Row of Columns taller than a page goes on by its columns.
+- A Row taller than a page goes on by its columns, whatever they are: Columns, Texts, a Table, a Row in a Row.
+- A `Link` of words goes on between its lines, a link on each page.
 - A Heading goes on with what follows it, and a Section or a Column it opens goes on with it. Headings one after
   another fill their pages.
 - Only what's seen past a page's foot makes another page: not an empty block, or the space under the last line.
@@ -39,13 +40,15 @@ See "Pages that flow" in `docs/render-pdf.md`.
 - **The same pages everywhere:** `renderPdf()` returns its `plan`, and `render(design, { plan })` draws the print
   HTML with the PDF's pages, each line of text broken where the PDF breaks it, the `PageHeader`'s and the
   `PageFooter`'s too, in the font the PDF measured it with. What still doesn't fit (a merge tag's long value) makes its
-  page taller; it isn't hidden. Print HTML drawn without a plan is as it was.
+  page taller; it isn't hidden. A picture taller than its line of text has
+  its own room, which can make its page taller too: the PDF draws it over the lines around it. Print HTML drawn without a
+  plan is as it was.
 - **A plan without drawing:** `paginate(design)` makes the plan without drawing the PDF. Its text is measured with
   react-pdf's own layout (`@react-pdf/textkit`, a new optional peer).
 - **Where everything landed:** `layoutDocument(design)` gives each page and each block where its PDF lays it out.
 - **For a page view as a Document is edited:**
   - `createPaginator({ fonts, images })` answers `paginate()` at once (in Node, a browser or a Worker), laying out
-    again only the text that changed.
+    again only the text that changed, and reading each image and font in the design once, however large.
   - It can give each page as an SVG drawn where the PDF draws it (`svg`), and each line's box and its carets
     (`layout`).
   - `caretAt()`, `caretBox()`, `selectionBoxes()` and `fontFaces()` read and draw them.

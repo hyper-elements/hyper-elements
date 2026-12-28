@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, keeping, KeptSources, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
+import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, keeping, KeptSources, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, sourceHash, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
 import type { FontFace, Plan } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -377,7 +377,7 @@ function written(element: ReactElement | Snapshot, setup: Setup, check: boolean,
   if (page && (page.contentHeight <= 0 || page.width - page.margin.left - page.margin.right <= 0)) {
     throw new ElementsError([...diagnostics, { code: "pdf/page", severity: "error", message: "The Document's margins leave no room on its page: make them smaller than the page", path: "root.props.margin" }]);
   }
-  return { root, context, written: pages, diagnostics, found, print: designPrint(root) };
+  return { root, context, written: pages, diagnostics, found, print: designPrint(root, sourceHash) };
 }
 
 /** A Document's pages planned from where they were laid out (`laid`): as written where they fit. */

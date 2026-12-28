@@ -7,7 +7,9 @@ import { Diagnostics, type Severity } from "./diagnostics";
 import type { Json } from "./model";
 import type { Support, SupportByTarget, Target } from "./define";
 
-const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) === JSON.stringify(b);
+/** Whether two values are the same. Only two objects (or lists) are written out to compare: a string can be a whole image (a data: URI). */
+export const same = (a: Json | undefined, b: Json | undefined): boolean =>
+  a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
 
 /**
  * The diagnostics a declaration gives for a value at `at` (`key` names it in the message), on this node: nothing where
