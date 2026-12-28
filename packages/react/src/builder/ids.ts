@@ -150,9 +150,19 @@ export function designIds(design: Values, report: string[]): DesignIds {
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
-  /** The ids and anchors held with no space around them. One with spaces that's another of these without is its own, changed as any a template doesn't take. */
-  const exact = new Set(items.flatMap(([, values]) => [obj(values._meta).htmlID, values.anchor]).filter((name) => name !== undefined && name === text(name)));
-  const named = (value: unknown) => (exact.has(text(value)) ? (value as string) : text(value));
+  /** Every id and anchor as it's written, and those with no space around them. */
+  const written = items.flatMap(([, values]) => [obj(values._meta).htmlID, values.anchor]).filter((name): name is string => text(name) !== undefined);
+  const exact = new Set(written.filter((name) => name === text(name)));
+  /**
+   * Of those that are one another but for the spaces around them, the one that's read without: the one with none, else
+   * the first. Any other is its own, as the builder has it, changed as any a template doesn't take.
+   */
+  const without = new Map([...written].reverse().map((name) => [name.trim(), name]));
+  for (const name of exact) without.set(name, name);
+  const named = (value: unknown) => {
+    const name = text(value);
+    return name === undefined || without.get(name) === value ? name : (value as string);
+  };
   const own = (values: Values) => {
     const id = named(obj(values._meta).htmlID);
     return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
@@ -160,23 +170,22 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const anchor = (values: Values) => named(values.anchor);
   const owned = new Set(items.map(([, values]) => own(values)).filter((id): id is string => !!id && VALID.test(id)));
   const taken = new Set([...reserved].filter((id) => VALID.test(id)));
-  /** Each id a template doesn't take, by the one it does (none where nothing of it is left). */
-  const changed = new Map<string, string | undefined>();
+  /** Each id a template doesn't take, by the one it does: what it takes of it, or `id` where that's nothing (`登録`). */
+  const changed = new Map<string, string>();
   const renamed = new Map<string, string>();
   const valid = (id: string) => {
     if (VALID.test(id)) return id;
-    if (!changed.has(id)) {
+    let made = changed.get(id);
+    if (made === undefined) {
       const word = id.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "");
-      const base = word && !/^[A-Za-z]/.test(word) ? `id-${word}` : word;
-      let made = base;
-      for (let n = 2; made && taken.has(made); n++) made = `${base}-${n}`;
-      if (made) {
-        taken.add(made);
-        renamed.set(id, made);
-      }
-      changed.set(id, made || undefined);
+      const base = !word ? "id" : /^[A-Za-z]/.test(word) ? word : `id-${word}`;
+      made = base;
+      for (let n = 2; taken.has(made); n++) made = `${base}-${n}`;
+      taken.add(made);
+      renamed.set(id, made);
+      changed.set(id, made);
     }
-    return changed.get(id);
+    return made;
   };
   const of = (values: Values) => {
     const id = own(values);
@@ -195,9 +204,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     for (const name of [obj(values._meta).htmlID, values.anchor].map(text)) if (name && !exact.has(name) && !renamed.has(name) && VALID.test(name)) renamed.set(name, name);
     for (const [what, given] of [["id", id], ["anchor", kept ? undefined : name]] as const) {
       if (given === undefined || VALID.test(given)) continue;
-      const made = valid(given);
-      if (made) note(report, where, `${whose} ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise");
-      else report.push(`${where}: ${whose} ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`);
+      note(report, where, `${whose} ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(valid(given))}, and the design's links to it are too`, "builder/written-otherwise");
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
     if (name && kept && name !== kept) {

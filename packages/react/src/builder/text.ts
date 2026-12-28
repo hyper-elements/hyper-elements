@@ -24,7 +24,18 @@ export interface TextPart {
 
 const TAG = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(\/?)\s*>/g;
 export const styleOf = (attrs: string) => /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs)?.slice(1).find((v) => v !== undefined) ?? "";
-export const declarations = (css: string) => Object.fromEntries(css.split(";").map((d) => d.split(":")).filter((p) => p.length >= 2 && p[0].trim()).map(([name, ...rest]) => [name.trim().toLowerCase(), rest.join(":").trim()]));
+/** Whether a declaration's value is `!important`. */
+export const IMPORTANT = /\s*!\s*important\s*$/i;
+/** A style's declarations, each name's the one that wins: the last, or the last `!important` one. */
+export const declarations = (css: string) => {
+  const out: Record<string, string> = {};
+  for (const [first, ...rest] of css.split(";").map((d) => d.split(":"))) {
+    const name = first.trim().toLowerCase();
+    const value = rest.join(":").trim();
+    if (rest.length && name && !(IMPORTANT.test(out[name] ?? "") && !IMPORTANT.test(value))) out[name] = value;
+  }
+  return out;
+};
 /**
  * Markup to find its tags in, with TAG or closing(): no `<` or `>` in an attribute's value, every position its own. What's
  * read or kept is cut from the markup itself.
