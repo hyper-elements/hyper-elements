@@ -758,6 +758,14 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
     }
   });
 
+  it("reads an !important value as the one that wins, a heading's color and a kept paragraph's margin too", () => {
+    const heading = read(holding(text('<h2 style="color:#ffffff!important;color:#000000">One</h2><p>Two</p>')));
+    expect(JSON.stringify(heading.root)).toContain('"color":"#ffffff"');
+    const kept = JSON.stringify(read(holding(text('<p>One</p><p class="x" style="margin:20px 0 !important">Two</p>'))).root);
+    expect(kept).toContain("margin:20px 0 !important;margin:0!important");
+    expect(kept).toContain('"top":20');
+  });
+
   it("keeps what paints each paragraph on those in a table's cells too, not once around the table", () => {
     const p = (words: string) => `<p style="background-color:#dadada;padding:12px;border-radius:8px">${words}</p>`;
     const out = read(holding(text(`${p("Before")}<table><tr><td>${p("Left")}</td><td>${p("Right")}</td></tr></table>${p("After")}`)));
@@ -900,6 +908,21 @@ describe("a design's ids, where the editor writes them", () => {
       expect(linksIn(out.root), first).toEqual([one, two, one, one, two, two]);
       expect([...JSON.stringify(out.root).matchAll(/href=\\"(#[^"\\]*)/g)].map((match) => match[1]), first).toEqual([one, one, two, two]);
       expect(out.report.every((line) => line.includes("the design's links to it are too")), out.report.join("\n")).toBe(true);
+    }
+  });
+
+  it("a link's spaces at its end are none of the id it goes to, as in a browser, but where `%20`", () => {
+    for (const [anchors, links] of [
+      [[" intro", " intro "], [["# intro ", "#intro"], ["#%20intro%20", "#intro-2"], ["# intro", "#intro"]]],
+      [["intro", " intro "], [["#intro ", "#intro"], ["# intro ", "#intro-2"], ["#%20intro%20", "#intro-2"]]],
+      [["intro", "intro "], [["#intro ", "#intro"], ["#intro%20", "#intro-2"], ["#intro", "#intro"]]],
+    ] as const) {
+      const design = written();
+      const html = links.map(([href]) => `<a href="${href}">a</a>`).join(" ");
+      design.body.rows[0].columns[0].contents = [{ type: "text", values: { text: `<p>${html}</p>` } }, { type: "html", values: { html } }, ...anchors.map((anchor) => ({ type: "text", values: { text: "<p>x</p>", anchor } }))] as Tool[];
+      const out = read(design);
+      expect(linksIn(out.root)).toEqual(links.map(([, to]) => to));
+      expect([...JSON.stringify(out.root).matchAll(/href=\\"(#[^"\\]*)/g)].map((match) => match[1])).toEqual(links.map(([, to]) => to));
     }
   });
 

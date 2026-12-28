@@ -66,9 +66,9 @@ export function fullText(node: ResolvedNode, { weight = false, align = true } = 
   };
 }
 
-/** Text inside text: only what differs from its parent, and its line height in px where its size changes it. */
+/** Text inside text: only what differs from its parent, and its line height in px where its size changes it, or it's its own (its parent's may be another on phones). */
 export function runText(node: ResolvedNode, parent: ResolvedNode, always: Array<"color"> = []): Declarations {
   const out = textDeclarations(node.text, parent.text, always).filter(([property]) => property !== "line-height");
-  if (node.text.lineHeightPx !== parent.text.lineHeightPx) out.push(["line-height", px(node.text.lineHeightPx)]);
+  if (node.style.lineHeight !== undefined || node.text.lineHeightPx !== parent.text.lineHeightPx) out.push(["line-height", px(node.text.lineHeightPx)]);
   return out;
 }
