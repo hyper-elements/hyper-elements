@@ -18,7 +18,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   what's inside it, and `omitted` lists them (`path`, `type`, `id`, and the error that left it out as `cause`). The
   errors are in `diagnostics`. On the root, only the value that has an error is left out. Text where an element goes
   (straight in a `Section`) is left out alone too, and isn't in `omitted`, which lists elements. `omitted` has the
-  outermost elements only: one with an error inside another that's left out goes with it, its error in `diagnostics`.
+  outermost elements only: one with an error inside another that's left out goes with it, its error in `diagnostics`
+  (where leaving one out is what gives the one around it its error, both are listed).
   HTML in an element's text (`<Text>Hello <b>you</b></Text>`) leaves out that element, and two custom elements made with
   one type leave out every element of that type; a `snapshot()` of either is written the same way. A design that is a
   template (`template()`) is still rejected whole, for an error in what fills its slots too: its rules are
@@ -29,7 +30,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   dot in it, `"a.b"`, is one step). Paths count children as given in every stage, as reading did: a blank or a `null`
   before an element no longer moves the paths of its layout's or its output's diagnostics. In JSX a `null`, `false` or
   blank, and each text beside another, counts too, as does what's in a list or a Fragment, each in its place; what a
-  component of your own renders counts as rendered. `renderPdf()`'s and `renderImage()`'s findings are at the same
+  component of your own renders counts as rendered, nothing where it renders nothing. `renderPdf()`'s and `renderImage()`'s findings are at the same
   places, with a `location`. HTML in an element's text (`jsx/markup`) is at the element, no longer at `jsx`.
 - A diagnostic is at the entry its author wrote. A token a root's format sets that doesn't resolve is at
   `root.theme.formats.page.colors.muted`, not `root.theme.colors.muted`, and a style that uses it has a `cause`

@@ -1,7 +1,7 @@
 /** What an editor reads of a design with problems: where each is as given, what's left out for it, and content captured again. */
 import React, { useId } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { captureFragment, defineElement, Document, Email, Image, Page, render, Section, snapshot, Text, token, validate } from "./index";
+import { captureFragment, defineElement, Document, Email, Image, Page, render, Section, slotMark, snapshot, Text, token, validate } from "./index";
 import { renderPdf } from "../pdf";
 import { fromDesign } from "../builder";
 import { field, template } from "../template";
@@ -21,7 +21,9 @@ describe("children are counted as given in JSX", () => {
     ["a null before it", <Page><Text>A</Text>{null}<Text style={bad}>B</Text></Page>, [2]],
     ["false and an empty text", <Page>{false}{""}<Text style={bad}>B</Text></Page>, [2]],
     ["a blank in a list and in a Fragment", <Page>{[null, <Text key="a">A</Text>]}<>{undefined}<Text style={bad}>B</Text></></Page>, [3]],
-    ["a component that renders nothing, then a null", <Page><Nothing />{null}<Text style={bad}>B</Text></Page>, [2]],
+    ["a component that renders nothing, as nothing, then a null", <Page><Nothing />{null}<Text style={bad}>B</Text></Page>, [1]],
+    ["a component that renders nothing, with no blank beside it", <Page><Nothing /><Text style={bad}>B</Text></Page>, [0]],
+    ["HTML elements side by side", <Page><div /><hr />{null}<Text style={bad}>B</Text></Page>, [3]],
     ["a component that renders two", <Page><Two />{null}<Text style={bad}>B</Text></Page>, [3]],
   ])("%s", (_, design, indexes) => {
     expect(at(design)).toEqual([indexes]);
@@ -56,8 +58,12 @@ describe("children are counted as given in JSX", () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     validate(<Page><>{null}<Section>{false}<Text>k1 {1} k2</Text></Section><Section /></>{null}</Page>);
     const calls = said.mock.calls.length;
+    validate(<Page><>{[<Text>a</Text>, <Section />]}</>{null}</Page>);
+    const asked = said.mock.calls.length;
     said.mockRestore();
     expect(calls).toBe(0);
+    // And for those they do.
+    expect(asked).toBe(1);
   });
 
   it("a capture keeps them, as data's does, a list counting as what's in it", () => {
@@ -77,6 +83,30 @@ describe('errors: "omit" leaves out exactly what an error of reading the JSX is 
     expect(omitted).toEqual([{ path: "root.children[0]", type: "Text", id: "s", cause: { code: "jsx/markup", path: "root.children[0]" } }]);
     expect(diagnostics.find((d) => d.code === "jsx/markup")).toMatchObject({ location: { indexes: [0] }, nodeId: "s" });
     await expect(render(design)).rejects.toThrow(/jsx\/markup/);
+  });
+
+  it("more than one piece of HTML in it, from a snapshot too", async () => {
+    const design = <Page><Text><b>first</b> <i>second</i>{" "}<u>third</u></Text><Text>keep</Text></Page>;
+    for (const each of [design, snapshot(design)]) {
+      const { text, omitted, diagnostics } = await render(each, { errors: "omit" });
+      expect(text.trim()).toBe("keep");
+      expect(omitted).toHaveLength(1);
+      expect(diagnostics.filter((d) => d.code === "jsx/markup").map((d) => d.path)).toEqual(Array(3).fill("root.children[0]"));
+    }
+  });
+
+  it("past what a slot before it was given", async () => {
+    const design = snapshot(<Page>{slotMark("body")}<Text id="bad"><b>bad</b></Text></Page>, { fragments: { body: <><Text>one</Text>{null}<Text>two</Text></> } });
+    const { text, omitted, diagnostics } = await render(design, { errors: "omit" });
+    expect(text.trim().split(/\s+/)).toEqual(["one", "two"]);
+    expect(omitted).toMatchObject([{ path: "root.children[3]", id: "bad", cause: { path: "root.children[3]" } }]);
+    expect(diagnostics.find((d) => d.code === "jsx/markup")!.location).toEqual({ indexes: [3] });
+  });
+
+  it("one in an element left out later goes with it", async () => {
+    const { omitted, diagnostics } = await render(<Page><Section style={bad}><Text><b>x</b></Text></Section><Text>ok</Text></Page>, { errors: "omit" });
+    expect(omitted!.map((o) => o.path)).toEqual(["root.children[0]"]);
+    expect(diagnostics.map((d) => d.code)).toEqual(expect.arrayContaining(["jsx/markup", "style/unknown"]));
   });
 
   const make = (words: string) => defineElement({ type: "acme.Twice", label: "Twice", props: {}, render: () => <Text>{words}</Text> });
@@ -134,6 +164,15 @@ describe("a builder design's ids and fields", () => {
     expect(nodes).not.toContain("top-2");
     expect((element.props as { id?: string }).id).toBeUndefined();
     expect(issues.find((i) => i.path === "body")).toMatchObject({ field: "_meta.htmlID" });
+  });
+  it("the body keeps its id where the other isn't drawn: a header row that's off, or an anchor beside an id", () => {
+    const row = { id: "top", cells: [{ text: "H" }] };
+    const table = { type: "table", values: { enableHeader: false, table: { headers: [row], rows: [{ cells: [{ text: "A" }] }], footers: [] } } };
+    const both = { type: "text", values: { text: "<p>x</p>", anchor: "top", _meta: { htmlID: "mine" } } };
+    for (const other of [table, both]) {
+      const { element } = fromDesign(design([{ type: "button", values: { text: "Up", href: href("#top") } }, other], { _meta: { htmlID: "top" } }));
+      expect((element.props as { id?: string }).id).toBe("top");
+    }
   });
   it("an element with no id has none, not the root's", () => {
     const { issues } = fromDesign(design([{ type: "button", values: { text: "Up", href: href("#page") } }, { type: "heading", values: { text: "Hi", _override: { mobile: { fontSize: "0px" } } } }], { _meta: { htmlID: "page" } }));

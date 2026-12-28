@@ -459,6 +459,27 @@ function spliced(children: Array<CapturedNode | string>, slots: ReadonlyMap<numb
   return out;
 }
 
+/** A path in a design with its slots' marks in it, as the path once each slot's content is in its mark's place. */
+function movedBy(marks: ReadonlyMap<string, ReadonlyArray<{ parent: CapturedNode; index: number; path: string }>>, fragments: ReadonlyMap<string, FragmentCapture>): (path: string) => string {
+  /** By the parent's path: each mark's place among its children as given, and how many more its content is than one. */
+  const at = new Map<string, Array<[place: number, more: number]>>();
+  for (const [slot, places] of marks) {
+    const fragment = fragments.get(slot);
+    if (!fragment) continue;
+    const more = givenCount(fragment.nodes, fragment.given) - 1;
+    for (const { parent, index, path } of places) at.set(path, [...(at.get(path) ?? []), [givenIndex(parent.children, index), more]]);
+  }
+  return (path) => {
+    if (!at.size || !path.startsWith("root")) return path;
+    let parent = "root";
+    return path.replace(/\.children\[(\d+)\]/g, (step, index: string) => {
+      const past = (at.get(parent) ?? []).reduce((sum, [place, more]) => (place < Number(index) ? sum + more : sum), 0);
+      parent += step;
+      return `.children[${Number(index) + past}]`;
+    });
+  };
+}
+
 /**
  * A design collected once and captured as inert data, its slots' content spliced in at their marks: what every entry
  * point (`render()`, `validate()`, `prepare()`, `inspect()`, `renderImage()`, `renderPdf()`) takes in place of the
@@ -478,7 +499,7 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
     return done({ document: null, diagnostics, components, collected: null });
   }
   const leaveOut = leftOut(top[0], wrong);
-  const markup = new Set(wrong.values());
+  const markup = new Set([...wrong.values()].flat());
   const root = captureNode(top[0], "root", diagnostics);
   // An error on an element of the design's own leaves it out where the design is written without what has errors.
   const onElement = new Set<Diagnostic>();
@@ -505,6 +526,10 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
     const fragment = fragments.get(slot);
     if (fragment) for (const { parent, index } of at) byParent.set(parent, (byParent.get(parent) ?? new Map()).set(index, fragment));
   }
+  // What the design's own elements were found at moves with them, past what the slots before them were given.
+  const moved = movedBy(marks, fragments);
+  for (const d of diagnostics) d.path = moved(d.path);
+  for (const each of leaveOut) Object.assign(each, { path: moved(each.path), cause: { ...each.cause, path: moved(each.cause.path) } });
   for (const [parent, slots] of byParent) parent.children = spliced(parent.children, slots);
   const joinAll = (node: CapturedNode) => {
     node.children = joinText(node.children);
@@ -519,7 +544,7 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
     for (const d of fragment.diagnostics) diagnostics.push({ ...d, ...(d.clients ? { clients: [...d.clients] } : {}), ...(d.path === "jsx" || d.path.startsWith("fragment") ? { path: `values.${slot}` } : {}) });
     if (fragment.aborted || fragment.diagnostics.some((d) => d.severity === "error")) refused = true;
     if (options.preflight) {
-      const host = at.length === 1 ? { node: at[0].parent, path: at[0].path } : null;
+      const host = at.length === 1 ? { node: at[0].parent, path: moved(at[0].path) } : null;
       const found = options.preflight(slot, fragment, host, at.length);
       diagnostics.push(...found);
       if (found.some((d) => d.severity === "error")) refused = true;

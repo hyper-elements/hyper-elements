@@ -151,25 +151,37 @@ function flat(children: unknown, out: unknown[] = []): unknown[] {
 }
 
 /**
- * A node's children with a mark at each that React shows nothing for, and before each text, saying its place among them:
- * the HTML holds no trace of a null, nor of where one text ends and the next starts, and diagnostics count children as
- * given. What a component of the user's own renders is counted as rendered: its children aren't given here. A mark takes
- * the blank's place, or the text's with the text in it, so no other child moves (useId's ids follow their places).
+ * One of React's own wrappers with other children in the same places. In development React asks for keys in a list, and
+ * not of children each written on their own (whose list it freezes), nor of an element it has already seen in its place:
+ * the author is asked for what they'd be asked for without this, and for nothing else.
+ */
+function rewrapped(element: React.ReactElement, inside: unknown): React.ReactElement {
+  const each = Array.isArray(inside) && Object.isFrozen(childrenOf(element));
+  const copy = each ? React.cloneElement(element, undefined, ...(inside as React.ReactNode[])) : React.cloneElement(element, undefined, inside as React.ReactNode);
+  const [seen, own] = [element, copy].map((each) => (each as { _store?: { validated?: unknown } })._store);
+  if (seen && own) own.validated = seen.validated;
+  return copy;
+}
+
+/**
+ * A node's children with a mark at each that React shows nothing for, and before each text: the HTML holds no trace of a null, nor of where one text ends and the next starts, and diagnostics count children as
+ * given. What a component of the user's own renders is counted as rendered, nothing where it renders nothing: how many
+ * there are isn't known here, so a mark says only how many others there are before it, at least. A mark takes the
+ * blank's place, or the text's with the text in it, so no other child moves (useId's ids follow their places).
  */
 function withPlaces(children: React.ReactNode, collection: PrimitiveCollection): React.ReactNode {
   const all = flat(children);
   if (all.length < 2 || !all.some((child) => isBlank(child) || isText(child))) return children;
-  let at = 0;
+  let [n, before] = [0, 0];
   const visit = (child: unknown): unknown => {
     if (Array.isArray(child)) return child.map(visit);
-    if (React.isValidElement(child) && wraps(child)) {
-      const inside = visit(childrenOf(child));
-      // Several, each given on its own as the author wrote them: React asks a list's for keys.
-      return Array.isArray(inside) && inside.length > 1 ? React.cloneElement(child, undefined, ...(inside as React.ReactNode[])) : React.cloneElement(child, undefined, inside as React.ReactNode);
-    }
-    const place = at++;
-    if (isBlank(child)) return marker(collection, place, "b");
-    return isText(child) ? React.createElement(React.Fragment, { key: `${place}t` }, marker(collection, place, "t"), child as string) : child;
+    if (React.isValidElement(child) && wraps(child)) return rewrapped(child, visit(childrenOf(child)));
+    const key = `${n++}p`;
+    const mark = (edge: "b" | "t") => React.cloneElement(marker(collection, before, edge), { key });
+    const own = React.isValidElement(child) && typeof child.type !== "string";
+    const out = isBlank(child) ? mark("b") : isText(child) ? React.createElement(React.Fragment, { key }, mark("t"), child as string) : child;
+    if (!own) before++;
+    return out;
   };
   return visit(children) as React.ReactNode;
 }
@@ -203,14 +215,14 @@ function toJsonNode({ type, props }: Recorded, diagnostics: Diagnostic[]): JsonN
 const BUILT_INS = new Registry();
 
 /** The markers and text of a collected render, as JSON nodes; markup that isn't a primitive is reported. */
-function read(html: string, collection: PrimitiveCollection, diagnostics: Diagnostic[]): { nodes: Array<JsonNode | string>; count: number; marked: Map<JsonNode, Diagnostic> } {
+function read(html: string, collection: PrimitiveCollection, diagnostics: Diagnostic[]): { nodes: Array<JsonNode | string>; count: number; marked: Map<JsonNode, Diagnostic[]> } {
   const pattern = new RegExp(`<${MARK} data-n="${collection.nonce}" data-i="(\\d+)" data-e="([ocbt])"></${MARK}>`, "g");
   const top: Array<JsonNode | string> = [];
   /** Each node open, with its children so far and how many it was given up to here. */
   const open: Array<{ node: JsonNode | null; children: Array<JsonNode | string>; count: number; text?: boolean }> = [{ node: null, children: top, count: 0 }];
   const outermost = open[0];
   /** Elements that hold text, with markup in it: the words around it can't be told from it, so the element is what's wrong. */
-  const marked = new Map<JsonNode, Diagnostic>();
+  const marked = new Map<JsonNode, Diagnostic[]>();
   let last = 0;
   const push = (into: (typeof open)[number], child: JsonNode | string) => setGivenIndex(into.children, into.children.push(child) - 1, into.count++);
   const text = (between: string) => {
@@ -231,7 +243,7 @@ function read(html: string, collection: PrimitiveCollection, diagnostics: Diagno
         path: "jsx",
       };
       diagnostics.push(diagnostic);
-      if (into.node && !marked.has(into.node) && BUILT_INS.get(into.node.type)?.children.text) marked.set(into.node, diagnostic);
+      if (into.node && BUILT_INS.get(into.node.type)?.children.text) marked.set(into.node, [...(marked.get(into.node) ?? []), diagnostic]);
       into.text = false;
       into.count++;
       return;
@@ -255,7 +267,7 @@ function read(html: string, collection: PrimitiveCollection, diagnostics: Diagno
       open.push({ node, children: node.children, count: 0 });
     } else if (match[2] === "c") open.pop();
     else {
-      // A place: a blank's, counted, or the text's after it, which counts itself.
+      // A blank, counted, or where a text starts, which counts itself. HTML before it counted as one, however much.
       const into = open[open.length - 1];
       into.count = Math.max(into.count, Number(match[1]));
       if (match[2] === "b") into.count++;
@@ -332,7 +344,7 @@ export function collectNodes(
   /** How many children the top level was given, blanks counted. */
   count: number;
   /** The errors that leave an element out, by the element: markup in its text, and a type two custom elements have. */
-  wrong: Map<JsonNode, Diagnostic>;
+  wrong: Map<JsonNode, Diagnostic[]>;
 } {
   const diagnostics: Diagnostic[] = [];
   const collection: PrimitiveCollection = { nonce: nonce(), recorded: [], components: new Map(), clashes: new Set() };
@@ -375,7 +387,7 @@ export function collectNodes(
     // Which of the two each was made with isn't known once collected: none of them is written.
     const visit = (node: JsonNode | string) => {
       if (typeof node === "string") return;
-      if (node.type === type && !wrong.has(node)) wrong.set(node, diagnostic);
+      if (node.type === type && !wrong.has(node)) wrong.set(node, [diagnostic]);
       node.children.forEach(visit);
     };
     nodes.forEach(visit);
@@ -391,15 +403,17 @@ export function collectNodes(
  * The elements collecting found an error on, as core leaves them out: each path, counting children as given, and its
  * error. Markup in an element's text is said at the element.
  */
-export function leftOut(root: JsonNode, wrong: ReadonlyMap<JsonNode, Diagnostic>): Array<{ path: string; cause: DiagnosticCause }> {
+export function leftOut(root: JsonNode, wrong: ReadonlyMap<JsonNode, Diagnostic[]>): Array<{ path: string; cause: DiagnosticCause }> {
   if (!wrong.size) return [];
   const out: Array<{ path: string; cause: DiagnosticCause }> = [];
   const visit = (node: JsonNode, path: string) => {
-    const diagnostic = wrong.get(node);
-    if (diagnostic?.code === "jsx/markup") {
-      diagnostic.path = path;
-      if (typeof node.id === "string") diagnostic.nodeId = node.id;
+    const found = wrong.get(node) ?? [];
+    for (const each of found) {
+      if (each.code !== "jsx/markup") continue;
+      each.path = path;
+      if (typeof node.id === "string") each.nodeId = node.id;
     }
+    const diagnostic = found[0];
     if (diagnostic && path !== "root") out.push({ path, cause: { code: diagnostic.code, path: diagnostic.path } });
     node.children.forEach((child, index, children) => typeof child !== "string" && visit(child, `${path}.children[${givenIndex(children, index)}]`));
   };

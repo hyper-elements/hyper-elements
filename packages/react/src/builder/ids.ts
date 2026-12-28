@@ -126,11 +126,16 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const bodyValues = obj(body.values);
   const bodyMeta = obj(bodyValues._meta);
   const items: Array<[string, Values, { whose: string; field: string }?]> = [["body", bodyValues]];
+  /** The parts of its tables a design doesn't draw: nothing in them is in the template. */
+  const undrawn = new Set<unknown>();
   /** A table's rows and cells it draws (readTable() reads the same), each by the id it gives itself. */
   const inTable = (where: string, values: Values) => {
     const table = obj(values.table);
     for (const [part, kind, drawn] of [["headers", "header row", values.enableHeader !== false], ["rows", "row", true], ["footers", "footer row", values.enableFooter === true]] as const) {
-      if (!drawn) continue;
+      if (!drawn) {
+        undrawn.add(table[part]);
+        continue;
+      }
       arr(table[part]).map(obj).forEach((row, r) => {
         items.push([where, tableItem(row), { whose: `its ${kind} ${r + 1}'s`, field: `table.${part}[${r}].id` }]);
         arr(row.cells).forEach((cell, c) => items.push([where, tableItem(obj(cell)), { whose: `its ${kind} ${r + 1}'s cell ${c + 1}'s`, field: `table.${part}[${r}].cells[${c}].id` }]));
@@ -156,34 +161,39 @@ export function designIds(design: Values, report: string[]): DesignIds {
   // The body's own id is added after the others', which it may give way to.
   const referred = new Set<string>();
   const reserved = new Set<string>();
-  const stack: Array<[unknown, string, boolean]> = [[design, "", false]];
+  /** The ids in the markup it draws. */
+  const inMarkup = new Set<string>();
+  const stack: Array<[unknown, string, boolean, boolean?]> = [[design, "", false]];
   while (stack.length) {
-    const [value, key, meta] = stack.pop()!;
+    const [value, key, meta, out] = stack.pop()!;
     if (value === bodyMeta) continue;
     if (typeof value === "string") {
       if (key === "id" || key === "htmlID" || key === "anchor") reserved.add(value.trim());
       if (meta) continue;
       for (const text of new Set([value, unescaped(value)])) for (const match of text.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
-      for (const id of markupIds(value)) reserved.add(id);
-    } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
+      for (const id of markupIds(value)) {
+        reserved.add(id);
+        if (!out) inMarkup.add(id);
+      }
+    } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta", out || undrawn.has(held)]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
-  // The body's id is the root's where nothing else in the design has it: a link to it goes to what its author gave it to.
-  // The one a body has by default (the builder's, or toDesign()'s in its place) is only where something refers to it too.
-  const bodyId = text(bodyMeta.htmlID);
-  const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
-  const elsewhere = bodyId !== undefined && reserved.has(bodyId);
-  const ownBody = bodyId && (elsewhere || (byDefault && !referred.has(bodyId))) ? undefined : bodyId;
-  if (elsewhere && !byDefault) note(report, "body", `its id ${JSON.stringify(bodyId)} is also a row's, a column's or a block's: that one keeps it, and the design's links to it go there`, undefined, FIELD.id);
-  if (ownBody) reserved.add(ownBody);
   /** The ids and anchors held with no space around them. One with spaces that's another of these without is its own, changed as any a template doesn't take. */
   const exact = new Set(items.flatMap(([, values]) => [obj(values._meta).htmlID, values.anchor]).filter((name) => name !== undefined && name === text(name)));
   const named = (value: unknown) => (exact.has(text(value)) ? (value as string) : text(value));
-  const own = (values: Values) => {
+  const own = (values: Values): string | undefined => {
     const id = values === bodyValues ? ownBody : named(obj(values._meta).htmlID);
     return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
   };
   const anchor = (values: Values) => named(values.anchor);
+  // The body's id is the root's where nothing else in the design has it: a link to it goes to what its author gave it to.
+  // The one a body has by default (the builder's, or toDesign()'s in its place) is only where something refers to it too.
+  const bodyId = text(bodyMeta.htmlID);
+  const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
+  const elsewhere: boolean = bodyId !== undefined && (inMarkup.has(bodyId) || items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId));
+  const ownBody: string | undefined = bodyId && (elsewhere || (byDefault && !referred.has(bodyId))) ? undefined : bodyId;
+  if (elsewhere && !byDefault) note(report, "body", `its id ${JSON.stringify(bodyId)} is also a row's, a column's or a block's: that one keeps it, and the design's links to it go there`, undefined, FIELD.id);
+  if (ownBody) reserved.add(ownBody);
   const owned = new Set(items.map(([, values]) => own(values)).filter((id): id is string => !!id && VALID.test(id)));
   const taken = new Set([...reserved].filter((id) => VALID.test(id)));
   /** Each id a template doesn't take, by the one it does (none where nothing of it is left). */

@@ -88,7 +88,8 @@ export interface RenderResult {
   diagnostics: Diagnostic[];
   /**
    * With `errors: "omit"`: each element left out for an error, with what's inside it. The outermost ones only: an element
-   * with an error inside one that's left out goes with it, and isn't listed (its error is in `diagnostics`).
+   * with an error inside one left out for its own goes with it, and isn't listed (its error is in `diagnostics`). Where
+   * leaving one out is what gives the one around it its error, both are, the inner one first.
    */
   omitted?: OmittedElement[];
   /** With `blockMap`: where each block is in `html`. */
@@ -298,6 +299,11 @@ export function checkTemplate(input: unknown, options: PrepareOptions = {}): Tem
   const omitted: OmittedElement[] = [];
   let reached = -1;
   let current = input;
+  /** The errors that follow from an element left out. */
+  const following = new Set<string>();
+  /** The elements left out for an error of their own: one left out before in such an element goes with it, and isn't listed. */
+  const ownError: string[] = [];
+  const outermost = () => omitted.filter(({ path }) => !ownError.some((outer) => path.startsWith(`${outer}.`)));
   const given = [...(options.leaveOut ?? [])].sort((a, b) => a.path.length - b.path.length);
   for (const { path, cause } of given) {
     if (omitted.some((outer) => path === outer.path || path.startsWith(`${outer.path}.`))) continue;
@@ -318,11 +324,12 @@ export function checkTemplate(input: unknown, options: PrepareOptions = {}): Tem
       // doesn't find it with what was left out in place.
       const follows = (run > 0 || omitted.length > 0) && stage < PLUGINS && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
       const cause = follows ? causeOf(diagnostic, omitted) : undefined;
+      if (cause) following.add(key);
       diagnostics.push(cause && !diagnostic.cause ? { ...diagnostic, cause } : diagnostic);
     }
     for (const key of keys) seen.add(key);
     reached = Math.max(reached, stages.reached);
-    if (!stages.stopped || run + 1 >= MAX_RUNS) return { diagnostics, omitted, prepared: stages.prepared };
+    if (!stages.stopped || run + 1 >= MAX_RUNS) return { diagnostics, omitted: outermost(), prepared: stages.prepared };
     let next = current;
     // The outermost first: what's inside an element left out goes with it.
     const at = [...new Map(stages.stopped.map((d) => [elementOf(d.path)!, d])).entries()].sort(([a], [b]) => a.length - b.length);
@@ -333,10 +340,11 @@ export function checkTemplate(input: unknown, options: PrepareOptions = {}): Tem
       if (!out) continue;
       next = out.input;
       left.push(path);
+      if (!following.has(keyOf(diagnostic))) ownError.push(path);
       omitted.push({ path, type: out.type, ...(out.id ? { id: out.id } : {}), cause: { code: diagnostic.code, path: diagnostic.path } });
     }
     // Nothing could be left out (an error on what isn't in the template as given): it stops where it is.
-    if (next === current) return { diagnostics, omitted, prepared: stages.prepared };
+    if (next === current) return { diagnostics, omitted: outermost(), prepared: stages.prepared };
     current = next;
   }
 }
