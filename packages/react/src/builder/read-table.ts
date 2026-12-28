@@ -380,7 +380,7 @@ export function readTable(values: Values, context: Context): Node[] {
     ...hiddenStyle,
   });
   const node = make("Table", { id: context.id(values), props: hidden.props, style, mobile: hidden.mobile, children });
-  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
+  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden }, context)];
 }
 
 /** A node without its direction. */

@@ -47,7 +47,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       ? buttonLink(
           { ...part, node: { ...part.node, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) } },
           { ...style, ...part.node.style, fontSize, lineHeight },
-          (part.node.style?.textAlign as string | undefined) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? startOf(blockDir),
+          (part.node.style?.textAlign as string | undefined) ?? str(values.textAlign) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? startOf(blockDir),
           mobile,
           context
         )
@@ -78,7 +78,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   if (left.length && !byBlock) {
     context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
     sayMarkupLoses();
-    return [placed(make("Html", { id, props: htmlProps(markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level, paint), context.document) }), containerPadding, undefined, phonePadding, visibility)];
+    return [placed(make("Html", { id, props: htmlProps(markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level, paint), context.document) }), containerPadding, undefined, phonePadding, visibility, context)];
   }
   // A list's indent and gap, which the builder's rich text doesn't hold, over what its markup is drawn with.
   const listSpace = defined({ indent: hidden.style.indent, gap: hidden.style.gap });
@@ -113,7 +113,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     // A paragraph or a list in a direction of its own is aligned as its block is (its block's alignment is the one it
     // inherits), and so is a list's item, or a list in it.
     const dir = part.node.props?.dir as string | undefined;
-    const align = (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? "left";
+    const align = str(values.textAlign) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? "left";
     const turned: Record<string, Json> = dir && dir !== blockDir && part.node.style?.textAlign === undefined ? { textAlign: align } : {};
     const partStyle = { ...style, ...turned, ...part.node.style, ...(own === "List" && type === "Heading" ? headingAsText(taken, style) : {}), ...(own === "List" ? listSpace : {}) };
     // A paragraph's indent is at the side its line starts.
@@ -135,7 +135,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     const children = nodes.map(({ node, space, html: kept, box }, i) => {
       const margins = { ...ZERO, top: space.top ?? 0, bottom: space.bottom ?? 0 };
       // (A Button's padding is its own: its place's spacing is a Column's around it.)
-      if (kept || box || inBox(i)) return placed(kept || box ? node : indentedIn(node, space), margins, undefined, undefined, undefined);
+      if (kept || box || inBox(i)) return placed(kept || box ? node : indentedIn(node, space), margins, undefined, undefined, undefined, context);
       return make(node.type, { ...node, style: defined({ ...node.style, padding: some({ top: space.top ?? 0, right: space.right ?? 0, bottom: space.bottom ?? 0, left: space.left ?? 0 }) }) });
     });
     return [make("Column", { id, style: defined({ padding: some(containerPadding) }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: visibility, children })];
@@ -144,7 +144,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     if (box || inBox(i)) {
       // Its place's spacing (its margins and its block's padding) is a Column's around it.
       const around = { ...containerPadding, top: containerPadding.top + (space.top ?? 0), bottom: containerPadding.bottom + (space.bottom ?? 0) };
-      return placed(box ? node : indentedIn(node, space), around, undefined, phonePadding, visibility);
+      return placed(box ? node : indentedIn(node, space), around, undefined, phonePadding, visibility, context);
     }
     const padding = some({ top: containerPadding.top + (space.top ?? 0), right: containerPadding.right + (space.right ?? 0), bottom: containerPadding.bottom + (space.bottom ?? 0), left: containerPadding.left + (space.left ?? 0) });
     return make(node.type, { ...node, style: defined({ ...node.style, padding }), mobile: defined({ ...node.mobile, padding: phonePadding }), hidden: visibility });
