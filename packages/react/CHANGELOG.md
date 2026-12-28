@@ -164,6 +164,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   too. `fromDesign()` reads a button's alignment on phones as its `mobile.alignSelf`, where it was left out and said.
   A paragraph read as a `Button` keeps the tool's size and alignment on phones. In a `Page` or a `Document` whose text
   runs right to left, `start` is the right, as it's drawn there: `alignItems` too, which was saved as the left.
+  A right-to-left design read back draws its buttons, images and videos on the side the builder has them: a block on
+  the left was drawn on the right, and in a `Page` or a `Document` one on the right was drawn on the left.
 - A table cell's blocks spaced apart differently are each as far apart as they were: the cell's `gap` is the least of
   the spaces, and the rest of a larger one is the padding of the block below it. Before, each was the first one's, and
   the table was an `Html` block once it was saved. `report` says where a block's background leaves no place for it.

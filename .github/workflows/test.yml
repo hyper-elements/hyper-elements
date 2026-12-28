@@ -290,7 +290,7 @@ jobs:
       # back as one kept apart, an HTML block's plain text kept with it, and a table cell's lists and
       # headings spaced as the editor draws them.
       # 682,600 bytes (682,577 measured, 1,409 more) for the same in a tool's text, whose tags are found that way too.
-      # 695,100 bytes (694,957 measured, 12,380 more): 6,147 from the branch it builds on, and 6,233 for what was lost
+      # 695,400 bytes (695,272 measured, 12,695 more): 6,147 from the branch it builds on, and 6,548 for what was lost
       # with nothing said (conditions, links' and typed tags, languages), a button's place on phones and right to left, and a
       # table cell's blocks spaced apart differently.
       - name: Check /builder bundle size
@@ -298,7 +298,7 @@ jobs:
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=695100
+          MAX_SIZE=695400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

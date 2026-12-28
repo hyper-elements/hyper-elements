@@ -287,6 +287,7 @@ describe("the root", () => {
     for (const has of [
       <Link key="1" href="https://example.test/u">Unsubscribe</Link>,
       <Link key="2" href="https://example.test/unsubscribe?u=1">Stop these</Link>,
+      <Link key="8" href="https://example.test/prefs?action=unsub">Click here</Link>,
       <Text key="3"><Link href="https://example.test/p">Manage preferences</Link></Text>,
       <Text key="4"><MergeTag name="unsubscribe_link" /></Text>,
       <Text key="6"><MergeTag tag="[unsubscribe]" /></Text>,

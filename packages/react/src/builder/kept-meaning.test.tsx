@@ -193,6 +193,29 @@ describe("a Button's side where text runs right to left", () => {
       if (displayMode !== "document") expect(alignments(read)[0][1], displayMode).toBe("left");
     }
   });
+
+  it("is the builder's own, read, drawn and saved again as often as it is", () => {
+    const image = (textAlign: string) => ({ type: "image", values: { src: { url: "https://x.test/a.png", width: 100, height: 50, autoWidth: false, maxWidth: "20%" }, altText: "A", textAlign } });
+    const own = (textAlign: string) => ({ type: "button", values: { text: "Go", href: go("https://x.test"), textAlign } });
+    const sides = ["left", "center", "right"];
+    for (const displayMode of ["email", "web", "document"] as const) {
+      for (const direction of ["ltr", "rtl"]) {
+        let design: Parameters<typeof fromDesign>[0] = holding(...sides.map(own), ...sides.map(image));
+        (design.body.values as Record<string, unknown>).textDirection = direction;
+        for (let save = 1; save <= 3; save++) {
+          const { element } = fromDesign(design, { displayMode });
+          design = toDesign(element).design;
+          expect(tools(design).map(({ values }) => values.textAlign), `${displayMode} ${direction}, save ${save}`).toEqual([...sides, ...sides]);
+        }
+      }
+    }
+  });
+
+  it("is the one a paragraph of a link drawn as a button gives, not the side its direction starts on", () => {
+    const linked = (values: object) => ({ type: "text", values: { text: '<p><a href="https://x.test" style="display:inline-block;padding:10px 20px">Go</a></p>', textDirection: "rtl", ...values } });
+    const read = fromDesign(holding(linked({ textAlign: "left" }), linked({ textAlign: "right" })), { displayMode: "web" }).element;
+    expect(alignments(read).map(([side]) => side)).toEqual(["left", "right"]);
+  });
 });
 
 describe("a table cell's blocks spaced apart differently", () => {
