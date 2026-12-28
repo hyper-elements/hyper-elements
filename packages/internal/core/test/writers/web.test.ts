@@ -390,7 +390,20 @@ describe("web HTML", () => {
     expect(body).toContain('<p dir="rtl" style="margin:0;text-align:right">E=mc<sup style="line-height:0">2</sup></p>');
     // A line height it sets, it keeps.
     const own = web(page([{ type: "Text", children: ["E=mc", { type: "Span", style: { verticalAlign: "super", lineHeight: 1.2 }, children: ["2"] }] }])).body;
-    expect(own).toContain('E=mc<sup style="line-height:1.2">2</sup>');
+    expect(own).toContain('E=mc<sup style="line-height:19.2px">2</sup>');
+    // On phones too: of its size there.
+    const phone = web(page([{ type: "Text", children: ["E=mc", { type: "Span", style: { verticalAlign: "sub", lineHeight: 1.5 }, mobile: { fontSize: 20 }, children: ["2"] }] }]));
+    expect(phone.body).toContain("line-height:24px");
+    expect(JSON.stringify(phone)).toContain("line-height:30px!important");
+    // A font's own line height stays the font's.
+    const normal = web(page([{ type: "Text", children: ["a", { type: "Span", style: { verticalAlign: "super", fontSize: 26, lineHeight: "normal" }, children: ["2"] }, { type: "Span", style: { verticalAlign: "sub", fontSize: 26 }, mobile: { lineHeight: "normal" }, children: ["3"] }] }]));
+    expect(normal.body).toMatch(/<sup[^>]*line-height:normal[^>]*>2</);
+    expect(JSON.stringify(normal)).toContain("line-height:normal!important");
+    // A size relative to its text's has a line height of it, on phones too.
+    const relative = web(page([{ type: "Text", children: ["a", { type: "Span", style: { verticalAlign: "super", fontSize: "1.5em", lineHeight: 1.2 }, mobile: { fontSize: "2em" }, children: ["4"] }] }]));
+    expect(relative.body).toMatch(/<sup[^>]*font-size:1.5em[^>]*line-height:1.2[^>]*>4</);
+    expect(JSON.stringify(relative)).toContain("line-height:1.2!important");
+    expect(JSON.stringify(relative)).not.toContain("NaN");
     expect(body).toContain('<a href="https://example.com" title="Go" aria-label="Go to the shop" style=');
   });
 
@@ -450,6 +463,19 @@ describe("web HTML", () => {
         '<path d="M60 10 L100 10 L80 50 Z" fill="#000000"></path></svg>'
     );
     expect(text).toBe("[Logo]");
+  });
+
+  it("hides an Svg's group where it's hidden, as it does a shape", () => {
+    const shape = { type: "Rect", props: { width: 9, height: 9 } };
+    const classesOf = (hidden: Record<string, boolean>) => {
+      const { body } = web(page([{ type: "Svg", props: { width: 40, height: 40 }, children: [{ type: "G", hidden, children: [shape] }, { ...shape, hidden }] }]));
+      return [/<g class="([^"]+)"/.exec(body)?.[1], /<\/g><rect[^>]* class="([^"]+)"/.exec(body)?.[1]];
+    };
+    for (const hidden of [{ mobile: true }, { desktop: true }] as Array<Record<string, boolean>>) {
+      const [group, own] = classesOf(hidden);
+      expect(group, JSON.stringify(hidden)).toBeDefined();
+      expect(group, JSON.stringify(hidden)).toBe(own);
+    }
   });
 
   it("writes an Svg's groups and transforms as SVG's, and each shape's and group's id, which CSS finds it by", () => {

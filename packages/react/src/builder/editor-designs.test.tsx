@@ -82,6 +82,39 @@ describe("links the editor fills in from their values", () => {
     expect(hrefOf(button({ name: "phone", values: { phone: "+15550100" } }))).toBe("tel:+15550100");
   });
 
+  it("a field of a built-in link type the design has no value for is empty, as one saved as \"\" is; a link with none is no link", () => {
+    const email = { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" };
+    expect(hrefOf(button({ name: "email", attrs: email, values: { email: "ana@example.com" } }))).toBe("mailto:ana@example.com");
+    expect(hrefOf(button({ name: "email", attrs: email, values: { email: "ana@example.com", subject: "Hi" } }))).toBe("mailto:ana@example.com?subject=Hi");
+    expect(hrefOf(button({ name: "email", values: { email: "ana@example.com" } }))).toBe("mailto:ana@example.com");
+    for (const link of [
+      { name: "phone", attrs: { href: "tel:{{phone}}" }, values: {} },
+      { name: "phone", attrs: { href: "tel:{{phone}}" }, values: { phone: "" } },
+      { name: "sms", attrs: { href: "sms:{{phone}}" }, values: {} },
+      { name: "email", attrs: email, values: {} },
+    ]) {
+      const out = button(link);
+      expect(hrefOf(out), JSON.stringify(link)).toBe("#");
+      expect(out.report.join("\n"), JSON.stringify(link)).toContain("its link is empty");
+    }
+    // A placeholder that isn't one of the type's own fields is the email service's merge tag still.
+    expect(hrefOf(button({ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&cc={{rep}}" }, values: { email: "ana@example.com" } }))).toBe("mailto:ana@example.com?cc={{rep}}");
+    expect(hrefOf(button({ name: "call", attrs: { href: "tel:{{phone}}" }, values: {} }))).toBe("tel:{{phone}}");
+  });
+
+  it("a link type of the embedder's own named as something every object has (constructor, toString) is read, and the rest of the design", () => {
+    for (const name of ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) {
+      const link = { name, values: { x: "1" } };
+      const image = { type: "image", values: { src: { url: "https://example.com/a.png", width: 100, height: 50 }, action: link } };
+      const menu = { type: "menu", values: { menu: { items: [{ key: "1", text: "Home", link }] } } };
+      const tool = toolOf("button");
+      tool.values.href = link;
+      const design = holding(tool);
+      design.body.rows[0].columns[0].contents.push(image, menu, toolOf("paragraph"));
+      expect(JSON.stringify(read(design).root), name).toContain("Text words");
+    }
+  });
+
   it("a merge tag in a field stays a merge tag", () => {
     expect(hrefOf(button({ name: "email", attrs: { href: "mailto:{{email}}?subject={{subject}}&body={{body}}" }, values: { email: "{{rep_email}}", subject: "Order {{order_id}}", body: "" } }))).toBe("mailto:{{rep_email}}?subject=Order%20{{order_id}}");
     // A web link's URL that's a merge tag, the placeholder's own name or another, as the editor keeps it.
@@ -182,6 +215,29 @@ describe("text the editor shows, where a tool's rich text holds other words", ()
     expect(out).not.toContain("example.com/old");
   });
 
+  it("a heading's, a button's and a table cell's text, where only a link's attributes or a line break are others", () => {
+    const old = { type: "extended-link", version: 1, format: "", indent: 0, direction: null, url: "https://example.com", target: "_blank", rel: "noopener", title: "Old", children: [words("Go")] };
+    const text = '<a href="https://example.com" target="_self" rel="nofollow" title="New">Go</a>';
+    const both = (type: string, html: string, json: string) => {
+      const tool = toolOf(type);
+      Object.assign(type === "table" ? tool.values.table.rows[0].cells[0] : tool.values, { text: html, textJson: json });
+      return shown(read(holding(tool)));
+    };
+    for (const type of ["heading", "table"]) {
+      const out = both(type, text, lexical([old]));
+      expect(out, type).toContain('"title":"New"');
+      expect(out, type).toContain('"target":"_self"');
+      expect(out, type).toContain('"rel":"nofollow"');
+      expect(out, type).not.toContain("Old");
+    }
+    for (const type of ["heading", "button", "table"]) {
+      expect(both(type, "Buy<br>now please", lexical([words("Buy now"), { type: "linebreak", version: 1 }, words("please")])), type).toContain('["Buy",{"type":"LineBreak"},"now please"]');
+      // The same attributes in another order, or a break written another way, are the same text: its rich text (its italic) is read.
+      expect(both(type, "Buy <br />now", lexical([words("Buy"), { type: "linebreak", version: 1 }, { ...words("now"), format: 2 }])), type).toContain('"fontStyle":"italic"');
+    }
+    expect(both("heading", '<a title="Old" rel="noopener" target="_blank" href="https://example.com">Go</a> on', lexical([old, { ...words(" on"), format: 2 }]))).toContain('"fontStyle":"italic"');
+  });
+
   it("a heading's and a table cell's text, where the same link is on other words", async () => {
     const linked = { type: "link", version: 1, format: "", indent: 0, direction: null, url: "https://example.org/accept", target: "_blank", rel: null, title: null, children: [words("Decline")] };
     const text = '<a href="https://example.org/accept">Accept</a> or Decline';
@@ -202,7 +258,7 @@ describe("text the editor shows, where a tool's rich text holds other words", ()
     expect(await linkedWords(holding(table))).toEqual([["Accept", "https://example.org/accept"]]);
     // Where the link is on the same words, a space at its edge inside it or not, its rich text (its italic read), as before.
     heading.values.textJson = lexical([{ ...linked, children: [words("Accept")] }, { ...words(" or Decline"), format: 2 }]);
-    heading.values.text = '<a href="https://example.org/accept">Accept </a>or Decline';
+    heading.values.text = '<a href="https://example.org/accept" target="_blank">Accept </a>or Decline';
     expect(shown(read(holding(heading)))).toContain('"fontStyle":"italic"');
   });
 
@@ -729,6 +785,24 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect((collectTemplate(back.element).document!.root.children![0] as any).children[0]).toMatchObject({ type: "Link", props: { attrs: { class: "cta", "data-id": "7", download: "f.pdf", rel: "nofollow" } }, children: ["Get it"] });
     const a = new JSDOM((await render(back.element)).html).window.document.querySelector("a")!;
     expect(["class", "data-id", "download", "rel", "target"].map((name) => a.getAttribute(name))).toEqual(["cta", "7", "f.pdf", "nofollow", "_blank"]);
+  });
+
+  it("a link's noreferrer where it opens in its own window, in text, rich text and a table's cell: kept, and said where it's written back", async () => {
+    const paragraph = toolOf("paragraph");
+    paragraph.values.textJson = rich(block([{ type: "extended-link", version: 1, url: "https://x.test/", target: "_self", rel: "noreferrer", format: "", indent: 0, direction: null, children: [words("Go")] }]));
+    const table = toolOf("table");
+    Object.assign(table.values.table.rows[0].cells[0], { text: '<a href="https://x.test/" rel="noreferrer">Go</a>', textJson: undefined });
+    const legacyText = { type: "text", values: { text: '<p><a href="https://x.test/" target="_self" rel="noreferrer">Go</a></p>' } };
+    for (const tool of [paragraph, table, legacyText]) {
+      const back = fromDesign(holding(tool));
+      expect(back.report, tool.type).toEqual([]);
+      const rels = async (element: ReactElement) => [...new JSDOM((await render(element)).html).window.document.querySelectorAll("a")].map((a) => a.getAttribute("rel"));
+      expect(await rels(back.element), tool.type).toEqual(["noreferrer"]);
+      expect(toDesign(back.element).report.join("\n"), tool.type).toContain("other attributes on a link");
+    }
+    // noopener alone changes nothing there: left out, nothing said.
+    legacyText.values.text = '<p><a href="https://x.test/" rel="noopener">Go</a></p>';
+    expect(JSON.stringify(read(holding(legacyText)).root)).not.toContain("noopener");
   });
 
   it("a link opening in its frame's parent or the whole window, its target in its href, and written back so", async () => {
@@ -1280,6 +1354,64 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
     expect(above).toBe(24);
   });
 
+  it("keeps an element with paragraphs in it (a table's cells, a styled box) whole, and what follows it outside", async () => {
+    const table = "<table><tbody><tr><td><p>Left</p></td><td><p>Right</p></td></tr></tbody></table>";
+    const separate = { type: "text", values: { text: "<p>Separate</p>" } };
+    for (const [html, kept, inside] of [
+      [`${table}<p>After</p><p>Again</p>`, "table", "LeftRight"],
+      [`<p>Before</p>${table}<p>After</p>`, "table", "LeftRight"],
+      ['<div style="color: red"><p>In</p></div><p>After</p>', "div[style*=red]", "In"],
+    ]) {
+      const design = holding(text(html));
+      design.body.rows[0].columns[0].contents.push(separate);
+      for (const displayMode of ["email", "web"] as const) {
+        const back = fromDesign(design, { displayMode });
+        const [tool] = (collectTemplate(back.element).document!.root as any).children;
+        expect(tool.children.filter((child: any) => child.type === "Html"), html).toHaveLength(1);
+        expect(tool.children.filter((child: any) => child.type === "Text").length, html).toBe(html.match(/<p>(Before|After|Again)/g)!.length);
+        const page = new JSDOM((await render(back.element)).html).window.document;
+        const element = [...page.querySelectorAll(kept)].filter((one) => one.getAttribute("role") !== "presentation").pop()!;
+        expect(element.textContent, `${displayMode} ${html}`).toBe(inside);
+        for (const word of ["After", "Separate"]) expect(page.body.textContent).toContain(word);
+      }
+    }
+    // A bare div or span is nothing of its own: the paragraphs in it are Texts.
+    const bare = read(holding(text("<div><p>One</p><p>Two</p></div>")));
+    expect(bare.report).toEqual([]);
+    expect(bare.root.children[0].children.filter((child: any) => child.children?.length)).toMatchObject([{ type: "Text", children: ["One"] }, { type: "Text", children: ["Two"] }]);
+  });
+
+  it("keeps only the paragraph it can't read as markup where they share a background, padding and radius, which paint it too", () => {
+    const paint = "background-color: #eeeeee; padding: 12px; border-radius: 8px; border-top: 1px solid #000000; font-style: italic";
+    const painted = read(holding(text(`<p style="${paint}">One</p><p class="x" style="${paint}">Two</p><p style="${paint}">Three</p>`)));
+    const fields = read(holding(text('<p>One</p><p class="x">Two</p><p>Three</p>', { backgroundColor: "#eeeeee", padding: "12px", borderRadius: "8px" })));
+    for (const out of [painted, fields]) {
+      expect(out.report).toEqual([expect.stringContaining("its text's 2nd block, a paragraph")]);
+      const parts = out.root.children[0].children;
+      expect(parts.map((part: any) => part.type)).toEqual(["Text", "Html", "Text"]);
+      for (const part of [parts[0], parts[2]]) expect(part.style).toMatchObject({ backgroundColor: "#eeeeee", borderRadius: 8 });
+      // (Its paragraph draws it where it did in the text; its text's own is around it.)
+      const whole = new JSDOM(parts[1].props.html).window.document.body.firstElementChild as HTMLElement;
+      const box = out === painted ? whole.querySelector("p")! : whole;
+      expect([box.style.backgroundColor, box.style.padding, box.style.borderRadius, box.textContent]).toEqual(["rgb(238, 238, 238)", expect.stringMatching(/^12px/), "8px", "Two"]);
+      if (out === painted) expect([box.style.borderTopWidth, box.style.fontStyle]).toEqual(["1px", "italic"]);
+    }
+    // Where none is read, all of it is one block of its markup, painted as its fields say.
+    const one = read(holding(text('<p class="x">One</p>', { backgroundColor: "#eeeeee" })));
+    expect(one.report).toEqual([expect.stringContaining("it's an Html block of its markup")]);
+    expect(JSON.stringify(one.root)).toContain("background-color:#eee");
+  });
+
+  it("keeps what paints each paragraph on those in a table's cells too, not once around the table", () => {
+    const p = (words: string) => `<p style="background-color:#dadada;padding:12px;border-radius:8px">${words}</p>`;
+    const out = read(holding(text(`${p("Before")}<table><tr><td>${p("Left")}</td><td>${p("Right")}</td></tr></table>${p("After")}`)));
+    const parts = out.root.children[0].children;
+    expect(parts.map((part: any) => part.type)).toEqual(["Text", "Html", "Text"]);
+    const page = new JSDOM(parts[1].props.html).window.document;
+    expect([...page.querySelectorAll("p")].map((one) => [one.textContent, one.style.padding, one.style.borderRadius, one.style.backgroundColor])).toEqual([["Left", "12px", "8px", "rgb(218, 218, 218)"], ["Right", "12px", "8px", "rgb(218, 218, 218)"]]);
+    expect((page.body.firstElementChild as HTMLElement).style.backgroundColor).toBe("");
+  });
+
   it("is one Html block of its markup still, where no paragraph of it is read", () => {
     const out = read(holding(text('<p style="text-shadow: 1px 1px 2px #000000">One</p><p class="note">Two</p>')));
     expect(out.report).toEqual([expect.stringContaining("its text has what a Text doesn't hold (a paragraph with attributes of its own): it's an Html block of its markup")]);
@@ -1393,6 +1525,63 @@ describe("a design's ids, where the editor writes them", () => {
     expect(out.root.children.find((node: any) => node.type === "Html" || node.children?.[0]?.type === "Html")).toMatchObject({ children: [{ props: { html: '<a href="#id-9intro">Up</a> <a href=#id-9intro data-href="#9intro">Top</a> <a href="#id-9intro">Start</a> <code data-copy="href=#9intro">href=#9intro</code>' } }] });
   });
 
+  it("an id or an anchor with spaces around it, which links to it may have too, is found by them once it has none", () => {
+    for (const [anchor, id] of [[" my intro ", "my-intro"], [" 9intro", "id-9intro"], ["intro ", "intro"]]) {
+      const design = written();
+      const [heading, button, paragraph] = contents(design);
+      paragraph.values._meta.htmlID = "u_content_paragraph_1";
+      paragraph.values.anchor = anchor;
+      button.values.href = { name: "anchor", attrs: { href: "#{{href}}" }, values: { href: anchor } };
+      heading.values.text = heading.values.textJson = undefined;
+      design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: `<p><a href="#${anchor}">a</a> <a href="#${encodeURIComponent(anchor)}">b</a></p>` } }, { type: "html", values: { html: `<a href="#${anchor}">c</a>` } });
+      const out = read(design);
+      expect(idsIn(out.root), anchor).toContainEqual(["Text", id]);
+      expect(linksIn(out.root), anchor).toEqual([`#${id}`, `#${id}`, `#${id}`]);
+      expect(JSON.stringify(out.root), anchor).toContain(`<a href=\\"#${id}\\">c</a>`);
+    }
+  });
+
+  it("a table's rows' and cells' ids a template doesn't take are ones it does, and links to them go there", () => {
+    const table = toolOf("table");
+    const row = (id: string, cell: string) => ({ ...structuredClone(table.values.table.rows[0]), id, cells: [{ ...structuredClone(table.values.table.rows[0].cells[0]), id: cell }] });
+    Object.assign(table.values, { enableHeader: true, enableFooter: true, table: { ...table.values.table, headers: [row("1head", "2head")], rows: [row("1row", "good"), row("u_row_9", "2cell")], footers: [row("1foot", "2foot")] } });
+    const design = holding(table);
+    const ids = ["1head", "2head", "1row", "good", "2cell", "1foot", "2foot"];
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: `<p>${ids.map((id) => `<a href="#${id}">${id}</a>`).join(" ")}</p>` } });
+    const out = read(design);
+    const now = ["id-1head", "id-2head", "id-1row", "good", "id-2cell", "id-1foot", "id-2foot"];
+    expect(idsIn(out.root).filter(([type]) => type !== "Table").map(([, id]) => id)).toEqual(now);
+    expect(linksIn(out.root)).toEqual(now.map((id) => `#${id}`));
+    expect(out.report).toHaveLength(6);
+    expect(out.report[0]).toContain(`its header row 1's id "1head" isn't one a template takes`);
+    expect(out.report[3]).toContain(`its row 2's cell 1's id "2cell"`);
+  });
+
+  it("a table's header or footer that isn't drawn takes no link from what has its id", () => {
+    const table = toolOf("table");
+    const row = { ...structuredClone(table.values.table.rows[0]), id: "9intro" };
+    Object.assign(table.values, { enableHeader: false, enableFooter: false, table: { ...table.values.table, headers: [row], footers: [row] } });
+    const design = holding(table);
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<div id="9intro">Intro</div><a href="#9intro">Read</a>' } });
+    const out = read(design);
+    expect(JSON.stringify(out.root)).toContain('href=\\"#9intro\\"');
+    expect(out.report).toEqual([]);
+  });
+
+  it("an anchor with spaces around it takes no link from another's without", () => {
+    for (const own of [undefined, "details"]) for (const turned of [false, true]) {
+      const target = (anchor: string, htmlID?: string) => ({ type: "text", values: { text: "<p>Words</p>", anchor, ...(htmlID ? { _meta: { htmlID } } : {}) } });
+      const link = { type: "html", values: { html: '<a href="#signup">Start</a> <a href="#%20signup%20">Spaced</a> <a href="# signup ">Same</a>' } };
+      const both = [target("signup", "hero"), target(" signup ", own)];
+      const design = holding(link);
+      design.body.rows[0].columns[0].contents.push(...(turned ? both.reverse() : both));
+      const out = read(design);
+      const html = JSON.stringify(out.root);
+      expect([...html.matchAll(/href=\\"([^"\\]*)/g)].map((match) => match[1]), `${own} ${turned}`).toEqual(["#hero", `#${own ?? "signup-2"}`, `#${own ?? "signup-2"}`]);
+      for (const id of ["hero", own ?? "signup-2"]) expect(idsIn(out.root).filter(([, held]) => held === id), id).toHaveLength(1);
+    }
+  });
+
   it("a changed id is none the design has already: a table cell's, or one in an Html block's markup", () => {
     const design = toDesign(
       <Email>
@@ -1503,6 +1692,15 @@ describe("the report as data", () => {
     const button = toolOf("button");
     button.values.href = { name: "web", values: { href: "javascript:alert(1)" } };
     expect(fromDesign(holding(button)).issues).toEqual([expect.objectContaining({ code: "builder/link-unset", message: 'its link "javascript:alert(1)" isn\'t one Elements writes: it\'s "#"' })]);
+    // A link a Button or a Menu's item can't hold leaves it with none ("#"); an image's leaves the image as it is.
+    const held = { name: "web", attrs: { href: "https://example.com", class: "x", onclick: "y()" }, values: {} };
+    button.values.href = held;
+    const menu = { type: "menu", values: { menu: { items: [{ key: "1", text: "Home", link: held }] }, _meta: { htmlID: "mn" } } };
+    const linked = { type: "image", values: { src: { url: "https://example.com/a.png", width: 100, height: 50 }, action: held, _meta: { htmlID: "im" } } };
+    expect([button, menu, linked].map((tool) => fromDesign(holding(tool)).issues.map((issue) => issue.code))).toEqual([["builder/link-unset"], ["builder/link-unset"], ["builder/left-out"]]);
+    // An image whose URL Elements doesn't write is left out whole.
+    const file = holding({ type: "image", values: { src: { url: "file:///a.png", width: 100, height: 50 } } });
+    expect(fromDesign(file).issues.map((issue) => issue.code)).toContain("builder/block-left-out");
     expect(fromDesign(written(), { name: "my-email" }).issues).toEqual([{ code: "builder/written-otherwise", path: "", message: 'the component\'s name "my-email" isn\'t one JavaScript can write: it\'s named Template' }]);
     // (A node read as no element, which the reading makes none of, is left out before it's written.)
     const report: string[] = [];

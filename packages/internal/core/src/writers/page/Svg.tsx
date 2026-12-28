@@ -7,13 +7,15 @@ import { box } from "./layout";
 
 const paint = (value: unknown) => (value === "transparent" ? "none" : (value as string | undefined));
 
-/** A shape's attributes: its props, how it's painted, and where it's hidden (on phones, on desktop or on both). */
+/** The classes that hide a shape or a group on phones, on desktop or on both, if any. */
+const hiddenClass = (node: ResolvedNode) => hidingClasses(node.hidden).join(" ") || undefined;
+
+/** A shape's attributes: its props, how it's painted, and where it's hidden. */
 export function shapeAttributes(node: ResolvedNode): Record<string, string | number | undefined> {
   const { style, props } = node;
-  const hiding = hidingClasses(node.hidden);
   return {
     ...(props as Record<string, string | number | undefined>),
-    class: hiding.length ? hiding.join(" ") : undefined,
+    class: hiddenClass(node),
     fill: paint(style.fill),
     stroke: paint(style.stroke),
     "stroke-width": style.strokeWidth as number | undefined,
@@ -26,7 +28,7 @@ const TAGS: Record<string, string> = { Rect: "rect", Circle: "circle", Ellipse: 
 /** A shape, or a group with what it holds, as SVG. */
 const drawn = (node: ResolvedNode): ReturnType<typeof h> =>
   node.type === "G"
-    ? h("g", { id: node.id, transform: node.props.transform as string | undefined }, ...node.children.filter(isNode).map(drawn))
+    ? h("g", { id: node.id, class: hiddenClass(node), transform: node.props.transform as string | undefined }, ...node.children.filter(isNode).map(drawn))
     : h(TAGS[node.type]!, { id: node.id, ...shapeAttributes(node) });
 
 export const Svg: Component = ({ node, parent, placement, classes }) => {

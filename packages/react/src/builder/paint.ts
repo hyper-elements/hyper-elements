@@ -62,8 +62,21 @@ function painted(css: string): { values: Values; rest: string } {
   return { values, rest: rest.join(";") };
 }
 
-/** What a text block's markup draws (intoMarkup) as the values its hidden properties would hold, and its markup without it. */
-export function outOfMarkup(html: string): { values: Values; html: string } {
+/** How many paragraphs markup opens. */
+export const paragraphs = (html: string) => [...html.matchAll(PARAGRAPH)].length;
+
+/** Part of a text's markup without what paints it, its paragraphs as `original`'s are (the part's first one `before` paragraphs into it). */
+export function repainted(part: string, before: number, original: string): string {
+  const own = [...original.matchAll(PARAGRAPH)].map((match) => match[0]);
+  let at = before;
+  return part.replace(PARAGRAPH, (tag) => own[at++] ?? tag);
+}
+
+/**
+ * What a text block's markup draws (intoMarkup) as the values its hidden properties would hold, and its markup without
+ * it; `each` where its paragraphs drew it, rather than a span around it all.
+ */
+export function outOfMarkup(html: string): { values: Values; html: string; each?: boolean } {
   // A heading's: one span around all of it, a block.
   const open = /^\s*<span\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(html);
   if (open && declarations(styleOf(open[1])).display === "block") {
@@ -78,5 +91,5 @@ export function outOfMarkup(html: string): { values: Values; html: string } {
     const { rest } = painted(styleOf(attrs));
     return `<p${attrs.replace(STYLE, rest ? `style="${rest.replace(/"/g, "'")}"` : "").trimEnd()}>`;
   });
-  return { values: read[0], html: plain };
+  return { values: read[0], html: plain, each: true };
 }

@@ -247,9 +247,10 @@ export function parseRuns(markup: string, { weight = 400, links = true, builder 
       // A Link writes its href, where it opens ("_blank", "_self", "_parent" or "_top") and its style (and, read
       // for the builder, its title and label): another target, or another attribute (its rel), isn't written. Read for
       // the builder, a rel of noopener and noreferrer only (the builder's editor writes one) is dropped on a link
-      // opening a new window or its own: Elements writes `noopener noreferrer` on the first, and on the second they
-      // change nothing a reader sees. On one opening in its frame's parent or the whole window, it's kept (in `attrs`).
-      const safeRel = builder && attrs.rel !== undefined && target !== "_parent" && target !== "_top" && /^\s*(noopener|noreferrer)(\s+(noopener|noreferrer))*\s*$/i.test(attrs.rel);
+      // opening a new window: Elements writes both on it. On one opening in its own, noopener changes nothing, but
+      // noreferrer keeps the page it's on from the site it goes to: it's kept (in `attrs`), as either is on one opening
+      // in its frame's parent or the whole window.
+      const safeRel = builder && attrs.rel !== undefined && target !== "_parent" && target !== "_top" && (target === "_blank" ? /^\s*(noopener|noreferrer)(\s+(noopener|noreferrer))*\s*$/i : /^\s*noopener(\s+noopener)*\s*$/i).test(attrs.rel);
       // Read for the builder, its class, its `data-` attributes, a download and another rel (as its editor writes them)
       // are its more attributes (`attrs`), written as they are.
       const more = builder ? Object.fromEntries(Object.entries(attrs).filter(([name]) => name === "class" || name === "download" || (name === "rel" && !safeRel) || /^data-[\w.:-]+$/.test(name))) : {};

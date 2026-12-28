@@ -7,7 +7,7 @@
 import { Heading as HeadingDefinition, type Json, type Node } from "@hyper-elements/core";
 import { color, fontWeight, font, hidden as hiddenOn, keptTag, linkStyleOf, sides, some, styled, type Sides, type Values } from "./read-values";
 import { readHidden } from "./hide";
-import { outOfMarkup } from "./paint";
+import { intoMarkup, outOfMarkup, paragraphs, repainted } from "./paint";
 import { htmlProps } from "./plain-text";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
 import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
@@ -19,7 +19,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const fields = tool === "heading" && !given.fontWeight ? { ...given, fontWeight: 400 } : given;
   const blockDir = str(fields.textDirection) ?? context.dir;
   const rich = richText(fields, builderTool, blockDir);
-  const { values: painted, html: plain } = outOfMarkup(rich.marked ?? rich.html);
+  const { values: painted, html: plain, each } = outOfMarkup(rich.marked ?? rich.html);
   const values = { ...fields, ...painted };
   const listed = /^\s*<(ul|ol)\b/i.test(plain);
   const level = tool === "heading" ? Number(/^h([1-6])$/.exec(String(values.headingType ?? "h1"))?.[1] ?? 1) : undefined;
@@ -36,8 +36,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const boxed = boxOf(hidden);
   // Text of several blocks, some of them read and the others each holding what it doesn't read: each such block is an
   // Html block of its own markup, the others are read. (Not where what isn't read is the text's as a whole: rich text
-  // nodes it doesn't read, an email service's tag, a tag that isn't closed; nor in a box of its own, its paragraphs
-  // painted. Where no block is read, the text is one Html block, as it was.)
+  // nodes it doesn't read, an email service's tag, a tag that isn't closed. Where no block is read, the text is one Html block, as it was.)
   const unread = (part: (typeof parts)[number]) => (part.block?.left.length ?? 0) > 0;
   // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
   const links = linkStyleOf(values);
@@ -55,7 +54,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   // An email service's tag ({% if %}, <%name%>) is written as it is for the service to fill in, as today's writers do.
   const tag = keptTag(html);
   const byBlock =
-    parts.some((part, i) => !unread(part) || buttons[i]) && (parts.length > 1 || buttons[0] !== undefined) && !boxed && !rich.markup && !tag && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
+    parts.some((part, i) => !unread(part) || buttons[i]) && (parts.length > 1 || buttons[0] !== undefined) && !rich.markup && !tag && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
   if (rich.markup) left.push(rich.markup);
   if (tag) left.push(tag);
   const containerPadding = sides(values.containerPadding ?? "10px") ?? ZERO;
@@ -63,16 +62,21 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const id = context.id(values);
   const props = defined({ ...(level && level !== 1 ? { level } : {}), dir: str(values.textDirection), ...hidden.props });
   const visibility = { ...hiddenOn(values), ...hidden.hidden };
+  // What paints it (a background, a border, padding), as CSS around its markup, but what its markup draws itself: all
+  // its text's does, and a block's of it where its paragraphs do (one in a table's cell too), as they're written.
+  const repaints = !!each && paragraphs(html) === paragraphs(rich.html);
+  const { style: paint } = intoMarkup(Object.fromEntries(Object.entries(values).filter(([key]) => key in hidden.style && !((repaints || !byBlock) && key in painted))));
+  const paints = (key: string) => key in painted || Object.keys(intoMarkup({ [key]: values[key] }).values).length === 0;
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
     if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out");
-    const lost = [...Object.keys(phoneText(values)).map((key) => `${key} on phones`), ...Object.keys(hidden.style).filter((key) => !(key in painted))];
+    const lost = [...Object.keys(phoneText(values)).map((key) => `${key} on phones`), ...Object.keys(hidden.style).filter((key) => !paints(key))];
     if (lost.length) context.say(`its ${lost.join(", ")} aren't kept in its markup: left out`);
   };
   if (left.length && !byBlock) {
     context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
     sayMarkupLoses();
-    return [placed(make("Html", { id, props: htmlProps(markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level), context.document) }), containerPadding, undefined, phonePadding, visibility)];
+    return [placed(make("Html", { id, props: htmlProps(markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level, paint), context.document) }), containerPadding, undefined, phonePadding, visibility)];
   }
   // A list's indent and gap, which the builder's rich text doesn't hold, over what its markup is drawn with.
   const listSpace = defined({ indent: hidden.style.indent, gap: hidden.style.gap });
@@ -96,8 +100,10 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       const which = part.node.type === "List" ? "list" : part.node.type === "Heading" ? "heading" : "paragraph";
       context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup");
       // Its margins, where they're read, are the space around it: none of its own in its markup.
-      const own = unread.some((what) => what.endsWith("margins")) ? part.block!.html : withoutOwnMargin(part.block!.html);
-      return { node: make("Html", { props: htmlProps(markup(context.safe(withParagraphMargin(own, "margin:0")), values, level), context.document) }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
+      const { html: plainBlock, at } = part.block!;
+      const block = repaints ? repainted(plainBlock, paragraphs(html.slice(0, at)), rich.html) : plainBlock;
+      const own = unread.some((what) => what.endsWith("margins")) ? block : withoutOwnMargin(block);
+      return { node: make("Html", { props: htmlProps(markup(context.safe(withParagraphMargin(own, "margin:0")), values, level, paint), context.document) }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
     }
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a
     // Text in its styles.
@@ -164,8 +170,8 @@ const add = (a: Sides, b: Sides): Sides => ({ top: a.top + b.top, right: a.right
 /** A heading's text styles for a list in it (which has no heading defaults of its own). */
 const headingAsText = (taken: Record<string, Json>, style: Record<string, Json>) => defined({ fontSize: style.fontSize ?? taken.fontSize, fontWeight: style.fontWeight ?? taken.fontWeight, lineHeight: style.lineHeight ?? taken.lineHeight });
 
-/** A text block's markup with the styles its tool draws it in, for an Html block: a heading's in its tag (h1 to h6), without its margins. */
-function markup(html: string, values: Values, level: number | undefined): string {
+/** A text block's markup with the styles its tool draws it in and what paints it (`paint`, CSS), for an Html block: a heading's in its tag (h1 to h6), without its margins. */
+function markup(html: string, values: Values, level: number | undefined, paint: string): string {
   const css = defined({
     margin: level ? "0" : undefined,
     "font-family": font(values.fontFamily),
@@ -176,7 +182,7 @@ function markup(html: string, values: Values, level: number | undefined): string
     "text-align": str(values.textAlign),
     "letter-spacing": str(values.letterSpacing),
   });
-  const declarations = Object.entries(css).filter(([, v]) => v !== "").map(([k, v]) => `${k}:${String(v).replace(/"/g, "'")}`).join(";");
+  const declarations = Object.entries(css).filter(([, v]) => v !== "").map(([k, v]) => `${k}:${v}`).concat(paint || []).join(";").replace(/"/g, "'");
   const tag = level ? `h${level}` : "div";
   const dir = ["ltr", "rtl", "auto"].includes(values.textDirection) ? ` dir="${values.textDirection}"` : "";
   return `<${tag}${dir} style="${declarations}">${html}</${tag}>`;

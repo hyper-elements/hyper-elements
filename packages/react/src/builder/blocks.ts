@@ -17,6 +17,7 @@ import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textSt
 import { DEEPEST, mergeTags, richText, sayRichText, tagsIn, tooDeep, withParagraphMargin } from "./text";
 import { LONG_TAG, TAG_START } from "./text-json";
 import { textTool } from "./text-tool";
+import type { ReportCode } from "./report";
 import { sayUnread } from "./unread";
 import { conditioned, readCondition } from "./condition";
 import { readBorder } from "./values";
@@ -27,11 +28,12 @@ export type { Context, Slot };
  * A link as Elements', read as Elements 0.2's components read one (every shape their writers read: a URL, the builder's
  * `{ name, values, attrs }`, an email's or a phone's link with its URL in `attrs`, `{ url, target }`): its target
  * where it opens somewhere other than its own window, the URL alone otherwise. None where it has no URL; where it holds what a link here
- * can't (a class, attributes of its own, a click handler, another target), that's said and it's left out.
+ * can't (a class, attributes of its own, a click handler, another target), that's said (as `code`: a button's or a
+ * menu item's is then "#") and it's left out.
  */
-function link(value: unknown, say: Context["say"], what = "its link"): Json | undefined {
+function link(value: unknown, say: Context["say"], what = "its link", code?: ReportCode): Json | undefined {
   const read = webLink(value);
-  if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`);
+  if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`, code);
   if (!read) return undefined;
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
   if (escapedTags(href).length) say(`${what} ${ESCAPED}`, "builder/written-otherwise");
@@ -65,7 +67,7 @@ function button(values: Values, context: Context): Node[] {
     ...hidden.style,
   });
   const hover = defined({ color: unless(color(colors.hoverColor), base.color), backgroundColor: unless(color(colors.hoverBackgroundColor), base.backgroundColor) });
-  const href = link(values.href, context.say);
+  const href = link(values.href, context.say, "its link", "builder/link-unset");
   if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset");
   const rich = richText(values, "button", str(values.textDirection) ?? context.dir);
   sayRichText(rich, context.say);
@@ -161,7 +163,7 @@ function divider(values: Values, context: Context): Node[] {
 function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
-  const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`), empty: webLink(item.link) === null }));
+  const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`, "builder/link-unset"), empty: webLink(item.link) === null }));
   if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set", "builder/link-unset");
   for (const item of items) tagged(item.text, "a menu item's text", context.say);
   const size = px(values.fontSize ?? "14px");

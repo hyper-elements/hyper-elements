@@ -10,9 +10,10 @@
  */
 import type { Json, Node } from "@hyper-elements/core";
 import { readHidden } from "./hide";
+import { tableItem } from "./ids";
 import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, ESCAPED, keptTag, px, sides, tagInAttribute, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
-import { holdsWords, opaque, writtenId } from "./table";
+import { holdsWords, opaque } from "./table";
 import { readText, shownOf } from "./text";
 import { LONG_TAG, textJsonHtml } from "./text-json";
 
@@ -47,11 +48,6 @@ const emptyParagraph = (json: string): boolean => {
 };
 /** How many columns a cell of the builder's is across. */
 const spanOf = (cell: Values) => (typeof cell.colSpan === "number" && Number.isInteger(cell.colSpan) && cell.colSpan > 1 ? Math.min(cell.colSpan, 1000) : 1);
-/** A row's or a cell's id as the builder writes it: none that starts with `u_`, as its own ids do (only the API gives one). */
-const idOf = (value: unknown) => {
-  const id = str(value);
-  return id !== undefined && writtenId(id) ? id : undefined;
-};
 /** A text color: any given one, transparent too (words drawn invisible are still words drawn so). */
 const textColor = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
 
@@ -150,7 +146,7 @@ export function readTable(values: Values, context: Context): Node[] {
     const least = Math.max(0, ...cells.map((cell, i) => (holdsWords(cell.node) ? cell.line : 0) + pads[i]));
     const height = px(row.height);
     if (height !== undefined && height > Math.max(1, Math.ceil(least))) style.height = height;
-    return make("TableRow", { id: idOf(row.id), props: defined({ header: kind === "header" || undefined, footer: kind === "footer" || undefined }), style, children: cells.map((cell) => cell.node) });
+    return make("TableRow", { id: context.id(tableItem(row)), props: defined({ header: kind === "header" || undefined, footer: kind === "footer" || undefined }), style, children: cells.map((cell) => cell.node) });
   };
 
   /** A cell's padding with the space above its first block and below its last added, to hundredths of a px, as toDesign() takes it off. */
@@ -240,7 +236,7 @@ export function readTable(values: Values, context: Context): Node[] {
       backgroundColor: opaque(cell.backgroundColor),
       border: borderOf(cell, last, textColor(cell.color) ?? part.text.color),
     });
-    return { node: make("TableCell", { id: idOf(cell.id), props: defined({ dir, colSpan: spanOf(cell) > 1 ? spanOf(cell) : undefined }), style, children }), line: linePx, unset };
+    return { node: make("TableCell", { id: context.id(tableItem(cell)), props: defined({ dir, colSpan: spanOf(cell) > 1 ? spanOf(cell) : undefined }), style, children }), line: linePx, unset };
   };
 
   // The table's border, around every cell, as the builder draws it with its line between rows. (A border above and
