@@ -178,24 +178,23 @@ const drawnInStandard = (char: string) => {
   return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || WIN_ANSI.includes(char) || char === "\n" || char === "\t" || char === "\r";
 };
 
-/** What a node draws in its own font: its words, a MergeTag's tag, a ListItem's marker (its List is `parent`). */
-function drawnText(node: ResolvedNode, parent: ResolvedNode | undefined): string {
+/** What a node draws in its own font: its words, a MergeTag's tag, a ListItem's marker (its List is `parent`, which it's the `item`th of). */
+function drawnText(node: ResolvedNode, parent: ResolvedNode | undefined, item: number): string {
   if (node.type === "MergeTag") return mergeTagText(node.props);
   const words = node.children.filter((child) => typeof child === "string").join("");
   if (node.type !== "ListItem" || !parent) return words;
   const marker = markerOf(parent.props);
-  const item = parent.children.filter((child) => typeof child !== "string").indexOf(node);
   return markerText(marker, counts(marker) ? firstNumber(parent.props) + item : 0) + words;
 }
 
 /** Text drawn in a standard PDF font (no file given for its stack) with characters it can't draw: once a font. */
 function beyondStandard(root: ResolvedNode, families: ReadonlySet<string>): Diagnostic[] {
   const out = new Map<string, Diagnostic>();
-  const visit = (node: ResolvedNode, parent?: ResolvedNode) => {
+  const visit = (node: ResolvedNode, parent?: ResolvedNode, item = 0) => {
     if (node.hidden?.desktop) return;
     const family = pdfFamily(String(node.text.fontFamily), families);
     if (!families.has(family) && !out.has(family)) {
-      const char = [...drawnText(node, parent)].find((c) => !drawnInStandard(c));
+      const char = [...drawnText(node, parent, item)].find((c) => !drawnInStandard(c));
       if (char) {
         out.set(family, {
           code: "pdf/font",
@@ -206,7 +205,8 @@ function beyondStandard(root: ResolvedNode, families: ReadonlySet<string>): Diag
         });
       }
     }
-    for (const child of node.children) if (typeof child !== "string") visit(child, node);
+    let at = 0;
+    for (const child of node.children) if (typeof child !== "string") visit(child, node, at++);
   };
   visit(root);
   return [...out.values()];

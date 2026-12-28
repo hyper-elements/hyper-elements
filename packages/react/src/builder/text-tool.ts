@@ -9,7 +9,7 @@ import { color, fontWeight, font, hidden as hiddenOn, keptTag, linkStyleOf, side
 import { readHidden } from "./hide";
 import { intoMarkup, outOfMarkup, paragraphs, repainted } from "./paint";
 import { htmlProps } from "./plain-text";
-import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
+import { boxOf, defined, make, obj, phoneText, placed, startOf, str, textStyle, ZERO, type Context } from "./reading";
 import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 import { buttonLink } from "./button-link";
 
@@ -47,8 +47,9 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       ? buttonLink(
           { ...part, node: { ...part.node, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) } },
           { ...style, ...part.node.style, fontSize, lineHeight },
-          (part.node.style?.textAlign as string | undefined) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined),
-          mobile
+          (part.node.style?.textAlign as string | undefined) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? startOf(blockDir),
+          mobile,
+          context
         )
       : undefined
   );
@@ -151,7 +152,6 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
 }
 
 /** The side text in a direction starts at. */
-const startOf = (dir: Json | undefined) => (dir === "rtl" ? "right" : "left");
 
 /** A list's children, those in a direction of their own aligned as the list is (`align`) where that isn't where they start. */
 function alignedIn(node: Node, align: string): Node["children"] {

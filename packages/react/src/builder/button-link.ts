@@ -8,8 +8,8 @@
  */
 import { border as borderKind, Link, parseColor, type Json, type Node } from "@hyper-elements/core";
 import { decode } from "./read-runs";
-import { ALIGN, px, sides, type Sides } from "./read-values";
-import { ZERO } from "./reading";
+import { px, sides, type Sides } from "./read-values";
+import { placeAcross, startOf, ZERO, type Context } from "./reading";
 import { declarations, styleOf, type TextPart } from "./text";
 
 const BORDER = borderKind();
@@ -45,8 +45,9 @@ export interface ButtonLink {
  * The paragraph's Button, where it holds only a link drawn as a box, and nothing else it doesn't read. `text` is the
  * paragraph's text styles (its size and line height, which a Button has its own of), `align` its alignment, `phone` its
  * values on phones: its words' are the Button's where the link has none of its own, its alignment there its place.
+ * `context` says which side its stack starts its text on, where a Button is with no place of its own.
  */
-export function buttonLink(part: TextPart, text: Record<string, Json>, align: string | undefined, phone: Record<string, Json> = {}): ButtonLink | undefined {
+export function buttonLink(part: TextPart, text: Record<string, Json>, align: string, phone: Record<string, Json>, context: Pick<Context, "mode" | "dir">): ButtonLink | undefined {
   const runs = (part.node.children ?? []).filter((run) => typeof run !== "string" || run.trim() !== "");
   const link = runs[0];
   if (!part.block || part.node.type === "List" || runs.length !== 1 || typeof link === "string" || link.type !== "Link") return undefined;
@@ -85,12 +86,12 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   // The link's run style over the paragraph's text: drawn as the link was, in a Button's box (none where it had none).
   const { textDecoration = (Link.defaultStyle as Record<string, Json>).textDecoration, ...run } = (link.style ?? {}) as Record<string, Json>;
   const words = Object.fromEntries(Object.entries(text).filter(([key]) => WORDS.has(key)));
-  const place = ALIGN[align ?? "left"];
+  const place = placeAcross(align, context);
   const hover = link.hover?.color !== undefined ? { color: link.hover.color } : undefined;
-  const phonePlace = typeof phone.textAlign === "string" ? ALIGN[phone.textAlign] : undefined;
+  const phonePlace = placeAcross(phone.textAlign, context);
   const mobile = {
     ...Object.fromEntries(Object.entries(phone).filter(([key]) => WORDS.has(key) && !(key in run))),
-    ...(phonePlace && phonePlace !== (place ?? "start") ? { alignSelf: phonePlace } : {}),
+    ...(phonePlace && phonePlace !== (place ?? placeAcross(startOf(context.dir), context)) ? { alignSelf: phonePlace } : {}),
   };
   const node: Node = {
     type: "Button",
@@ -104,7 +105,7 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
       ...run,
       ...(textDecoration !== "none" ? { textDecoration } : {}),
       ...box,
-      ...(place && place !== "start" ? { alignSelf: place } : {}),
+      ...(place && align !== startOf(context.dir) ? { alignSelf: place } : {}),
     } as Record<string, Json>,
     ...(Object.keys(mobile).length ? { mobile } : {}),
     ...(hover ? { hover } : {}),

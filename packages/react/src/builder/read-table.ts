@@ -199,7 +199,10 @@ export function readTable(values: Values, context: Context): Node[] {
           const own = (blocks[to.at].style?.padding as Sides | undefined) ?? { top: 0, right: 0, bottom: 0, left: 0 };
           blocks[to.at] = { ...blocks[to.at], style: { ...blocks[to.at].style, padding: { ...own, [to.side]: gaps[i] - least } } };
         }
-        if (padded.includes(null)) context.say(`a table cell's blocks are spaced apart differently (${gaps.map((each) => `${each}px`).join(", ")}), and each side of one of those spaces has a background: that one is the least of them`, "builder/written-otherwise");
+        // One whose rest is no block's padding is drawn as the least of them.
+        const spaces = gaps.map((each) => `${each}px`).join(", ");
+        gaps = gaps.map((each, i) => (padded[i] === null ? least : each));
+        if (padded.includes(null)) context.say(`a table cell's blocks are spaced apart differently (${spaces}), and each side of one of those spaces has a background: that one is the least of them`, "builder/written-otherwise");
         edges = { top: parts[0].margin.top, bottom: parts[parts.length - 1].margin.bottom };
       }
       if (parts.some((piece) => piece.indent)) context.say("a table cell's paragraphs' indent: left out");

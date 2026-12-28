@@ -293,6 +293,8 @@ describe("the root", () => {
     ]) {
       expect(only("unsubscribe", email(has), { kind: "marketing" })).toEqual([]);
     }
+    // A campaign's name in a link's URL isn't a way out.
+    expect(only("unsubscribe", email(<Text><Link href="https://example.test/shoes?utm_campaign=unsub-winback">Shoes</Link></Text>), { kind: "marketing" })).toHaveLength(1);
     for (const tag of ["*|FNAME|*", "*|UNSUBTLE|*"]) expect(only("unsubscribe", email(<Text><MergeTag tag={tag} /></Text>), { kind: "marketing" })).toHaveLength(1);
     expect(only("unsubscribe", page(<Text>Hi</Text>), { kind: "marketing" })).toEqual([]);
   });
