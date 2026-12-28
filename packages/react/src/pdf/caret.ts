@@ -82,7 +82,7 @@ export function caretAt(layout: DocumentLayout, point: PagePoint): CaretHit | un
     for (const line of node.lineBoxes) {
       const down = point.y < line.y ? line.y - point.y : point.y > line.y + line.height ? point.y - line.y - line.height : 0;
       const across = point.x < line.x ? line.x - point.x : point.x > line.x + line.width ? point.x - line.x - line.width : 0;
-      if (!best || down < best.down || (down === best.down && (across < best.across || (across === best.across && point.x >= node.x && point.x < node.x + node.width && point.y >= node.y && point.y < node.y + node.height)))) best = { node, line, down, across };
+      if (!best || down < best.down || (down === best.down && (across < best.across || (across === best.across && (across > 0 || (point.x >= node.x && point.x < node.x + node.width)) && point.y >= node.y && point.y < node.y + node.height)))) best = { node, line, down, across };
     }
   }
   if (!best) return undefined;

@@ -340,6 +340,8 @@ describe("a paginator's layout with its lines", () => {
     // It has no height, so its line lies over the text after it: a click at that text's start is that text's.
     const start = caretBox(layout, { path: node("broken").path, offset: 0 })!;
     expect(caretAt(layout, { page: 1, x: start.x, y: start.y + start.height / 2 })).toMatchObject({ path: node("broken").path, offset: 0 });
+    // And in the left margin beside it.
+    expect(caretAt(layout, { page: 1, x: start.x - 20, y: start.y + start.height / 2 })).toMatchObject({ path: node("broken").path, offset: 0 });
     const content = node("empty");
     expect(node("empty").lineBoxes![0].x).toBe(content.x);
     expect(node("centered").lineBoxes![0].x).toBeCloseTo(content.x + content.width / 2, 0);
