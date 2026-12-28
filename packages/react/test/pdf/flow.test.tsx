@@ -1883,6 +1883,8 @@ describe("a Document's content at a page's edge", () => {
       ["a line's space", page(<Text>The end</Text>)],
       ["a Section's padding", page(<Section style={{ padding: { bottom: 40 }, backgroundColor: "#eeeeee" }}><Text style={{ fontSize: 10, lineHeight: 1.2 }}>The end</Text></Section>)],
       ["an empty Text", page(<Text />)],
+      ["a clear fill", page(<Text style={{ padding: { bottom: 40 }, backgroundColor: "transparent" }} />)],
+      ["a see-through fill and border", page(<Text style={{ padding: { bottom: 40 }, backgroundColor: "#00000000", border: { left: { width: 2, style: "solid", color: "rgba(0, 0, 0, 0)" } } }} />)],
       ["a spacer", page(<Column style={{ height: 300 }} />)],
     ];
     for (const [what, design] of kept) {

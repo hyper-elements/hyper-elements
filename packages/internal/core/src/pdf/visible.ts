@@ -3,13 +3,18 @@
  * room under them (the space below a line's letters, a Section's bottom padding, an empty Text, a spacer). A page fits
  * where all that's seen of it does: what's past its foot is empty, so it's no reason for another page.
  */
-import type { Block, Page, PlacedBlock, PlacedPage, Run } from "./model";
+import type { Block, Page, PlacedBlock, PlacedPage, Run, Style } from "./model";
 
 /** How far below its baseline a line's letters go at most, of how far above it they do. */
 const DESCENT = 0.25;
 
 const number = (value: unknown): number => (typeof value === "number" ? value : 0);
 const written = (runs: Run[]): boolean => runs.some((run) => (typeof run === "string" ? run.trim() !== "" : run.kind === "image" || written(run.runs)));
+
+/** Whether a color shows (as parseColor() writes it): not one wholly see-through. */
+const shows = (color: unknown): boolean => color !== undefined && color !== "transparent" && !/^rgba\(.*, 0\)$/.test(String(color));
+/** Whether a box's border on a side shows. */
+const lined = (style: Style, side: "Top" | "Right" | "Bottom" | "Left"): boolean => number(style[`border${side}Width`]) > 0 && shows(style[`border${side}Color`] ?? "black");
 
 /** Something seen in a block that isn't placed on its own (an unnamed box's fill): its block, to its bottom. */
 const SOMEWHERE = Infinity;
@@ -38,7 +43,7 @@ export function visibleEnds(blocks: readonly Block[], placed: ReadonlyMap<string
     if (block.kind === "text") {
       // Its own fill and its borders, to its box's end.
       const { style } = block;
-      if (style.backgroundColor !== undefined || number(style.borderBottomWidth) || number(style.borderLeftWidth) || number(style.borderRightWidth)) end = SOMEWHERE;
+      if (shows(style.backgroundColor) || lined(style, "Bottom") || lined(style, "Left") || lined(style, "Right")) end = SOMEWHERE;
       else if (at) end = written(block.runs) ? wordsEnd(at) : NOTHING;
       // The text of the block it's in, which has its lines; any other (a list's marker) is beside those.
     } else if (block.kind === "image" || block.kind === "drawing") end = SOMEWHERE;
@@ -49,8 +54,7 @@ export function visibleEnds(blocks: readonly Block[], placed: ReadonlyMap<string
       // A fill is seen to its box's end where the box is a thing of its own (a Button, a band of a set height), not where
       // it's the paper its content is on (a Section's), which ends where the page does.
       const paper = block.kind === "box" && style.height === undefined && (block.splits !== undefined || children.every((child) => child.kind === "text" && child.of === block.path));
-      const lined = number(style.borderBottomWidth) > 0 || (!children.length && number(style.borderTopWidth) > 0);
-      if (lined || (style.backgroundColor !== undefined && !paper)) end = SOMEWHERE;
+      if (lined(style, "Bottom") || (!children.length && lined(style, "Top")) || (shows(style.backgroundColor) && !paper)) end = SOMEWHERE;
       // Its marker alone (an empty list item's).
       else if (end === NOTHING && at && children.some(marked)) end = SOMEWHERE;
     }
