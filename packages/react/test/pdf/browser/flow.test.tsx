@@ -585,6 +585,23 @@ describe("a Document's print HTML drawn from its plan", () => {
     expect(letters(full.printed)).toBe(letters(full.pdf));
   });
 
+  it("keeps a wide picture shorter than its line on its PDF's sheet, its size given or only in its file", async () => {
+    const src = png(90, 17);
+    for (const given of [{ src, width: 90, height: 17 }, src]) {
+      const { pdf, printed } = await compared(
+        <Document size="Letter" fonts={[liberationFace]} style={{ fontFamily: "Liberation", lineHeight: 1.25, fontSize: 16 }}>
+          {Array.from({ length: 50 }, (_, i) => (
+            <Text key={i}>
+              Row {i + 1} <Image alt="" src={given} style={{ width: 90 }} />
+            </Text>
+          ))}
+        </Document>,
+        filed
+      );
+      expect(printed).toEqual(pdf);
+    }
+  });
+
   it("goes on with a Row's Texts, Rows and Links where the PDF does, each in its own place", async () => {
     const many = (word: string, count: number) => Array.from({ length: count }, (_, i) => `${word}${i}`).join(" ");
     const designs: Record<string, ReactElement> = {

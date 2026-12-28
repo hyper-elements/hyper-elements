@@ -1271,6 +1271,21 @@ describe("a Document's content that doesn't fit its page", () => {
     });
   }
 
+  it("plans a Link's width the same with and without drawing, at the edge of how it's rounded", async () => {
+    // 6.054 points a letter, which react-pdf's flexbox holds as a hair less.
+    const design = (
+      <Document style={{ fontFamily: "Courier" }}>
+        <Link href="https://example.test" style={{ fontSize: 13.453333 }}>
+          {Array.from({ length: 100 }, () => "A").join("\n")}
+        </Link>
+      </Document>
+    );
+    const { plan } = await renderPdf(design);
+    expect(plan.pages[0].parts[0].width).toBeCloseTo(6.06, 1);
+    expect((await paginate(design)).plan).toEqual(plan);
+    expect((await createPaginator()).paginate(design).plan).toEqual(plan);
+  });
+
   it("links every page of a Link that goes on, and keeps a Button whole", async () => {
     const { pdf } = await renderPdf(<Document><Link href="https://example.test/long">{numbered("a", 1500)}</Link></Document>);
     const read = await getDocument({ data: pdf.slice(), verbosity: 0 }).promise;

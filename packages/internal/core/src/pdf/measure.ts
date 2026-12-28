@@ -3,12 +3,28 @@
  * matched to its text. Read from where the engine placed each block once drawn (model.ts's PlacedPage).
  */
 import type { MeasuredBlock, MeasuredLine, MeasuredPage } from "../plan";
-import type { Block, DrawnDocument, PlacedBlock, PlacedPage } from "./model";
+import type { Block, DrawnDocument, PlacedBlock, PlacedPage, Run } from "./model";
 import { plainText, runsLineEnds } from "./runs";
 import { visibleEnds } from "./visible";
 
 /** A length to a thousandth of a point (no negative zero). */
 const thousandth = (points: number) => Math.round(points * 1000) / 1000 || 0;
+
+/**
+ * How tall each image among runs is drawn, in points, by where it is in their text (plainText()): as its style says, or
+ * as its file is, at its width. One whose file's shape isn't known, as if it were as tall as it's wide.
+ */
+function imagesIn(runs: Run[], from = 0, out = new Map<number, number>()): Map<number, number> {
+  for (const run of runs) {
+    if (typeof run !== "string" && run.kind === "image") {
+      const { size } = run;
+      const width = typeof run.style.width === "number" ? run.style.width : (size?.width ?? 0) * 0.75;
+      out.set(from, typeof run.style.height === "number" ? run.style.height : size ? (width * size.height) / size.width : width);
+    } else if (typeof run !== "string") imagesIn(run.runs, from, out);
+    from += typeof run === "string" ? run.length : plainText([run]).length;
+  }
+  return out;
+}
 
 /** Each block of a page, by its path: its content, header and footer, and what's in them. */
 export function blocksOf(page: DrawnDocument["pages"][number]): Map<string, Block> {
@@ -46,6 +62,7 @@ function linesOf(block: TextBlock, lines: NonNullable<PlacedBlock["lines"]>, off
   if (!ends) return undefined;
   const text = plainText(block.runs);
   const justified = block.style.textAlign === "justify";
+  const images = [...imagesIn(block.runs)];
   return ends.map((end, j) => {
     const line = lines[j];
     const start = j === 0 ? 0 : ends[j - 1].next;
@@ -56,9 +73,11 @@ function linesOf(block: TextBlock, lines: NonNullable<PlacedBlock["lines"]>, off
     const last = j === ends.length - 1 || end.next > end.end;
     const spacing = !between ? 0 : line.natural > line.width + 0.01 || (justified && !last) ? (line.width - line.natural) / between : 0;
     const over = between ? 0 : thousandth(Math.max(0, line.natural - line.width));
+    // (Taller by more than a browser's rounding, a third of a point.)
+    const tall = images.some(([at, height]) => at >= start && at < end.end && height > line.height + 0.375);
     // To a thousandth of a point: what's measured with or without drawing is the same (react-pdf's flexbox holds
     // a width in 32-bit floats), and a plan comes out the same wherever it's made.
-    return { start: offset + start, end: offset + end.end, next: offset + end.next, hyphenated: end.hyphenated, top: line.top, height: thousandth(line.height), wordSpacing: thousandth(spacing), ...(over > 0.01 ? { over } : {}) };
+    return { start: offset + start, end: offset + end.end, next: offset + end.next, hyphenated: end.hyphenated, top: line.top, height: thousandth(line.height), wordSpacing: thousandth(spacing), ...(over > 0.01 ? { over } : {}), ...(tall ? { tall } : {}) };
   });
 }
 

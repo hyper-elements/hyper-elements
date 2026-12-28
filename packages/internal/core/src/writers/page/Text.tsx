@@ -2,7 +2,6 @@
  * A Text: a `<p>` with the text styles that differ from its parent's. A
  * Heading is the same with its own tag.
  */
-import { assetParts, type Asset } from "../../kinds";
 import type { PlannedLine } from "../../plan";
 import type { ResolvedNode, ResolvedText } from "../../resolve";
 import { Fragment, h, type Html, type Style } from "../jsx";
@@ -14,16 +13,8 @@ import { box } from "./layout";
 /** Runs with nothing in them a browser draws: spaces only, or nothing (in a Span or a Link, or not). */
 const blank = (runs: Array<ResolvedNode | string>): boolean => runs.every((run) => (typeof run === "string" ? !run.trim() : (run.type === "Span" || run.type === "Link") && blank(run.children)));
 
-/** The images among runs. */
-const pictures = (runs: Array<ResolvedNode | string>): ResolvedNode[] => runs.flatMap((run) => (typeof run === "string" ? [] : run.type === "Image" ? [run] : pictures(run.children)));
-
-/** How tall an image is drawn, in px; where nothing says (its file's shape isn't known), as if it were as tall as it's wide. */
-function tallOf({ props, style, width }: ResolvedNode): number {
-  if (typeof style.height === "number") return style.height;
-  const file = assetParts(props.src as Asset);
-  const wide = width ?? file.width ?? 0;
-  return file.width && file.height ? (wide * file.height) / file.width : wide;
-}
+/** Whether runs have an image among them. */
+const pictured = (runs: Array<ResolvedNode | string>): boolean => runs.some((run) => typeof run !== "string" && (run.type === "Image" || pictured(run.children)));
 
 /** Whether runs have text of another font, size or line height than their block's, which a browser would make its line taller for. */
 const mixed = (runs: Array<ResolvedNode | string>, text: ResolvedText): boolean =>
@@ -79,9 +70,8 @@ export function flowedLines({ node, render, rtl }: Pick<Props, "node" | "render"
       {lines.map((line) => {
         const runs = runsBetween(own.runs, line.start - own.from, line.end - own.from, page);
         const height = line.height / 0.75;
-        const inLine = tagged ? [] : pictures(runs);
-        const images = inLine.length > 0;
-        const fixed = blank(runs) || (images && inLine.every((image) => tallOf(image) <= height + 0.5));
+        const images = !tagged && pictured(runs);
+        const fixed = blank(runs) || (images && !line.tall);
         const otherwise = text.lineHeight === "normal" || Math.abs(height - text.lineHeightPx) > 0.1;
         const drawn = runs.map((child) => (typeof child === "string" ? child : render(child, [])));
         return (

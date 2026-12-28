@@ -156,7 +156,7 @@ function seenOf(piece: Piece): number {
 }
 
 /** A measured line as a plan's: what painting it takes. */
-const planned = ({ start, end, hyphenated, wordSpacing, height, over }: MeasuredLine): PlannedLine => ({ start, end, hyphenated, wordSpacing, height, ...(over ? { over } : {}) });
+const planned = ({ start, end, hyphenated, wordSpacing, height, over, tall }: MeasuredLine): PlannedLine => ({ start, end, hyphenated, wordSpacing, height, ...(over ? { over } : {}), ...(tall ? { tall } : {}) });
 
 /** A Row's column with nothing on a page: its room, empty. */
 const empty = (piece: Piece): PlannedPart => ({ path: piece.measured.path, part: piece.parts, first: false, last: false, empty: true });
@@ -173,10 +173,10 @@ function widthOf(piece: Piece): number | undefined {
 
 /**
  * A piece's measured width, a hair more (up to a fiftieth of a point): at just its width, a line that just fits could be
- * broken again. In steps of a fiftieth that start between the widths a design is likely to give, so it's the same
- * measured with or without drawing (measure.ts).
+ * broken again. As the 32-bit float an engine's flexbox holds it in, in steps of a fiftieth that start between the
+ * widths a design or a font is likely to give (at 0.01373 past one), so it's the same measured with or without drawing.
  */
-const widened = ({ measured }: Piece): number => (Math.floor(measured.width * 50 + 0.3) + 1) / 50;
+const widened = ({ measured }: Piece): number => (Math.floor(Math.fround(measured.width) * 50 + 0.3137) + 1) / 50;
 
 /**
  * A part of a Row's child, with its width where its block doesn't say it (not one that's drawn whole and stays whole: an
@@ -244,11 +244,26 @@ class Planner {
   constructor(private readonly room: number) {}
 
   /**
+   * What's been taken of each piece, by the room it had: a Row places its columns again to leave its bottom edge room, and
+   * each Row in it does too, so without it a Row in a Row, and so on, would double the work each time.
+   */
+  private readonly taken = new WeakMap<Piece, Map<string, Taken | undefined>>();
+
+  /**
    * As much of a piece as fits in `room`, which isn't all of it (the caller places a piece that fits whole). Undefined
    * where none of it fits, unless `force` (the top of an empty page), where some of it is placed even if it can't fit.
    */
   take(piece: Piece, room: number, force: boolean, fresh = force): Taken | undefined {
     if (piece.text) return this.lines(piece, room, force);
+    const before = this.taken.get(piece) ?? new Map<string, Taken | undefined>();
+    this.taken.set(piece, before);
+    // (To a millionth of a point: the same room, come to by taking edges from it in another order, is the same.)
+    const key = `${Math.round(room * 1e6)} ${force} ${fresh}`;
+    if (!before.has(key)) before.set(key, this.split(piece, room, force, fresh));
+    return before.get(key);
+  }
+
+  private split(piece: Piece, room: number, force: boolean, fresh: boolean): Taken | undefined {
     if (piece.row) return this.row(piece, room, force, fresh);
     if (piece.children) return this.stack(piece, room, force);
     return force ? { part: rest(piece), height: heightOf(piece) } : undefined;
