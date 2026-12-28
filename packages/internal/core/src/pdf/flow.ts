@@ -155,6 +155,28 @@ function seenOf(piece: Piece): number {
   return end;
 }
 
+/**
+ * The blocks of a stack that end past its page's foot, by their paths, and those in them: `over`, how far past it the
+ * stack's content ends. A block that ends above it isn't one, whatever comes after it.
+ */
+function pastFoot(stack: Piece, over: number, out: string[] = []): string[] {
+  const { measured, whole, row } = stack;
+  const children = stack.children ?? stack.inside ?? [];
+  const style = styleOf(stack.block);
+  const foot = measured.y + measured.height - over;
+  const tallest = row ? Math.max(0, ...children.map(heightOf)) : 0;
+  let below = over - edgeBottom(style);
+  for (const child of [...children].reverse()) {
+    const past = whole ? child.measured.y + child.measured.height - foot : row ? below - tallest + heightOf(child) : below;
+    if (past > SLACK && !child.ended) {
+      out.push(child.measured.path);
+      pastFoot(child, past, out);
+    }
+    if (!row) below -= heightOf(child) + gapOf(style);
+  }
+  return out;
+}
+
 /** A measured line as a plan's: what painting it takes. */
 const planned = ({ start, end, hyphenated, wordSpacing, height, over, tall }: MeasuredLine): PlannedLine => ({ start, end, hyphenated, wordSpacing, height, ...(over ? { over } : {}), ...(tall ? { tall } : {}) });
 
@@ -482,21 +504,22 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number): Plan
     pieces.push(piece);
   }
   const room = measured.room.bottom - measured.room.top;
-  const seen = Math.max(measured.room.top, ...pieces.map((piece) => piece.measured.seen ?? piece.measured.y + piece.measured.height));
-  if (room < LEAST_ROOM || seen <= measured.room.bottom + ROUNDING) {
-    const past = Math.max(...pieces.map((piece) => piece.measured.y + piece.measured.height)) - measured.room.bottom;
-    return [{ from, parts: pieces.map(entire), ...(room >= LEAST_ROOM && past > SLACK ? { past: true as const } : {}) }];
-  }
   // The page's content as a stack of its own: its gap between, no edges.
   const top = measured.room.top;
   const bottom = Math.max(top, ...pieces.map((piece) => piece.measured.y + piece.measured.height));
-  let left: Piece | undefined = {
+  const stack: Piece = {
     block: { kind: "box", splits: "children", style: { gap: page.gap }, children: page.content },
     measured: { path: "", x: 0, y: top, width: 0, height: bottom - top },
     whole: true,
     parts: 0,
     children: pieces,
   };
+  const seen = Math.max(measured.room.top, ...pieces.map((piece) => piece.measured.seen ?? piece.measured.y + piece.measured.height));
+  if (room < LEAST_ROOM || seen <= measured.room.bottom + ROUNDING) {
+    const past = room < LEAST_ROOM ? [] : pastFoot(stack, bottom - measured.room.bottom);
+    return [{ from, parts: pieces.map(entire), ...(past.length ? { past } : {}) }];
+  }
+  let left: Piece | undefined = stack;
   const planner = new Planner(room);
   const pages: PlannedPage[] = [];
   // Each page takes a block or a line of what's left at least, so no plan needs more pages than there are of both.
@@ -512,7 +535,7 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number): Plan
       // Nothing of it could be placed (a fault here): what's left is cut off on this page rather than lost. Nor is there a
       // page after this one for what's empty (an empty Text, a spacer at the end): it would be blank.
       if (!taken || (taken.rest && !seenOf(taken.rest))) {
-        pages.push({ from, parts: rest(left).children ?? left.children!.map(rest), ...(taken && seenOf(left) <= room + ROUNDING ? { past: true as const } : {}) });
+        pages.push({ from, parts: rest(left).children ?? left.children!.map(rest), ...(taken && seenOf(left) <= room + ROUNDING ? { past: pastFoot(left, heightOf(left) - room) } : {}) });
         break;
       }
       pages.push({ from, parts: taken.part.children! });

@@ -147,21 +147,33 @@ function copy(part: PlannedPart, nodes: Nodes, page: { number: number; total: nu
 const blank = ({ type, style, children }: ResolvedNode): boolean =>
   ["Text", "Heading", "Section", "Column"].includes(type) && !style.backgroundColor && !style.border && children.every((child) => (typeof child === "string" ? !child.trim() : blank(child)));
 
+/** A blank block's place, as tall as nothing: the ids in it, for the links to them. */
+const place = (node: ResolvedNode): ResolvedNode => ({
+  ...node,
+  type: "Column",
+  definition: Column,
+  style: Object.fromEntries(Object.entries(node.style).filter(([key]) => PLACE.has(key))),
+  children: node.children.flatMap((child) => (typeof child === "string" || !named(child) ? [] : [place(child)])),
+});
+const named = (node: ResolvedNode): boolean => node.id !== undefined || node.children.some((child) => typeof child !== "string" && named(child));
+
 /**
- * The blocks of a page that ends in room past its foot with nothing seen in it (plan.ts's `past`), without that room, so
- * its sheet ends where its PDF's page does (Chromium goes on to another for a bottom padding that doesn't fit): the blank
- * blocks it ends in left out, a box it ends in down to the foot with no bottom padding, and the room under a last line's
- * letters taking none. As they are where `parent` places its blocks down it (they'd move).
+ * A page's blocks without the room they have past its foot, with nothing seen in it (`past`, those that end there:
+ * plan.ts), so its sheet ends where its PDF's page does (Chromium goes on to another for a bottom padding that doesn't
+ * fit): a blank block left out (its id kept), a box down to the foot with no bottom padding, and the room under a last
+ * line's letters taking none. As they are where `parent` places its blocks down it (they'd move).
  */
-function ended(blocks: ResolvedNode["children"], parent: ResolvedNode): ResolvedNode[] {
-  const nodes = blocks.filter((block): block is ResolvedNode => typeof block !== "string" && shown(block));
-  if (parent.style.justifyContent) return nodes;
-  while (nodes.length > 1 && blank(nodes[nodes.length - 1])) nodes.pop();
-  const last = nodes.pop();
-  if (!last) return nodes;
-  if (last.type === "Section" || last.type === "Column") return [...nodes, { ...last, style: sliced(last.style, true, false), fills: true as const, children: ended(last.children, last) }];
-  if (last.type === "Text" || last.type === "Heading") return [...nodes, { ...last, style: sliced(last.style, true, false), ends: true as const }];
-  return [...nodes, last];
+function ended(blocks: ResolvedNode["children"], parent: ResolvedNode, past: ReadonlySet<string>): ResolvedNode["children"] {
+  if (parent.style.justifyContent && parent.type !== "Row") return blocks;
+  return blocks.flatMap((node) => {
+    if (typeof node === "string" || !past.has(node.path)) return [node];
+    if (blank(node)) return parent.type === "Row" || named(node) ? [place(node)] : [];
+    // Its bottom border is seen, so it's at the foot, give or take a rounding.
+    if ((node.style.border as Sides<Json> | undefined)?.bottom) return [node];
+    if (node.type === "Section" || node.type === "Column" || node.type === "Row") return [{ ...node, style: sliced(node.style, true, false), fills: true as const, children: ended(node.children, node, past) }];
+    if (node.type === "Text" || node.type === "Heading") return [{ ...node, style: sliced(node.style, true, false), ends: true as const }];
+    return [node];
+  });
 }
 
 /** A Document's pages as its plan places its blocks. */
@@ -177,7 +189,7 @@ export function flowedPages(root: ResolvedNode, plan: Plan): FlowedPage[] {
     const content = parts.map((part) => copy(part, nodes, numbers, plan.numbered)).filter((node): node is ResolvedNode => node !== undefined);
     return {
       from,
-      content: past ? ended(content, written[from]?.page ?? root) : content,
+      content: past ? ended(content, written[from]?.page ?? root, new Set(past)).filter((node): node is ResolvedNode => typeof node !== "string") : content,
       header: header && copy(header, nodes, drawn),
       footer: footer && copy(footer, nodes, drawn),
     };

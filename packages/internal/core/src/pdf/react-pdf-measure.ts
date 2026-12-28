@@ -653,9 +653,11 @@ class Measurer {
       const factor = (fixed + gaps - width) / fixed;
       widths.forEach((w, i) => (widths[i] = w - w * factor));
     }
-    const share = growing ? Math.max(0, width - fixed - gaps - based) / growing : 0;
-    // The room its children leave across it, where its justifyContent puts it (a child that grows takes it all).
-    const free = growing ? 0 : Math.max(0, width - fixed - gaps);
+    // Shares that add up to less than 1 take only that much of what's left, as flexbox has it.
+    const spare = Math.max(0, width - fixed - gaps - based);
+    const share = spare / Math.max(1, growing);
+    // The room its children leave across it, where its justifyContent puts it (children that grow take it all, or their part of it).
+    const free = growing ? spare - share * growing : Math.max(0, width - fixed - gaps);
     const justify = style.justifyContent;
     const between = justify === "space-between" && children.length > 1 ? free / (children.length - 1) : 0;
     let at = x + (justify === "center" ? free / 2 : justify === "flex-end" ? free : 0);

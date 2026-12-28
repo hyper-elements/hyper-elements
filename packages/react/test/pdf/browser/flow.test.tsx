@@ -770,6 +770,18 @@ describe("a Document's print HTML and its PDF, side by side", () => {
           </Section>
         </Document>
       )],
+      "no margin and no footer, padded Columns side by side": [390, (length) => (
+        <Document margin={0} {...liberated}>
+          <Row>
+            <Column style={{ padding: 40, backgroundColor: "#f4f4f5" }}>
+              <Text>{paragraph(length)}</Text>
+            </Column>
+            <Column style={{ padding: 40 }}>
+              <Text>Beside it</Text>
+            </Column>
+          </Row>
+        </Document>
+      )],
       "no margin and no footer, a filled Column in a padded Section": [870, (length) => (
         <Document margin={0} {...liberated}>
           <Section style={{ padding: 20, backgroundColor: "#f4f4f5" }}>

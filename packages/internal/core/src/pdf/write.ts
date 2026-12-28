@@ -179,6 +179,20 @@ function numbered(block: Block, page: { number: number; total: number }): Block 
 /** Whether a Row's child is as wide as what it holds, not a share of the Row (resolve.ts's flexItem()). */
 const takesOwnSize = ({ type, style }: ResolvedNode): boolean => style.width === undefined && (style.flex === "none" || style.flex === 0 || type === "Svg");
 
+/**
+ * Whether what a Row's child holds is as wide as it, whatever that is: with no width worked out from the child's (a
+ * percentage, a most, a Table's columns, a nested Row's children, a picture or a line across it), which another would make
+ * wrong.
+ */
+const follows = (node: ResolvedNode, top = true): boolean => {
+  const { type, style, width, definition } = node;
+  if (type === "Svg") return true;
+  if (["Row", "Table", "Image", "Divider", "Video"].includes(type)) return false;
+  if (width !== null && definition.sizing === "shrink" && style.width === undefined) return false;
+  if (!top && (typeof style.width === "string" || style.maxWidth !== undefined || typeof style.minWidth === "string")) return false;
+  return node.children.every((child) => typeof child === "string" || !shown(child) || follows(child, false));
+};
+
 /** A Row's child that shares what's left of it, growing to its share, from its edges, between its least and most widths. */
 function shared(block: Block | undefined, node: ResolvedNode): Block | undefined {
   if (!block || !("style" in block) || node.style.width !== undefined || takesOwnSize(node)) return block;
@@ -327,8 +341,9 @@ class Writer {
         const columns = nodes(node);
         const splits = rowSplits(columns, node.style);
         // One as wide as what it holds, with no width known (`flex: "none"`): what's left of it is the others', shared as the
-        // engine measures it, not as it's worked out here without it.
-        const sharing = columns.some((child) => child.width === null && takesOwnSize(child));
+        // engine measures it, not as it's worked out here without it (where what they hold has widths worked out from that,
+        // they keep it, and all are narrower in proportion).
+        const sharing = columns.some((child) => child.width === null && takesOwnSize(child)) && columns.every((child) => takesOwnSize(child) || child.style.width !== undefined || follows(child));
         return {
           kind: "box",
           ...(splits ? { splits: "columns" as const } : {}),
