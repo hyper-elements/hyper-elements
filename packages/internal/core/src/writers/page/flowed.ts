@@ -147,14 +147,19 @@ function copy(part: PlannedPart, nodes: Nodes, page: { number: number; total: nu
 const blank = ({ type, style, children }: ResolvedNode): boolean =>
   ["Text", "Heading", "Section", "Column"].includes(type) && !style.backgroundColor && !style.border && children.every((child) => (typeof child === "string" ? !child.trim() : blank(child)));
 
-/** A blank block's place, as tall as nothing: the ids in it, for the links to them. */
-const place = (node: ResolvedNode): ResolvedNode => ({
-  ...node,
-  type: "Column",
-  definition: Column,
-  style: Object.fromEntries(Object.entries(node.style).filter(([key]) => PLACE.has(key))),
-  children: node.children.flatMap((child) => (typeof child === "string" || !named(child) ? [] : [place(child)])),
-});
+/** A blank block's place, as tall as nothing: as wide as it was in a Row (`across`), and the ids in it, for the links to them. */
+const place = (node: ResolvedNode, across: boolean): ResolvedNode => {
+  const { top: _, bottom: __, ...sides } = (node.style.padding ?? {}) as Sides<number>;
+  const style = Object.fromEntries(Object.entries(node.style).filter(([key]) => PLACE.has(key)));
+  return {
+    ...node,
+    type: "Column",
+    definition: Column,
+    style: across ? { ...style, padding: { ...sides, top: 0, bottom: 0 } as Json } : style,
+    ...(across ? {} : { ends: true as const }),
+    children: node.children.flatMap((child) => (typeof child === "string" || (!across && !named(child)) ? [] : [place(child, across)])),
+  };
+};
 const named = (node: ResolvedNode): boolean => node.id !== undefined || node.children.some((child) => typeof child !== "string" && named(child));
 
 /**
@@ -167,7 +172,7 @@ function ended(blocks: ResolvedNode["children"], parent: ResolvedNode, past: Rea
   if (parent.style.justifyContent && parent.type !== "Row") return blocks;
   return blocks.flatMap((node) => {
     if (typeof node === "string" || !past.has(node.path)) return [node];
-    if (blank(node)) return parent.type === "Row" || named(node) ? [place(node)] : [];
+    if (blank(node)) return parent.type === "Row" || named(node) ? [place(node, parent.type === "Row")] : [];
     // Its bottom border is seen, so it's at the foot, give or take a rounding.
     if ((node.style.border as Sides<Json> | undefined)?.bottom) return [node];
     if (node.type === "Section" || node.type === "Column" || node.type === "Row") return [{ ...node, style: sliced(node.style, true, false), fills: true as const, children: ended(node.children, node, past) }];

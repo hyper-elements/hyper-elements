@@ -1,0 +1,96 @@
+/**
+ * A page that ends in room past its foot, printed: what's left out of its print HTML moves nothing that's seen, and adds
+ * no sheet.
+ */
+import { Column, Document, Row, Text, render } from "@hyper-elements/react";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { chromium } from "playwright";
+import { layoutDocument, renderPdf } from "../../../src/pdf";
+
+async function signatureX(pdf: Uint8Array) {
+  const task = getDocument({ data: new Uint8Array(pdf), verbosity: 0 });
+  try {
+    const doc = await task.promise;
+    const page = await doc.getPage(1);
+    const { items } = await page.getTextContent();
+    const item = items.find((item) => "str" in item && item.str.includes("Authorized"));
+    if (!item || !("transform" in item)) throw new Error("Signature text is missing from the first sheet");
+    return item.transform[4];
+  } finally {
+    await task.destroy();
+  }
+}
+
+it("keeps a signature in its column when the blank gutter extends past the page", async () => {
+  const design = (
+    <Document size="Letter" margin={0}>
+      <Row>
+        <Column id="gutter" style={{ flex: "none", padding: [0, 100], height: 1250 }} />
+        <Column><Text id="signature">Authorized signature</Text></Column>
+      </Row>
+    </Document>
+  );
+  const { pdf, plan } = await renderPdf(design);
+  expect(plan.pages).toHaveLength(1);
+  const layout = await layoutDocument(design);
+  const gutter = layout.nodes.find(({ id }) => id === "gutter")!;
+  const signature = layout.nodes.find(({ id }) => id === "signature")!;
+  expect(gutter.height).toBeGreaterThan(layout.pages[0].height);
+  expect(signature.x).toBeCloseTo(200, 1);
+  expect(plan.pages[0].past).toContain(gutter.path);
+  expect(plan.pages[0].past).not.toContain(signature.path);
+
+  const { html } = await render(design, { plan });
+  const withoutTrimming = { ...plan, pages: plan.pages.map(({ past, ...page }) => page) };
+  const control = await render(design, { plan: withoutTrimming });
+  const expected = await signatureX(pdf);
+  expect(expected).toBeCloseTo(150, 1);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const printedX = async (markup: string) => {
+      await page.setContent(markup);
+      return signatureX(await page.pdf({ preferCSSPageSize: true }));
+    };
+    expect(await printedX(control.html)).toBeCloseTo(expected, 0);
+    expect(await printedX(html)).toBeCloseTo(expected, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+it("keeps a named spacer without adding a blank print sheet when the gap crosses the page foot", async () => {
+  const design = (
+    <Document size="Letter" margin={0} style={{ gap: 24 }}>
+      <Column style={{ height: 1040 }}><Text>Payment received</Text></Column>
+      <Column id="end" style={{ height: 1100 }} />
+    </Document>
+  );
+  const { plan } = await renderPdf(design);
+  expect(plan.pages).toHaveLength(1);
+  expect(plan.pages[0].past).toEqual([plan.pages[0].parts[1].path]);
+  const { html } = await render(design, { plan });
+  expect(html).toContain('id="end"');
+  // Without the spacer: a control.
+  const withoutSpacer = { ...plan, pages: plan.pages.map(({ past, parts, ...page }) => ({ ...page, parts: parts.slice(0, -1) })) };
+  const control = await render(design, { plan: withoutSpacer });
+
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const sheetCount = async (markup: string) => {
+      await page.setContent(markup);
+      const printed = await page.pdf({ preferCSSPageSize: true });
+      const task = getDocument({ data: new Uint8Array(printed), verbosity: 0 });
+      try {
+        return (await task.promise).numPages;
+      } finally {
+        await task.destroy();
+      }
+    };
+    expect(await sheetCount(control.html)).toBe(1);
+    expect(await sheetCount(html)).toBe(1);
+  } finally {
+    await browser.close();
+  }
+});
