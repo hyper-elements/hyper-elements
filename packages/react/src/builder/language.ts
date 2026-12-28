@@ -9,8 +9,21 @@ import { note } from "./report";
 
 const arr = (value: unknown): unknown[] => (Array.isArray(value) ? Array.from(value) : []);
 
-/** The tools that hold words: one with no translation is read in the design's own language, and that's said. */
-const WORDED = new Set(["text", "paragraph", "heading", "button", "menu", "table", "html"]);
+const TEXT = { fields: ["text", "textJson"], what: "text" };
+/**
+ * The tools that hold words, and the values those are in: one with none of them in a language is read in the design's
+ * own, and that's said, whatever else (its colors, its spacing) that language gives it.
+ */
+const WORDED = new Map([
+  ["text", TEXT],
+  ["paragraph", TEXT],
+  ["heading", TEXT],
+  ["button", TEXT],
+  ["menu", { fields: ["menu"], what: "text" }],
+  ["table", { fields: ["table"], what: "text" }],
+  ["html", { fields: ["html"], what: "text" }],
+  ["image", { fields: ["altText"], what: "alternate text" }],
+]);
 
 /** Each tool of the design, with where it is (`rows[0].columns[1].contents[2]`). */
 function* toolsOf(design: unknown): Generator<{ tool: Values; path: string; at: [string, number, number, number] }> {
@@ -57,7 +70,9 @@ export function inLanguage(design: unknown, language: string, report: string[]):
     // tool's own is the other language's.
     const worded = translation.text !== undefined || translation.textJson !== undefined;
     const read = given ? { ...own, ...(worded ? { text: undefined, textJson: undefined } : {}), ...translation } : own;
-    if (!given && WORDED.has(String(tool.type))) note(report, path, `its text isn't in "${language}": it's in the design's own language`, "builder/written-otherwise");
+    const words = WORDED.get(String(tool.type));
+    // (An image with no alternate text has none to translate.)
+    if (words && !words.fields.some((field) => translation[field] !== undefined) && (tool.type !== "image" || own.altText)) note(report, path, `its ${words.what} isn't in "${language}": it's in the design's own language`, "builder/written-otherwise");
     // The row, its column and the tool, copied on the way down; the rest is the design's.
     const [part, r, c, i] = at;
     const rows = body[part] as unknown[];

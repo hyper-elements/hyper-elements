@@ -117,8 +117,8 @@ describe("an edit in the builder", () => {
     "buttonColors.hoverBackgroundColor": ["#222222", go(undefined, undefined, { hover: { backgroundColor: "#222222" } }), "#0879A1", go(), go()],
     size: [{ autoWidth: false, width: "50%" }, go({ width: "50%" }), { autoWidth: true, width: "100%" }, go(), go()],
     "_override.mobile.size": [{ autoWidth: false, width: "33%" }, go(undefined, undefined, { mobile: { width: "33%" } }), { autoWidth: true, width: "100%" }, go(), go()],
-    // Its alignment on phones places the button, which Elements can't there: said, not read as its label's.
-    "_override.mobile.textAlign": ["right", go(), "center", go(), go()],
+    // Its alignment on phones places the button, and isn't its label's.
+    "_override.mobile.textAlign": ["right", go(undefined, undefined, { mobile: { alignSelf: "end" } }), "center", go(), go()],
     fontSize: ["18px", go({ fontSize: 18 }), "14px", go(), go()],
     fontWeight: [700, go({ fontWeight: 700 }), 400, go(), go()],
     lineHeight: ["150%", go({ lineHeight: 1.5 }), "120%", go(), go()],
@@ -512,7 +512,7 @@ describe("an edit this adapter's review found lost", () => {
     expect(fromDesign(design).report).toEqual([expect.stringContaining("its preview text has an email service's tag"), expect.stringContaining("its label has an email service's tag")]);
   });
 
-  it("says a button's or an image's alignment on phones, which places it there, rather than reading it as a label's", () => {
+  it("reads a button's alignment on phones as its place there, and says an image's, rather than reading it as a label's", () => {
     const design = designOf(
       <Email>
         <Button href="https://x.test">Go</Button>
@@ -521,8 +521,9 @@ describe("an edit this adapter's review found lost", () => {
     );
     for (const content of design.body.rows[0].columns[0].contents) content.values._override = { mobile: { textAlign: "right" } };
     const back = fromDesign(design);
-    expect(back.report).toEqual([expect.stringContaining("its alignment on phones (right) places the button there"), expect.stringContaining("its alignment on phones (right) isn't one Elements can place it in")]);
+    expect(back.report).toEqual([expect.stringContaining("its alignment on phones (right) isn't one Elements can place it in")]);
     expect(JSON.stringify(tree(back.element))).not.toContain('"textAlign":"right"');
+    expect(JSON.stringify(tree(back.element))).toContain('"alignSelf":"end"');
   });
 
   it("reads a text's own link style (its links' color and underline), and their hover where it's another", () => {

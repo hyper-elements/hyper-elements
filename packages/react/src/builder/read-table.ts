@@ -179,22 +179,34 @@ export function readTable(values: Values, context: Context): Node[] {
     const first = stacked ? {} : (parts[0]?.node.style ?? {});
     let dir = stacked ? undefined : (parts[0]?.node.props?.dir as string | undefined);
     let gap: number | undefined;
+    let gaps: number[] = [];
+    const blocks = parts.map(({ node }) => node);
     // The space the builder draws above its first block and below its last (a list's margins): the cell's padding.
     let edges = { top: 0, bottom: 0 };
     if (stacked) {
       if (writtenGap !== undefined) gap = writtenGap || undefined;
       else {
         // The space between two blocks is the larger of their margins, as a browser collapses them.
-        const gaps = parts.slice(1).map((piece, i) => Math.max(parts[i].margin.bottom, piece.margin.top));
-        gap = gaps[0] || undefined;
-        if (gaps.some((each) => each !== gaps[0])) context.say(`a table cell's blocks are spaced apart differently (${gaps.map((each) => `${each}px`).join(", ")}): each by the first's space, its gap`, "builder/written-otherwise");
+        // The cell's gap is the least of them, the rest of a larger one the padding of a block beside it (one with no
+        // background, which its padding would paint).
+        gaps = parts.slice(1).map((piece, i) => Math.max(parts[i].margin.bottom, piece.margin.top));
+        const least = Math.min(...gaps);
+        gap = (gaps.length && least) || undefined;
+        const plain = (i: number) => parts[i].node.style?.backgroundColor === undefined;
+        const padded = gaps.map((each, i) => (each === least ? undefined : plain(i + 1) ? { at: i + 1, side: "top" } : plain(i) ? { at: i, side: "bottom" } : null));
+        for (const [i, to] of padded.entries()) {
+          if (!to) continue;
+          const own = (blocks[to.at].style?.padding as Sides | undefined) ?? { top: 0, right: 0, bottom: 0, left: 0 };
+          blocks[to.at] = { ...blocks[to.at], style: { ...blocks[to.at].style, padding: { ...own, [to.side]: gaps[i] - least } } };
+        }
+        if (padded.includes(null)) context.say(`a table cell's blocks are spaced apart differently (${gaps.map((each) => `${each}px`).join(", ")}), and each side of one of those spaces has a background: that one is the least of them`, "builder/written-otherwise");
         edges = { top: parts[0].margin.top, bottom: parts[parts.length - 1].margin.bottom };
       }
       if (parts.some((piece) => piece.indent)) context.say("a table cell's paragraphs' indent: left out");
       // Its direction, where each block has one, is the first's: a block in another keeps its own.
       const dirOf = (node: Node) => node.props?.dir as string | undefined;
       const lifted = parts.every((piece) => dirOf(piece.node) !== undefined) ? dirOf(parts[0].node) : undefined;
-      children.push(...parts.map(({ node }) => (lifted !== undefined && dirOf(node) === lifted ? withoutDir(node) : node)));
+      children.push(...blocks.map((node) => (lifted !== undefined && dirOf(node) === lifted ? withoutDir(node) : node)));
       dir = lifted;
     } else {
       // An empty cell's paragraph (`<p><br></p>`, as the builder writes one) holds nothing: its line height and direction
@@ -222,7 +234,7 @@ export function readTable(values: Values, context: Context): Node[] {
           const at = typeof own.fontSize === "number" ? own.fontSize : size;
           const lines = piece.node.type === "List" ? Math.max(1, (piece.node.children ?? []).length) : 1;
           return sum + lines * lineOf(piece.node, (own.lineHeight as Json | undefined) ?? (unset ? part.unset : undefined), at);
-        }, (gap ?? 0) * (parts.length - 1) + edges.top + edges.bottom)
+        }, (gaps.length ? gaps.reduce((sum, each) => sum + each, 0) : (gap ?? 0) * (parts.length - 1)) + edges.top + edges.bottom)
       : lineOf({ type: "TableCell", children }, drawn, size);
     const style = defined({
       fontSize: unless(size, part.text.fontSize),

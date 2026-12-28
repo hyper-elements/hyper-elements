@@ -25,6 +25,7 @@ import {
   Link,
   List,
   ListItem,
+  MergeTag,
   Menu,
   PageBreak,
   PageFooter,
@@ -334,6 +335,20 @@ describe("renderPdf", () => {
     });
     expect(all.diagnostics).toEqual([]);
     expect(embedded(all.pdf).sort()).toEqual(["LiberationSans", "LiberationSans-Bold", "LiberationSans-Italic"]);
+  });
+
+  it("says a list's marker or a merge tag a standard PDF font can't draw, as it does words", async () => {
+    const drawn = async (content: ReactElement) => (await renderPdf(<Document>{content}</Document>)).diagnostics.filter((d) => d.code === "pdf/font").map((d) => /draw \("(.)"\)/.exec(d.message)?.[1]);
+    const list = (marker: "disc" | "square" | "circle" | "lower-greek" | "decimal") => (
+      <List marker={marker}>
+        <ListItem>One</ListItem>
+      </List>
+    );
+    expect(await drawn(list("disc"))).toEqual([]);
+    expect(await drawn(list("decimal"))).toEqual([]);
+    for (const [marker, char] of [["square", "▪"], ["circle", "◦"], ["lower-greek", "α"]] as const) expect(await drawn(list(marker)), marker).toEqual([char]);
+    expect(await drawn(<Text><MergeTag tag="{{ имя }}" /></Text>)).toEqual(["и"]);
+    expect(await drawn(<Text><MergeTag name="name" /></Text>)).toEqual([]);
   });
 
   it("says text a standard PDF font can't draw (it draws Western European characters only) where no font file is given for it", async () => {

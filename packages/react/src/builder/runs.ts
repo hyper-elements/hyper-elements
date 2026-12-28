@@ -5,6 +5,7 @@
  * in its style. What neither can hold (a link's hover) is said in `lost`.
  */
 import { linkParts, relativeSize, type Json, type LinkValue, type Node } from "@hyper-elements/core";
+import { MERGE_TAG_NAME, TYPED_TAG } from "./text-json";
 import { cssLineHeight, cssPx } from "./values";
 
 /** Whether a node holds an Image anywhere in it (a linked one too). */
@@ -129,6 +130,25 @@ const sizeIn = (outer: string, inner: string): string => {
   return factor === undefined ? inner : outer.replace(/^[\d.]+/, (size) => String(relativeSize(outer) === undefined ? Math.round(Number(size) * factor * 100) / 100 : Number((Number(size) * factor).toFixed(4))));
 };
 const textItem = (text: string, style: string, format: number): Item => ({ type: "extended-text", version: 1, detail: 0, format, mode: "normal", style, text });
+
+/**
+ * The merge tags typed in a node's text that fromDesign() reads as a MergeTag of their name (`{{ first_name }}`), as the
+ * builder's own exporters fill them in.
+ */
+export function typedNames(node: Node): string[] {
+  const out = new Set<string>();
+  const visit = ({ children }: Node) => {
+    for (const child of children ?? []) {
+      if (typeof child === "string") {
+        for (const [tag] of child.matchAll(new RegExp(TYPED_TAG, "g"))) if (MERGE_TAG_NAME.test(tag)) out.add(tag);
+      } else visit(child);
+    }
+  };
+  visit(node);
+  return [...out];
+}
+/** What's said of one. */
+export const typedAsTag = (tag: string) => `${JSON.stringify(tag)} typed in its text is a merge tag in the builder: it comes back as a MergeTag, which render() writes in its \`mergeTag\` syntax`;
 
 /** A node's runs as rich text's nodes, each run's text in the style and format of the runs around it. */
 function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {

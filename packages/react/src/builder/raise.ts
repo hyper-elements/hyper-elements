@@ -251,6 +251,8 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
       // tags the builder writes around it: in the markup as well, they'd be written twice.
       const { displayCondition, ...unconditional } = node;
       if (root.type !== "Email" && holdsCondition(own, condition ? undefined : displayCondition)) report.push(`${path}: the display conditions in it are left out: only an Email's markup holds them`);
+      // The markup of an Email's Layer draws its Image as its background, which holds what's over it: its condition isn't in it.
+      if (root.type === "Email") for (const at of conditionalBackgrounds(own)) report.push(`${at}: a Layer's Image is drawn as its background in the block's markup, so its display condition is left out and it's shown to everyone: put the condition on the Layer`);
       return put({ ...lockedHtml(condition ? node : unconditional, width, root, components, around, inheritedText(path, direction), where), hiding: hiding({ ...node, hidden: own.hidden ?? node.hidden, displayCondition: condition ?? displayCondition }) });
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
@@ -519,6 +521,13 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   const previewText = root.type === "Email" && root.props?.previewText ? { previewText: String(root.props.previewText) } : {};
   return { body: { root: root.type, fields: common, ...previewText, values: bodyHidden, rows: body }, report };
 }
+
+/** The places of the Images a Layer in a laid-out node draws as its background, those with a display condition. */
+const conditionalBackgrounds = (node: ResolvedNode): string[] => {
+  const children = node.children.filter((child): child is ResolvedNode => typeof child !== "string");
+  const base = node.type === "Layer" ? children.find((child) => !(child.hidden?.mobile && child.hidden?.desktop)) : undefined;
+  return [...(base?.displayCondition ? [base.path] : []), ...children.flatMap(conditionalBackgrounds)];
+};
 
 /** What a one-column row holds, each a block or blocks; `why`: one that's an HTML block of its own markup. */
 type Run = Array<Child & { why?: string }>;

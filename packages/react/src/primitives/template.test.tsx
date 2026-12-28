@@ -63,6 +63,18 @@ describe("render()", () => {
     expect(text).toBe("THANKS, {{first_name}}: YOUR ORDER (https://example.com/Orders/AbC)\n\nhttps://example.com/Docs\n\n[ACME LOGO] (https://example.com/Home)");
   });
 
+  it("keeps the spaces in a service's tag in plain text, and collapses those around it", async () => {
+    const tag = '{{ name | default: "a  b" }}';
+    const { text } = await render(
+      <Email>
+        <Text>
+          Hi   <MergeTag tag={tag} />   and   {tag}   too
+        </Text>
+      </Email>
+    );
+    expect(text).toBe(`Hi ${tag} and ${tag} too`);
+  });
+
   it("writes a service's tags typed into a large heading as written in plain text, as the HTML does (a service reads them case by case)", async () => {
     const { html, text } = await render(
       <Email>

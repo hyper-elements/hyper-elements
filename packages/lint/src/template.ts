@@ -12,7 +12,7 @@ import { holdsBlocks, hrefOf, imagesIn, nameOf, ownsText, readTree, WIDTHS, word
 /** Right-to-left languages, by their primary subtag. */
 const RTL = new Set(["ar", "fa", "he", "ur", "yi", "ps", "sd", "ug", "dv", "ckb"]);
 /** What can say "unsubscribe" in a link, a button or a merge tag. */
-const UNSUBSCRIBE = /unsubscribe|opt[ -]out|manage preferences/i;
+const UNSUBSCRIBE = /unsubscribe|\bunsub(?![a-z])|opt[ -]out|manage preferences/i;
 /** The components whose text is body text: what `text-size` checks (and the inline components inside them). */
 const BODY = new Set(["Text", "ListItem", "TableCell"]);
 /** The components that hold their children as text. */

@@ -9,7 +9,7 @@ import { wrapsBlocks } from "./columns";
 import { sides } from "./read-values";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
-import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml } from "./runs";
+import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml, typedAsTag, typedNames } from "./runs";
 import { intoMarkup } from "./paint";
 import { textOf } from "./plain-text";
 import { builderTableNode, TABLE_FIELDS, tableValues } from "./table";
@@ -42,6 +42,9 @@ const padding = (node: { style?: Record<string, Json> }): Sides => (node.style?.
 const ALIGN: Record<string, TextAlign> = { start: "left", center: "center", end: "right", stretch: "left" };
 /** Where something of its own size sits in a stack: its alignItems, else its text's alignment. */
 const alignIn = (stack: ResolvedNode): TextAlign => (stack.style.alignItems ? ALIGN[String(stack.style.alignItems)] : stack.text.textAlign);
+/** Where a Button or an Image sits in its stack: its own place there, else its stack's. (In a Row or over a Layer its own is none.) */
+const placeOf = (node: Node, stack: ResolvedNode): TextAlign => (node.style?.alignSelf !== undefined && isStack(stack) ? ALIGN[String(node.style.alignSelf)] : alignIn(stack));
+const isStack = (parent: ResolvedNode) => !["Row", "Grid", "Layer"].includes(parent.type);
 const length = (value: Json | undefined) => (value === undefined ? undefined : typeof value === "number" ? cssPx(value) : String(value));
 
 /** A text block with a box of its own: its padding is inside the box, apart from its place's spacing. */
@@ -95,12 +98,16 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
   const said = () => {
     if (lost.length) place.report.push(`${path}: the builder's text holds no ${[...new Set(lost)].join(", ")}: left out`);
   };
+  const sayTyped = () => {
+    for (const tag of typedNames(node)) place.report.push(`${path}: ${typedAsTag(tag)}`);
+  };
   switch (node.type) {
     case "Heading":
     case "Text":
     case "List": {
       if (holdsImage(node)) return place.locked(node, path, "an Image in a run of text isn't something the builder's text holds", around);
       if (hidesPart(node)) return place.locked(node, path, HIDDEN_PART, around);
+      sayTyped();
       const box = boxed(node);
       const containerPadding = box ? around : add(padding(node), around);
       const tool = node.type === "Heading" ? "heading" : "paragraph";
@@ -132,14 +139,15 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
       const { href, target } = linkParts(own.props.href as LinkValue);
       const color = own.text.color;
       const background = (style.backgroundColor as string | undefined) ?? "transparent";
-      place.sayLeftOut("button", node, path, [...TEXT_FIELDS.filter((p) => p !== "style.textAlign" && p !== "mobile.textAlign"), "props.href", "style.backgroundColor", "hover.color", "hover.backgroundColor", "style.width", "mobile.width", "style.padding", "mobile.padding", "style.border", "style.borderRadius"]);
+      place.sayLeftOut("button", node, path, [...TEXT_FIELDS.filter((p) => p !== "style.textAlign" && p !== "mobile.textAlign"), "props.href", "style.backgroundColor", "hover.color", "hover.backgroundColor", "style.width", "mobile.width", "style.padding", "mobile.padding", "style.border", "style.borderRadius", ...(isStack(parent) ? ["style.alignSelf", "mobile.alignSelf"] : [])]);
+      sayTyped();
       const text = runsHtml(node, lost);
       said();
       // Its colors are the button's own field (buttonColors).
       const { color: _color, ...fields } = textFields(own);
       const values: Values = {
         ...fields,
-        textAlign: alignIn(parent),
+        textAlign: placeOf(node, parent),
         href: { name: "web", values: { href: href || "#", target: target ?? "_self" } },
         buttonColors: { color, backgroundColor: background, hoverColor: (own.hover?.color as string | undefined) ?? color, hoverBackgroundColor: (own.hover?.backgroundColor as string | undefined) ?? background },
         size: style.width !== undefined ? { autoWidth: false, width: length(style.width) } : { autoWidth: true, width: "100%" },
@@ -151,7 +159,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         ...id,
       };
       // Its phone values: its text's, its padding and its width (its size there).
-      const phoneBox: Values = { ...(node.mobile?.padding ? { padding: cssSides(node.mobile.padding as Sides) } : {}), ...(node.mobile?.width !== undefined ? { size: { autoWidth: false, width: length(node.mobile.width) } } : {}) };
+      const phoneBox: Values = { ...(node.mobile?.padding ? { padding: cssSides(node.mobile.padding as Sides) } : {}), ...(node.mobile?.width !== undefined ? { size: { autoWidth: false, width: length(node.mobile.width) } } : {}), ...(node.mobile?.alignSelf !== undefined && isStack(parent) ? { textAlign: ALIGN[String(node.mobile.alignSelf)] } : {}) };
       const phone = merge(phoneText({ ...node, mobile: { ...node.mobile, textAlign: undefined } as never }), Object.keys(phoneBox).length ? { _override: { mobile: phoneBox } } : {});
       // Its label's alignment, where it isn't a button's own (centered).
       const inner = own.style.textAlign !== undefined && own.style.textAlign !== "center" ? { buttonTextAlign: own.style.textAlign } : {};
@@ -181,7 +189,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         place.sayLeftOut("image", node, path, ["props.href"]);
         if (node.props?.title !== undefined || node.props?.["aria-label"] !== undefined) place.report.push(`${path}: the builder's image link has no title or label: left out`);
       }
-      place.sayLeftOut("image", imageNode, imagePath, ["props.src", "props.alt", "style.width", "mobile.width"]);
+      place.sayLeftOut("image", imageNode, imagePath, ["props.src", "props.alt", "style.width", "mobile.width", ...(!linked && isStack(parent) ? ["style.alignSelf"] : [])]);
       const src = image.props.src as string | { src: string; width?: number; height?: number };
       const parts = typeof src === "string" ? { src } : src;
       if (!parts.width && image.style.width === undefined) place.report.push(`${imagePath}: an image without its size (its src's width and height) takes its own size, and in the builder its column's width`);
@@ -190,7 +198,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
         src: { url: parts.src, ...(parts.width ? { width: parts.width } : {}), ...(parts.height ? { height: parts.height } : {}), ...imageWidth(image, room === undefined ? undefined : room - around.left - around.right) },
         altText: String(image.props.alt ?? ""),
         action,
-        textAlign: alignIn(parent),
+        textAlign: linked ? alignIn(parent) : placeOf(node, parent),
         containerPadding: cssSides(around),
         ...meta(imageNode.id ?? node.id, "image"),
       };

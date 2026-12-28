@@ -89,6 +89,28 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   it's kept on the block, with which HTML it's of. Before, it was the markup's words only, so an unsubscribe link lost
   its URL there. Where the block's HTML was edited in the builder, its plain text is the new HTML's words and links,
   and `report` says so. Text `fromDesign()` keeps as an `Html` block has its links' URLs in its plain text too.
+- What a design says and who it's for is kept, or said, where it was lost with nothing in `report`:
+  - A display condition stays on an image whose link Elements doesn't write (a `javascript:` URL is left out, and the
+    condition went with it, so it was shown to everyone), and so do its id and where it's hidden.
+  - An Email's `Svg` or `Canvas` with a `displayCondition` has it around its image the first time it's rendered, not
+    only once it was saved and read back.
+  - `toDesign()` says a condition on a `Layer`'s `Image` is left out: the block's markup draws it as a background.
+  - A link `toSafeHtml` changes in an HTML block is changed in the block's plain text too.
+  - A tag with a fallback in double quotes, as a button's, an image's or a menu item's link, is said to be written
+    escaped, as one in single quotes was.
+  - A tag typed as `%%name%%` or `[[name]]` keeps its case in a large heading's plain text, and any tag the spaces in it.
+  - A `{{ name }}` typed as text is said to come back as a `MergeTag`, as it's one in the builder.
+  - `fromDesign(design, { language })` says a tool's words aren't in the language wherever none of them are: a color or a
+    padding of its own there no longer hides it. It says so of an image's alternate text too.
+  - An attribute with a number in its name (`data-level2`) is kept on a `Span` or a `Link`.
+  - A PDF says a list's marker (a square, a circle, Greek letters) or a `MergeTag`'s tag its standard font can't draw
+    (`pdf/font`), as it does words.
+- A `Button` and an `Image` with an `alignSelf` are where they were once they're saved, and a `Button`'s on phones is saved
+  too. `fromDesign()` reads a button's alignment on phones as its `mobile.alignSelf`, where it was left out and said.
+  A paragraph read as a `Button` keeps the tool's size and alignment on phones.
+- A table cell's blocks spaced apart differently are each as far apart as they were: the cell's `gap` is the least of
+  the spaces, and the rest of a larger one is the padding of the block below it. Before, each was the first one's, and
+  the table was an `Html` block once it was saved. `report` says where a block's background leaves no place for it.
 
 ### The builder reads designs as its editor shows them
 

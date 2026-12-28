@@ -1776,14 +1776,14 @@ describe("a table cell's paragraphs, lists and headings, as blocks", () => {
     expect(report).toEqual([]);
   });
 
-  it("says where the space between a cell's blocks isn't the same each time, and its paragraphs' indent", () => {
+  it("reads a larger space between a cell's blocks as the padding of the one below it, and says its paragraphs' indent", () => {
     const html = '<p>A</p><p style="margin-top:10px">B</p><p style="margin-top:20px;padding-inline-start:40px">C</p>';
     const tool = toolOf("table");
     tool.values.table.rows = [{ ...tool.values.table.rows[0], cells: [{ ...tool.values.table.rows[0].cells[0], text: html, textJson: undefined }] }];
     const { code, report } = read(holding(tool));
     expect(code).toContain("<TableCell style={{ gap: 10 }}>");
+    expect(code).toContain("<Text style={{ padding: [10, 0, 0, 0] }}>C</Text>");
     expect(report).toEqual([
-      "rows[0].columns[0].contents[0]: a table cell's blocks are spaced apart differently (10px, 20px): each by the first's space, its gap",
       "rows[0].columns[0].contents[0]: a table cell's paragraphs' indent: left out",
     ]);
   });

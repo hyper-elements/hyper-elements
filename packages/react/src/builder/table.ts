@@ -24,7 +24,7 @@
  */
 import { holdsBlocks, type Border, type BorderSide, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import { leftOut } from "./hide";
-import { cellBlocksJson, cellJson, hides, holdsImage, sayUnheld, type CellBlock } from "./runs";
+import { cellBlocksJson, cellJson, hides, holdsImage, sayUnheld, typedAsTag, typedNames, type CellBlock } from "./runs";
 import { EDITOR_INDENT, editorMargin } from "./text";
 import { builderBorder, builderFont, cssPx, cssSides, fieldLineHeight, type Values } from "./values";
 
@@ -77,7 +77,11 @@ function editorSpace(cell: ResolvedNode, blocks: Part[]): { top: number; bottom:
   const margins = blocks.map(({ node, own }) => editorMargin(node.type, own.text.fontSize, Number(node.props?.level ?? 1)));
   if (!margins.some((margin) => margin > 0)) return undefined;
   const gap = typeof cell.style.gap === "number" ? cell.style.gap : 0;
-  if (margins.slice(1).some((margin, i) => Math.max(margins[i], margin) !== gap)) return undefined;
+  // A block's own padding adds to the gap beside it, where only that is what it's for (no box it's inside of).
+  const pads = blocks.map(({ own }) => paddingOf(own));
+  if (pads.some((pad, i) => pad.left || pad.right || ((pad.top || pad.bottom) && opaque(blocks[i].own.style.backgroundColor)))) return undefined;
+  if (pads[0].top || pads[pads.length - 1].bottom) return undefined;
+  if (margins.slice(1).some((margin, i) => Math.abs(Math.max(margins[i], margin) - (gap + pads[i].bottom + pads[i + 1].top)) > 0.005)) return undefined;
   if (blocks.some(({ node }) => listsIn(node).some((list) => (list.style?.indent ?? LIST_INDENT) !== EDITOR_INDENT))) return undefined;
   const pad = paddingOf(cell);
   const edges = { top: margins[0], bottom: margins[margins.length - 1] };
@@ -361,12 +365,12 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
      * A cell's blocks as its rich text writes them: each one's styles where they aren't its part's (its size, its line
      * height) or its cell's. Its lists' indent is `indent`, which fromDesign() reads them at: any other is lost.
      */
-    const blocksOf = (part: Part, cell: ResolvedNode, shared: Shared, spacedInCells: boolean, indent: number): CellBlock[] =>
+    const blocksOf = (part: Part, cell: ResolvedNode, shared: Shared, spacedInCells: boolean, indent: number, spaced: boolean): CellBlock[] =>
       partsOf(part.node, part.path).map(({ node, own: block }) => {
         const text = block.text;
         const kept = node.type === "List" ? ["indent"] : node.type === "Heading" ? HEADING_KEPT : TEXT_KEPT;
         if (listsIn(node).some((list) => (list.style?.indent ?? LIST_INDENT) !== indent)) lost.push("a List's indent in a table cell");
-        for (const key of Object.keys(node.style ?? {})) if (!kept.includes(key)) lost.push(`a ${node.type}'s ${key} in a table cell`);
+        for (const key of Object.keys(node.style ?? {})) if (!kept.includes(key) && !(spaced && key === "padding")) lost.push(`a ${node.type}'s ${key} in a table cell`);
         sayUnheld(node, `a ${node.type} in a table cell`, lost);
         const around = aroundOf(text, shared, spacedInCells, node.style?.textDecoration ?? cell.style.textDecoration);
         if (text.color !== cell.text.color) around.color = text.color;
@@ -412,7 +416,7 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
       // (Spaced as the builder's editor draws them, it's none: the builder draws the space, and it's read from there.)
       const blocks = holdsBlocks(cell);
       const space = spaceOf(part);
-      const textJson = blocks ? cellBlocksJson(blocksOf(part, cell, shared, spacedInCells, space ? EDITOR_INDENT : LIST_INDENT), lost) : cellJson(cellNode, lost, around, { fontSize, lineHeight, dir: cell.props.dir as string | undefined });
+      const textJson = blocks ? cellBlocksJson(blocksOf(part, cell, shared, spacedInCells, space ? EDITOR_INDENT : LIST_INDENT, space !== undefined), lost) : cellJson(cellNode, lost, around, { fontSize, lineHeight, dir: cell.props.dir as string | undefined });
       const values: Values = { textJson, width, ...paint(cell, space), ...idOf(part, "a cell") };
       if (blocks && !space) values.gap = cssPx(typeof cell.style.gap === "number" ? cell.style.gap : 0);
       if (span > 1) values.colSpan = span;
@@ -450,6 +454,7 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
     const left = unheld(row.node, ROW_FIELDS);
     if (left.length) say(row.path, `the builder's table has no place for a row's ${left.join(", ")}: left out`, `a row's ${left.join(", ")}`);
     for (const cell of cellsOf(row)) {
+      noted.push(...typedNames(cell.node).map((tag) => `${cell.path}: ${typedAsTag(tag)}`));
       const left = unheld(cell.node, CELL_FIELDS);
       if (left.length) say(cell.path, `the builder's table has no place for a cell's ${left.join(", ")}: left out`, `a cell's ${left.join(", ")}`);
     }

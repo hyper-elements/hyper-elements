@@ -47,7 +47,8 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       ? buttonLink(
           { ...part, node: { ...part.node, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) } },
           { ...style, ...part.node.style, fontSize, lineHeight },
-          (part.node.style?.textAlign as string | undefined) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined)
+          (part.node.style?.textAlign as string | undefined) ?? (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined),
+          mobile
         )
       : undefined
   );

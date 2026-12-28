@@ -9,10 +9,10 @@ import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDef
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
 import { parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
-import { color, ESCAPED, escapedTags, fontWeight, font, hidden as hiddenOn, keptTag, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
+import { ALIGN, color, ESCAPED, escapedTags, fontWeight, font, hidden as hiddenOn, keptTag, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
-import { htmlProps, textOf } from "./plain-text";
+import { htmlProps, linkedText, textOf } from "./plain-text";
 import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, sayRichText, tagsIn, tooDeep, withParagraphMargin } from "./text";
 import { LONG_TAG, TAG_START } from "./text-json";
@@ -36,7 +36,8 @@ function link(value: unknown, say: Context["say"], what = "its link", code?: Rep
   if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`, code);
   if (!read) return undefined;
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
-  if (escapedTags(href).length) say(`${what} ${ESCAPED}`, "builder/written-otherwise");
+  // (A double quote in a tag is encoded in the URL already.)
+  if (escapedTags(href.replace(/%22/g, '"')).length) say(`${what} ${ESCAPED}`, "builder/written-otherwise");
   const given = obj(value);
   const target = str(obj(given.values).target) || str(obj(given.attrs).target) || ("url" in given ? str(given.target) : undefined);
   // ("_self" is where a link opens with no target.)
@@ -53,9 +54,11 @@ function button(values: Values, context: Context): Node[] {
   // Its width on phones: a width of its own; its own size there where it has a width on desktop can't be.
   const phoneWidth = sizeOf(phone.size);
   if (phone.size !== undefined && phoneWidth === undefined && width !== undefined && obj(phone.size).autoWidth !== false) context.say("its own size on phones, beside a width on desktop, isn't one Elements' Button takes: left out");
-  // Its alignment on phones places the button (today's writers' `.v-text-align`), which a Column's can't on phones.
+  // Its alignment on phones places the button there (today's writers' `.v-text-align`).
   const phoneAlign = str(phone.textAlign);
-  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) places the button there, which Elements can't: left out`);
+  const moved = phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center");
+  const phonePlace = moved ? ALIGN[phoneAlign] : undefined;
+  if (moved && !phonePlace) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements places a button in: left out`);
   const style = defined({
     ...textStyle({ ...values, textAlign: undefined, color: undefined }, defaults, context),
     color: unless(base.color, defaults.color),
@@ -79,7 +82,7 @@ function button(values: Values, context: Context): Node[] {
   const tag = keptTag(rich.html);
   if (tag) context.say(tag.startsWith(LONG_TAG) ? `its label has ${LONG_TAG}: it's written as its text, escaped` : `its label ${ESCAPED}`, "builder/written-otherwise");
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
-  const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
+  const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...(phonePlace ? { alignSelf: phonePlace } : {}), ...hidden.mobile };
   const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags, labelHtml.includes(TAG_START)) });
   return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
 }
@@ -239,10 +242,15 @@ function withoutDefaultLine(html: string): string {
 function html({ textOf: kept, ...values }: Values, context: Context): Node[] {
   const hidden = readHidden("html", "Html", values, context.say);
   const given = typeof values.html === "string" ? values.html : "";
-  const markup = context.safe(withParagraphMargin(withoutDefaultLine(given), "margin:0"));
+  const written = withParagraphMargin(withoutDefaultLine(given), "margin:0");
+  const markup = context.safe(written);
   let props: Record<string, Json> = { html: markup, ...hidden.props };
   // Its plain text is of the HTML it was saved with: HTML edited since has its own.
-  if (kept === textOf(given)) props.text = String(values.text ?? "");
+  if (kept === textOf(given)) {
+    // `toSafeHtml` may have changed its words or where a link goes: its plain text is the HTML's it's written with.
+    if (markup === written || linkedText(markup) === linkedText(written)) props.text = String(values.text ?? "");
+    else props = { ...props, ...htmlProps(markup, context.document) };
+  }
   else if (kept !== undefined) {
     props = htmlProps(markup, context.document);
     context.say("its HTML was edited in the builder, and its plain text was the old HTML's: it's the new one's words and links", "builder/written-otherwise");

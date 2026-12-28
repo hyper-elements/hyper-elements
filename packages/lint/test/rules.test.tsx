@@ -288,10 +288,12 @@ describe("the root", () => {
       <Text key="3"><Link href="https://example.test/p">Manage preferences</Link></Text>,
       <Text key="4"><MergeTag name="unsubscribe_link" /></Text>,
       <Text key="6"><MergeTag tag="[unsubscribe]" /></Text>,
+      <Text key="7"><MergeTag tag="*|UNSUB|*" /></Text>,
       <Button key="5" href="https://example.test/o">Opt out</Button>,
     ]) {
       expect(only("unsubscribe", email(has), { kind: "marketing" })).toEqual([]);
     }
+    for (const tag of ["*|FNAME|*", "*|UNSUBTLE|*"]) expect(only("unsubscribe", email(<Text><MergeTag tag={tag} /></Text>), { kind: "marketing" })).toHaveLength(1);
     expect(only("unsubscribe", page(<Text>Hi</Text>), { kind: "marketing" })).toEqual([]);
   });
 });

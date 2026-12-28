@@ -740,7 +740,7 @@
            },
            "fontSize": "15px",
            "lineHeight": "120%",
-           "textAlign": "left",
+           "textAlign": "right",
            "padding": "14px 24px",
            "border": {},
            "borderRadius": "999px",
@@ -769,6 +769,7 @@
            "letterSpacing": "0px",
            "_override": {
             "mobile": {
+             "textAlign": "center",
              "containerPadding": "16px 32px 28px"
             }
            }
@@ -886,8 +887,7 @@
    "schemaVersion": 27
   },
   "report": [
-   "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[0].children[6]: the builder's button has no place for style.alignSelf, mobile.alignSelf: left out"
+   "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out"
   ]
  }
 }

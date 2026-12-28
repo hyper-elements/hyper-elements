@@ -26,27 +26,35 @@ const SERVICE_TAGS = [
   ["*|", "|*"],
 ] as const;
 
+/** Tags that are one name between marks prose has too (`%%name%%`, `[[name]]`, `[unsubscribe]`): only a name in them is a tag. */
+const NAME_TAGS = /%%(?:=[^%\n]*=|[\w.][\w .-]{0,200})%%|\[\[[^[\]\n]{1,200}\]\]|\[\w{0,50}unsubscribe\w{0,50}\]/gi;
+
 /**
- * Text in capitals, apart from the service tags typed into it: each from its opening to the first close after it,
- * the earliest first. Each end's next place is kept and only ever looked for further on, so the text is read once
- * and a run of openings with no close (text from users) costs what any text does.
+ * Text with `change` made to it, apart from the service tags typed into it: each from its opening to the first close
+ * after it, the earliest first. Each end's next place is kept and only ever looked for further on, so the text is read
+ * once and a run of openings with no close (text from users) costs what any text does.
  */
-function capitals(text: string): string {
+function besideTags(text: string, change: (words: string) => string): string {
   const next: Record<string, number> = {};
   const find = (end: string, from: number) => (next[end] === -1 || next[end] >= from ? next[end] : (next[end] = text.indexOf(end, from)));
+  const names = [...text.matchAll(NAME_TAGS)].map((match): [number, number] => [match.index!, match.index! + match[0].length]);
+  let name = 0;
   let out = "";
   for (let at = 0; ; ) {
-    let tag: [number, number] | undefined;
+    while (name < names.length && names[name][0] < at) name++;
+    let tag: [number, number] | undefined = names[name];
     for (const [open, close] of SERVICE_TAGS) {
       const start = find(open, at);
       const end = start < 0 ? -1 : find(close, start + open.length);
       if (end >= 0 && (!tag || start < tag[0])) tag = [start, end + close.length];
     }
-    if (!tag) return out + text.slice(at).toUpperCase();
-    out += text.slice(at, tag[0]).toUpperCase() + text.slice(tag[0], tag[1]);
+    if (!tag) return out + change(text.slice(at));
+    out += change(text.slice(at, tag[0])) + text.slice(tag[0], tag[1]);
     at = tag[1];
   }
 }
+
+const capitals = (text: string): string => besideTags(text, (words) => words.toUpperCase());
 
 export function renderText(resolved: ResolvedDocument, options: TextOptions = {}): string {
   const tag = options.mergeTag ?? ((name: string) => `{{${name}}}`);
@@ -184,11 +192,11 @@ export function renderText(resolved: ResolvedDocument, options: TextOptions = {}
     .join("\n\n");
 }
 
-/** Spaces collapsed and each line trimmed, as a reader of plain text expects. */
+/** Spaces collapsed, but a service tag's (a fallback's words are its own), and each line trimmed, as a reader of plain text expects. */
 function tidy(text: string): string {
-  return text
+  return besideTags(text, (words) => words.replace(/[^\S\n]+/g, " "))
     .split("\n")
-    .map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+    .map((line) => line.trim())
     .join("\n")
     .trim();
 }
