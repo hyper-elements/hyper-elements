@@ -1,0 +1,202 @@
+/**
+ * What a builder design says and who it's for, once it's read, saved and read again: its display conditions, its links,
+ * its merge tags, its languages, and where its buttons and table blocks sit. What can't be kept is in `report`.
+ */
+import { describe, expect, it } from "vitest";
+import type { ReactElement } from "react";
+import { Button, Canvas, Column, Document, Email, Grid, Heading, Html, Image, Layer, MergeTag, Rect, render, Row, Section, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { collectTemplate } from "../primitives/collect";
+import { fromDesign, toDesign } from "./index";
+
+type Tool = { type: string; values: Record<string, any> };
+const holding = (...contents: Tool[]) => ({ body: { values: {}, rows: [{ cells: [1], values: {}, columns: [{ values: {}, contents }] }] } });
+const tools = (design: any): Tool[] => design.body.rows.flatMap((row: any) => row.columns.flatMap((column: any) => column.contents));
+const tree = (element: ReactElement): any => collectTemplate(element).document!.root;
+const members = { type: "", label: "Members", description: "", before: "{% if member %}", after: "{% endif %}" };
+const AT = "rows[0].columns[0].contents[0]";
+const go = (url: string) => ({ name: "web", values: { href: url, target: "_self" } });
+
+describe("a display condition", () => {
+  const image = (values = {}) => ({ type: "image", values: { src: { url: "https://x.test/a.png", width: 40, height: 40 }, altText: "Secret", action: go("javascript:alert(1)"), displayCondition: members, ...values } });
+
+  it("stays on what a link Elements doesn't write held, with the link's id and where it's hidden", async () => {
+    for (const containerPadding of ["0px", "10px"]) {
+      const { element } = fromDesign(holding(image({ containerPadding, textAlign: "left" })));
+      const { html, text } = await render(element);
+      expect(html.indexOf("{% if member %}")).toBeGreaterThan(-1);
+      expect(html.indexOf("{% if member %}")).toBeLessThan(html.indexOf("Secret"));
+      expect(text).toBe("{% if member %}[Secret]{% endif %}");
+    }
+    const { element } = fromDesign(holding(image({ containerPadding: "0px", textAlign: "left", _override: { mobile: { hideMobile: true } }, displayCondition: undefined })));
+    expect(tree(element).children).toEqual([expect.objectContaining({ type: "Image", hidden: { mobile: true } })]);
+  });
+
+  // A drawer that draws nothing: the image's place in the email is what's looked at.
+  const draw = { key: "k", suffix: "2x", extension: "png" as const, contentType: "image/png" as const, draw: async () => ({ bytes: Uint8Array.of(1), diagnostics: [] }) };
+  const svg = (
+    <Svg displayCondition={members} width={40} height={20} title="Secret">
+      <Rect width={40} height={20} style={{ fill: "#1e1b4b" }} />
+    </Svg>
+  );
+  const canvas = (
+    <Canvas displayCondition={members} width={40} height={20} alt="Secret">
+      <Text>Secret</Text>
+    </Canvas>
+  );
+  for (const [name, picture] of [["Svg", svg], ["Canvas", canvas]] as const) {
+    it.each([
+      ["the Email", picture],
+      ["a Section", <Section>{picture}</Section>],
+      ["a Row", <Row>{picture}</Row>],
+      ["a Column", <Column>{picture}</Column>],
+      ["a Grid", <Grid columns={1}>{picture}</Grid>],
+    ])(`of ${name} goes around its image in %s, the first time it's rendered`, async (_, body) => {
+      const { html, text } = await render(<Email>{body}</Email>, { assets: { baseUrl: "https://cdn.test/", draw } });
+      const at = [html.indexOf("{% if member %}"), html.search(/<img[^>]*cdn\.test/), html.indexOf("{% endif %}")];
+      expect(at[0]).toBeGreaterThan(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(html.match(/\{% if member %\}/g)).toHaveLength(1);
+      expect(text).toContain("{% if member %}");
+    });
+  }
+
+  it("on a Layer's Image is said to be lost when it's saved, as its markup draws the Image as a background", () => {
+    const layer = (on: object, inner: object) => (
+      <Email>
+        <Layer style={{ width: 300, height: 100 }} {...on}>
+          <Image src={{ src: "https://x.test/a.png", width: 300, height: 100 }} alt="A" {...inner} />
+          <Text>Over</Text>
+        </Layer>
+      </Email>
+    );
+    const said = (element: ReactElement) => toDesign(element).report.filter((line) => line.includes("shown to everyone"));
+    expect(said(layer({}, { displayCondition: members }))).toEqual([expect.stringMatching(/^root\.children\[0\]\.children\[0\]: a Layer's Image .*put the condition on the Layer$/)]);
+    expect(said(layer({ displayCondition: members }, {}))).toEqual([]);
+  });
+});
+
+describe("a link", () => {
+  it("toSafeHtml changes in an Html block is the same in its plain text", async () => {
+    const { design } = toDesign(
+      <Email>
+        <Html html={'<p>Bye <a href="https://old.test/u">Unsubscribe</a></p>'} text="Bye, unsubscribe at https://old.test/u" />
+      </Email>
+    );
+    const text = async (options?: object) => (await render(fromDesign(design, options).element)).text;
+    expect(await text({ toSafeHtml: (html: string) => html.replaceAll("old.test", "new.test") })).toBe("Bye Unsubscribe (https://new.test/u)");
+    // Its own plain text where nothing it says is changed.
+    expect(await text({ toSafeHtml: (html: string) => html })).toBe("Bye, unsubscribe at https://old.test/u");
+    expect(await text()).toBe("Bye, unsubscribe at https://old.test/u");
+  });
+
+  it("with a service's tag that has a fallback in quotes is said to be written escaped, whichever quotes", () => {
+    for (const quote of ["'", '"']) {
+      const url = go(`{{ url | default: ${quote}https://x.test${quote} }}`);
+      const { report } = fromDesign(
+        holding({ type: "button", values: { text: "Go", href: url } }, { type: "image", values: { src: { url: "https://x.test/a.png" }, action: url } }, { type: "menu", values: { menu: { items: [{ text: "A", link: url }] } } })
+      );
+      expect(report.filter((line) => line.includes("the service won't fill it in")).map((line) => line.split(":")[0])).toEqual([0, 1, 2].map((i) => `rows[0].columns[0].contents[${i}]`));
+    }
+    expect(fromDesign(holding({ type: "button", values: { text: "Go", href: go("{{ url }}") } })).report).toEqual([]);
+  });
+
+  it("keeps data attributes with a number in their name, on its words too", async () => {
+    const html = '<p><span data-level2="a" data-level="b">One</span> <a href="https://x.test" data-id2="7" data-id="8">Two</a></p>';
+    const out = await render(fromDesign(holding({ type: "text", values: { text: html } })).element);
+    for (const attribute of ['data-level2="a"', 'data-level="b"', 'data-id2="7"', 'data-id="8"']) expect(out.html).toContain(attribute);
+  });
+});
+
+describe("a merge tag", () => {
+  const reopened = (element: ReactElement) => fromDesign(toDesign(element).design).element;
+
+  it("keeps its case in a large heading's plain text, once it's reopened too", async () => {
+    const heading = (
+      <Email>
+        <Heading level={1}>
+          Hi %%firstName%% [[lastName]] <MergeTag tag="%%lastName%%" />
+        </Heading>
+      </Email>
+    );
+    for (const element of [heading, reopened(heading)]) expect((await render(element)).text).toBe("HI %%firstName%% [[lastName]] %%lastName%%");
+  });
+
+  it("typed as text is said to come back as a MergeTag of its name", () => {
+    const said = (element: ReactElement) => toDesign(element).report.filter((line) => line.includes("typed in its text"));
+    const typed = "Type {{ first_name }}";
+    expect(said(<Email><Text>{typed}</Text></Email>)).toEqual([expect.stringMatching(/^root\.children\[0\]: "\{\{ first_name \}\}" typed in its text is a merge tag in the builder/)]);
+    expect(said(<Email><Button href="https://x.test">{typed}</Button></Email>)).toHaveLength(1);
+    expect(said(<Email><Table><TableRow><TableCell>{typed}</TableCell></TableRow></Table></Email>)).toHaveLength(1);
+    expect(said(<Email><Text>Hi <MergeTag name="first_name" /></Text></Email>)).toEqual([]);
+  });
+});
+
+describe("a design in one of its languages", () => {
+  const french = (type: string, values: object, fr: object) => fromDesign(holding({ type, values: { ...values, _languages: { fr } } }), { language: "fr" }).report.filter((line) => line.includes(`isn't in "fr"`));
+
+  it("says a tool's words aren't in it, whatever else is", () => {
+    const src = { url: "https://x.test/a.png", width: 10, height: 10 };
+    expect(french("text", { text: "<p>Hello</p>" }, { color: "#ff0000" })).toEqual([expect.stringContaining(`${AT}: its text isn't in "fr"`)]);
+    expect(french("button", { text: "Hello", href: go("https://x.test") }, { padding: "5px" })).toHaveLength(1);
+    expect(french("image", { src, altText: "Hello" }, { containerPadding: "5px" })).toEqual([expect.stringContaining(`${AT}: its alternate text isn't in "fr"`)]);
+    // Its words are in it, or it has none.
+    expect(french("text", { text: "<p>Hello</p>" }, { text: "<p>Salut</p>" })).toEqual([]);
+    expect(french("image", { src, altText: "Hello" }, { altText: "Salut" })).toEqual([]);
+    expect(french("image", { src, altText: "" }, { containerPadding: "5px" })).toEqual([]);
+  });
+});
+
+describe("a paragraph read as a Button", () => {
+  const link = (align: string) => `<p style="text-align:${align}"><a href="https://x.test" style="display:inline-block;padding:10px 20px;background-color:#0000ff;color:#ffffff">Go</a></p>`;
+
+  it("is where it was once it's saved", () => {
+    for (const align of ["center", "right"]) {
+      for (const containerPadding of ["0px", "10px"]) {
+        const { design, report } = toDesign(fromDesign(holding({ type: "text", values: { text: link(align), containerPadding } })).element);
+        expect(tools(design).map((tool) => [tool.type, tool.values.textAlign])).toEqual([["button", align]]);
+        expect(report).toEqual([]);
+      }
+    }
+  });
+
+  it("keeps its size and its place on phones, and saves them", () => {
+    const values = { text: `<p>Hi</p>${link("left")}`, fontSize: "16px", _override: { mobile: { fontSize: "24px", textAlign: "right" } } };
+    const { element } = fromDesign(holding({ type: "text", values }));
+    expect(tree(element).children[0].children[1]).toMatchObject({ type: "Button", mobile: { fontSize: 24, alignSelf: "end" } });
+    expect(tools(toDesign(element).design)[1]).toMatchObject({ type: "button", values: { _override: { mobile: { fontSize: "24px", textAlign: "right" } } } });
+  });
+});
+
+describe("a table cell's blocks spaced apart differently", () => {
+  const run = (text: string) => ({ type: "text", version: 1, detail: 0, format: 0, mode: "normal", style: "", text });
+  const block = (node: object) => ({ version: 1, format: "", indent: 0, direction: null, ...node });
+  const paragraph = (text: string, style: string) => block({ type: "extended-paragraph", style, children: [run(text)] });
+  const bullet = block({ type: "list", listType: "bullet", start: 1, tag: "ul", children: [block({ type: "listitem", value: 1, children: [run("Point")] })] });
+  const cell = (...children: object[]) => ({ width: 500, textJson: JSON.stringify({ root: block({ type: "root", children }) }) });
+
+  it.each(["email", "web", "document"] as const)("are as far apart as they were, and still the builder's table once saved (%s)", (displayMode) => {
+    const design = holding({ type: "table", values: { columns: 1, rows: 1, table: { headers: [], footers: [], rows: [{ cells: [cell(paragraph("One", "line-height:1.2"), paragraph("Two", "line-height:2"), bullet)] }] } } });
+    const read = fromDesign(design, { displayMode });
+    expect(read.report).toEqual([]);
+    const saved = toDesign(read.element);
+    expect(saved.report).toEqual([]);
+    expect(tools(saved.design).map((tool) => tool.type)).toEqual(["table"]);
+    // Read again, it's what it was: the list 14px (its size) from the paragraph above it, indented 40px.
+    const list = (element: ReactElement) => JSON.stringify(tree(element)).match(/\{"type":"List".*?"children"/)?.[0];
+    expect(list(read.element)).toContain('"padding":{"top":14,');
+    expect(list(read.element)).toContain('"indent":40');
+    expect(list(fromDesign(saved.design, { displayMode }).element)).toBe(list(read.element));
+  });
+});
+
+it("a Document's saved Layer says its conditions once, for all of them", () => {
+  const { report } = toDesign(
+    <Document>
+      <Layer style={{ width: 300, height: 100 }}>
+        <Image src={{ src: "https://x.test/a.png", width: 300, height: 100 }} alt="A" displayCondition={members} />
+        <Text>Over</Text>
+      </Layer>
+    </Document>
+  );
+  expect(report.filter((line) => line.includes("condition"))).toHaveLength(1);
+});

@@ -5,6 +5,7 @@
  */
 import { renderTemplate, type EmailAssetsOption, type Json, type Node } from "@hyper-elements/core";
 import { block, type Block } from "./design";
+import { keptText } from "./plain-text";
 import { withParagraphMargin } from "./text";
 import { cssSides } from "./values";
 
@@ -15,7 +16,10 @@ type Sides = { top: number; right: number; bottom: number; left: number };
  * text styles its ancestors give it (beyond the root's).
  */
 export function lockedHtml(node: Node, width: number, root: Node, components: unknown, around: Sides, inherited: Record<string, Json> = {}, where: Where = {}): Block {
-  return { ...block("html"), values: { html: renderSubtree(node, width, root, components, inherited, where), containerPadding: cssSides(around) } };
+  const { html, text } = renderSubtree(node, width, root, components, inherited, where);
+  // Its plain text as render() writes it there, which its markup's words aren't (a link's URL). A Document's has none:
+  // its PDF draws the block's words.
+  return { ...block("html"), values: { html, ...(root.type === "Document" ? {} : keptText(html, text)), containerPadding: cssSides(around) } };
 }
 
 /** Where a node is in its template, which its markup drawn on its own keeps. */
@@ -52,8 +56,8 @@ export interface Where {
   pictures?: ReadonlyArray<{ name: string; laidOut: string; width: number; height: number }>;
 }
 
-/** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet. */
-function renderSubtree(node: Node, width: number, root: Node, components: unknown, inherited: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, dir: given, assets, at: place = "", pictures = [] }: Where): string {
+/** A node drawn on its own by the new engine, at its width, in the root's output: its HTML, with its stylesheet, and its plain text. */
+function renderSubtree(node: Node, width: number, root: Node, components: unknown, inherited: Record<string, Json>, { theme, scopes = [], alignItems, phoneWidth, cell, dir: given, assets, at: place = "", pictures = [] }: Where): { html: string; text: string } {
   // Drawn at its width in a page at least as wide as a root can be (a Document's block as a page's), the root's text
   // styles around it, and the text styles its ancestors give it and its place in its stack, in a Column around it.
   const drawn = Math.round(width);
@@ -85,7 +89,7 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   // they are there), named by their places: each links the file the whole template's render names at its place.
   const templates = new Map(pictures.map((picture) => [picture.laidOut.slice(place.length), picture]));
   const pictureNames = (laidOut: string) => (laidOut.startsWith(at) ? templates.get(laidOut.slice(at.length))?.name : undefined);
-  const { head, body, pictures: drawnHere = [] } = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part, ...(assets ? { assets, pictureNames } : {}) });
+  const { head, body, text, pictures: drawnHere = [] } = renderTemplate(theme ? { root: page, theme, merged: true } : { root: page }, { components: components as never, ...part, ...(assets ? { assets, pictureNames } : {}) });
   // Each the template's at its place, at its size.
   for (const picture of drawnHere) {
     const template = picture.laidOut.startsWith(at) ? templates.get(picture.laidOut.slice(at.length)) : undefined;
@@ -97,5 +101,5 @@ function renderSubtree(node: Node, width: number, root: Node, components: unknow
   const style = /<style>[\s\S]*?<\/style>/.exec(head)?.[0] ?? "";
   // A page's <main> is centered by its margins: in a flex box, which the builder may draw a block in, those shrink it to its words. It fills its block.
   const filled = body.replace(/^<main( class="[^"]*")? style="/, '<main$1 style="width:100%;');
-  return withParagraphMargin(style + filled, "margin-top:1em;margin-bottom:1em");
+  return { html: withParagraphMargin(style + filled, "margin-top:1em;margin-bottom:1em"), text };
 }

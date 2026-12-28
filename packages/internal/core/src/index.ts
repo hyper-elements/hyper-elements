@@ -19,5 +19,6 @@ export * from "./expand";
 export * from "./given";
 export * from "./locate";
 export * from "./markup";
+export { fnv1a } from "./writers/shared/classes";
 export * from "./writers";
 export * from "./theme";

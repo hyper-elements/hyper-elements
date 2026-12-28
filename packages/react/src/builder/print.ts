@@ -28,6 +28,7 @@ function propsOf(node: Node): Record<string, unknown> {
     // Phone and hover styles inside the style, as a template writes them now.
     ...(node.style && Object.keys(node.style).length) || node.mobile || node.hover ? { style: { ...node.style, ...(node.mobile ? { mobile: node.mobile } : {}), ...(node.hover ? { hover: node.hover } : {}) } } : {},
     ...(node.hidden ? { hidden: node.hidden } : {}),
+    ...(node.displayCondition ? { displayCondition: node.displayCondition } : {}),
   };
 }
 

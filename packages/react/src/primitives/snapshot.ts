@@ -26,6 +26,7 @@ export interface CapturedNode {
   mobile?: { [key: string]: Json };
   hover?: { [key: string]: Json };
   hidden?: { mobile?: boolean; desktop?: boolean };
+  displayCondition?: { before: string; after: string; label?: string; description?: string; type?: string };
   variant?: Json;
   tokens?: { [key: string]: Json };
   theme?: { [key: string]: Json };
@@ -66,7 +67,7 @@ export type FragmentChild = FragmentData | string | number | boolean | null | un
 
 /** The custom components a capture made in this process registered, held off its JSON, for a check by identity. */
 const DEFINITIONS = Symbol.for("hyper-elements.fragment.definitions");
-const NODE_KEYS = ["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "variant", "tokens", "theme", "children"];
+const NODE_KEYS = ["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "displayCondition", "variant", "tokens", "theme", "children"];
 const MAX_DEPTH = FRAGMENT_LIMITS.depth;
 const MAX_BYTES = FRAGMENT_LIMITS.bytes;
 /** What a fragment deeper than its limit is told (the place is the diagnostic's path). */

@@ -4,9 +4,10 @@
  * hiding on phones or desktop.
  */
 import { lineHeightPx, type ResolvedNode } from "../../resolve";
+import { relativeSize } from "../../kinds";
 import type { Json } from "../../model";
-import { rule, type Style } from "../jsx";
-import { fontFamily, px, textDeclarations, textValue, type Declarations } from "../shared/css";
+import { Fragment, h, raw, rule, type Html, type Style } from "../jsx";
+import { escapeText, fontFamily, px, textDeclarations, textValue, type Declarations } from "../shared/css";
 
 /** Text styles a phone override changes, inherited down to the text that doesn't set them itself. */
 export type MobileText = Record<string, Json>;
@@ -20,11 +21,30 @@ export function hiding(node: Pick<ResolvedNode, "hidden">, display: string): { c
 }
 
 /** The phone text styles of a node's own text: its own overrides, and its parents' where it doesn't set the style itself. */
-export function mobileTextOf(node: ResolvedNode, inherited: MobileText): MobileText {
+export function mobileTextOf(node: ResolvedNode, inherited: MobileText, parentSize?: number): MobileText {
   const out: MobileText = {};
   for (const key of TEXT_KEYS) if (inherited[key] !== undefined && node.style[key] === undefined) out[key] = inherited[key];
   for (const key of TEXT_KEYS) if (node.mobile?.[key] !== undefined) out[key] = node.mobile[key];
+  // A size relative to the text around it, in px: of that text's phone size (its own phone size relative to its desktop
+  // one, where the text has none). A desktop size relative to text with no phone size has none.
+  const own = relativeSize(node.mobile?.fontSize);
+  const desktop = relativeSize(node.style.fontSize);
+  const around = inherited.fontSize as number | undefined;
+  if (own !== undefined && parentSize !== undefined) out.fontSize = round((around ?? parentSize) * own);
+  else if (node.mobile?.fontSize === undefined && desktop !== undefined && around !== undefined) out.fontSize = round(around * desktop);
   return out;
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * Text as `white-space: pre-wrap` shows it, for every client (classic Outlook reads no white-space): each space a
+ * browser would collapse a non-breaking one, and each line break a <br>. A tab stays one, which a client that reads
+ * white-space shows (another shows a space).
+ */
+export function asWritten(text: string): Html {
+  const lines = text.split(/\r\n|\r|\n/);
+  return Fragment({ children: lines.map((line, i) => [i ? h("br", null) : null, raw(escapeText(line).replace(/ (?=[ \t])|^ | $/g, "&nbsp;"))]) });
 }
 
 /** Phone text styles as CSS; the line height in px, as inline, so a larger size gets a taller line. */

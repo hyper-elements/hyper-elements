@@ -13,6 +13,7 @@ Every element also takes:
 - `style={{ mobile: { … } }}`: style overrides on phones, in an `Email` or a `Page`, for the styles listed under "`style.mobile`".
 - `style={{ hover: { … } }}`: styles on hover, for the ones listed under "`style.hover`".
 - `hidden={{ mobile: true }}` or `hidden={{ desktop: true }}`: shown on one only.
+- `displayCondition={{ before, after }}`: on a block, a `Row` or a `Section` of an `Email`, the sending service's tags written around it as they are (`{% if vip %}` and `{% endif %}`), with no markup. Its `label`, `description` and `type` are an editor's. Other roots leave it out.
 - `id`: an id of your own, written into the HTML.
 
 

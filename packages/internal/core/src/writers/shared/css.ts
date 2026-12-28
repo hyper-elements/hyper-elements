@@ -96,7 +96,8 @@ export function lineHeight(value: LineHeight): string {
 const TEXT_CSS: Array<[keyof ResolvedText, string, (value: never) => string]> = [
   ["color", "color", (v: string) => v],
   ["fontFamily", "font-family", fontFamily],
-  ["fontSize", "font-size", px],
+  // (A run's size relative to its text's, on a Page, as written.)
+  ["fontSize", "font-size", (v: number | string) => (typeof v === "number" ? px(v) : v)],
   ["fontWeight", "font-weight", (v: number) => String(v)],
   ["fontStyle", "font-style", (v: string) => v],
   ["lineHeight", "line-height", lineHeight],

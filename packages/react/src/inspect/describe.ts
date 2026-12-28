@@ -36,7 +36,7 @@ export type ElementDescription = Described & {
 export type ComponentDescription = ElementDescription;
 
 /** The shape of what this entry returns: a new version is a new shape. Fields added beside the others leave it as it is. */
-export const INSPECT_VERSION = 2;
+export const INSPECT_VERSION = 3;
 
 /** A custom element (made with `defineElement()`), described alongside the built-in ones. */
 interface WithDefinition {

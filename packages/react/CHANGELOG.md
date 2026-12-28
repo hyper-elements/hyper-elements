@@ -59,18 +59,129 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   that imports only `describeElements()` holds no React. `inspect()` of JSX uses the main entry's collecting render,
   where the main entry is loaded; a snapshot needs nothing else.
 
+### More of a builder design, in Elements
+
+- A `List` takes a `marker`, as CSS's `list-style-type`: `disc`, `circle`, `square`, `decimal`, `lower-alpha`,
+  `upper-alpha`, `lower-roman`, `upper-roman` or `lower-greek` (its type's, disc or decimal, where it isn't set). It
+  takes a `dir` too: an `rtl` List has its markers on the right, in every root. An Email writes each marker as text
+  (a symbol, or a number in its style), which every client draws, classic Outlook included, and puts an rtl List's
+  markers on the right in a table that runs left to right, so a client that ignores a table's direction draws them
+  there too. Plain text numbers in the marker's style ("iv. ") and dashes a symbol. `fromDesign()` reads a list's
+  marker style and direction into them, where it made the tool an `Html` block, and `toDesign()` writes them back. A
+  list or an item that's `ltr` inside `rtl` text keeps its direction, and each item its alignment, which `toDesign()`
+  left out. It says an item's `id` and phone styles, and a nested list's, are left out, where `report` said nothing.
+- A `MergeTag` takes a `tag`, in place of a `name`: the tag in the sending service's own syntax, with its fallback or
+  filters (`{{ name | default: "friend" }}`, `*|FNAME|*`, `%%name%%`, `[unsubscribe]`). An Email writes it as it is,
+  whatever the render's `mergeTag` syntax, and so does its plain text; a Page, a Document and an image write it as
+  text. A tag can't hold markup: a `<` that starts a tag (`<b`, `</`, `<!`, `<?`), a `<` last, or a NUL character is
+  `prop/invalid`, so a design can't add an element through one (`{% if x < 5 %}` and `x<5` are fine). A `MergeTag`
+  takes a `name` or a `tag`: neither is `prop/required`, both `prop/invalid`. `fromDesign()` reads the editor's merge
+  tag in another syntax, or with a fallback or filters, and a `{{ … }}` with them typed as text, into a `tag`, where it
+  read the first as its text and made the tool an `Html` block for the second (`report` said "an email service's tag,
+  kept as written"). `toDesign()` writes a tag back as the editor's merge tag. Only a tag in a text's words is read
+  so: a text with one with quotes in a link's URL, or one longer than a `MergeTag` takes, is still an `Html` block that
+  keeps it as written, and the same characters typed beside an editor's merge tag are text. `report` says where a
+  button's, an image's, a menu item's or a table cell's link has a tag Elements writes escaped.
+- A block, a `Row` and a `Section` take a `displayCondition`, `{ before, after, label?, description?, type? }`: in an
+  Email, the sending service's tags around it (`{% if vip %}` and `{% endif %}`), written as they are around
+  everything the Email writes for it, in its HTML and its plain text, and never read. A Section's go around a table
+  of its own and a Row's columns' around Outlook's cell, so a browser keeps them where they're written. They can't
+  hold markup (`displayCondition/invalid`, as a `MergeTag`'s tag can't). `label`, `description` and `type` are an
+  editor's, never written. A Page, a Document and a Canvas leave it out, with a `displayCondition/not-written`
+  warning; in text, on a list item or on a root it's `displayCondition/not-here`. A custom element takes one, around
+  what it renders and that one's own. `outline()` shows an Email's by its label, else its tag, and a `MergeTag`'s tag
+  as it's written. `fromDesign()` reads a row's and a tool's display condition onto what it reads them as (a row's on
+  its Section or Row, else on a `Section` around its blocks; a tool's on its block, else on a `Column` around its
+  paragraphs), where `report` said it was shown to everyone; one holding markup is still left out, and said.
+  `toDesign()` writes them back on the row and the tool, one inside another nested. The builder has none on a column, so
+  a `Column`'s goes on each of its blocks, and `report` says where its box is still shown. Two nested are one condition
+  in the builder where `fromDesign()` reads it back, with at most 2,000 characters before and after. Longer ones stay
+  apart: one on the row and one on the block, or, where the builder has no place for both, the inner one in the markup
+  of an `Html` block, which `report` names.
+- A `Span` takes `textShadow`, `whiteSpace` (`"normal"` or `"pre-wrap"`), more attributes in `attrs` (a class, a
+  `data-` attribute, as a `Link` does), and a `fontSize` in `em` or `%` of the text around it (`"1.5em"`, `"150%"`),
+  on phones too. A Page writes the size as it's given, so it follows its text's size on phones; an Email writes it in
+  px, worked out from its text's size and its text's phone size, which every client draws. `toDesign()` writes one
+  inside another as the two multiplied, as the editor has no run in a run. An Email writes pre-wrap's
+  spaces as non-breaking ones and its line breaks as `<br>` (classic Outlook reads no `white-space`), and a tab as
+  itself, which a client that reads `white-space` shows. A PDF draws no text shadow and says so
+  (`pdf/unsupported`); an image draws it. `fromDesign()` reads them from a run's style and from the editor's node of
+  a pasted element with a class or `data-` attributes (`custom_node`), where it made the tool an `Html` block, and
+  `toDesign()` writes them back as the editor saves them.
+- `fromDesign()` reads a paragraph holding only a link drawn as a button (its padding, or `display: inline-block`,
+  with its background, border and corners) as a `Button`, placed where the paragraph aligns it, where it made the
+  tool an `Html` block: a link in text can't hold a box in classic Outlook, so a `Link` takes no such styles. A
+  gradient is the `Button`'s first color, and what a `Button` doesn't hold (a shadow, a transition, a margin) is left
+  out; `report` says both. A paragraph with words beside such a link, or with one that shows no words, is still an `Html`
+  block of its own.
+- `fromDesign(design, { language: "fr" })` reads the design in one of its languages: each tool's text in that
+  language (the builder keeps it in the tool's `_languages`, as text, rich text or both), and whatever else the tool
+  translates. A tool with words
+  and none in that language keeps the design's own, and `report` says so. A language none of its tools has text in
+  throws a `TypeError` naming those it has. A template is one language, so each language is a template of its own.
+  Without `language`, nothing changes: the design's own text is read, and `report` says a tool's translations aren't.
+- A custom element takes `data-version`, the version an editor saved it at, and leaves it out: what it renders isn't
+  given it, and a saved design renders as it is. A built-in element with it is still `prop/unknown`.
+  `defineElement()` throws on a prop named `data-version`, or `displayCondition`, which is every block's own.
+- A `TableCell` holds `Text`, `Heading` and `List` blocks in place of its text, stacked with its `gap` (a new style),
+  each in its own alignment, size and direction, in every root: an Email stacks them in a table in the cell, which
+  classic Outlook draws. A cell holds text and inline elements, or blocks, never both: one that mixes them is
+  `children/not-allowed`, saying to put its text in a `Text`. An `Image` goes beside either, and a `gap` on a cell of
+  text is `style/ignored`. Plain text writes a cell's blocks on its line, with a space between them.
+  `describeElements()` lists them in each description's `children.blocks`, so `INSPECT_VERSION` is 3.
+  `fromDesign()` reads a table cell's paragraphs, lists and headings into them, where it read them as lines of the
+  cell and left out their alignment, spacing and direction; paragraphs alike, with no spacing of their own, are still
+  its lines, and a color they share is the cell's, where it was left out with nothing in `report`. A paragraph with a
+  background is a `Text`. The space the builder draws above a cell's first list and below its last is the cell's padding.
+  `toDesign()` writes them back as the editor's paragraphs, headings and lists. A cell spaced as the editor draws its
+  lists and headings (a list at 40px with its font size above and below it, a heading with the browser's margins for its
+  level) is written with no gap, its padding less that space, so a table read from the builder goes back as it was. Any
+  other gap is a hidden property. In an Email or a Page, one above 0 makes the table an `Html` block, as the builder's
+  table doesn't draw it, and so do a list's indent the editor doesn't draw, a font size or a line height of the cell's
+  own around a list, and an `id` and phone styles on a block in a cell, which its text doesn't hold.
+- The plain text of what `toDesign()` writes as an HTML block (a table with a column of a fixed width, a `Layer`, a
+  custom element) is as it was once the design is read back, with each link's URL and each image's alternate text:
+  it's kept on the block, with which HTML it's of. Before, it was the markup's words only, so an unsubscribe link lost
+  its URL there. Where the block's HTML was edited in the builder, its plain text is the new HTML's words and links,
+  and `report` says so. Text `fromDesign()` keeps as an `Html` block has its links' URLs in its plain text too.
+- What a design says and who it's for is kept, or said, where it was lost with nothing in `report`:
+  - A display condition stays on an image whose link Elements doesn't write (a `javascript:` URL is left out, and the
+    condition went with it, so it was shown to everyone), and so do its id and where it's hidden.
+  - An Email's `Svg` or `Canvas` with a `displayCondition` has it around its image the first time it's rendered, not
+    only once it was saved and read back.
+  - `toDesign()` says a condition on a `Layer`'s `Image` is left out: the block's markup draws it as a background.
+  - A link `toSafeHtml` changes in an HTML block is changed in the block's plain text too.
+  - A tag with a fallback in double quotes, as a button's, an image's or a menu item's link, is said to be written
+    escaped, as one in single quotes was.
+  - A tag typed as `%%name%%` or `[[name]]` keeps its case in a large heading's plain text, and any tag the spaces in it.
+  - A `{{ name }}` typed as text is said to come back as a `MergeTag`, as it's one in the builder.
+  - `fromDesign(design, { language })` says a tool's words aren't in the language wherever none of them are: a color or a
+    padding of its own there no longer hides it. It says so of an image's alternate text too.
+  - An attribute with a number in its name (`data-level2`) is kept on a `Span` or a `Link`.
+  - A PDF says a list's marker (a square, a circle, Greek letters) or a `MergeTag`'s tag its standard font can't draw
+    (`pdf/font`), as it does words.
+- A `Button` and an `Image` with an `alignSelf` are where they were once they're saved, and a `Button`'s on phones is saved
+  too. `fromDesign()` reads a button's alignment on phones as its `mobile.alignSelf`, where it was left out and said.
+  A paragraph read as a `Button` keeps the tool's size and alignment on phones.
+- A table cell's blocks spaced apart differently are each as far apart as they were: the cell's `gap` is the least of
+  the spaces, and the rest of a larger one is the padding of the block below it. Before, each was the first one's, and
+  the table was an `Html` block once it was saved. `report` says where a block's background leaves no place for it.
+
 ### The builder reads designs as its editor shows them
 
 - `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the
   editor does. Before, a button's, an image's or a menu item's link came back as its template
   (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a
-  link saved with its values and no `attrs` as `#`. A link whose URL field has no value (`{{href}}`, `{{url}}` or
-  `{{custom}}`, in the editor's own link types and an embedder's) is an empty link, reported as one. Before, it came
-  back as that placeholder. Any other merge tag as a link's URL, such as `{{unsubscribe_url}}`, is kept, as the editor
-  keeps it.
-- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), or links
-  that go elsewhere or are on other words, it reads `text`, which the editor shows. Before, it read the rich text,
-  with nothing in `report`.
+  link saved with its values and no `attrs` as `#`. Where the link's URL field has no value (`{{href}}`, `{{url}}` or
+  `{{custom}}`, in the editor's own link types and an embedder's), a button's or a menu item's link is `#`, and
+  `report` says it's empty. An image has no link, with nothing in `report`. Before, all three came back as that
+  placeholder. Any other merge tag as a link's URL, such as `{{unsubscribe_url}}`, is kept, as the editor keeps it. A
+  field of the editor's own email, phone or SMS type the design has no value for (an email's subject) is empty, and a
+  link with none of its fields filled in is no link. A link type an embedder names `constructor` or `toString` is read
+  as any other.
+- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), links that
+  go elsewhere, are on other words or have other attributes (a target, a title, a rel), or line breaks elsewhere, it
+  reads `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
 - Rich text saved before the editor's list migration (`bulletlist`, `numberedlist`) is read as Lists. Before, the tool
   was an `Html` block holding bare `<li>`s.
 - `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
@@ -79,7 +190,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`. A line
   about one value has its `field`, the value's name where the design holds it: a key of the tool's, column's or row's
   values (`letterSpacing`, `_override.mobile.letterSpacing` for its value on phones), the CSS property where it's one
-  style in a text (`text-shadow`), or, in the element read, the node's part and name (`style.letterSpacing`,
+  style in a text (`filter`), or, in the element read, the node's part and name (`style.letterSpacing`,
   `props.href`). Two values of one block are two issues with the same code and path and fields of their own, and one
   value in each of two columns is at each column's path (`rows[0].columns[1]`), where a line about a column's value
   was at its row's.
@@ -88,33 +199,35 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
   as none, for the same reason.
 - `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a checklist's checked items,
-  and the label and sample of a merge tag it doesn't read as a `MergeTag` (`*|FNAME|*`). A tool's translations (`_languages`) are said by their languages ("its
+  and the label and sample of a merge tag it doesn't read as a `MergeTag` (one holding markup). A tool's translations (`_languages`) are said by their languages ("its
   translations (fr, pt-BR) aren't read"), where the line quoted each language's text whole.
 - What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
   left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link
-  hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and a `rel` other than noopener and
-  noreferrer (the `Link`'s `attrs`); an underline and a strike in one run's style (a `Span` of each); an image in a
-  legacy text tool's paragraph (an `Image` in its `Text`). White space between a legacy text tool's paragraphs is
-  nothing, as the editor draws it.
+  hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and `rel` (the `Link`'s `attrs`), but
+  the noopener and noreferrer Elements writes itself on a link opening a new window, and a noopener alone on any
+  other; an underline and a strike in one run's style (a `Span` of each); an image in a legacy text tool's paragraph
+  (an `Image` in its `Text`). White space between a legacy text tool's paragraphs is nothing, as the editor draws it.
 - `fromDesign()` reads a text or heading tool of several paragraphs (or a paragraph beside a list or a heading) as one
   `Column` with the tool's `id`, its padding, its phone padding and where it's hidden, each paragraph in it with only
   its own spacing, as it reads an HTML or a table tool. Before, each paragraph was a block of its own, the id on the
   first and the tool's padding split between them. What's drawn is the same.
-- A paragraph of it that a `Text` doesn't hold (a `text-shadow`, a class of its own) is an `Html` block of that
+- A paragraph of it that a `Text` doesn't hold (a `filter`, a class of its own) is an `Html` block of that
   paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
-  `Html` block. Where no paragraph of it is read, it still is.
+  `Html` block. Where no paragraph of it is read, it still is. An element with paragraphs in it (a table's cells, a
+  styled box) is kept whole. A background, a border, padding or corners the tool's paragraphs share are drawn on that
+  markup too, where they were left out.
 - Ids come back where something can use them. `fromDesign()` keeps an id the builder numbered (`u_content_text_1`,
-  `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves out
-  the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to one
-  went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or
-  a tool's anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id.
-  Before, an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does
-  (`id-9intro`, `my-intro`) that the design doesn't have already, and the design's links to it change with it, in an
-  `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro` became `myintro`, its links
-  unchanged. Where nothing written holds an id or an anchor (an empty paragraph's), `report` says links to it go
-  nowhere. A block's id is on the box its padding is in (a `Column`
-  around an `Image` or a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on
-  the block, inside that padding. The body's own id is the root's, which every output now writes (see below).
+  `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves
+  out the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to
+  one went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or a tool's
+  anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id. Before,
+  an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
+  `my-intro`) that the design doesn't have already, on a table's rows and cells too, and the design's links to it
+  change with it, in an `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro`
+  became `myintro`, its links unchanged. Where nothing written holds an id or an anchor (an empty paragraph's),
+  `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
+  a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
+  that padding. The body's own id is the root's, which every output now writes (see above).
 - `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
   refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
   Before, a block it numbered could have the id of one further on, and a link to it went to the first.
@@ -136,8 +249,19 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   merge tag can't be raised or lowered, so a raised or lowered one is written as its text: `report` says so.
 - A `Span` takes a `lineHeight` (and `style.mobile.lineHeight`), in an Email in px with `mso-line-height-rule: exactly`.
   A raised or lowered one (`verticalAlign`) keeps one it sets; with none it still has no line height of its own, as
-  before. `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
+  before; its line is as tall in a Page and a Document as in an Email (a multiple of the `Span`'s font size, in px).
+  `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
   `toDesign()` writes it back.
+
+### Padding that leaves no room is reported
+
+- Where a box's padding and border take all of its width on desktop, `render()` and `validate()` give a
+  `layout/overflow` warning. Before, an image in it disappeared (it's written 0px wide) and text was squeezed, with no
+  diagnostic. A template that requires `layout/overflow` now refuses such a design. Not checked yet: a Table's cells, a
+  Canvas's own padding, a Document's margins, a List's indent, a Divider, a Button that takes its own size up to a
+  `maxWidth`, a box given a `width` of 0, phone styles, a box hidden on desktop, one that fits only by a border whose
+  style is `none`, and one in a Row that wraps its words. An Email's Button
+  gives no warning, as it grows to its label.
 
 ### The builder keeps what's hidden on phones or desktops
 
@@ -381,7 +505,14 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
-- **A shape in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
+- **A `>` in a quoted attribute, in markup Elements reads.** The tag was read as ending there, so the rest of it
+  became words: the plain text of an `Html` block holding `<a title="Special > Deal" href="…">View offer</a>` had
+  `Deal" href="…">` in it, and so did its words in a PDF or an image. `fromDesign()` read a tool's text the same way: a
+  button or a table cell showed that piece of markup to readers, the cell's link lost its URL, and a text or a heading
+  became an `Html` block. A tag now ends where a browser ends it, in single or double quotes. An `Html` block with a
+  `<div>` or `</div>` in an attribute no longer gains a `<div>` around it each time a design is saved and reopened.
+  Where a quote never closes, the tag still ends at its first `>`, so the words after it are kept.
+- **A shape or a group in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
   and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
 - **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone
   values and where it's hidden, so those weren't drawn. Both are now written, as for a `Button`.
@@ -398,6 +529,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   button, an HTML tag in an SVG) isn't closed again. A link or bold closed with what holds it, which a browser opens
   again around what follows (`<p><a href="…">Offer</p>`), is closed too. Markup with nothing left open is written as
   it is, and so is markup with a stray end tag that closes what holds the block.
+- **Editing an item schema.** Changing the `required` fields in a `Menu` or `Social` schema from `describeElement()`
+  no longer changes which fields later calls to `inspect()` accept or what the next description lists.
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
   a share of the whole Row, and the builder drew it at that share of its own column: a 260px image filling a column
   half the Row's width came back from `fromDesign()` 130px wide. It's now sized against its own column.

@@ -3,6 +3,7 @@ import type { Json, Node } from "@hyper-elements/core";
 import type { Values } from "./read-values";
 import { obj } from "./reading";
 import { note } from "./report";
+import { writtenId } from "./table";
 
 /** Where an item's id and its anchor are in its values: what a line about one says is its field. */
 const FIELD = { id: "_meta.htmlID", anchor: "anchor" } as const;
@@ -99,6 +100,9 @@ export function markupIds(html: string): string[] {
   return ids;
 }
 
+/** A table's row or cell as an item: its id its own, none that starts with `u_`, which the builder doesn't write there. */
+export const tableItem = (part: Values): Values => (typeof part.id === "string" && writtenId(part.id.trim()) ? { _meta: { htmlID: part.id } } : {});
+
 /** The ids of a design's rows, columns and blocks in the template, and the links to change with them. */
 export interface DesignIds {
   /** An item's id in the template, from its values: its own, else its anchor. */
@@ -110,9 +114,9 @@ export interface DesignIds {
 }
 
 /**
- * Each item's id as a template holds it. One the builder numbered (`u_content_text_1`) is kept only where something in
- * the design refers to it (a link, a selector, a script), as it writes none in an email; any other is kept. An item's
- * anchor, which the builder writes as a link target before it, is its id where it has none of its own. An id a template
+ * Each item's id as a template holds it (a table's rows' and cells' too). One the builder numbered (`u_content_text_1`)
+ * is kept only where something in the design refers to it (a link, a selector, a script), as it writes none in an email;
+ * any other is kept. An item's anchor, which the builder writes as a link target before it, is its id where it has none of its own. An id a template
  * doesn't take is changed into one it does, and links to it with it: said.
  */
 export function designIds(design: Values, report: string[]): DesignIds {
@@ -121,13 +125,29 @@ export function designIds(design: Values, report: string[]): DesignIds {
   // The body's id is the root's.
   const bodyValues = obj(body.values);
   const bodyMeta = obj(bodyValues._meta);
-  const items: Array<[string, Values]> = [["body", bodyValues]];
+  const items: Array<[string, Values, { whose: string; field: string }?]> = [["body", bodyValues]];
+  /** A table's rows and cells it draws (readTable() reads the same), each by the id it gives itself. */
+  const inTable = (where: string, values: Values) => {
+    const table = obj(values.table);
+    for (const [part, kind, drawn] of [["headers", "header row", values.enableHeader !== false], ["rows", "row", true], ["footers", "footer row", values.enableFooter === true]] as const) {
+      if (!drawn) continue;
+      arr(table[part]).map(obj).forEach((row, r) => {
+        items.push([where, tableItem(row), { whose: `its ${kind} ${r + 1}'s`, field: `table.${part}[${r}].id` }]);
+        arr(row.cells).forEach((cell, c) => items.push([where, tableItem(obj(cell)), { whose: `its ${kind} ${r + 1}'s cell ${c + 1}'s`, field: `table.${part}[${r}].cells[${c}].id` }]));
+      });
+    }
+  };
   for (const part of ["headers", "rows", "footers"]) {
     arr(body[part]).forEach((row, r) => {
       items.push([`${part}[${r}]`, obj(obj(row).values)]);
       arr(obj(row).columns).forEach((column, c) => {
         items.push([`${part}[${r}].columns[${c}]`, obj(obj(column).values)]);
-        arr(obj(column).contents).forEach((content, i) => items.push([`${part}[${r}].columns[${c}].contents[${i}]`, obj(obj(content).values)]));
+        arr(obj(column).contents).forEach((content, i) => {
+          const where = `${part}[${r}].columns[${c}].contents[${i}]`;
+          const values = obj(obj(content).values);
+          items.push([where, values]);
+          if (obj(content).type === "table") inTable(where, values);
+        });
       });
     });
   }
@@ -154,11 +174,14 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
   const ownBody = bodyId && byDefault && (reserved.has(bodyId) || !referred.has(bodyId)) ? undefined : bodyId;
   if (ownBody) reserved.add(ownBody);
+  /** The ids and anchors held with no space around them. One with spaces that's another of these without is its own, changed as any a template doesn't take. */
+  const exact = new Set(items.flatMap(([, values]) => [obj(values._meta).htmlID, values.anchor]).filter((name) => name !== undefined && name === text(name)));
+  const named = (value: unknown) => (exact.has(text(value)) ? (value as string) : text(value));
   const own = (values: Values) => {
-    const id = values === bodyValues ? ownBody : text(obj(values._meta).htmlID);
+    const id = values === bodyValues ? ownBody : named(obj(values._meta).htmlID);
     return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
   };
-  const anchor = (values: Values) => text(values.anchor);
+  const anchor = (values: Values) => named(values.anchor);
   const owned = new Set(items.map(([, values]) => own(values)).filter((id): id is string => !!id && VALID.test(id)));
   const taken = new Set([...reserved].filter((id) => VALID.test(id)));
   /** Each id a template doesn't take, by the one it does (none where nothing of it is left). */
@@ -185,18 +208,22 @@ export function designIds(design: Values, report: string[]): DesignIds {
     return (id === undefined ? undefined : valid(id)) ?? (name === undefined ? undefined : valid(name));
   };
   /** Each item's id in the template: where it is, whether it's its anchor, and the id. */
-  const given: Array<[string, "id" | "anchor", string]> = [];
-  for (const [where, values] of items) {
+  const given: Array<[string, string, string, string]> = [];
+  for (const [where, values, part] of items) {
+    const whose = part?.whose ?? "its";
+    const field = { ...FIELD, ...(part ? { id: part.field } : {}) };
     const id = own(values);
     const name = anchor(values);
     const kept = id === undefined ? undefined : valid(id);
     const held = kept ?? (name === undefined ? undefined : valid(name));
-    if (held) given.push([where, kept ? "id" : "anchor", held]);
+    if (held) given.push([where, `${whose} ${kept ? "id" : "anchor"}`, held, field[kept ? "id" : "anchor"]]);
+    // One the builder holds with spaces around it, which a link to it may have too: links to it go to the id without.
+    for (const name of [obj(values._meta).htmlID, values.anchor].map(text)) if (name && !exact.has(name) && !renamed.has(name) && VALID.test(name)) renamed.set(name, name);
     for (const [what, given] of [["id", id], ["anchor", kept ? undefined : name]] as const) {
       if (given === undefined || VALID.test(given)) continue;
       const made = valid(given);
-      if (made) note(report, where, `its ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise", FIELD[what]);
-      else note(report, where, `its ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`, undefined, FIELD[what]);
+      if (made) note(report, where, `${whose} ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(made)}, and the design's links to it are too`, "builder/written-otherwise", field[what]);
+      else note(report, where, `${whose} ${what} ${JSON.stringify(given)} has nothing a template's id takes: left out`, undefined, field[what]);
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
     if (name && kept && name !== kept) {
@@ -211,7 +238,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
       for (const child of node.children ?? []) if (typeof child !== "string") collect(child);
     };
     collect(root);
-    for (const [where, what, id] of given) if (!held.has(id)) note(report, where, `its ${what} ${JSON.stringify(id)} is on nothing that's written: left out, and links to it go nowhere`, undefined, FIELD[what]);
+    for (const [where, what, id, field] of given) if (!held.has(id)) note(report, where, `${what} ${JSON.stringify(id)} is on nothing that's written: left out, and links to it go nowhere`, undefined, field);
   };
   return { of, renamed, unheld };
 }
@@ -219,22 +246,26 @@ export function designIds(design: Values, report: string[]): DesignIds {
 /** The template with its links to a renamed id (a link's `#9intro`, an Html block's `href="#9intro"`) going to its new one. */
 export function withRenamedLinks(root: Node, renamed: ReadonlyMap<string, string>): Node {
   if (!renamed.size) return root;
-  const target = (fragment: string) => {
+  /** Where a link to a renamed id goes now (spaces around the id aside, as designIds() reads one); none for another link. */
+  const target = (href: string) => {
+    if (!href.trim().startsWith("#")) return undefined;
+    const fragment = href.trimStart().slice(1);
     let decoded = fragment;
     try {
       decoded = decodeURIComponent(fragment);
     } catch {}
-    return renamed.get(fragment) ?? renamed.get(decoded);
+    const id = renamed.get(fragment) ?? renamed.get(decoded) ?? renamed.get(fragment.trim()) ?? renamed.get(decoded.trim());
+    return id && `#${id}`;
   };
   /** A value with its links (each `href` in it) going to the renamed ids. */
   const value = (held: Json, href: boolean): Json => {
-    if (typeof held === "string") return href && held.startsWith("#") && target(held.slice(1)) ? `#${target(held.slice(1))}` : held;
+    if (typeof held === "string") return (href && target(held)) || held;
     if (Array.isArray(held)) return held.map((item) => value(item, false));
     if (held && typeof held === "object") return Object.fromEntries(Object.entries(held).map(([key, item]) => [key, value(item, key === "href")]));
     return held;
   };
   // A tag's href (not a data-href, nor words in its text that look like one).
-  const markup = (html: string) => withAttributes(html, (name, held) => (name === "href" && held.startsWith("#") && target(held.slice(1)) ? `#${target(held.slice(1))}` : undefined));
+  const markup = (html: string) => withAttributes(html, (name, held) => (name === "href" ? target(held) : undefined));
   const visit = (node: Node): Node => ({
     ...node,
     ...(node.props ? { props: Object.fromEntries(Object.entries(node.props).map(([key, held]) => [key, node.type === "Html" && key === "html" && typeof held === "string" ? markup(held) : value(held, key === "href")])) } : {}),

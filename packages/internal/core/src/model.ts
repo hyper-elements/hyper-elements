@@ -37,11 +37,26 @@ export interface Node {
   /** Style while the pointer is over it, where the definition allows. */
   hover?: Record<string, Json>;
   hidden?: { mobile?: boolean; desktop?: boolean };
+  /** In an Email, what the sending service shows it on: its tags written around it as they are (`DisplayCondition`). */
+  displayCondition?: DisplayCondition;
   /** A scope's tokens (Section, Row, Column, Grid), their values read: over the theme's for it and what's in it. */
   tokens?: Record<string, Json>;
   /** On a Page, the CSS custom properties its element carries (a root's every token, a scope's that differ there). */
   customProperties?: Record<string, string>;
   children?: Child[];
+}
+
+/**
+ * A condition the sending service applies to a block, a Row or a Section of an Email: `before` and `after` are its
+ * tags (`{% if vip %}` and `{% endif %}`), written as they are around everything the Email writes for it, and never
+ * read by Elements. They can't hold markup. `label`, `description` and `type` are an editor's, and never written.
+ */
+export interface DisplayCondition {
+  before: string;
+  after: string;
+  label?: string;
+  description?: string;
+  type?: string;
 }
 
 /** A string is text, where the parent takes text. */

@@ -8,7 +8,7 @@
  * `layout.tsx` and `styles.tsx` are what they share.
  */
 import type { Diagnostic } from "../../diagnostics";
-import type { ResolvedDocument, ResolvedNode } from "../../resolve";
+import { holdsBlocks, type ResolvedDocument, type ResolvedNode } from "../../resolve";
 import { Fragment, h, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
@@ -126,7 +126,7 @@ function propsOf(node: ResolvedNode, parent: ResolvedNode, placement: Declaratio
     classes: () => classesFor(node, parent),
     children: () => {
       // Text and the runs in it; else the nodes it lays out, each placed by its layout.
-      if (node.definition.children.text) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
+      if (node.definition.children.text && !holdsBlocks(node)) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
       const place = (child: ResolvedNode) => (node.type === "Row" ? rowPlacement(child, node) : node.type === "Layer" ? layerPlacement(child) : alignSelf(child, node, rtl));
       return <>{node.children.filter(isNode).map((child) => render(child, place(child)))}</>;
     },

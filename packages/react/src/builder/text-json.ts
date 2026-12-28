@@ -8,7 +8,8 @@
  * - a link (`extended-link`, an `autolink`): a `link` with its URL, target and rel, and its title, style, class, click
  *   handler, download and own attributes; an automatic link its writer unlinked is its words;
  * - a merge tag (`merge_tag`): its text, the tag as the editor writes it (`{{first_name}}`), in its format and style,
- *   and its label (`properties.name`) and sample in `tags`, by its name, for its MergeTag;
+ *   and its label (`properties.name`) and sample in `tags`, by its name (by its tag where it's in another syntax or
+ *   has a fallback or filters, `*|FNAME|*`), for its MergeTag;
  * - a list (`extended-list`, and `bulletlist` and `numberedlist` from before the editor's list migration) and its
  *   items (`extended-listitem`): a `list` of its type with its start, marker and direction, and `listitem`s with their
  *   direction and alignment (one holding only a nested list shows no marker);
@@ -22,10 +23,11 @@
  * - a run's code format (16), which the editor's export doesn't write: its words.
  *
  * A checklist's checked items, which Elements' List doesn't hold, are said in `lost`, as are the label and sample of a
- * merge tag that isn't read as a MergeTag (one in another syntax, `*|FNAME|*`, is its text), and of one whose name
- * another has with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
+ * merge tag that isn't read as a MergeTag (one holding markup, or longer than a MergeTag takes, is its text), and of one
+ * whose name or tag another has with a label or sample of its own (a MergeTag of that name gets the first's). Any other node is said in
  * `unread`. Pure: the JSON isn't changed.
  */
+import { markupIn, MergeTag } from "@hyper-elements/core";
 import { generateHtmlFromTextJson } from "./lexical";
 
 /** What isn't Lexical's JSON or an HTML passthrough, as `unread` says it. */
@@ -58,11 +60,43 @@ const own = (value: unknown): Array<[string, unknown]> => (value && typeof value
 export type TagLabels = { label?: string; sample?: string };
 
 /** A merge tag written as Elements reads one (`{{name}}`), its name. */
-const TAG_NAME = /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/;
+export const MERGE_TAG_NAME = /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/;
+
+/**
+ * A merge tag as its MergeTag's props: its name (`{{name}}`), or itself, in another syntax or with a fallback or
+ * filters. None for what a MergeTag doesn't take, which stays text: one holding markup, or longer than it takes.
+ */
+export function mergeTagOf(written: string): { name: string } | { tag: string } | undefined {
+  const name = MERGE_TAG_NAME.exec(written)?.[1];
+  if (name !== undefined) return MergeTag.props.name.kind.parse(name).ok ? { name } : undefined;
+  return MergeTag.props.tag.kind.parse(written).ok ? { tag: written } : undefined;
+}
+
+/** A `{{ … }}`, as a regular expression. */
+export const TYPED_TAG = String.raw`\{\{(?:(?!\{\{|\}\})[\s\S])*\}\}`;
+/** What's said of a merge tag a MergeTag doesn't take for its length. */
+export const LONG_TAG = "a merge tag longer than a MergeTag takes (a name of 200 characters, a tag of 1000)";
+/** Whether a merge tag is one a MergeTag doesn't take only for its length. */
+export const isLongTag = (written: string) => !markupIn(written) && !mergeTagOf(written);
+
+/**
+ * Where each of the editor's merge tags starts and ends in its words (`marked`), so the same characters typed beside
+ * it stay text: two characters no text holds. (The last plane's private use, where icon fonts have none. The generator
+ * writes Unicode's noncharacters as U+FFFD.)
+ */
+export const TAG_START = "\u{10FFF0}";
+export const TAG_END = "\u{10FFF1}";
+const TAG_MARKS = new RegExp(`${TAG_START}|${TAG_END}`, "g");
+export const unmarked = (text: string) => text.replace(TAG_MARKS, "");
 
 export interface TextJsonHtml {
   html: string;
-  /** Each merge tag's label and sample (where it has either), by its name. */
+  /** The HTML with each of the editor's merge tags that's read as a MergeTag marked, where it has any. */
+  marked?: string;
+  /**
+   * Each merge tag's label and sample (where it has either), by its name; and each merge tag in another syntax or with
+   * a fallback or filters (`*|FNAME|*`, `{{ name | default: "x" }}`), by its tag, which is read as a MergeTag's tag.
+   */
   tags: Record<string, TagLabels>;
   /** The node types the editor's export writes that this doesn't, left out. */
   unread: string[];
@@ -70,8 +104,12 @@ export interface TextJsonHtml {
   lost: string[];
 }
 
-/** The rich text as HTML, each node the editor saves as its export writes it. */
-export function textJsonHtml(textJson: string): TextJsonHtml {
+/**
+ * The rich text as HTML, each node the editor saves as its export writes it. `dir` is the direction of the text around
+ * it (its tool's, or the design's): a list or an item that's ltr says so where what it's in isn't. (The editor sets one
+ * on each, so it's nothing to say where it's the one it would take.)
+ */
+export function textJsonHtml(textJson: string, dir = "ltr"): TextJsonHtml {
   const unread = new Set<string>();
   const lost = new Set<string>();
   const tags: Record<string, TagLabels> = {};
@@ -82,23 +120,31 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
     // comes first, and links don't nest), and each custom node's markup.
     const added: Record<"a" | "list" | "li" | "h", string[]> = { a: [], list: [], li: [], h: [] };
     const custom: string[] = [];
-    const walk = (node: unknown): unknown => {
+    const walk = (node: unknown, around: string): unknown => {
       if (!node || typeof node !== "object" || Array.isArray(node)) return node;
       const item = node as Item;
       const type = String(item.type);
+      // A list's or an item's direction, for its tag, and the one what's in it takes.
+      const turned = item.direction === "rtl" || (item.direction === "ltr" && around !== "ltr") ? item.direction : undefined;
       if (type === "merge_tag") {
         const properties = Object.fromEntries(own(item.properties));
         const written = text(item.text) ?? text(properties.value) ?? "";
-        const name = TAG_NAME.exec(written)?.[1];
-        // Its label is what the editor shows; one that's its name says nothing more (toDesign() writes that where it has a sample only).
-        const labels: TagLabels = { ...(text(properties.name) && properties.name !== name ? { label: properties.name as string } : {}), ...(text(properties.sample) ? { sample: properties.sample as string } : {}) };
-        if (Object.keys(labels).length) {
-          if (!name) lost.add("the labels and samples of its merge tags not written {{name}}, which are read as their text");
-          else if (!tags[name]) tags[name] = labels;
-          else if (tags[name].label !== labels.label || tags[name].sample !== labels.sample) lost.add("a merge tag's label or sample other than the first's of its name");
+        // A tag in another syntax, or with a fallback or filters, is a MergeTag's tag, by its text; one a MergeTag
+        // doesn't take (holding markup, too long) is its text.
+        // (Not a bare word, which text around it may hold too.)
+        const taken = mergeTagOf(written);
+        const tag = taken && ("name" in taken ? taken.name : /[^\w\s.-]/.test(written) ? written : undefined);
+        // Its label is what the editor shows; one that's its name or tag says nothing more (toDesign() writes that where it has a sample only).
+        const labels: TagLabels = { ...(text(properties.name) && properties.name !== tag ? { label: properties.name as string } : {}), ...(text(properties.sample) ? { sample: properties.sample as string } : {}) };
+        if (tag && taken && "tag" in taken && !tags[tag]) tags[tag] = {};
+        if (isLongTag(written)) lost.add(`the label and sample of ${LONG_TAG}, which is read as its text`);
+        else if (Object.keys(labels).length) {
+          if (!tag) lost.add("the labels and samples of its merge tags holding markup, which are read as their text");
+          else if (!Object.keys(tags[tag] ?? {}).length) tags[tag] = labels;
+          else if (tags[tag].label !== labels.label || tags[tag].sample !== labels.sample) lost.add("a merge tag's label or sample other than the first's of its name or tag");
         }
         // Its text in its bold, italic, underline and strike (its export writes those), and its style.
-        return { type: "extended-text", text: written, format: Number(item.format) & 15, style: item.style };
+        return { type: "extended-text", text: tag ? `${TAG_START}${written}${TAG_END}` : written, format: Number(item.format) & 15, style: item.style };
       }
       // A tab: its character, in its run's format and style.
       if (type === "tab") return { type: "extended-text", version: 1, detail: 0, format: item.format ?? 0, mode: "normal", style: item.style ?? "", text: "\t" };
@@ -106,7 +152,7 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       if ((type === "text" || type === "extended-text") && Number(item.format) & 16) return { ...item, format: Number(item.format) & ~16 };
       // A list from before the editor's list migration (a design's schema under 23): a list of its type, as the
       // migration makes it.
-      if (type === "bulletlist" || type === "numberedlist") return walk({ ...item, type: "list", listType: type === "bulletlist" ? "bullet" : "number" });
+      if (type === "bulletlist" || type === "numberedlist") return walk({ ...item, type: "list", listType: type === "bulletlist" ? "bullet" : "number" }, around);
       if (type === "custom_node") {
         const tag = typeof item.tagName === "string" && TAGS.has(item.tagName) ? item.tagName : "span";
         custom.push(`<${tag}${attributes(own(item.attributes))}${attribute("style", item.style)}>${escape(text(item.text) ?? "")}</${tag}>`);
@@ -118,7 +164,7 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       const listed = type === "list" || type === "extended-list";
       if (listed) {
         const start = item.listType === "number" && typeof item.start === "number" && item.start !== 1 ? String(item.start) : undefined;
-        added.list.push(attributes([["start", start], ["style", text(item.listStyleType) && `list-style-type: ${item.listStyleType}`], ["dir", item.direction === "rtl" ? "rtl" : undefined]]));
+        added.list.push(attributes([["start", start], ["style", text(item.listStyleType) && `list-style-type: ${item.listStyleType}`], ["dir", turned]]));
       }
       const itemized = type === "listitem" || type === "extended-listitem";
       if ((itemized && typeof item.checked === "boolean") || (listed && item.listType === "check")) lost.add("its checklist's checked items, which a List doesn't hold");
@@ -126,10 +172,10 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
         // An item holding a nested list shows no marker (the editor's export hides it).
         const nested = Array.isArray(item.children) && item.children.some((child) => String((child as Item | undefined)?.type).includes("list"));
         const css = [ALIGNS[String(item.format)] && `text-align: ${ALIGNS[String(item.format)]}`, nested && "list-style-type: none"].filter(Boolean).join("; ");
-        added.li.push(attributes([["dir", item.direction === "rtl" ? "rtl" : undefined], ["style", css]]));
+        added.li.push(attributes([["dir", turned], ["style", css]]));
       }
       if (type === "extended-heading" || type === "heading") added.h.push(attribute("style", item.style));
-      const children = Array.isArray(item.children) ? item.children.map(walk) : [];
+      const children = Array.isArray(item.children) ? item.children.map((child) => walk(child, turned ?? around)) : [];
       // A line break last in a block (a paragraph, a heading, a list item), after its words, is drawn as an empty line:
       // the editor's export writes it twice. (A block of line breaks only is read as it is, as toDesign() writes it.)
       const broken = (child: unknown) => (child as Item | undefined)?.type === "linebreak";
@@ -144,14 +190,14 @@ export function textJsonHtml(textJson: string): TextJsonHtml {
       if (!KNOWN.has(type)) unread.add(type);
       return { ...item, children };
     };
-    let html = generateHtmlFromTextJson(JSON.stringify({ ...parsed, root: walk((parsed as Item).root) }));
+    let html = generateHtmlFromTextJson(JSON.stringify({ ...parsed, root: walk((parsed as Item).root, dir) }));
     const at = { a: 0, list: 0, li: 0, h: 0 };
     html = html.replace(/<(a|ul|ol|li|h[1-6])(?=[\s>])/g, (open, tag: string) => {
       const kind = tag === "a" || tag === "li" ? tag : tag[0] === "h" ? "h" : "list";
       return `${open}${added[kind][at[kind]++] ?? ""}`;
     });
     html = html.replace(/(\d+)/g, (_, i: string) => custom[Number(i)] ?? "");
-    return { html, unread: [...unread], lost: [...lost], tags };
+    return { html: unmarked(html), ...(html.includes(TAG_START) ? { marked: html } : {}), unread: [...unread], lost: [...lost], tags };
   } catch {
     // JSON that isn't, or nested too deep to walk: as the generator reads it.
     return generated(textJson);

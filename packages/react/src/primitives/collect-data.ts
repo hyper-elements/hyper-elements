@@ -41,7 +41,7 @@ export const TYPES_OF_TAGS: Readonly<Record<string, string>> = Object.freeze(Obj
  * Where a node's own keys go: the rest of its JSX props are its semantic props. Phone and hover styles are blocks of its
  * style; a mobile={…} or hover={…} prop is an unknown prop, whose message says so.
  */
-export const OWN_KEYS: ReadonlySet<string> = new Set(["id", "style", "hidden"]);
+export const OWN_KEYS: ReadonlySet<string> = new Set(["id", "style", "hidden", "displayCondition"]);
 /**
  * A built-in's theme props (its variants, a scope's tokens, a root's theme) and the template field it shows. A
  * custom element keeps props of these names: a `field` it declares is its own.

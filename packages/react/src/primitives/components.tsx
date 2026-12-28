@@ -45,6 +45,7 @@ import {
   TableCell as TableCellDefinition,
   TableRow as TableRowDefinition,
   type ComponentDefinition,
+  type DisplayCondition,
   type PropsInput,
   type InputOf,
   type StyleInput,
@@ -83,6 +84,12 @@ interface Extras<Style, Conditions> {
    */
   style?: Style & Conditions & { apply?: readonly StyleName[] };
   hidden?: { mobile?: boolean; desktop?: boolean };
+  /**
+   * On a block, a Row or a Section of an Email: the sending service's tags written around it, as they are, so it shows
+   * it only where the condition holds (`{ before: "{% if vip %}", after: "{% endif %}" }`). No markup in them. `label`,
+   * `description` and `type` are an editor's. A Page, a Document and a Canvas leave it out.
+   */
+  displayCondition?: DisplayCondition;
   children?: React.ReactNode;
 }
 

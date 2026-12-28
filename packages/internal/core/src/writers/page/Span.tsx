@@ -1,21 +1,32 @@
 /**
  * A Span: styled text inside text. Raised or lowered, a <sup> or <sub> with no line height of its own (so it doesn't
- * push its line apart), unless it sets one.
+ * push its line apart), unless it sets one: that's as tall as its text's size makes it, in px, as in an email (a <sup>'s
+ * or <sub>'s own text is smaller, and a multiple would be of that). A font's own ("normal") stays the font's.
  */
 import { h } from "../jsx";
-import { textDeclarations } from "../shared/css";
+import { relativeSize } from "../../kinds";
+import { px, textDeclarations, type Declarations } from "../shared/css";
 import type { Component } from "./context";
 
 const TAGS: Record<string, string> = { super: "sup", sub: "sub" };
 
 export const Span: Component = ({ node, style, parent, classes, children }) => {
   const Tag = TAGS[style.verticalAlign as string] ?? "span";
-  const flat = Tag !== "span" && style.lineHeight === undefined;
+  // A size relative to its text's as written, so it follows that text's phone size too, and a line height with it.
+  const relative = relativeSize(style.fontSize) !== undefined;
+  const height = style.lineHeight === undefined ? "0" : style.lineHeight === "normal" || relative ? String(style.lineHeight) : px(node.text.lineHeightPx);
+  const raised = Tag !== "span" ? height : undefined;
+  const text = textDeclarations(node.text, parent.text)
+    .filter(([property]) => raised === undefined || property !== "line-height")
+    .map(([property, value]): Declarations[number] => [property, property === "font-size" && relative ? String(style.fontSize) : value]);
+  // A class of its own (in its attrs) beside its phone and hiding classes, as a Link's.
+  const { class: own, ...attributes } = (node.props.attrs ?? {}) as Record<string, string>;
   return (
     <Tag
       id={node.id}
-      class={classes()}
-      style={[textDeclarations(node.text, parent.text), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, lineHeight: flat ? "0" : undefined }]}
+      class={[classes(), own]}
+      {...attributes}
+      style={[text, { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, textShadow: style.textShadow, whiteSpace: style.whiteSpace, lineHeight: raised }]}
     >
       {children()}
     </Tag>

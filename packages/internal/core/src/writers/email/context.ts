@@ -7,7 +7,7 @@
 import { shownAnywhere } from "../../conditions";
 import type { Json } from "../../model";
 import type { ResolvedNode } from "../../resolve";
-import type { Html } from "../jsx";
+import { Fragment, raw, type Html } from "../jsx";
 import type { Declarations } from "../shared/css";
 import type { PartOptions } from "../shared/part";
 
@@ -50,7 +50,8 @@ export interface Props {
   /** Whether its text runs right to left: its own `dir`, else its parent's (the root's `dir` to start with). */
   rtl: boolean;
   /** Writes a child: a block (with `fill` where its cell is exactly its width), or with `inline`, a run inside text. */
-  render(child: ResolvedNode, how?: { fill?: boolean; inline?: boolean }): Html;
+  /** `condition: false`: the caller writes the child's display condition (displayCondition()) where it belongs. */
+  render(child: ResolvedNode, how?: { fill?: boolean; inline?: boolean; condition?: false }): Html;
   options: EmailOptions & PartOptions;
 }
 
@@ -59,3 +60,12 @@ export type Component = (props: Props) => Html;
 
 export const isNode = (child: ResolvedNode | string): child is ResolvedNode => typeof child !== "string";
 export const shown = (node: ResolvedNode) => shownAnywhere(node);
+
+/**
+ * What the Email writes for a node, between its display condition's tags, written as they are (their text holds no
+ * markup: normalize refused it), with nothing between them and it: the sending service shows all of it or none.
+ */
+export function displayCondition(node: ResolvedNode, html: Html): Html {
+  const condition = node.displayCondition;
+  return condition ? Fragment({ children: [raw(condition.before), html, raw(condition.after)] }) : html;
+}

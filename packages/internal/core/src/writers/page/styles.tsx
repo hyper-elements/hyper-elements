@@ -1,9 +1,10 @@
 /** What inline styles can't do, as classes in the stylesheet: phone overrides, hiding, hover, a Row stacking on phones. */
 import { HOVER, MOBILE } from "../../conditions";
 import type { Json } from "../../model";
-import type { ResolvedNode } from "../../resolve";
+import { lineHeightPx, type ResolvedNode } from "../../resolve";
+import { relativeSize, type LineHeight } from "../../kinds";
 import { customPropertiesClass, rule } from "../jsx";
-import { border, css, insets, length, textValue, type Declarations } from "../shared/css";
+import { border, css, insets, length, px, textValue, type Declarations } from "../shared/css";
 import { phoneWidthInRow } from "../shared/phone-width";
 import { FLEX_ALIGN } from "./layout";
 
@@ -37,6 +38,12 @@ export function classesFor(node: ResolvedNode, parent: ResolvedNode): string | u
   if (node.mobile) {
     // A Divider's length is its line's.
     const { width, ...rest } = node.mobile;
+    // Raised or lowered text's line height, in px of its size there, as it is elsewhere (Span.tsx).
+    const height = rest.lineHeight ?? (rest.fontSize !== undefined ? node.style.lineHeight : undefined);
+    if (height !== undefined && height !== "normal" && (node.style.verticalAlign === "super" || node.style.verticalAlign === "sub")) {
+      const relative = relativeSize(rest.fontSize ?? node.style.fontSize) !== undefined;
+      rest.lineHeight = relative ? height : px(lineHeightPx(height as LineHeight, (rest.fontSize as number | undefined) ?? node.text.fontSize));
+    }
     if (Object.keys(rest).length) classes.push(rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}{${css(declarationsOf(rest), true)}}`));
     const line = node.type === "Divider" && node.style.padding !== undefined ? ">hr" : "";
     if (width !== undefined) classes.push(rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}${line}{${css(declarationsOf({ width }), true)}}`));

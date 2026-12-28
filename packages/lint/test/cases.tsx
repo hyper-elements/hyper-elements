@@ -41,6 +41,28 @@ export const cases: Case[] = [
     runs: { Around: [16, 13], "the same size": [16, 13], larger: [18, 18] },
   },
   {
+    name: "Spans sized in em and % of their Text's size, under its phone size, one with a phone size in em (Email)",
+    template: (
+      <Email width={600} lang="en">
+        <Text style={{ fontSize: 16, mobile: { fontSize: 20 } }}>
+          Around <Span style={{ fontSize: "1.5em" }}>half again</Span> and <Span style={{ fontSize: "75%", mobile: { fontSize: "2em" } }}>twice on phones</Span>
+        </Text>
+      </Email>
+    ),
+    runs: { Around: [16, 20], "half again": [24, 30], "twice on phones": [12, 40] },
+  },
+  {
+    name: "Spans sized in em and % of their Text's size, under its phone size, one with a phone size in em (Page)",
+    template: (
+      <Page lang="en">
+        <Text style={{ fontSize: 16, mobile: { fontSize: 20 } }}>
+          Around <Span style={{ fontSize: "1.5em" }}>half again</Span> and <Span style={{ fontSize: "75%", mobile: { fontSize: "2em" } }}>twice on phones</Span>
+        </Text>
+      </Page>
+    ),
+    runs: { Around: [16, 20], "half again": [24, 30], "twice on phones": [12, 40] },
+  },
+  {
     name: "a Span repeating its Text's desktop size, under the Text's phone size (Page)",
     template: (
       <Page width={600} lang="en" title="t">
@@ -149,6 +171,43 @@ export const cases: Case[] = [
       </Email>
     ),
     runs: { "A hidden cell": [16, 16], "A cell": [16, 16] },
+  },
+  {
+    name: "a TableCell's blocks, beside a cell of words, under the root's phone size (Email)",
+    template: (
+      <Email width={600} lang="en" style={{ mobile: { fontSize: 13 } }}>
+        <Table>
+          <TableRow>
+            <TableCell style={{ gap: 8 }}>
+              <Text>A block in a cell</Text>
+              <Text style={{ fontSize: 14, mobile: { fontSize: 20 } }}>Its second block</Text>
+              <List>
+                <ListItem>A listed block</ListItem>
+              </List>
+            </TableCell>
+            <TableCell style={{ fontSize: 18 }}>Words in a cell</TableCell>
+          </TableRow>
+        </Table>
+      </Email>
+    ),
+    runs: { "A block in a cell": [16, 13], "Its second block": [14, 20], "A listed block": [16, 13], "Words in a cell": [18, 18] },
+  },
+  {
+    name: "a TableCell's blocks, beside a cell of words (Page)",
+    template: (
+      <Page lang="en">
+        <Table>
+          <TableRow>
+            <TableCell style={{ fontSize: 18, gap: 8 }}>
+              <Text>A block in a cell</Text>
+              <Text style={{ fontSize: 14, mobile: { fontSize: 20 } }}>Its second block</Text>
+            </TableCell>
+            <TableCell>Words in a cell</TableCell>
+          </TableRow>
+        </Table>
+      </Page>
+    ),
+    runs: { "A block in a cell": [18, 18], "Its second block": [14, 20], "Words in a cell": [16, 16] },
   },
   {
     name: "a list item's text and its nested list",

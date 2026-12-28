@@ -3,7 +3,8 @@
  * padding, the columns' widths and padding; its border theirs, as the builder stretches them to its height), and a box
  * directly in the root or a Section as a row of its own column.
  */
-import type { BorderSide, Json, Node, ResolvedNode } from "@hyper-elements/core";
+import type { BorderSide, DisplayCondition, Json, Node, ResolvedNode } from "@hyper-elements/core";
+import { readsBack } from "./condition";
 import { block, columnWith, rowWith, type Block, type Row, type RowFields } from "./design";
 import { hiddenOf, merge } from "./hide";
 import { phonePadOf, phoneSidesDiffer, spaceBlocks } from "./spacing";
@@ -37,7 +38,21 @@ export const linesOf = (border: unknown): { top?: Json; bottom?: Json } | undefi
   return lines && !lines.left && !lines.right && (lines.top || lines.bottom) ? { top: lines.top, bottom: lines.bottom } : undefined;
 };
 /** A builder row's hiding, from the node it's made of. */
-export const hiding = (node: Node) => ({ hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined });
+export const hiding = (node: Node) => ({ hideOnMobile: node.hidden?.mobile || undefined, hideOnDesktop: node.hidden?.desktop || undefined, displayCondition: node.displayCondition });
+/** Two display conditions, one inside the other: the outer's tags around the inner's, the editor's data the outer's. */
+export const nested = (outer: DisplayCondition | undefined, inner: DisplayCondition | undefined): DisplayCondition | undefined =>
+  outer && inner ? { ...outer, before: outer.before + inner.before, after: inner.after + outer.after } : (outer ?? inner);
+/** Whether two, one inside the other, can be written as one that fromDesign() reads back: together they can be longer than it takes. */
+export const nests = (outer: DisplayCondition | undefined, inner: DisplayCondition | undefined): boolean => !outer || !inner || readsBack(nested(outer, inner)!);
+/** Why what's in display conditions that can't be written as one is an HTML block: the outer ones are its row's or its block's, the rest stay in its markup. */
+export const TOO_LONG = "the display conditions on it and around it are longer together than Elements reads back (2000 characters)";
+/** A part's own fields under what's around it (a band's, a Section's or a Grid's hiding): its display condition inside theirs. */
+export const within = (own: Values, around: Values): Values => {
+  const condition = nested(around.displayCondition as DisplayCondition | undefined, own.displayCondition as DisplayCondition | undefined);
+  return { ...own, ...around, ...(condition ? { displayCondition: condition } : {}) };
+};
+/** What a Column draws with nothing in it. */
+const drawnAlone = (node: Node) => [node.style?.backgroundColor, node.style?.border, node.mobile?.border].some((value) => value !== undefined);
 /** Only where a node is hidden, for the rows inside it: one shown everywhere leaves their own hiding as it is. */
 export const hiddenWhere = (node: Node) => Object.fromEntries(Object.entries(hiding(node)).filter(([, hidden]) => hidden));
 
@@ -48,6 +63,7 @@ export interface Writer {
   sayLeftOut(tool: string, node: Node, path: string, fields: readonly string[]): void;
   place: Place;
   childrenOf(node: Node, path: string): Child[];
+  /** A stack's blocks, each in its display condition (the builder has none for a column). */
   stack(node: Node, path: string, own: ResolvedNode, around: Sides): Block[];
 }
 
@@ -107,6 +123,11 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     if (isColumn && !arranged) sayLeftOut("column", child, childPath, ["style.padding", "mobile.padding", "style.backgroundColor", "style.border", "mobile.border", "style.borderRadius", "style.width", "style.flex", "style.gap", "style.alignItems", ...TEXT_FOLDED]);
     const columnOwn = isColumn ? at(childPath) : own;
     const contents = isColumn ? stack(withoutPadding(child), childPath, columnOwn, ZERO) : ([] as Block[]).concat(blockTool(child, childPath, own, ZERO, place, room));
+    if (isColumn && child.displayCondition) {
+      // What its blocks can't hold of its condition: what the column draws itself, and all of it where it has none.
+      if (!contents.length) place.report.push(`${childPath}: the builder has no display condition for a column, and this one has no blocks to give it to: left out`);
+      else if (drawnAlone(child)) place.report.push(`${childPath}: the builder has no display condition for a column: its blocks have it, and its background and border show whatever it says`);
+    }
     const element = columnWith(
       {
         padding: cssSides(columnPadding),
@@ -129,8 +150,7 @@ export function rowOf({ at, put, sayLeftOut, place, childrenOf, stack }: Writer,
     padding: `${cssPx(rowPad.top)} 0px ${cssPx(rowPad.bottom)} 0px`,
     noStackMobile: node.props?.stackOnMobile === false || undefined,
     columnsBackgroundColor: own.style.backgroundColor as string | undefined,
-    ...hiding(node),
-    ...band,
+    ...within(hiding(node), band),
   };
   const made = rowWith(
     cells,
@@ -161,12 +181,13 @@ export function boxRowOf(writer: Writer, node: Node, path: string, band: Values,
       border: builderBorder(style.border as never),
       borderRadius: style.borderRadius !== undefined ? (encode("radius", style.borderRadius) as string) : undefined,
     },
-    stack(withoutPadding(node), path, own, ZERO)
+    // Its display condition is its row's (below), not its blocks'.
+    stack({ ...withoutPadding(node), displayCondition: undefined }, path, own, ZERO)
   );
   const { hidden: _, ...visible } = node;
   const box = put(column, merge(merge(hiddenOf("column", visible as Node), builderId(node.id, "u_column")), phoneBox(node)));
   spaceBlocks(box.contents, { children: childrenOf(node, path), pad: ZERO, gap: gapOf(own), hidden: own.hidden }, { at, childrenOf }, box);
-  const fields = { padding: cssSides(outer), ...hiding(node), ...band };
+  const fields = { padding: cssSides(outer), ...within(hiding(node), band) };
   const beside = (share: number) => (share ? [{ share, element: spacer(writer) }] : []);
   const parts = [...beside(inset.left), { share: own.width ?? 0, element: box }, ...beside(inset.right)];
   return put(parts.length > 1 ? rowWith(parts.map((part) => Math.max(1, Math.round(part.share))), { ...fields, noStackMobile: true }, parts.map((part) => part.element)) : rowWith([1], fields, [box]), bandHidden);

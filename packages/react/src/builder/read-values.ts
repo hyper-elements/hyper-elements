@@ -4,8 +4,9 @@
  * author gave a part, where it's hidden, and a text tool's link style. fromDesign() reads designs with these; today's
  * components' lowering (src/compat) reads them with the same.
  */
-import type { Json } from "@hyper-elements/core";
+import { escapeQuoted, markupIn, type Json } from "@hyper-elements/core";
 import type { Run } from "./read-runs";
+import { isLongTag, LONG_TAG, TYPED_TAG } from "./text-json";
 
 export type Values = Record<string, any>;
 
@@ -130,8 +131,9 @@ function normalizeLinkValue(value: unknown): Record<string, any> | undefined {
     // The builder's link types (an email, a phone, an anchor) keep their URL as a template filled in from their values,
     // which the builder fills in as it draws the link: `mailto:{{email}}?subject={{subject}}&body={{body}}`. A design
     // saved without the template has its type's own.
-    const template = typeof attrsHref === "string" && attrsHref.includes("{{") ? attrsHref : typeof v.name === "string" && !attrsHref && !inner.href ? LINK_TEMPLATES[v.name] : undefined;
-    if (template) return { url: filledLink(template, inner), target: inner.target || attrsTarget || "_blank", ...customAttrs };
+    const own = typeof v.name === "string" && Object.hasOwn(LINK_TEMPLATES, v.name) ? LINK_TEMPLATES[v.name] : undefined;
+    const template = typeof attrsHref === "string" && attrsHref.includes("{{") ? attrsHref : own && !attrsHref && !inner.href ? own : undefined;
+    if (template) return { url: filledLink(template, inner, own), target: inner.target || attrsTarget || "_blank", ...customAttrs };
     // `||`, not `??`: the builder's default is `values: { href: "" }`, which `attrs`' href is read past.
     return { url: inner.href || attrsHref || "", target: inner.target || attrsTarget || "_blank", ...customAttrs };
   }
@@ -153,9 +155,11 @@ const LINK_TEMPLATES: Record<string, string> = {
  * A link's URL template filled in from its values, as the builder fills it in: a value after the template's `?` or
  * `&` URI-encoded (its braces kept, so a merge tag stays one), an email's empty fields left out, and no `?` or `&` at
  * the end. A placeholder with no value is left as it is: a URL that's only `{{unsubscribe_url}}` is that merge tag,
- * and one that's only a URL field's (`{{href}}`, an anchor's `#{{href}}`) is no link.
+ * and one that's only a URL field's (`{{href}}`, an anchor's `#{{href}}`) is no link. One that's a field of the
+ * builder's own link type (`own`, its template: an email's subject, a phone's number) is empty, as where its value is
+ * "", and an email, a phone or a text message to nobody and saying nothing is no link.
  */
-function filledLink(template: string, values: Record<string, any>): string {
+function filledLink(template: string, values: Record<string, any>, own = ""): string {
   const text = (value: unknown) => (typeof value === "number" ? String(value) : value && typeof value === "object" && "value" in value ? String((value as { value: unknown }).value ?? "") : typeof value === "string" ? value : "");
   const encoded = (value: string) => Array.from(value, (c) => (c === "{" || c === "}" ? c : encodeURIComponent(c))).join("");
   const query = template.indexOf("?");
@@ -163,7 +167,8 @@ function filledLink(template: string, values: Record<string, any>): string {
   let unset = false;
   let url = template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string, at: number) => {
     if (!Object.hasOwn(values, key)) {
-      if (URL_FIELDS.includes(key)) unset = true;
+      if (!URL_FIELDS.includes(key)) return own.includes(placeholder) ? "" : placeholder;
+      unset = true;
       return placeholder;
     }
     const value = text(values[key]);
@@ -172,7 +177,7 @@ function filledLink(template: string, values: Record<string, any>): string {
   if (url.startsWith("mailto:")) url = url.replace(/([?&]?)(\w+)=(&|$)/g, "$1");
   url = url.replace(/[?&]$/, "");
   // A link that's only a URL field with no value is none; one whose value is a merge tag (`{{url}}`) is that tag.
-  return url === "#" || (unset && /^#?\{\{\w+\}\}$/.test(url)) ? "" : url;
+  return url === "#" || (own && /^(mailto|tel|sms):$/.test(url.trim())) || (unset && /^#?\{\{\w+\}\}$/.test(url)) ? "" : url;
 }
 
 /**
@@ -180,9 +185,28 @@ function filledLink(template: string, values: Record<string, any>): string {
  * tag ({% if orders > 1 %}), or a merge tag holding what it escapes ({{ a > b }}, {{ name | default: "x" }}). A plain
  * merge tag ({{name}}) is written as it is.
  */
-export function serviceTag(text: string): boolean {
-  return text.includes("<%") || text.includes("{%") || /\{\{[^}]*[<>&"'][^}]*\}\}/.test(text);
+export const serviceTag = (text: string): boolean => text.includes("<%") || text.includes("{%") || escapedTags(text).length > 0;
+
+/** What's said of an email service's tag Elements writes escaped. */
+export const ESCAPED = "has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in";
+/** The merge tags in text that Elements would write escaped as text, or as a URL: those holding a quote, an ampersand or an angle bracket. */
+export const escapedTags = (text: string): string[] => text.match(/\{\{[^}]*[<>&"'][^}]*\}\}/g) ?? [];
+
+/**
+ * Why HTML read into runs is kept as its markup for a tag it holds, where it is. A merge tag in its words, in any
+ * syntax, is a MergeTag, written as it is, where a MergeTag takes it. Not one holding markup, nor one too long; nor one
+ * in a tag's attribute (a link's URL), which is no MergeTag and would be written escaped; nor another tag of the
+ * service's ({% if %}, <%name%>).
+ */
+export function keptTag(html: string): string | undefined {
+  const merged = (html.match(new RegExp(TYPED_TAG, "g")) ?? []).map((tag) => tag.replace(/&(lt|gt|quot|#39|apos|amp);/g, (_, name: string) => ENTITIES[name]));
+  if (html.includes("<%") || html.includes("{%") || merged.some((tag) => markupIn(tag)) || tagInAttribute(html)) return "an email service's tag, kept as written";
+  return merged.some(isLongTag) ? `${LONG_TAG}, kept as written` : undefined;
 }
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", amp: "&" };
+
+/** Whether an attribute of HTML's tags (a link's URL) holds a merge tag Elements would write escaped. */
+export const tagInAttribute = (html: string): boolean => (escapeQuoted(html).match(/<[a-zA-Z][^>]*>/g) ?? []).some((tag) => escapedTags(tag).length > 0);
 
 /**
  * Whether text holds what Elements 0.2's lowering kept of an email service's tag, a mark it wrote as `\uFDD0<n>\uFDD1`:

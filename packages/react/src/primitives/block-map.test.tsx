@@ -193,6 +193,35 @@ describe("render(email, { blockMap: true })", () => {
     expect(bytes.subarray(at("root.children[2].children[0]") - 40, at("root.children[2].children[0]")).toString()).toMatch(/width="100%"><tr><td$/);
   });
 
+  it("maps a block with a display condition at its own element, inside the condition's tags, with the same bytes", async () => {
+    const tags = (n: number) => ({ before: `{{#c${n}}}`, after: `{{/c${n}}}` });
+    const { plain, mapped, blocks } = await both(
+      <Email width={600}>
+        <Text displayCondition={tags(1)}>One</Text>
+        <Section displayCondition={tags(2)}>
+          <Text>Two</Text>
+        </Section>
+        <Row displayCondition={tags(3)}>
+          <Column displayCondition={tags(4)}>
+            <Button href="https://example.test" displayCondition={tags(5)}>Five</Button>
+          </Column>
+          <Column>
+            <Text>Six</Text>
+          </Column>
+        </Row>
+      </Email>
+    );
+    expect(mapped.html).toBe(plain.html);
+    expect(misplaced(mapped.html, blocks)).toEqual([]);
+    const bytes = Buffer.from(mapped.html, "utf8");
+    const before = (path: string) => bytes.subarray(0, blocks.entries.find((e) => e.path === path)!.offset).toString();
+    // A block's offset is its first element's, after the condition's tag; a Section's, its cell, in the row its tags are around.
+    expect(before("root.children[0]")).toMatch(/<td>\{\{#c1\}\}<p$/);
+    expect(before("root.children[1]")).toMatch(/<tr><td style="padding:0">\{\{#c2\}\}<table[^>]*><tr><td$/);
+    expect(before("root.children[2]")).toMatch(/<td>\{\{#c3\}\}<table$/);
+    expect(before("root.children[2].children[0].children[0]")).toMatch(/\{\{#c5\}\}<table$/);
+  });
+
   it("isn't misled by the noncharacters it marks with, in the template's text", async () => {
     // U+FDD0 to U+FDD3: a first pair, and one that reads as a mark of the first pair; the map takes another pair.
     const element = (

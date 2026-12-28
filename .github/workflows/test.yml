@@ -165,13 +165,25 @@ jobs:
       # and captureFragment() of data held to a fragment's limits.
       # 419,400 bytes (655 more: 419,384 measured) for captureFragment() refusing JSX inside data, and a node whose type
       # isn't text, with the place it's at.
+      # 397,600 bytes (71 more: 397,533 measured) for an image's size refused where it isn't finite, and named as it is.
+      # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
+      # 400,500 bytes (400,443 measured) for the two together, and a raised Span's line height in px and a hidden Svg group
+      # on a page.
+      # 415,000 bytes (414,991 measured, 17,529 more) for more of a builder design: a List's marker and direction
+      # (3,193), a MergeTag's tag (1,946), a block's, a Row's and a Section's displayCondition (3,468), a Span's text
+      # shadow, attributes, size in em or % and pre-wrap (5,654), a custom element's data-version (610), and a
+      # TableCell's Text, Heading and List blocks with its gap (2,658).
+      # 416,000 bytes (415,962 measured, 971 more) for where a tag ends in an Html block's markup: a > in a quoted
+      # value isn't its end, read in one pass.
+      # 419,800 bytes (419,717 measured, 3,755 more): 3,099 from the branch it builds on, and 656 for the service tags
+      # kept as written in plain text (%%name%% and [[name]], and the spaces in any) and a picture's displayCondition.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=419400
+          MAX_SIZE=419800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -260,12 +272,33 @@ jobs:
       # 641,700 bytes (2,532 more: 641,646 measured) for what the main entry's checking gained with its 418,800, which
       # the builder's copy of core has too, the body's id kept apart from the ids in it, and what's left out of a column
       # said at it, with its field.
+      # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
+      # 628,800 bytes (71 more: 628,703 measured) for the main entry's refusing of an image's size that isn't finite.
+      # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
+      # builder's copy of core has too.
+      # 634,700 bytes (634,666 measured) for the two together, and what an imported design kept wrongly or lost: elements
+      # with paragraphs in them, links' attributes and empty fields, and a table's rows' and cells' ids.
+      # 669,000 bytes (668,935 measured, 40,269 more) for more of a builder design, each with the main entry's part
+      # above read and written: a list's marker and direction (4,227), merge tags in other syntaxes (3,409), a row's
+      # and a tool's display condition (8,690), a run's text shadow, attributes, relative size and pre-wrap (7,451), a
+      # paragraph holding only a link drawn as a button read as a Button (4,879), data-version (103), a design read in
+      # one of its languages (3,050), and a table cell's paragraphs, lists and headings as blocks (8,460).
+      # 674,500 bytes (674,481 measured, 5,546 more) for what those lost: a Column's display condition on its blocks,
+      # which merge tags are the editor's and which are kept as written, a list's and an item's ltr and alignment, a
+      # relative size inside another, and what a table cell or a list item can't hold, said.
+      # 681,200 bytes (681,168 measured, 6,687 more) for what those still lost: display conditions too long to be read
+      # back as one kept apart, an HTML block's plain text kept with it, and a table cell's lists and
+      # headings spaced as the editor draws them.
+      # 682,600 bytes (682,577 measured, 1,409 more) for the same in a tool's text, whose tags are found that way too.
+      # 694,300 bytes (694,162 measured, 11,585 more): 6,147 from the branch it builds on, and 5,438 for what was lost
+      # with nothing said (conditions, links' and typed tags, languages), a button's place on phones and a table cell's
+      # blocks spaced apart differently.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=641700
+          MAX_SIZE=694300
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

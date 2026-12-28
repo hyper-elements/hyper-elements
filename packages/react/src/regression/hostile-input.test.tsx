@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import React from "react";
-import { Button, Column, Document, ElementsError, Email, Heading, Html, Image, Layer, Link, List, ListItem, MergeTag, Menu, Page, Text, Row, Section, Social, Span, Table, TableCell, TableRow, Video, render } from "../primitives/index";
+import { Button, Column, defineElement, Document, ElementsError, Email, Heading, Html, Image, Layer, Link, List, ListItem, MergeTag, Menu, Page, Text, Row, Section, Social, Span, Table, TableCell, TableRow, Video, render } from "../primitives/index";
 import { toDesign } from "../builder/index";
 import { prop } from "../primitives/index";
 import { field, template } from "../template/index";
@@ -97,6 +97,83 @@ describe.each(Object.entries(ROOTS))("%s", (_, Root) => {
     for (const payload of PAYLOADS) {
       const html = await htmlOf(<R {...props(payload)}><Text>Hello</Text></R>);
       if (html !== null) expect(injected(html), payload).toEqual([]);
+    }
+  });
+});
+
+/**
+ * A MergeTag's tag, which an Email writes as it is for the sending service to fill in: markup in it, or what could
+ * become markup beside what follows it (a `<` last) or once a reader drops a NUL, is refused; anything else adds no
+ * element or attribute, side by side too, in every root, also from a custom element's props.
+ */
+const starts = (v: string) => /<[A-Za-z/!?]/.test(v);
+/** What text written as it's given can't hold, and what it can. */
+const REFUSED = ["<b>", "</p>", "<!--", "<?xml", "<x-pwn></x-pwn>", "x<", "a\u0000b", ...PAYLOADS.filter(starts)];
+const ALLOWED = ["-->", "]]>", "< 5", "x<5", "&lt;img src=x onerror=1&gt;", "*|X|*", "%%x%%", "[unsubscribe]", '{{ a | default: "friend" }}', "{% if x < 5 %}", ...PAYLOADS.filter((v) => !starts(v))];
+
+describe("text written as it's given: a MergeTag's tag", () => {
+  /** The elements and attribute names the HTML parses to. */
+  const shape = (html: string) => Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("*"), (el) => `${el.tagName}[${Array.from(el.attributes, (a) => a.name)}]`).join(" ");
+  const Hello = defineElement({ type: "acme.Hello", label: "Hello", props: { tag: prop.text({ label: "Tag", required: true }) }, render: ({ tag }) => <Text>Hi <MergeTag tag={tag} /></Text> });
+
+  it.each(Object.entries(ROOTS))("in a %s, refuses markup and adds nothing with the rest", async (_, Root) => {
+    const R = Root as React.FC<Record<string, unknown> & { children?: React.ReactNode }>;
+    for (const tag of REFUSED) {
+      await expect(render(<R><Text>Hi <MergeTag tag={tag} /></Text></R>), JSON.stringify(tag)).rejects.toThrow(/prop\/invalid/);
+      await expect(render(<R><Hello tag={tag} /></R>), JSON.stringify(tag)).rejects.toThrow(/prop\/invalid/);
+    }
+    const base = shape((await render(<R><Text>Hi x x</Text></R>)).html);
+    for (const tag of ALLOWED) {
+      const html = (await render(<R><Text>Hi <MergeTag tag={tag} /><MergeTag tag={tag} /></Text></R>)).html;
+      expect(shape(html), tag).toBe(base);
+      expect(injected(html), tag).toEqual([]);
+      expect(shape((await render(<R><Hello tag={tag} /></R>)).html), tag).toBe(base);
+    }
+  });
+});
+
+/**
+ * A display condition's tags, which an Email writes as they are around a block, a Row and a Section: what a MergeTag's
+ * tag refuses, they refuse; the rest adds no element or attribute, around each kind of place the Email writer puts them.
+ */
+describe("text written as it's given: a display condition's tags", () => {
+  const shape = (html: string) => Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("*"), (el) => `${el.tagName}[${Array.from(el.attributes, (a) => a.name)}]`).join(" ");
+  const design = (before?: string, after?: string) => {
+    const at = before === undefined ? undefined : { before, after: after ?? before };
+    return (
+      <Email>
+        <Text displayCondition={at}>Hi</Text>
+        <Section displayCondition={at}>
+          <Text>Hi</Text>
+        </Section>
+        <Row displayCondition={at}>
+          <Column displayCondition={at}>
+            <Button href="https://example.com" displayCondition={at}>Go</Button>
+          </Column>
+          <Column>
+            <Text>Hi</Text>
+          </Column>
+        </Row>
+        <Row stackOnMobile={false}>
+          <Column displayCondition={at}>
+            <Text>Hi</Text>
+          </Column>
+        </Row>
+      </Email>
+    );
+  };
+
+  it("refuses markup, and adds nothing with the rest", async () => {
+    for (const tag of REFUSED) {
+      await expect(render(design(tag, "x")), JSON.stringify(tag)).rejects.toThrow(/displayCondition\/invalid/);
+      await expect(render(design("x", tag)), JSON.stringify(tag)).rejects.toThrow(/displayCondition\/invalid/);
+    }
+    // A Section with a condition is in a table of its own: what's compared is the same design with a plain one.
+    const base = shape((await render(design("x"))).html);
+    for (const tag of ALLOWED) {
+      const { html } = await render(design(tag));
+      expect(shape(html), tag).toBe(base);
+      expect(injected(html), tag).toEqual([]);
     }
   });
 });
@@ -202,6 +279,20 @@ describe("the builder's design", () => {
         continue;
       }
       for (const html of markupIn(design)) expect(injected(html), payload).toEqual([]);
+    }
+  });
+
+  it("holds a MergeTag's tag as text where the builder reads HTML", () => {
+    for (const tag of ALLOWED) {
+      const { design } = toDesign(
+        <Email>
+          <Text>Hi <MergeTag tag={tag} /></Text>
+          <Heading>Hi <MergeTag tag={tag} /></Heading>
+          <Button href="https://example.com">Hi <MergeTag tag={tag} /></Button>
+          <Table><TableRow><TableCell>Hi <MergeTag tag={tag} /></TableCell></TableRow></Table>
+        </Email>
+      );
+      for (const html of markupIn(design)) expect(injected(html), tag).toEqual([]);
     }
   });
 

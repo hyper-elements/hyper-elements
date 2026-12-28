@@ -1,7 +1,7 @@
-/** A value in a message: a string quoted, a function named as one, anything else as JSON. */
+/** A value in a message: a string quoted, a function named as one, a number as it is (JSON writes Infinity and NaN as null), anything else as JSON. */
 export const show = (input: unknown): string => {
   try {
-    return typeof input === "string" ? JSON.stringify(input) : typeof input === "function" ? "a function" : (JSON.stringify(input) ?? String(input));
+    return typeof input === "string" ? JSON.stringify(input) : typeof input === "function" ? "a function" : typeof input === "number" ? String(input) : (JSON.stringify(input) ?? String(input));
   } catch {
     return String(input);
   }

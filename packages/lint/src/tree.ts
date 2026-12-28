@@ -45,12 +45,21 @@ const isNode = (child: PluginNode | string): child is PluginNode => typeof child
 
 /** The Email components that write their children inside text (`text()` in the email writer). */
 const WRITES_TEXT = new Set(["Text", "Heading", "Span", "Link", "Button", "TableCell"]);
+/** The blocks a TableCell holds in place of text. */
+const CELL_BLOCKS = new Set(["Text", "Heading", "List"]);
+/** Whether a node is a TableCell holding blocks in place of text: it holds no words of its own. */
+export const holdsBlocks = (node: PluginNode) => node.type === "TableCell" && node.children.some((c) => isNode(c) && CELL_BLOCKS.has(c.type));
 /** Sizes Elements writes even where they're inherited: a Page heading's (the browser has its own). */
 const ALWAYS_SIZE = new Set(["Heading"]);
 /** `smaller`, for a `<sup>` or `<sub>`: the factor browsers use. */
 const SMALLER = 1.2;
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+/** A size relative to the text around it's factor ("1.5em" and "150%" are 1.5). */
+const relative = (v: unknown): number | undefined => {
+  const match = typeof v === "string" ? /^(-?(?:\d+(?:\.\d*)?|\.\d+))(em|%)$/.exec(v.trim()) : null;
+  return match ? Number(match[1]) / (match[2] === "%" ? 100 : 1) : undefined;
+};
 const raised = (node: PluginNode) => node.type === "Span" && (node.style.verticalAlign === "super" || node.style.verticalAlign === "sub");
 
 /** An Email writes a node inside text where its parent writes its children through `text()`, or a ListItem's text part. */
@@ -58,6 +67,8 @@ export function insideText(node: PluginNode, parent: PluginNode | null, rootType
   if (rootType !== "Email" || !parent) return false;
   if (parent.type === "ListItem") return node.type !== "List";
   if (!WRITES_TEXT.has(parent.type)) return false;
+  // A TableCell holding Text, Heading or List blocks stacks them (an Image beside them too): it writes no text.
+  if (holdsBlocks(parent)) return false;
   // A block Link holding only images writes them as blocks.
   if (parent.type === "Link" && parent.children.every((c) => isNode(c) && c.type === "Image")) return false;
   return true;
@@ -124,8 +135,13 @@ export function readTree(root: PluginNode): Tree | undefined {
       const written = own !== parent.node.text.fontSize || (rootType === "Page" && ALWAYS_SIZE.has(node.type));
       const inherited = (width: Width) => (raised(node) ? parent.size[width] / SMALLER : parent.size[width]);
       // A MergeTag writes no element: its text is its parent's.
+      // A size relative to its text's (a Span's "1.5em") follows that text's phone size: as written on a Page, and in
+      // px of it in an Email; so does a phone size relative to it.
+      const ownFactor = relative(node.style.fontSize);
+      const phoneFactor = relative(node.mobile?.fontSize);
+      const mobile = phoneFactor !== undefined ? parent.size.mobile * phoneFactor : (ownPhone ?? (ownFactor !== undefined ? parent.size.mobile * ownFactor : written ? own : inherited("mobile")));
       if (node.type === "MergeTag") size = { ...parent.size };
-      else size = { desktop: written ? own : inherited("desktop"), mobile: ownPhone ?? (written ? own : inherited("mobile")) };
+      else size = { desktop: written ? own : inherited("desktop"), mobile: Math.round(mobile * 100) / 100 };
     }
     const under = {} as Info["under"];
     for (const width of WIDTHS) {
@@ -147,7 +163,7 @@ const INLINE = new Set(["Span", "Link", "LineBreak", "MergeTag", "Image"]);
 
 /**
  * A node's words: its string children and its inline children's words, in order; a LineBreak is a space; a MergeTag its
- * name (or nothing, with `mergeTags: false`). Whitespace collapsed and trimmed.
+ * name or its tag (or nothing, with `mergeTags: false`). Whitespace collapsed and trimmed.
  */
 export function wordsOf(node: PluginNode, { mergeTags = true } = {}): string {
   const parts: string[] = [];
@@ -155,7 +171,7 @@ export function wordsOf(node: PluginNode, { mergeTags = true } = {}): string {
     for (const child of n.children) {
       if (!isNode(child)) parts.push(child);
       else if (child.type === "LineBreak") parts.push(" ");
-      else if (child.type === "MergeTag") parts.push(mergeTags ? ` ${String(child.props.name ?? "")} ` : " ");
+      else if (child.type === "MergeTag") parts.push(mergeTags ? ` ${String(child.props.name ?? child.props.tag ?? "")} ` : " ");
       else if (INLINE.has(child.type)) walk(child);
     }
   };
