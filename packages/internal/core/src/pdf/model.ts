@@ -29,6 +29,20 @@ export interface Picture {
   style: Style;
   /** Its file's own size in pixels, where its header can be read (a PNG's or a JPEG's): what an engine sizes it by where its style gives no height. */
   size?: { width: number; height: number };
+  /** In a line of text, how the print HTML shows it (which its PDF may not: writers/page/Image.tsx). */
+  shown?: ShownImage;
+}
+
+/** An image in a line of text as a browser sizes it, in points, or a share of its text's width ("50%"). */
+export interface ShownImage {
+  width?: number | string;
+  /** No wider than this: all of its text's width where its style doesn't say. */
+  most: number | string;
+  /** Its height where its style sets one; else its width by `ratio`, its file's height over its width (where that's known). */
+  height?: number;
+  ratio?: number;
+  /** Its top and bottom borders, outside its height. */
+  edges: number;
 }
 
 export interface Shape {

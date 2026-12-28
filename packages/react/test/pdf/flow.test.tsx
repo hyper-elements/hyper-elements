@@ -259,8 +259,8 @@ describe("a Document's content that doesn't fit its page", () => {
         expect(plan.pages.length).toBeGreaterThan(1);
         // A4 less its margins of 27.. points each side: where the lines of the paragraph drawn whole end at most.
         const { root } = prepare(design);
-        const image = () => ({ data: icon.src, width: 14, height: 14 });
-        const whole = await lines((await reactPdf(writeDocument(root!, { families: new Set(), fonts: [], image: image as never, date: new Date(0) }))).pdf);
+        const image = () => icon.src;
+        const whole = await lines((await reactPdf(writeDocument(root!, { families: new Set(), fonts: [], image, date: new Date(0) }))).pdf);
         const right = Math.max(...whole.map((line) => line.end));
         for (const line of await lines(pdf)) expect(line.end, `${textAlign}, ${pictures}, ${letterSpacing}: ${line.words}`).toBeLessThan(right + 2);
       }

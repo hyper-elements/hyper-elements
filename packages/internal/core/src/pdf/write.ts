@@ -12,7 +12,7 @@ import { Painter } from "./paint";
 import type { MeasuredPage, Plan, PlannedPage } from "../plan";
 import { blocksOf, measure } from "./measure";
 import { RIGHT_TO_LEFT } from "./runs";
-import type { Block, DrawnDocument, Font, Page, Picture, PlacedPage, Run, Shape, Style } from "./model";
+import type { Block, DrawnDocument, Font, Page, Picture, ShownImage, PlacedPage, Run, Shape, Style } from "./model";
 import { alignSelf, borderStyle, boxStyle, flex, pt, runStyle, textStyle } from "./styles";
 
 export interface WriteContext {
@@ -362,13 +362,30 @@ class Writer {
             // In a line, an image the PDF can't draw (an SVG) keeps its room, left empty: one character of the line, as
             // the print HTML a plan draws counts it (and draws the image there).
             const image = this.image(child, {}, undefined, true);
-            return image.kind === "image" ? image : { kind: "image", src: BLANK, style: { width: image.style.width, height: image.style.height } };
+            const drawn: Picture = image.kind === "image" ? image : { kind: "image", src: BLANK, style: { width: image.style.width, height: image.style.height } };
+            return { ...drawn, shown: this.shown(child, drawn) };
           }
           default:
             return { kind: "span", style: { ...runStyle(child, this.context.families), ...direction }, runs: this.runs(child, direction) };
         }
       })
     );
+  }
+
+  /** How the print HTML shows an image in a line of text. */
+  private shown({ props, style, width }: ResolvedNode, { src, style: drawn }: Picture): ShownImage {
+    const given = assetParts(props.src as Asset);
+    // A browser reads the file's shape; what the design says of it is what's known of one that isn't read here.
+    const file = (src === BLANK ? undefined : sized(src).size) ?? (given.width && given.height ? { width: given.width, height: given.height } : undefined);
+    const length = (value: unknown) => (typeof value === "number" ? pt(value) : typeof value === "string" ? value : undefined);
+    const wide = width ?? style.width ?? file?.width ?? given.width;
+    return {
+      width: length(wide),
+      most: length(style.maxWidth) ?? "100%",
+      height: typeof style.height === "number" ? pt(style.height) : undefined,
+      ratio: file && file.height / file.width,
+      edges: Number(drawn.borderTopWidth ?? 0) + Number(drawn.borderBottomWidth ?? 0),
+    };
   }
 
   /** An Image; one the PDF can't draw (an SVG), its alt text in a box of its size, as a browser shows one it can't. */

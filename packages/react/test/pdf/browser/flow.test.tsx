@@ -602,6 +602,36 @@ describe("a Document's print HTML drawn from its plan", () => {
     }
   });
 
+  it("gives a picture its own room by how tall a browser shows it: shrunk to its text's width, its border around it", async () => {
+    // 1,200px by 120 in a text 180px wide: 18px tall, in a line of 20.
+    for (const style of [{}, { width: 400 }, { width: "100%" }, { width: 400, maxWidth: "50%" }]) {
+      const { pdf, printed } = await compared(
+        <Document size="Letter" fonts={[liberationFace]} style={{ fontFamily: "Liberation", lineHeight: 1.25, fontSize: 16 }}>
+          {Array.from({ length: 48 }, (_, i) => (
+            <Text key={i} style={{ width: 180 }}>
+              <Image src={png(1200, 120)} alt="" style={style as { width: number }} />
+            </Text>
+          ))}
+          <Text>LAST</Text>
+        </Document>,
+        filed
+      );
+      expect(printed, JSON.stringify(style)).toEqual(pdf);
+    }
+    const design = (
+      <Document style={{ fontSize: 16, lineHeight: 1.25 }}>
+        <Text>
+          <Image src={png(90, 17)} alt="" style={{ width: 90, border: "12px solid #000000" }} />
+        </Text>
+        <Text id="after">AFTER</Text>
+      </Document>
+    );
+    const page = await browser.newPage();
+    await page.setContent((await render(design, { plan: (await renderPdf(design)).plan })).html);
+    expect(await page.evaluate(() => document.querySelector("#after")!.getBoundingClientRect().top - document.querySelector("img")!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+    await page.close();
+  });
+
   it("goes on with a Row's Texts, Rows and Links where the PDF does, each in its own place", async () => {
     const many = (word: string, count: number) => Array.from({ length: count }, (_, i) => `${word}${i}`).join(" ");
     const designs: Record<string, ReactElement> = {

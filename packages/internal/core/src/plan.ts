@@ -24,7 +24,7 @@ export interface MeasuredLine {
   wordSpacing: number;
   /** How far it runs past its box, in points: a word wider than its box, which its engine doesn't break. None where it fits. */
   over?: number;
-  /** An image in it is taller than it (or may be: its size isn't known), and drawn over the lines around it. */
+  /** An image in it is taller than it as a browser shows it (or may be: its file's shape isn't known). */
   tall?: true;
 }
 
@@ -58,7 +58,7 @@ export interface PlannedLine {
   height: number;
   /** How far it runs past its box, in points: a word wider than its box, which its engine doesn't break. None where it fits. */
   over?: number;
-  /** An image in it is taller than it (or may be: its size isn't known), and drawn over the lines around it. */
+  /** An image in it is taller than it as a browser shows it (or may be: its file's shape isn't known). */
   tall?: true;
 }
 
