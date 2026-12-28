@@ -16,6 +16,17 @@ const blank = (runs: Array<ResolvedNode | string>): boolean => runs.every((run) 
 /** Whether runs have an image among them. */
 const pictured = (runs: Array<ResolvedNode | string>): boolean => runs.some((run) => typeof run !== "string" && (run.type === "Image" || pictured(run.children)));
 
+/** Whether runs have text of another font, size or line height than their block's, which a browser would make its line taller for. */
+const mixed = (runs: Array<ResolvedNode | string>, text: ResolvedText): boolean =>
+  runs.some((run) => typeof run !== "string" && (run.type === "Span" || run.type === "Link") && (run.text.fontFamily !== text.fontFamily || run.text.fontSize !== text.fontSize || run.text.lineHeight !== text.lineHeight || mixed(run.children, text)));
+
+/**
+ * Whether a line is one word (a table's number, a code), which its PDF doesn't break though it's a little wider than its
+ * box. Not one as long as a line of text: in a font the browser hasn't loaded, it could go past the paper's edge.
+ */
+const oneWord = (runs: Array<ResolvedNode | string>, length: number): boolean => length <= 40 && !/\S\s+\S/.test(wordsOf(runs));
+const wordsOf = (runs: Array<ResolvedNode | string>): string => runs.map((run) => (typeof run === "string" ? run : run.type === "Image" ? " image " : wordsOf(run.children))).join("");
+
 /** Points in px (a point is 4/3 px), to a thousandth. */
 const px = (points: number) => `${Math.round((points / 0.75) * 1000) / 1000}px`;
 
@@ -34,7 +45,8 @@ function unbroken(lines: PlannedLine[], runs: Array<ResolvedNode | string>, from
   const out: PlannedLine[] = [];
   let goesOn = false;
   for (const line of lines) {
-    if (goesOn) out[out.length - 1] = { ...out[out.length - 1], end: line.end, hyphenated: line.hyphenated };
+    const last = out[out.length - 1];
+    if (goesOn) out[out.length - 1] = { ...last, end: line.end, hyphenated: line.hyphenated, height: Math.max(last.height, line.height) };
     else out.push({ ...line, wordSpacing: 0 });
     goesOn = !breakAt(runs, line.end - from, page);
   }
@@ -48,21 +60,35 @@ function unbroken(lines: PlannedLine[], runs: Array<ResolvedNode | string>, from
  * given (in px: a point is 4/3 px), and its hyphen where it ends in a broken word (not in a merge tag, drawn whole where
  * it starts). A line with nothing drawn in it (between two line breaks, or spaces only) is as tall as it was measured, as
  * in the PDF: a browser draws a line of nothing 0 tall. So is one with an image in it, which a browser makes as tall as
- * the image. A text with a merge tag in it is written up to each line break, for a browser to break. `own`: only the lines
+ * the image. And each line's height is the
+ * one measured, whatever fonts and sizes are in it (its runs' own line heights are none, so they don't push it apart).
+ * A text with a merge tag in it is written up to each line break, for a browser to break. `own`: only the lines
  * of some of its children (a ListItem's paragraph), which are its text's characters `from` and up `to`.
  */
 export function flowedLines({ node, render, rtl }: Pick<Props, "node" | "render" | "rtl">, own = { runs: node.children, from: 0, to: Infinity }): Html {
   const { lines: measured, page, tagged, tight } = node.flowed!;
   const placed = measured.filter((line) => line.start >= own.from && line.start <= own.to);
   const lines = tagged ? unbroken(placed, own.runs, own.from, page) : placed;
+  const { text } = node;
   const wrapping: Style = tagged ? {} : tight ? { whiteSpace: "nowrap" } : spare(node, rtl);
   return (
     <>
       {lines.map((line) => {
         const runs = runsBetween(own.runs, line.start - own.from, line.end - own.from, page);
+        const height = line.height / 0.75;
+        const images = !tagged && pictured(runs);
+        const fixed = blank(runs) || images;
+        const otherwise = text.lineHeight === "normal" || Math.abs(height - text.lineHeightPx) > 0.1;
+        const drawn = runs.map((child) => (typeof child === "string" ? child : render(child, [])));
         return (
-          <span style={[{ display: "block" }, wrapping, { wordSpacing: line.wordSpacing ? px(line.wordSpacing) : undefined, height: blank(runs) || (!tagged && pictured(runs)) ? px(line.height) : undefined }]}>
-            {runs.map((child) => (typeof child === "string" ? child : render(child, [])))}
+          <span
+            style={[
+              { display: "block" },
+              !tagged && oneWord(runs, line.end - line.start) ? { whiteSpace: "nowrap" } : wrapping,
+              { wordSpacing: line.wordSpacing ? px(line.wordSpacing) : undefined, lineHeight: otherwise && !images ? px(line.height) : undefined, height: fixed ? px(line.height) : undefined },
+            ]}
+          >
+            {mixed(runs, text) && !images ? <span style={{ lineHeight: "0" }}>{drawn}</span> : drawn}
             {line.hyphenated && !insideAtomic(own.runs, line.end - own.from, page) ? "-" : ""}
           </span>
         );

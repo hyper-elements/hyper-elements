@@ -470,6 +470,65 @@ describe("a Document's print HTML drawn from its plan", () => {
     expect(printed.join("")).toContain("AFTER");
   });
 
+  it("prints as many sheets as its PDF has pages where a table's words are wider than their cells, and lines are of other sizes and fonts", async () => {
+    const codes = ["123456789012", "1234567890123", "INV-2026-1234", "Specifications", "WWWWWWWW", "A", "B", "C"];
+    const designs: Record<string, ReactElement> = {
+      "a table of codes": (
+        <Table>
+          {Array.from({ length: 40 }, (_, row) => (
+            <TableRow key={row}>
+              {codes.map((code, i) => (
+                <TableCell key={i} style={{ fontSize: 14 }}>
+                  {code}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </Table>
+      ),
+      "lines in a smaller Span": Array.from({ length: 60 }, (_, i) => (
+        <Text key={i}>
+          <Span style={{ fontSize: 12 }}>{`Small line ${i}`}</Span>
+        </Text>
+      )) as never,
+      "lines of several sizes and fonts": Array.from({ length: 60 }, (_, i) => (
+        <Text key={i}>
+          Line <Span style={{ fontSize: 12 }}>{`small ${i}`}</Span> <Span style={{ fontFamily: "Courier New, monospace", fontSize: 28 }}>big</Span>
+        </Text>
+      )) as never,
+    };
+    for (const [name, content] of Object.entries(designs)) {
+      const { hidden, pdf, printed } = await compared(<Document {...liberated}>{content}</Document>, filed);
+      expect(printed, name).toEqual(pdf);
+      expect(hidden, name).toEqual([]);
+    }
+  });
+
+  it("prints the whole of a picture taller than its sheet, below something else, and nothing over it", async () => {
+    const tall = <Image src={{ src: onePixel, width: 600, height: 1400 }} alt="" style={{ height: 1400 }} />;
+    for (const [name, block] of Object.entries({
+      "an Image": tall,
+      "an Image in a Section": <Section>{tall}</Section>,
+      "a Layer": (
+        <Layer>
+          {tall}
+          <Text>OVER</Text>
+        </Layer>
+      ),
+    })) {
+      const { printed } = await compared(
+        <Document {...liberated}>
+          <Text>ABOVE</Text>
+          {block}
+          <Text>BELOW</Text>
+        </Document>,
+        filed
+      );
+      // The picture on two sheets of its own (1,400px on 1,122px of paper), and what's after it on the next.
+      expect(printed, name).toEqual(["ABOVE", name === "a Layer" ? "OVER" : "", "", "BELOW"]);
+    }
+  });
+
   it("leaves a box as wide as its text as wide as it is without a plan", async () => {
     const design = (
       <Document {...liberated}>

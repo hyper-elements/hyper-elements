@@ -29,6 +29,22 @@ export function documentCss(root: ResolvedNode, planned = false): string {
   );
 }
 
+/** Blocks a browser doesn't break between sheets. */
+const UNBROKEN = new Set(["Image", "Svg", "Layer", "Video"]);
+
+/**
+ * Whether a page's content ends in a block that isn't broken between sheets. Where it's taller than what's left of its
+ * sheet, it's printed on the next, and Chromium makes the page longer by that only where something comes after it (else
+ * the next page is printed over it): an empty block does. Not in a page whose blocks are spread or set at its foot, which
+ * it would move.
+ */
+function endsUnbroken(children: Array<ResolvedNode | string>, parent: ResolvedNode): boolean {
+  if (parent.style.justifyContent) return false;
+  let last = children.filter(isNode).pop();
+  while (last && !UNBROKEN.has(last.type)) last = last.children.filter(isNode).pop();
+  return last !== undefined;
+}
+
 export const Document: Component = ({ node: root, style, rtl, render, options }) => {
   const box = pageBox(root.props);
   const { margin } = box;
@@ -48,6 +64,7 @@ export const Document: Component = ({ node: root, style, rtl, render, options })
           // height, and what's past it is cut. Planned, its content fits it as measured, and where a browser draws some of
           // it taller (an Html block, a merge tag's value) nothing is hidden: the footer moves down into the bottom margin
           // (a box at the foot, which gives way first), then the page goes on to another sheet.
+          const gap = Number((page ?? root).style.gap ?? 0);
           const sheet = (
             <section
               id={named(index) ? page?.id : undefined}
@@ -62,7 +79,9 @@ export const Document: Component = ({ node: root, style, rtl, render, options })
                 display: "flex",
                 flexDirection: "column",
                 backgroundColor: page?.style.backgroundColor ?? style.backgroundColor,
-                overflow: planned ? "clip" : "hidden",
+                // Planned, cut at its sides only: a picture taller than its sheet is printed from the top of the next one, past
+                // where the page would have ended.
+                overflow: planned ? "clip visible" : "hidden",
                 overflowWrap: planned ? "break-word" : undefined,
                 breakAfter: index < pages.length - 1 ? "page" : undefined,
               }}
@@ -70,6 +89,7 @@ export const Document: Component = ({ node: root, style, rtl, render, options })
               {header && render(header, [])}
               <div style={[{ flex: "1 1 auto", minHeight: planned ? undefined : 0 }, stackOf(page ?? root), page ? textDeclarations(page.text, root.text) : {}]}>
                 {children.filter(isNode).map((child) => render(child, alignSelf(child, page ?? root, rtl)))}
+                {planned && endsUnbroken(children, page ?? root) && <div style={{ marginTop: gap ? -gap : undefined }} />}
               </div>
               {footer && render(footer, [])}
               {planned && margin.bottom > 0 && <div style={{ flex: "1000000 0 0px", maxHeight: margin.bottom }} />}
