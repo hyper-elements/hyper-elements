@@ -445,7 +445,7 @@ describe("web HTML", () => {
       const { body } = web(page([{ type: "Svg", props: { width: 40, height: 40 }, children: [{ type: "G", hidden, children: [shape] }, { ...shape, hidden }] }]));
       return [/<g class="([^"]+)"/.exec(body)?.[1], /<\/g><rect[^>]* class="([^"]+)"/.exec(body)?.[1]];
     };
-    for (const hidden of [{ mobile: true }, { desktop: true }]) {
+    for (const hidden of [{ mobile: true }, { desktop: true }] as Array<Record<string, boolean>>) {
       const [group, own] = classesOf(hidden);
       expect(group, JSON.stringify(hidden)).toBeDefined();
       expect(group, JSON.stringify(hidden)).toBe(own);
