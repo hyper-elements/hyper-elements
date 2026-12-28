@@ -77,10 +77,10 @@ function button(values: Values, context: Context): Node[] {
   const labelHtml = context.safe(rich.marked ?? rich.html);
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
-  if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`, undefined, oneStyle(label.left));
+  if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`, undefined, oneStyle(label.left) ?? "text");
   // (A merge tag in its words is a MergeTag, written as it is.)
   const tag = keptTag(rich.html);
-  if (tag) context.say(tag.startsWith(LONG_TAG) ? `its label has ${LONG_TAG}: it's written as its text, escaped` : `its label ${ESCAPED}`, "builder/written-otherwise");
+  if (tag) context.say(tag.startsWith(LONG_TAG) ? `its label has ${LONG_TAG}: it's written as its text, escaped` : `its label ${ESCAPED}`, "builder/written-otherwise", "text");
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
   const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...(phonePlace ? { alignSelf: phonePlace } : {}), ...hidden.mobile };
   const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags, labelHtml.includes(TAG_START)) });
@@ -88,8 +88,8 @@ function button(values: Values, context: Context): Node[] {
 }
 
 /** Says where text holds an email service's tag (<%name%>, {% if %}), which Elements writes escaped: the service can't fill it in. */
-function tagged(text: string, what: string, say: Context["say"]): void {
-  if (serviceTag(text)) say(`${what} ${ESCAPED}`, "builder/written-otherwise");
+function tagged(text: string, what: string, say: Context["say"], field?: string): void {
+  if (serviceTag(text)) say(`${what} ${ESCAPED}`, "builder/written-otherwise", field);
 }
 
 /** A button's width (its `size`): px or a share, where it isn't its own size. */
@@ -168,7 +168,7 @@ function menu(values: Values, context: Context): Node[] {
   const hidden = readHidden("menu", "Menu", values, context.say);
   const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `menu.items[${i}].link`, `its item ${i + 1}'s link`, "builder/link-unset"), empty: webLink(item.link) === null }));
   if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set", "builder/link-unset");
-  for (const item of items) tagged(item.text, "a menu item's text", context.say);
+  items.forEach((item, i) => tagged(item.text, "a menu item's text", context.say, `menu.items[${i}].text`));
   const size = px(values.fontSize ?? "14px");
   const style = defined({
     color: unless(color(values.linkColor), defaults.color),

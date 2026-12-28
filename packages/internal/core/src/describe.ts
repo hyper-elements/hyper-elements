@@ -51,8 +51,9 @@ export interface ComponentDescription {
   /** The roots it may go in: those whose output it renders to, whose children reach it, and that it's declared for. */
   roots: RootName[];
   /**
-   * Whether it draws a node of its own, which its `id` is written on in every output (and a block map has an entry
-   * for): false for a LineBreak and a PageBreak.
+   * Whether it draws a node of its own, which its `id` is written on in every HTML output (and a block map has an entry
+   * for): false for a LineBreak and a PageBreak. An Email's Canvas and Svg are pictures there (PNG files), so what's
+   * inside one has no HTML, no id and no entry: only the picture's own is written.
    */
   box: boolean;
   /** Editor groups: the paths each shows, or the composite editor and the paths it covers. */

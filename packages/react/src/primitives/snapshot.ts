@@ -8,8 +8,8 @@
  * a getter can't give one value to a check and another to a writer, and nothing the agent wrote runs after it.
  */
 import React from "react";
-import { checkDocument, CUSTOM_TYPE, ElementsError, givenIndex, Registry, setGivenIndex, type CustomDefinition, type Diagnostic, type Json } from "@hyper-elements/core";
-import { boundFields, collectNodes, SLOT_MARK, SNAPSHOT, withFields, type CollectedTemplate, type JsonNode, type SnapshotData } from "./collect";
+import { checkDocument, CUSTOM_TYPE, ElementsError, elementOf, givenIndex, Registry, setGivenIndex, type CustomDefinition, type Diagnostic, type Json } from "@hyper-elements/core";
+import { boundFields, collectNodes, leftOut, SLOT_MARK, SNAPSHOT, withFields, type CollectedTemplate, type JsonNode, type SnapshotData } from "./collect";
 import { collectingPrimitives, recordPrimitive } from "./collect";
 import { FRAGMENT_LIMITS } from "./limits";
 import { BUILT_IN_KEYS, OWN_KEYS, TYPES_OF_TAGS } from "./collect-data";
@@ -43,7 +43,7 @@ export interface FragmentCapture {
   /** Nothing was collected, for a reason its diagnostics give. */
   aborted: boolean;
   /**
-   * Captured from data: each child's index among its parent's children as given, by its path in the capture
+   * Each child's index among its parent's children as given, by its path in the capture
    * ("fragment[0].children[2]"), where joining text and dropping blanks moved it. Diagnostics count children as given.
    * Where the last of the content was dropped, the place after its last node says how many children were given, which
    * what follows the content in a design is counted past: `["a", null]` is `{ "fragment[1]": 2 }`.
@@ -60,6 +60,20 @@ export interface FragmentCapture {
 export interface FragmentData {
   type: string;
   props?: { [key: string]: unknown };
+  /**
+   * Its own keys beside its type, as a capture's nodes have them, so what `captureFragment()` returns can be captured
+   * again. One given in `props` too is the one in `props`.
+   */
+  id?: string;
+  field?: string;
+  style?: { [key: string]: unknown };
+  mobile?: { [key: string]: unknown };
+  hover?: { [key: string]: unknown };
+  hidden?: { mobile?: boolean; desktop?: boolean };
+  displayCondition?: { before: string; after: string; label?: string; description?: string; type?: string };
+  variant?: unknown;
+  tokens?: { [key: string]: unknown };
+  theme?: { [key: string]: unknown };
   children?: FragmentChild | readonly FragmentChild[];
 }
 
@@ -114,7 +128,9 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, 
 
 /** Collected nodes captured as plain data. With `level` (data's first is 1), held to a fragment's depth, as reading one is. */
 function captureNodes(nodes: Array<JsonNode | string>, at: string, problems: Diagnostic[], level?: number): Array<CapturedNode | string> {
-  return nodes.map((node, index) => (typeof node === "string" ? node : captureNode(node, `${at}[${index}]`, problems, level)));
+  const out = nodes.map((node, index) => (typeof node === "string" ? node : captureNode(node, `${at}[${givenIndex(nodes, index)}]`, problems, level)));
+  out.forEach((_, index) => setGivenIndex(out, index, givenIndex(nodes, index)));
+  return out;
 }
 
 function captureNode(node: JsonNode, at: string, problems: Diagnostic[], level?: number): CapturedNode {
@@ -147,10 +163,12 @@ export function captureFragment(element: React.ReactElement | FragmentData | rea
     if (Array.isArray(element) || (isPlainObject(element) && typeof element.type === "string")) return captureData(element as FragmentData | readonly FragmentChild[]);
     throw new TypeError(`[Elements] captureFragment() takes JSX or data ({ type, props, children }), not ${element === null ? "null" : Array.isArray(element) ? "a list" : typeof element}`);
   }
-  const { nodes, components, diagnostics, aborted, templates } = collectNodes(element, { whitespace: true });
+  const { nodes, components, diagnostics, aborted, templates, count } = collectNodes(element, { whitespace: true });
   const problems = [...diagnostics];
   if (templates.length) problems.push({ code: "template/not-root", severity: "error", message: "A template is a whole design: content captured on its own (a slot's) can't hold one", path: "jsx" });
-  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captureNodes(nodes, "fragment", problems), diagnostics: problems, aborted: !!aborted };
+  const captured = captureNodes(nodes, "fragment", problems);
+  const given = givenOf(captured, count);
+  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captured, diagnostics: problems, aborted: !!aborted, ...(Object.keys(given).length ? { given } : {}) };
   Object.defineProperty(capture, DEFINITIONS, { value: Object.freeze([...components]) });
   produced.add(capture);
   return capture;
@@ -198,6 +216,12 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
       return node;
     }
     const semantic: Record<string, unknown> = {};
+    // Its own keys beside its type, as a capture's node has them.
+    for (const key of NODE_KEYS) {
+      if (key === "type" || key === "props" || key === "children") continue;
+      const value = (item as unknown as Record<string, unknown>)[key];
+      if (value !== undefined) node[key] = value;
+    }
     const props = isPlainObject(item.props) ? item.props : {};
     for (const [key, value] of Object.entries(props)) {
       if (value === undefined || key === "children") continue;
@@ -246,6 +270,22 @@ function givenOn(children: Array<CapturedNode | string>, given: FragmentCapture[
     setGivenIndex(children, index, given?.[at] ?? index);
     if (typeof child !== "string") givenOn(child.children, given, at);
   });
+}
+
+/** Each child's index as given, by its path in the capture, where it isn't its place there: what `given` holds. */
+function givenOf(nodes: ReadonlyArray<CapturedNode | string>, count: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  const visit = (children: ReadonlyArray<CapturedNode | string>, path: string) =>
+    children.forEach((child, index) => {
+      const at = path === "fragment" ? `fragment[${index}]` : `${path}.children[${index}]`;
+      const given = givenIndex(children, index);
+      if (given !== index) out[at] = given;
+      if (typeof child !== "string") visit(child.children, at);
+    });
+  visit(nodes, "fragment");
+  // How many were given, where the last were blank or joined.
+  if (count > (nodes.length ? givenIndex(nodes, nodes.length - 1) + 1 : 0)) out[`fragment[${nodes.length}]`] = count;
+  return out;
 }
 
 /** How many children a fragment's content was given as: its nodes, and what was dropped or joined among them. */
@@ -377,7 +417,7 @@ function findMarks(node: CapturedNode, path: string, out: Map<string, Array<{ pa
     if (child.type === SLOT_MARK) {
       const slot = String((child.props as { path?: unknown } | undefined)?.path ?? "");
       out.set(slot, [...(out.get(slot) ?? []), { parent: node, index, path }]);
-    } else findMarks(child, `${path}.children[${index}]`, out);
+    } else findMarks(child, `${path}.children[${givenIndex(node.children, index)}]`, out);
   });
 }
 
@@ -402,7 +442,7 @@ function spliced(children: Array<CapturedNode | string>, slots: ReadonlyMap<numb
   const out: Array<CapturedNode | string> = [];
   let past = 0;
   children.forEach((child, index) => {
-    const at = index + past;
+    const at = givenIndex(children, index) + past;
     const fragment = slots.get(index);
     if (!fragment) {
       setGivenIndex(out, out.push(child) - 1, at);
@@ -426,7 +466,7 @@ function spliced(children: Array<CapturedNode | string>, slots: ReadonlyMap<numb
  */
 export function snapshot(element: React.ReactElement, options: SnapshotOptions = {}): Snapshot {
   if (!isElement(element)) throw new TypeError(`[Elements] snapshot() takes a design as JSX, not ${element === null ? "null" : typeof element}`);
-  const { nodes: top, components, diagnostics: said, aborted, templates } = collectNodes(element);
+  const { nodes: top, components, diagnostics: said, aborted, templates, wrong } = collectNodes(element);
   const diagnostics: Diagnostic[] = [...said];
   const done = (collected: CollectedTemplate): Snapshot => brand(collected);
   if (templates.length) {
@@ -437,7 +477,18 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
     if (!aborted) diagnostics.push({ code: "jsx/root", severity: "error", message: top.length ? "A design renders one root (an Email, a Page, a Document or a Canvas) and nothing beside it" : "The JSX rendered no Elements root (an Email, a Page, a Document or a Canvas)", path: "jsx" });
     return done({ document: null, diagnostics, components, collected: null });
   }
+  const leaveOut = leftOut(top[0], wrong);
+  const markup = new Set(wrong.values());
   const root = captureNode(top[0], "root", diagnostics);
+  // An error on an element of the design's own leaves it out where the design is written without what has errors.
+  const onElement = new Set<Diagnostic>();
+  for (const d of diagnostics) {
+    if (d.severity !== "error") continue;
+    const path = markup.has(d) ? undefined : elementOf(d.path);
+    if (path) leaveOut.push({ path, cause: { code: d.code, path: d.path } });
+    if (path || (markup.has(d) && leaveOut.some((each) => each.cause.code === d.code && each.cause.path === d.path))) onElement.add(d);
+  }
+  const stops = (d: Diagnostic) => d.severity === "error" && !onElement.has(d);
   // Each slot's content captured once, on its own.
   const fragments = new Map<string, FragmentCapture>();
   for (const [slot, given] of Object.entries(options.fragments ?? {})) {
@@ -477,7 +528,7 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
       refused = true;
     }
   }
-  if (refused || diagnostics.some((d) => d.severity === "error")) return done({ document: null, diagnostics, components, collected: root as unknown as JsonNode });
+  if (refused || diagnostics.some(stops)) return done({ document: null, diagnostics, components, collected: root as unknown as JsonNode });
   // The definitions read: the design's own, and for each slot only those it's bound to (a custom component the slot
   // defined itself is never read in place of the template's).
   const definitions = new Map<string, CustomDefinition<any>>();
@@ -492,10 +543,10 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
     }
   }
   const collected = root as unknown as JsonNode;
-  if (diagnostics.some((d) => d.severity === "error")) return done({ document: null, diagnostics, components: [...definitions.values()], collected });
+  if (diagnostics.some(stops)) return done({ document: null, diagnostics, components: [...definitions.values()], collected });
   const read = checkDocument({ root: collected }, new Registry([...definitions.values()]));
   const fields = boundFields(collected, "root", new Map());
-  return done({ document: read.document, diagnostics: withFields([...diagnostics, ...read.diagnostics], fields), components: [...definitions.values()], collected, fields });
+  return done({ document: read.document, diagnostics: withFields([...diagnostics, ...read.diagnostics], fields), components: [...definitions.values()], collected, fields, ...(leaveOut.length ? { leaveOut } : {}) });
 }
 
 /** A collected design branded as a snapshot: every copy of Elements reads it by the shared symbol. */

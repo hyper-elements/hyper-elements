@@ -18,7 +18,7 @@ import {
   type RenderResult,
   type ResolvedNode,
 } from "@hyper-elements/core";
-import { collectTemplate, snapshotData, withFound, type CollectedTemplate } from "./collect";
+import { collectTemplate, snapshotData, withFields, withFound, type CollectedTemplate } from "./collect";
 
 /** Given to prepare() by the entry that decides a template's measured rules: they're handed over, not refused. */
 const DECIDES = Symbol.for("hyper-elements.decides-measured");
@@ -26,6 +26,8 @@ const DECIDES = Symbol.for("hyper-elements.decides-measured");
 const PICTURES = Symbol.for("hyper-elements.email-pictures");
 /** Given to prepare() by a template's check: each picture laid out, with where it is in the Email (the check reads what's in it). */
 const PLACES = Symbol.for("hyper-elements.email-picture-places");
+/** Given to prepare() by /pdf and /image: what they find on the tree laid out, said where the template has it, with its `location`. */
+const FOUND = Symbol.for("hyper-elements.found-in-layout");
 /**
  * On render()'s `assets`, from a tool that links an Email's pictures under a URL of its own (the CLI's preview, check
  * and dev): not where the files will be hosted, so there's no host to hold to the template's image domains.
@@ -112,12 +114,12 @@ function movedNote(options: { emailClients?: unknown } | undefined): Diagnostic[
 export async function render(element: React.ReactElement | Snapshot, options: RenderOptions = {}): Promise<RenderResult & { template?: TemplateUsed }> {
   checkPluginsOption(options.plugins);
   checkRenderOptions(options);
-  const { document, diagnostics, components, fields, template: from, pending, imageDomains, collected } = template(element, "render");
+  const { document, diagnostics, components, fields, template: from, pending, imageDomains, collected, leaveOut } = template(element, "render");
   const refused = undecided(pending, "render()");
   if (refused.length) throw new ElementsError(refused);
   if (!document || !collected) throw new ElementsError(located(diagnostics));
   // Read as collected, so what has errors is found, and left out where it's to be.
-  const checked = checkTemplate({ root: collected }, { ...options, components });
+  const checked = checkTemplate({ root: collected }, { ...options, components, leaveOut });
   const found = withFound(diagnostics, checked.diagnostics, fields);
   if (options.errors !== "omit" && found.some((d) => d.severity === "error")) throw new ElementsError(located(found, collected));
   let written: ReturnType<typeof writeTemplate>;
@@ -189,10 +191,10 @@ export interface ValidationResult {
 export function validate(element: React.ReactElement | Snapshot, options: ValidateOptions = {}): ValidationResult {
   checkPluginsOption(options.plugins);
   // A template design with formats and none named is checked in each.
-  const { document, diagnostics, components, fields, template: from, checkedFormats, collected } = template(element, "validate", { all: true });
+  const { document, diagnostics, components, fields, template: from, checkedFormats, collected, leaveOut } = template(element, "validate", { all: true });
   if (checkedFormats) return { valid: checkedFormats.valid, diagnostics: located([...checkedFormats.diagnostics, ...movedNote(options as { emailClients?: unknown })]), ...used(from) };
   // Read as collected: core goes on past each error, leaving out what it's on, so it finds what every stage finds.
-  const all = document && collected ? withFound(diagnostics, validateTemplate({ root: collected }, { components, plugins: options.plugins }).diagnostics, fields) : diagnostics;
+  const all = document && collected ? withFound(diagnostics, validateTemplate({ root: collected }, { components, plugins: options.plugins, leaveOut }).diagnostics, fields) : diagnostics;
   const withNotes = located([...all, ...callNotes(document?.root.type, all, options)], collected ?? undefined);
   return { valid: !withNotes.some((d) => d.severity === "error"), diagnostics: withNotes, ...used(from) };
 }
@@ -243,8 +245,9 @@ export function prepare(
       })
     : [];
   const pictures = { ...(asked?.[PICTURES] && drawn.length ? { [PICTURES]: drawn.map((picture) => picture.root) } : {}), ...(asked?.[PLACES] && drawn.length ? { [PLACES]: drawn } : {}) };
+  const inTemplate = (found: readonly Diagnostic[]) => located(withFields(found.map((d) => ({ ...d, path: prepared.resolved?.templatePath?.(d.path) ?? d.path })), fields), at);
   // (A Document is prepared for its PDF and a Canvas for its image: what they can't show that the HTML can is said.)
-  return { root, diagnostics: located([...withFound(diagnostics, prepared.diagnostics, fields), ...moved], at), layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}), ...pictures };
+  return { root, diagnostics: located([...withFound(diagnostics, prepared.diagnostics, fields), ...moved], at), layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}), ...(asked?.[FOUND] ? { [FOUND]: inTemplate } : {}), ...pictures };
 }
 
 export type { OmittedElement, RenderOptions, RenderResult, ResolvedNode };

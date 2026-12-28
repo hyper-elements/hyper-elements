@@ -56,8 +56,8 @@ export interface RenderOptions extends PageOptions, EmailOptions, PluginsOption 
    * What a design with errors gives: `"throw"` (the default), an `ElementsError` listing every problem; `"omit"`, the
    * design written without each element that has an error (with what's inside it), `omitted` listing them, and every
    * problem in `diagnostics`. An error on the root's own values leaves out only the value, as reading it does, and one
-   * on text where an element goes only the text. It still throws where nothing can be written (no root, or a
-   * template's own errors).
+   * on text where an element goes only the text. It still throws where nothing can be written (no root), and
+   * for a design that is a template, whose rules are checked on the whole of it, what fills its slots included.
    */
   errors?: "throw" | "omit";
 }
@@ -86,7 +86,10 @@ export interface RenderResult {
   bodyStyle: string;
   /** Everything `validate()` finds, then what only writing finds: warnings and notes (errors are thrown, but with `errors: "omit"`). */
   diagnostics: Diagnostic[];
-  /** With `errors: "omit"`: each element left out for an error, with what's inside it. */
+  /**
+   * With `errors: "omit"`: each element left out for an error, with what's inside it. The outermost ones only: an element
+   * with an error inside one that's left out goes with it, and isn't listed (its error is in `diagnostics`).
+   */
   omitted?: OmittedElement[];
   /** With `blockMap`: where each block is in `html`. */
   blocks?: BlockMap;
@@ -123,7 +126,12 @@ export interface Prepared {
   pictures?: Picture[];
 }
 
-type PrepareOptions = ComponentsOption & PluginsOption & PartOptions & { assets?: EmailAssetsOption };
+/** Elements that reading the design (before it's a tree) found an error on: left out from the start, each with its error. */
+export interface LeaveOutOption {
+  leaveOut?: ReadonlyArray<{ path: string; cause: DiagnosticCause }>;
+}
+
+type PrepareOptions = ComponentsOption & PluginsOption & PartOptions & LeaveOutOption & { assets?: EmailAssetsOption };
 
 /**
  * What both validating and rendering do, once: the template checked, its
@@ -290,6 +298,14 @@ export function checkTemplate(input: unknown, options: PrepareOptions = {}): Tem
   const omitted: OmittedElement[] = [];
   let reached = -1;
   let current = input;
+  const given = [...(options.leaveOut ?? [])].sort((a, b) => a.path.length - b.path.length);
+  for (const { path, cause } of given) {
+    if (omitted.some((outer) => path === outer.path || path.startsWith(`${outer.path}.`))) continue;
+    const out = leaveOut(current, path);
+    if (!out) continue;
+    current = out.input;
+    omitted.push({ path, type: out.type, ...(out.id ? { id: out.id } : {}), cause });
+  }
   for (let run = 0; ; run++) {
     const stages = runStages(current, options, "leave");
     const keys: string[] = [];
@@ -300,7 +316,7 @@ export function checkTemplate(input: unknown, options: PrepareOptions = {}): Tem
       keys.push(key);
       // At a stage that had run before, it's from what was left out since. At a later one, it is where that stage
       // doesn't find it with what was left out in place.
-      const follows = run > 0 && stage < PLUGINS && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
+      const follows = (run > 0 || omitted.length > 0) && stage < PLUGINS && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
       const cause = follows ? causeOf(diagnostic, omitted) : undefined;
       diagnostics.push(cause && !diagnostic.cause ? { ...diagnostic, cause } : diagnostic);
     }
@@ -439,7 +455,7 @@ export function inTemplate(resolved: ResolvedDocument, diagnostics: Diagnostic[]
  * (`checkTemplate()`), so it finds what every stage finds. A Document's are its PDF's too, and a Canvas's its image's
  * (what they can't show that its HTML can).
  */
-export function validateTemplate(input: unknown, options: ComponentsOption & PluginsOption = {}): { valid: boolean; diagnostics: Diagnostic[] } {
+export function validateTemplate(input: unknown, options: ComponentsOption & PluginsOption & LeaveOutOption = {}): { valid: boolean; diagnostics: Diagnostic[] } {
   const { diagnostics } = checkTemplate(input, options);
   return { valid: !diagnostics.some((d) => d.severity === "error"), diagnostics };
 }

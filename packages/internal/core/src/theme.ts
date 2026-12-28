@@ -165,10 +165,12 @@ interface TokenEntry {
  * A token resolved, or why not: `broken`, where the reference it follows breaks, where that's another token than the
  * one asked for (an alias to a token that isn't there): what the problem follows from.
  */
-type Resolved = { ok: true; value: Json; group: TokenGroup } | { ok: false; code: string; message: string; broken?: TokenEntry };
+type Resolved = { ok: true; value: Json; group: TokenGroup } | { ok: false; code: string; message: string; broken?: TokenEntry; cause?: { code: string; path: string } };
 
 /** Where each token of a theme read is written ("root.theme.formats.page.colors.muted" where its root's format sets it). */
 const WRITTEN_AT = new WeakMap<object, (path: string) => string>();
+/** What a theme read left out for an error: each token's (or group's) path among the tokens, and the error's code and place. */
+const LEFT_OUT = new WeakMap<object, Array<{ token: string; code: string; path: string }>>();
 
 /**
  * The tokens a place in a template sees: the theme's, with every enclosing scope's over them. References are kept
@@ -214,8 +216,11 @@ export class ThemeEnvironment {
   resolve(path: string, seen: string[] = []): Resolved {
     const entry = this.tokens.get(path);
     if (!entry) {
+      // One the theme gives, with an error of its own: it's there, and what uses it follows from that error.
+      const own = LEFT_OUT.get(this.theme)?.find(({ token }) => token === path || path.startsWith(`${token}.`) || token.startsWith(`${path}.`));
+      if (own) return { ok: false, code: "theme/missing-token", message: `The token "${path}" has no value: the theme's isn't one it takes`, cause: { code: own.code, path: own.path } };
       const meant = nearest(path, this.tokens.keys());
-      const known = this.tokens.size ? "" : ": the template has no theme";
+      const known = this.tokens.size ? "" : Object.keys(this.theme).length ? ": the theme has no tokens" : ": the template has no theme";
       return { ok: false, code: "theme/missing-token", message: `There's no token "${path}"${meant ? `: did you mean "${meant}"?` : known}` };
     }
     if (entry.reference === undefined) return { ok: true, value: entry.value, group: entry.group };
@@ -305,10 +310,10 @@ export interface Problem {
 }
 
 /** A problem with a theme's token that another follows from: said where the token is written, where it's the theme's. */
-function brokenAt(resolved: { code: string; broken?: TokenEntry }): { cause?: { code: string; path: string } } {
+function brokenAt(resolved: { code: string; broken?: TokenEntry; cause?: { code: string; path: string } }): { cause?: { code: string; path: string } } {
   const entry = resolved.broken;
   // (A scope's own tokens are read where they're given, and say their problems there.)
-  return entry && /^(root\.)?theme\./.test(entry.at) ? { cause: { code: resolved.code, path: entry.at } } : {};
+  return entry && /^(root\.)?theme\./.test(entry.at) ? { cause: { code: resolved.code, path: entry.at } } : !entry && resolved.cause ? { cause: resolved.cause } : {};
 }
 
 /**
@@ -365,7 +370,9 @@ export function readTheme(input: unknown, at: string, rootType: string, context:
     d.error("theme/schema", `A theme is an object (defineTheme({ colors, spacing, fontSizes, lineHeights, fonts, radii, elements, styles, formats })), not ${show(input)}`, at);
     return null;
   }
+  const before = d.list.length;
   const checked = checkThemeShape(input, at, context, true);
+  const wrong = d.list.slice(before).filter((each) => each.severity === "error" && each.path.startsWith(`${at}.`));
   const family = THEME_FAMILIES[rootType as keyof typeof THEME_FAMILIES] as ThemeFamily | undefined;
   const formats = isObject(checked.formats) ? checked.formats : undefined;
   const { formats: _, ...rest } = checked;
@@ -379,12 +386,14 @@ export function readTheme(input: unknown, at: string, rootType: string, context:
   // Each token said where it's written: a format's own, where the root's format sets it.
   const written = (path: string) => (isObject(format) && holds(format as Record<string, Json>, path) ? `${at}.formats.${family}.${path}` : `${at}.${path}`);
   WRITTEN_AT.set(theme, written);
+  const leftOut = wrong.map(({ code, path }) => ({ token: path.slice(at.length + 1).replace(new RegExp(`^formats\\.${family}\\.`), ""), code, path })).filter(({ token }) => (TOKEN_GROUPS as readonly string[]).includes(token.split(".")[0]!));
+  if (leftOut.length) LEFT_OUT.set(theme, leftOut);
   const check = (data: ThemeData, where: (path: string) => string) => {
     const environment = ThemeEnvironment.of(data, at);
     for (const path of environment.paths()) {
       const resolved = environment.resolve(path);
       // A token that refers to one that doesn't resolve follows from that one, said at its own place.
-      const cause = resolved.ok || !resolved.broken || resolved.broken.token === path ? undefined : { code: resolved.code, path: where(resolved.broken.token) };
+      const cause = resolved.ok ? undefined : !resolved.broken || resolved.broken.token === path ? resolved.cause : { code: resolved.code, path: where(resolved.broken.token) };
       if (!resolved.ok) d.error(resolved.code, resolved.message, where(path), undefined, cause ? { cause } : undefined);
     }
   };
@@ -942,7 +951,7 @@ function readScopeGroup(group: TokenGroup, tree: Record<string, unknown>, at: st
       const reference = referenceOf(value, false);
       if (reference !== undefined) {
         const resolved = around?.resolve(reference) ?? ({ ok: false, code: "theme/missing-token", message: `There's no token "${reference}": the template has no theme` } as const);
-        if (!resolved.ok) d.error(resolved.code, resolved.message, where, id);
+        if (!resolved.ok) d.error(resolved.code, resolved.message, where, id, brokenAt(resolved));
         else if (!sameKind(resolved.group, group)) d.error("theme/value", `"${reference}" is in ${resolved.group}, and ${path}.${name} is in ${group}`, where, id);
         else out[name] = resolved.value;
       } else {

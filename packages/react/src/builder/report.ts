@@ -31,7 +31,7 @@ export interface ReportIssue {
   path: string;
   /**
    * The id of what it's about, where that has one: in the design, the row's, column's or tool's (`values._meta.htmlID`,
-   * the id its HTML has); in the element, the node's (`id`).
+   * the id its HTML has); in the element, the node's (`id`), or that of the nearest it's in, the root's aside.
    */
   id?: string;
   /**
@@ -104,10 +104,11 @@ function designId(path: string, design: unknown): string | undefined {
   return id;
 }
 
-/** The id of the last node on a path in the element that has one. */
+/** The id of the last node on a path in the element that has one, the root's only for the root itself. */
 function nodeId(path: string, root: Node | undefined): string | undefined {
   let at: Node | Child | undefined = root;
-  let id = root?.id;
+  // The root's own id is of what's said of the root: an element with none has none (its path says which it is).
+  let id = /^root\.children\[/.test(path) ? undefined : root?.id;
   for (const [, index, key] of path.slice(4).matchAll(STEP)) {
     if (key !== undefined) {
       if (key !== "children") return id;

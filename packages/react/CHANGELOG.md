@@ -17,19 +17,29 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `render(design, { errors: "omit" })` draws a design that has errors: each element with an error is left out, with
   what's inside it, and `omitted` lists them (`path`, `type`, `id`, and the error that left it out as `cause`). The
   errors are in `diagnostics`. On the root, only the value that has an error is left out. Text where an element goes
-  (straight in a `Section`) is left out alone too, and isn't in `omitted`, which lists elements. Without the option
+  (straight in a `Section`) is left out alone too, and isn't in `omitted`, which lists elements. `omitted` has the
+  outermost elements only: one with an error inside another that's left out goes with it, its error in `diagnostics`.
+  HTML in an element's text (`<Text>Hello <b>you</b></Text>`) leaves out that element, and two custom elements made with
+  one type leave out every element of that type; a `snapshot()` of either is written the same way. A design that is a
+  template (`template()`) is still rejected whole, for an error in what fills its slots too: its rules are
+  checked on the whole design, and one written without a part of it hasn't passed them. Without the option
   (`errors: "throw"`), `render()` still rejects a design with errors.
 - Each diagnostic has a `location` beside `path`: the element's `indexes`, counting children as the design gives
   them, the custom elements' renders it's in (`within`), and the `key` and `property` it's about (a style key with a
   dot in it, `"a.b"`, is one step). Paths count children as given in every stage, as reading did: a blank or a `null`
-  before an element no longer moves the paths of its layout's or its output's diagnostics.
+  before an element no longer moves the paths of its layout's or its output's diagnostics. In JSX a `null`, `false` or
+  blank, and each text beside another, counts too, as does what's in a list or a Fragment, each in its place; what a
+  component of your own renders counts as rendered. `renderPdf()`'s and `renderImage()`'s findings are at the same
+  places, with a `location`. HTML in an element's text (`jsx/markup`) is at the element, no longer at `jsx`.
 - A diagnostic is at the entry its author wrote. A token a root's format sets that doesn't resolve is at
   `root.theme.formats.page.colors.muted`, not `root.theme.colors.muted`, and a style that uses it has a `cause`
-  pointing there; so does a token that refers to it. An attribute a `Link` can't write is at its own key,
+  pointing there; so does a token that refers to it, and a style that uses one whose own value
+  isn't one a theme takes. An attribute a `Link` can't write is at its own key,
   `props.attrs.href`.
 - `captureFragment()` also takes data, `{ type, props, children }` or a list of them, as an editor holds a design,
   and gives the capture JSX gives: text joined, blanks dropped, `id`, `style` and `hidden` out of props, an `Html`
-  block's text as its markup, `Document.Page` as a `DocumentPage`. Where joining or dropping moved a child, the capture
+  block's text as its markup, `Document.Page` as a `DocumentPage`. A node may have its own keys (`id`, `style`, …) beside its
+  type, as a capture's nodes do, so those can be captured again. Where joining or dropping moved a child, the capture
   keeps where it was given (`given`), so diagnostics, their `location` and `inspect()` count children as the data gave
   them, in the content and in what follows it in the design. JSX inside data (`[<Text>a</Text>]`) is a `TypeError` that
   says where it is and to put the elements in a Fragment, and so is a node whose `type` isn't text.
@@ -40,14 +50,17 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   email clients drop: an Email's on the article that holds it, a Page's, a Document's and a Canvas's on their
   `<main>`. A `MergeTag` and a `PageNumber` with an id are in a span that has it (without one they're written as
   before), and an email `Layer`'s `Image` has its id on the cell it's the background of. A custom element's render
-  gets its `id` (`context.id`), which goes on the outer box of what it renders; before, it was left out. An id the
-  render gives that box is left out, with an `id/dropped` note.
+  gets its `id` (`context.id`), which goes on the outer box of what it renders; before, it was left out. **Breaking**
+  for CSS and links that use an id the render gives that box, where the element has one too: the render's is left out,
+  with an `id/dropped` note, so they go to the element's id. In an Email, a `Canvas` and an `Svg` are pictures: their own
+  id is written, and what's inside them has none in the HTML.
 - `render()`'s `blockMap` has an entry for each of those, at the element its id is on: the root, merge tags and page
   numbers with ids, an `Svg`'s shapes and groups, and an email `Layer`'s `Image`. An Email `Section`'s entry is at its
   cell, which has its id, rather than its row.
 - `toDesign()` writes the root's id as the builder body's, and `fromDesign()` reads it back. Before, `report` said the
   body's id was left out. The root's id is one no row, column or tool is numbered as, and where an element has the id
-  every builder body has (`u_body`), the body takes `u_body_2`. `fromDesign()` gives the root that id only where
+  every builder body has (`u_body`), the body takes `u_body_2`. A body's id that a row, column or block has too stays
+  theirs, and `report` says so. `fromDesign()` gives the root that id only where
   something refers to it and nothing else in the design has it, so a link to `#u_body` still goes to the element an
   author gave it to, in a design saved before too.
 - `describeElements()` says more of what the library does, as data: `limits` (a fragment's depth and size, each with

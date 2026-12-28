@@ -45,14 +45,14 @@ const FIXED_DATE = new Date(Date.UTC(2026, 0, 1));
 
 /** A Document written as a PDF. Rejects with an `ElementsError` listing the problems if it has errors. */
 export async function renderPdf(element: ReactElement | Snapshot, options: PdfOptions = {}): Promise<PdfResult> {
-  const { root, diagnostics } = documentOf(element);
+  const { root, diagnostics, said } = documentOf(element);
   const found: Diagnostic[] = [];
   const fonts = fontFiles(root, options.fonts ?? [], found);
   const images = imageSources(root, options.images ?? {}, found);
-  if (found.some((d) => d.severity === "error")) throw new ElementsError([...diagnostics, ...found]);
+  if (found.some((d) => d.severity === "error")) throw new ElementsError([...diagnostics, ...said(found)]);
   found.push(...missingFaces(root, fonts, options.fonts ?? []), ...beyondStandard(root, new Set(fonts.map((font) => font.family))));
   const pages = writeDocument(root, { families: new Set(fonts.map((font) => font.family)), fonts, image: (src) => images.get(src), date: options.date ?? FIXED_DATE });
-  return { pdf: await reactPdf(pages), diagnostics: [...diagnostics, ...found] };
+  return { pdf: await reactPdf(pages), diagnostics: [...diagnostics, ...said(found)] };
 }
 
 export interface TemplateAssets {
@@ -73,15 +73,20 @@ export function templateAssets(element: ReactElement | Snapshot): TemplateAssets
   return { fonts: [...facesOf(root)], images: [...new Set(imagesOf(root).map(({ src }) => src))] };
 }
 
+/** Given to prepare(): what's found on the tree it lays out, said where the template has it (its children as given), with its `location`. */
+const FOUND = Symbol.for("hyper-elements.found-in-layout");
+type Said = (found: readonly Diagnostic[]) => Diagnostic[];
+
 /** The Document a template is, with prepare()'s diagnostics; a template with errors, or another root, throws. */
-function documentOf(element: ReactElement | Snapshot): { root: ResolvedNode; diagnostics: Diagnostic[] } {
-  const { root, diagnostics, layout } = prepare(element);
+function documentOf(element: ReactElement | Snapshot): { root: ResolvedNode; diagnostics: Diagnostic[]; said: Said } {
+  const prepared = prepare(element, { [FOUND]: true } as never) as ReturnType<typeof prepare> & { [FOUND]?: Said };
+  const { root, diagnostics, layout } = prepared;
   readable(layout, "pdf");
   if (!root) throw new ElementsError(diagnostics);
   if (root.type !== "Document") {
     throw new ElementsError([...diagnostics, { code: "pdf/root", severity: "error", message: `PDF output is a Document's: this template is a ${root.type}`, path: "root" }]);
   }
-  return { root, diagnostics };
+  return { root, diagnostics, said: prepared[FOUND] ?? ((found) => [...found]) };
 }
 
 /**

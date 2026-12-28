@@ -112,9 +112,9 @@ export function inspect(element: ReactElement | Snapshot): Inspection {
   if (!snapshot && !collect) {
     throw new TypeError("[Elements] inspect() reads JSX with @hyper-elements/react's collecting render, which isn't loaded: import the design's elements from @hyper-elements/react, or pass snapshot(design)");
   }
-  const { document, diagnostics: read, components, collected, fields, template } = snapshot ? collectedOf(snapshot) : collect!(element as object);
+  const { document, diagnostics: read, components, collected, fields, template, leaveOut } = snapshot ? collectedOf(snapshot) : collect!(element as object);
   // As validate() checks it: read as collected, going on past each error.
-  const diagnostics = located(document && collected ? withFound(read, validateTemplate({ root: collected }, { components }).diagnostics, fields) : read, collected ?? undefined);
+  const diagnostics = located(document && collected ? withFound(read, validateTemplate({ root: collected }, { components, leaveOut }).diagnostics, fields) : read, collected ?? undefined);
   const registry = new Registry(components);
   const rootType = document?.root.type;
   const root = rootType && (ROOT_NAMES as readonly string[]).includes(rootType) ? (rootType as RootName) : null;
