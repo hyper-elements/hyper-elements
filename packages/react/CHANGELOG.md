@@ -78,6 +78,16 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   before. `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
   `toDesign()` writes it back.
 
+### Padding that leaves no room is reported
+
+- Where a box's padding and border take all of its width on desktop, `render()` and `validate()` give a
+  `layout/overflow` warning. Before, an image in it disappeared (it's written 0px wide) and text was squeezed, with no
+  diagnostic. A template that requires `layout/overflow` now refuses such a design. Not checked yet: a Table's cells, a
+  Canvas's own padding, a Document's margins, a List's indent, a Divider, a Button that takes its own size up to a
+  `maxWidth`, a box given a `width` of 0, phone styles, a box hidden on desktop, one that fits only by a border whose
+  style is `none`, and one in a Row that wraps its words. An Email's Button
+  gives no warning, as it grows to its label.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
@@ -337,6 +347,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   button, an HTML tag in an SVG) isn't closed again. A link or bold closed with what holds it, which a browser opens
   again around what follows (`<p><a href="…">Offer</p>`), is closed too. Markup with nothing left open is written as
   it is, and so is markup with a stray end tag that closes what holds the block.
+- **Editing an item schema.** Changing the `required` fields in a `Menu` or `Social` schema from `describeElement()`
+  no longer changes which fields later calls to `inspect()` accept or what the next description lists.
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
   a share of the whole Row, and the builder drew it at that share of its own column: a 260px image filling a column
   half the Row's width came back from `fromDesign()` 130px wide. It's now sized against its own column.
