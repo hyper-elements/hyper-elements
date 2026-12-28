@@ -69,7 +69,7 @@ passed.
 
 | Code | What it finds | Runs on |
 |------|---------------|---------|
-| `layout/overflow` | Content wider than the space it has | Every root |
+| `layout/overflow` | Content wider than the space it has, or padding that leaves it none | Every root |
 | `layout/shrunk` | A Row's children narrowed, because their widths add up to more than it has | Every root |
 | `document/overflow` | A block that stays whole (an image, a table row, a list item) and looks taller than a page, or a page whose header and footer leave its content no room, so its PDF cuts it off (an estimate). Content that goes on to the next page isn't a finding | Document |
 | `canvas/overflow` | A Canvas's content that looks taller than the Canvas (an estimate, made before it's measured) | Canvas |
