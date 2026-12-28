@@ -177,7 +177,7 @@ jobs:
       # value isn't its end, read in one pass.
       # 419,800 bytes (419,717 measured, 3,755 more): 3,099 from the branch it builds on, and 656 for the service tags
       # kept as written in plain text (%%name%% and [[name]], and the spaces in any) and a picture's displayCondition.
-      # 450,200 bytes (450,102 measured) for this branch's and the ones it builds on together, and for children counted as
+      # 450,200 bytes (450,110 measured) for this branch's and the ones it builds on together, and for children counted as
       # given in JSX too, the elements that HTML in their text or a type two custom elements have leaves out, a capture's
       # nodes captured again, and a token whose own value is wrong said as the cause.
       - name: Check main entry bundle size
@@ -296,14 +296,14 @@ jobs:
       # 695,400 bytes (695,272 measured, 12,695 more): 6,147 from the branch it builds on, and 6,548 for what was lost
       # with nothing said (conditions, links' and typed tags, languages), a button's place on phones and right to left, and a
       # table cell's blocks spaced apart differently.
-      # 714,700 bytes (714,696 measured) for this branch's and the ones it builds on together, and the checking it shares
+      # 714,800 bytes (714,707 measured) for this branch's and the ones it builds on together, and the checking it shares
       # with the main entry's 450,200.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=714700
+          MAX_SIZE=714800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

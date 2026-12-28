@@ -434,6 +434,13 @@ function joinText(children: Array<CapturedNode | string>): Array<CapturedNode | 
   return out;
 }
 
+/** A capture's content, a copy, each node at its index as the capture gives it now (its caller may have changed it). */
+function contentOf(fragment: FragmentCapture): Array<CapturedNode | string> {
+  const nodes = fragment.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
+  givenOn(nodes, fragment.given, "fragment");
+  return nodes;
+}
+
 /**
  * A node's children with each slot's content in place of its mark, counted as given: the content's from the mark's
  * place, and what follows past everything its slot was given, what capturing it dropped or joined too.
@@ -448,8 +455,7 @@ function spliced(children: Array<CapturedNode | string>, slots: ReadonlyMap<numb
       setGivenIndex(out, out.push(child) - 1, at);
       return;
     }
-    const nodes = fragment.nodes.map((node) => (typeof node === "string" ? node : (JSON.parse(JSON.stringify(node)) as CapturedNode)));
-    givenOn(nodes, fragment.given, "fragment");
+    const nodes = contentOf(fragment);
     past += givenCount(nodes, fragment.given) - 1;
     nodes.forEach((node, i) => {
       const given = at + givenIndex(nodes, i);
@@ -466,7 +472,7 @@ function movedBy(marks: ReadonlyMap<string, ReadonlyArray<{ parent: CapturedNode
   for (const [slot, places] of marks) {
     const fragment = fragments.get(slot);
     if (!fragment) continue;
-    const more = givenCount(fragment.nodes, fragment.given) - 1;
+    const more = givenCount(contentOf(fragment), fragment.given) - 1;
     for (const { parent, index, path } of places) at.set(path, [...(at.get(path) ?? []), [givenIndex(parent.children, index), more]]);
   }
   return (path) => {

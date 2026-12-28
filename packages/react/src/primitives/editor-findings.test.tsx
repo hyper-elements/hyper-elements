@@ -1,7 +1,7 @@
 /** What an editor reads of a design with problems: where each is as given, what's left out for it, and content captured again. */
 import React, { useId } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { captureFragment, defineElement, Document, Email, Image, Page, render, Section, slotMark, snapshot, Text, token, validate } from "./index";
+import { captureFragment, defineElement, Document, Email, Image, Page, render, Section, slotMark, snapshot, Span, Text, token, validate } from "./index";
 import { renderPdf } from "../pdf";
 import { fromDesign } from "../builder";
 import { field, template } from "../template";
@@ -29,6 +29,12 @@ describe("children are counted as given in JSX", () => {
     expect(at(design)).toEqual([indexes]);
   });
 
+  it("a component's text beside others", () => {
+    const Word = () => <>word</>;
+    expect(at(<Page><Text>{"a"}<Word />{"b"}<Span style={bad}>bad</Span></Text></Page>)).toEqual([[0, 3]]);
+    expect(at(<Page><Text>{"a"}<Word />{null}{"b"}<Span style={bad}>bad</Span></Text></Page>)).toEqual([[0, 4]]);
+  });
+
   it("where texts are joined, and in a snapshot", () => {
     const design = (
       <Page>
@@ -52,6 +58,12 @@ describe("children are counted as given in JSX", () => {
     ids.length = 0;
     await render(<Page><Text>a</Text>{false}{false}<Ided /></Page>);
     expect(ids[0]).toBe(seen);
+    // A list of one the author froze is still a list.
+    const one = Object.freeze([<Ided key="stable" />]) as unknown as React.ReactNode;
+    ids.length = 0;
+    await render(<Page><>{one}</><Text>a</Text></Page>);
+    await render(<Page><>{one}</>{null}</Page>);
+    expect(ids[1]).toBe(ids[0]);
   });
 
   it("asks for no keys the author didn't have to give", () => {
@@ -86,7 +98,7 @@ describe('errors: "omit" leaves out exactly what an error of reading the JSX is 
   });
 
   it("more than one piece of HTML in it, from a snapshot too", async () => {
-    const design = <Page><Text><b>first</b> <i>second</i>{" "}<u>third</u></Text><Text>keep</Text></Page>;
+    const design = <Page><Text><b>first</b>{null}<i>second</i>{null}<u>third</u></Text><Text>keep</Text></Page>;
     for (const each of [design, snapshot(design)]) {
       const { text, omitted, diagnostics } = await render(each, { errors: "omit" });
       expect(text.trim()).toBe("keep");
@@ -101,6 +113,15 @@ describe('errors: "omit" leaves out exactly what an error of reading the JSX is 
     expect(text.trim().split(/\s+/)).toEqual(["one", "two"]);
     expect(omitted).toMatchObject([{ path: "root.children[3]", id: "bad", cause: { path: "root.children[3]" } }]);
     expect(diagnostics.find((d) => d.code === "jsx/markup")!.location).toEqual({ indexes: [3] });
+  });
+
+  it("past a slot whose capture was changed", async () => {
+    const body = captureFragment([null, { type: "Text", children: ["slot"] }]);
+    delete body.given!["fragment[0]"];
+    const design = snapshot(<Page>{slotMark("body")}<Text id="bad"><b>bad</b></Text><Text id="keep">KEEP</Text></Page>, { fragments: { body } });
+    const { text, omitted } = await render(design, { errors: "omit" });
+    expect(omitted!.map((o) => o.id)).toEqual(["bad"]);
+    expect(text).toContain("KEEP");
   });
 
   it("one in an element left out later goes with it", async () => {
@@ -164,6 +185,11 @@ describe("a builder design's ids and fields", () => {
     expect(nodes).not.toContain("top-2");
     expect((element.props as { id?: string }).id).toBeUndefined();
     expect(issues.find((i) => i.path === "body")).toMatchObject({ field: "_meta.htmlID" });
+  });
+  it("a block whose id holds nothing goes by its anchor", () => {
+    const { element } = fromDesign(design([{ type: "button", values: { text: "Up", href: href("#top") } }, { type: "text", values: { text: "<p>x</p>", anchor: "top", _meta: { htmlID: "-" } } }], { _meta: { htmlID: "top" } }));
+    expect((element.props as { id?: string }).id).toBeUndefined();
+    expect(JSON.stringify(snapshotRoot(element))).toContain('"id":"top"');
   });
   it("the body keeps its id where the other isn't drawn: a header row that's off, or an anchor beside an id", () => {
     const row = { id: "top", cells: [{ text: "H" }] };

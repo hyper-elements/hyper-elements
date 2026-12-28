@@ -190,7 +190,9 @@ export function designIds(design: Values, report: string[]): DesignIds {
   // The one a body has by default (the builder's, or toDesign()'s in its place) is only where something refers to it too.
   const bodyId = text(bodyMeta.htmlID);
   const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
-  const elsewhere: boolean = bodyId !== undefined && (inMarkup.has(bodyId) || items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId));
+  /** The one of an item's that it goes by: its id, or its anchor where a template takes nothing of its id. */
+  const heldBy = (values: Values) => [own(values), anchor(values)].find((id) => id !== undefined && /\w/.test(id));
+  const elsewhere: boolean = bodyId !== undefined && (inMarkup.has(bodyId) || items.some(([, values]) => values !== bodyValues && heldBy(values) === bodyId));
   const ownBody: string | undefined = bodyId && (elsewhere || (byDefault && !referred.has(bodyId))) ? undefined : bodyId;
   if (elsewhere && !byDefault) note(report, "body", `its id ${JSON.stringify(bodyId)} is also a row's, a column's or a block's: that one keeps it, and the design's links to it go there`, undefined, FIELD.id);
   if (ownBody) reserved.add(ownBody);

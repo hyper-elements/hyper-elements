@@ -78,7 +78,7 @@ export function collectingPrimitives(): PrimitiveCollection | undefined {
 
 const MARK = "elements-node";
 
-function marker(collection: PrimitiveCollection, at: number, edge: "o" | "c" | "b" | "t"): React.ReactElement {
+function marker(collection: PrimitiveCollection, at: number, edge: "o" | "c" | "b"): React.ReactElement {
   return React.createElement(MARK, { key: `${at}${edge}`, "data-n": collection.nonce, "data-i": at, "data-e": edge });
 }
 
@@ -140,7 +140,6 @@ function withoutAsync(children: React.ReactNode, collection: PrimitiveCollection
 
 /** Whether a child is one React shows nothing for: diagnostics count it as given all the same. */
 const isBlank = (child: unknown) => child === null || child === undefined || typeof child === "boolean" || child === "";
-const isText = (child: unknown) => typeof child === "string" || typeof child === "number" || typeof child === "bigint";
 
 /** Children in lists and in React's own wrappers, as one list. */
 function flat(children: unknown, out: unknown[] = []): unknown[] {
@@ -156,7 +155,7 @@ function flat(children: unknown, out: unknown[] = []): unknown[] {
  * the author is asked for what they'd be asked for without this, and for nothing else.
  */
 function rewrapped(element: React.ReactElement, inside: unknown): React.ReactElement {
-  const each = Array.isArray(inside) && Object.isFrozen(childrenOf(element));
+  const each = Array.isArray(inside) && inside.length > 1 && Object.isFrozen(childrenOf(element));
   const copy = each ? React.cloneElement(element, undefined, ...(inside as React.ReactNode[])) : React.cloneElement(element, undefined, inside as React.ReactNode);
   const [seen, own] = [element, copy].map((each) => (each as { _store?: { validated?: unknown } })._store);
   if (seen && own) own.validated = seen.validated;
@@ -164,22 +163,21 @@ function rewrapped(element: React.ReactElement, inside: unknown): React.ReactEle
 }
 
 /**
- * A node's children with a mark at each that React shows nothing for, and before each text: the HTML holds no trace of a null, nor of where one text ends and the next starts, and diagnostics count children as
- * given. What a component of the user's own renders is counted as rendered, nothing where it renders nothing: how many
- * there are isn't known here, so a mark says only how many others there are before it, at least. A mark takes the
- * blank's place, or the text's with the text in it, so no other child moves (useId's ids follow their places).
+ * A node's children with a mark at each that React shows nothing for: the HTML holds no trace of a null, and diagnostics
+ * count children as given. What a component of the user's own renders is counted as rendered, nothing where it renders
+ * nothing: how many there are isn't known here, so a mark says only how many others there are before it, at least. A
+ * mark takes the blank's place, so no other child moves (useId's ids follow their places).
  */
 function withPlaces(children: React.ReactNode, collection: PrimitiveCollection): React.ReactNode {
   const all = flat(children);
-  if (all.length < 2 || !all.some((child) => isBlank(child) || isText(child))) return children;
+  if (all.length < 2 || !all.some(isBlank)) return children;
   let [n, before] = [0, 0];
   const visit = (child: unknown): unknown => {
     if (Array.isArray(child)) return child.map(visit);
     if (React.isValidElement(child) && wraps(child)) return rewrapped(child, visit(childrenOf(child)));
     const key = `${n++}p`;
-    const mark = (edge: "b" | "t") => React.cloneElement(marker(collection, before, edge), { key });
     const own = React.isValidElement(child) && typeof child.type !== "string";
-    const out = isBlank(child) ? mark("b") : isText(child) ? React.createElement(React.Fragment, { key }, mark("t"), child as string) : child;
+    const out = isBlank(child) ? React.cloneElement(marker(collection, before, "b"), { key }) : child;
     if (!own) before++;
     return out;
   };
@@ -214,9 +212,12 @@ function toJsonNode({ type, props }: Recorded, diagnostics: Diagnostic[]): JsonN
 /** Every built-in's definition, for whether it holds text. */
 const BUILT_INS = new Registry();
 
+/** What React writes between two texts side by side. */
+const BETWEEN_TEXTS = "<!-- -->";
+
 /** The markers and text of a collected render, as JSON nodes; markup that isn't a primitive is reported. */
 function read(html: string, collection: PrimitiveCollection, diagnostics: Diagnostic[]): { nodes: Array<JsonNode | string>; count: number; marked: Map<JsonNode, Diagnostic[]> } {
-  const pattern = new RegExp(`<${MARK} data-n="${collection.nonce}" data-i="(\\d+)" data-e="([ocbt])"></${MARK}>`, "g");
+  const pattern = new RegExp(`<${MARK} data-n="${collection.nonce}" data-i="(\\d+)" data-e="([ocb])"></${MARK}>`, "g");
   const top: Array<JsonNode | string> = [];
   /** Each node open, with its children so far and how many it was given up to here. */
   const open: Array<{ node: JsonNode | null; children: Array<JsonNode | string>; count: number; text?: boolean }> = [{ node: null, children: top, count: 0 }];
@@ -225,7 +226,9 @@ function read(html: string, collection: PrimitiveCollection, diagnostics: Diagno
   const marked = new Map<JsonNode, Diagnostic[]>();
   let last = 0;
   const push = (into: (typeof open)[number], child: JsonNode | string) => setGivenIndex(into.children, into.children.push(child) - 1, into.count++);
-  const text = (between: string) => {
+  const text = (written: string) => {
+    const texts = written.split(BETWEEN_TEXTS).filter(Boolean);
+    const between = texts.join("");
     if (!between) return;
     const into = open[open.length - 1];
     // What an Html block holds is its markup, as React writes it.
@@ -248,13 +251,15 @@ function read(html: string, collection: PrimitiveCollection, diagnostics: Diagno
       into.count++;
       return;
     }
-    const words = unescape(between);
-    // Text beside text is one: a mark between them said where the second was given.
-    if (into.text) {
-      into.children[into.children.length - 1] += words;
-      into.count++;
-    } else push(into, words);
-    into.text = true;
+    // Text beside text is one, each counted: React says where one ends and the next starts.
+    for (const each of texts) {
+      const words = unescape(each);
+      if (into.text) {
+        into.children[into.children.length - 1] += words;
+        into.count++;
+      } else push(into, words);
+      into.text = true;
+    }
   };
   for (const match of html.matchAll(pattern)) {
     text(html.slice(last, match.index));
@@ -267,10 +272,10 @@ function read(html: string, collection: PrimitiveCollection, diagnostics: Diagno
       open.push({ node, children: node.children, count: 0 });
     } else if (match[2] === "c") open.pop();
     else {
-      // A blank, counted, or where a text starts, which counts itself. HTML before it counted as one, however much.
+      // A blank, counted. (HTML before it counted as one, however much.)
       const into = open[open.length - 1];
       into.count = Math.max(into.count, Number(match[1]));
-      if (match[2] === "b") into.count++;
+      into.count++;
     }
   }
   text(html.slice(last));
@@ -281,7 +286,7 @@ function read(html: string, collection: PrimitiveCollection, diagnostics: Diagno
  * React's own comments in renderToString's output (between text nodes, around Suspense and Activity boundaries).
  * The template's content never holds one: React escapes text and attributes.
  */
-const COMMENTS = /<!--[\s\S]*?-->/g;
+const COMMENTS = /<!--(?! -->)[\s\S]*?-->/g;
 /** What React throws for an async component, or one that suspends outside a <Suspense> (its own words, or its production code's). */
 const ASYNC_ERROR =
   /^(?:Objects are not valid as a React child \(found: \[object Promise\]\)|A component suspended while responding to synchronous input|Minified React error #426\b|Minified React error #31\b.*%5Bobject%20Promise%5D)/;
