@@ -36,7 +36,9 @@ export function visibleEnds(blocks: readonly Block[], placed: ReadonlyMap<string
     const at = block.path !== undefined ? placed.get(block.path) : undefined;
     let end = NOTHING;
     if (block.kind === "text") {
-      if (number(block.style.borderBottomWidth)) end = SOMEWHERE;
+      // Its own fill and its borders, to its box's end.
+      const { style } = block;
+      if (style.backgroundColor !== undefined || number(style.borderBottomWidth) || number(style.borderLeftWidth) || number(style.borderRightWidth)) end = SOMEWHERE;
       else if (at) end = written(block.runs) ? wordsEnd(at) : NOTHING;
       // The text of the block it's in, which has its lines; any other (a list's marker) is beside those.
     } else if (block.kind === "image" || block.kind === "drawing") end = SOMEWHERE;

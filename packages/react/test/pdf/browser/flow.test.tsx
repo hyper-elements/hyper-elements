@@ -470,6 +470,18 @@ describe("a Document's print HTML drawn from its plan", () => {
     expect(printed.join("")).toContain("AFTER");
   });
 
+  it("breaks a word the browser draws far wider than its PDF did (its font not loaded), rather than cut it at the paper's edge", async () => {
+    // "PdfOnly" is a narrow-i font only the PDF is given: the browser draws Courier New, or its monospace.
+    const word = `${"i".repeat(29)}l`;
+    const design = (
+      <Document size="A5" style={{ fontFamily: "PdfOnly, 'Courier New', monospace" }}>
+        <Text style={{ fontSize: 36 }}>{word}</Text>
+      </Document>
+    );
+    const { hidden } = await compared(design, { fonts: [{ family: "PdfOnly", src: liberation }] });
+    expect(hidden).toEqual([]);
+  });
+
   it("prints as many sheets as its PDF has pages where a table's words are wider than their cells, and lines are of other sizes and fonts", async () => {
     const codes = ["123456789012", "1234567890123", "INV-2026-1234", "Specifications", "WWWWWWWW", "A", "B", "C"];
     const designs: Record<string, ReactElement> = {

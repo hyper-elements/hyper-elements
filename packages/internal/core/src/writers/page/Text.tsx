@@ -20,24 +20,18 @@ const pictured = (runs: Array<ResolvedNode | string>): boolean => runs.some((run
 const mixed = (runs: Array<ResolvedNode | string>, text: ResolvedText): boolean =>
   runs.some((run) => typeof run !== "string" && (run.type === "Span" || run.type === "Link") && (run.text.fontFamily !== text.fontFamily || run.text.fontSize !== text.fontSize || run.text.lineHeight !== text.lineHeight || mixed(run.children, text)));
 
-/**
- * Whether a line is one word (a table's number, a code), which its PDF doesn't break though it's a little wider than its
- * box. Not one as long as a line of text: in a font the browser hasn't loaded, it could go past the paper's edge.
- */
-const oneWord = (runs: Array<ResolvedNode | string>, length: number): boolean => length <= 40 && !/\S\s+\S/.test(wordsOf(runs));
-const wordsOf = (runs: Array<ResolvedNode | string>): string => runs.map((run) => (typeof run === "string" ? run : run.type === "Image" ? " image " : wordsOf(run.children))).join("");
-
 /** Points in px (a point is 4/3 px), to a thousandth. */
 const px = (points: number) => `${Math.round((points / 0.75) * 1000) / 1000}px`;
 
 /**
  * Half an em more than its block's width for a line, past the side its text ends on: one a browser draws a hair wider
  * than its PDF stays on one line, and one it draws much wider (in a font it hasn't loaded) goes on to another, where it's
- * read, not cut at the page's edge.
+ * read, not cut at the page's edge. And as much more as its PDF ran past its box (`over`, in points: a word wider than it).
  */
-function spare(node: ResolvedNode, rtl: boolean): Style {
+function spare(node: ResolvedNode, rtl: boolean, over = 0): Style {
   const align = node.text.textAlign === "justify" ? (rtl ? "right" : "left") : node.text.textAlign;
-  return align === "center" ? { margin: "0 -.25em" } : align === "right" ? { marginLeft: "-.5em" } : { marginRight: "-.5em" };
+  const more = (em: string, points: number) => (points ? `calc(-${em} - ${px(points)})` : `-${em}`);
+  return align === "center" ? { margin: `0 ${more(".25em", over / 2)}` } : align === "right" ? { marginLeft: more(".5em", over) } : { marginRight: more(".5em", over) };
 }
 
 /** A text's lines up to each of its line breaks as one, for a browser to break: a text with a merge tag in it. */
@@ -70,7 +64,7 @@ export function flowedLines({ node, render, rtl }: Pick<Props, "node" | "render"
   const placed = measured.filter((line) => line.start >= own.from && line.start <= own.to);
   const lines = tagged ? unbroken(placed, own.runs, own.from, page) : placed;
   const { text } = node;
-  const wrapping: Style = tagged ? {} : tight ? { whiteSpace: "nowrap" } : spare(node, rtl);
+  const wrapping = (line: PlannedLine): Style => (tagged ? {} : tight ? { whiteSpace: "nowrap" } : spare(node, rtl, line.over));
   return (
     <>
       {lines.map((line) => {
@@ -84,7 +78,7 @@ export function flowedLines({ node, render, rtl }: Pick<Props, "node" | "render"
           <span
             style={[
               { display: "block" },
-              !tagged && oneWord(runs, line.end - line.start) ? { whiteSpace: "nowrap" } : wrapping,
+              wrapping(line),
               { wordSpacing: line.wordSpacing ? px(line.wordSpacing) : undefined, lineHeight: otherwise && !images ? px(line.height) : undefined, height: fixed ? px(line.height) : undefined },
             ]}
           >

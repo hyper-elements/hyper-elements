@@ -22,6 +22,8 @@ export interface MeasuredLine {
   height: number;
   /** Room added to each space between its words, in points: less where its engine squeezed it into its box, more where it justified it. */
   wordSpacing: number;
+  /** How far it runs past its box, in points: a word wider than its box, which its engine doesn't break. None where it fits. */
+  over?: number;
 }
 
 /** A block of the design, measured at its width: its box from its page's top left, in points. */
@@ -52,6 +54,8 @@ export interface PlannedLine {
   /** Room added to each space between its words, in points (less where it was squeezed into its box, more where justified). */
   wordSpacing: number;
   height: number;
+  /** How far it runs past its box, in points: a word wider than its box, which its engine doesn't break. None where it fits. */
+  over?: number;
 }
 
 /** A part of a block on a page: the whole block, or what of it fits there. */

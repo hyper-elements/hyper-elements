@@ -1892,11 +1892,14 @@ describe("a Document's content at a page's edge", () => {
       if (what !== "a spacer") expect(diagnostics, what).toEqual([]);
       expect((await paginate(design)).plan, what).toEqual(plan);
     }
-    // What's seen past it still goes on: words, a border under them, a Button's fill.
+    // What's seen past it still goes on: words, a border under them, a Button's fill, a Text's and a Heading's.
     for (const last of [
       <Text key="a" style={{ fontSize: 40 }}>The end</Text>,
       <Section key="b" style={{ padding: { bottom: 40 }, border: { bottom: { width: 2, style: "solid", color: "#000000" } } }}><Text style={{ fontSize: 10, lineHeight: 1.2 }}>The end</Text></Section>,
       <Button key="c" href="https://example.test" style={{ padding: { bottom: 40 }, backgroundColor: "#000000", fontSize: 10, lineHeight: 1.2 }}>The end</Button>,
+      <Text key="d" style={{ padding: { bottom: 40 }, backgroundColor: "#eeeeee", fontSize: 10, lineHeight: 1.2 }}>The end</Text>,
+      <Heading key="e" style={{ padding: { bottom: 40 }, backgroundColor: "#eeeeee", fontSize: 10, lineHeight: 1.2 }}>The end</Heading>,
+      <Text key="f" style={{ padding: { bottom: 40 }, border: { left: { width: 2, style: "solid", color: "#000000" } }, fontSize: 10, lineHeight: 1.2 }}>The end</Text>,
     ])
       expect((await paginate(page(last))).plan.pages).toHaveLength(2);
   });
