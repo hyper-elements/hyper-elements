@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Canvas, Column, Document, Email, Grid, Heading, Html, Image, Layer, MergeTag, Rect, render, Row, Section, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Canvas, Column, Document, Email, Grid, Heading, Html, Image, Layer, MergeTag, Page, Rect, render, Row, Section, Svg, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -167,7 +167,43 @@ describe("a paragraph read as a Button", () => {
   });
 });
 
+describe("a Button's side where text runs right to left", () => {
+  const button = (style: object, mobile?: object) => <Button href="https://x.test" style={{ ...style, ...(mobile ? { mobile } : {}) } as never}>Go</Button>;
+  const alignments = (element: ReactElement) => tools(toDesign(element).design).map(({ values }) => [values.textAlign, values._override?.mobile?.textAlign]);
+
+  it("is the one it's drawn on: a Page and a Document start on the right, an Email on the left", () => {
+    for (const [Root, start, end] of [[Page, "right", "left"], [Document, "right", "left"], [Email, "left", "right"]] as const) {
+      expect(alignments(<Root dir="rtl">{button({ alignSelf: "start" })}{button({ alignSelf: "end" })}{button({ alignSelf: "center" })}</Root>).map(([side]) => side), Root.name).toEqual([start, end, "center"]);
+      expect(alignments(<Root dir="rtl"><Column style={{ alignItems: "start" }}>{button({})}</Column></Root>)[0][0]).toBe(start);
+    }
+    // The nearest direction around it, over the root's.
+    expect(alignments(<Page dir="rtl"><Row dir="ltr"><Column>{button({ alignSelf: "start" })}</Column></Row></Page>)[0][0]).toBe("left");
+    expect(alignments(<Page>{button({ alignSelf: "start" })}</Page>)[0][0]).toBe("left");
+    expect(alignments(<Page dir="rtl">{button({ alignSelf: "center" }, { alignSelf: "end" })}</Page>)).toEqual([["center", "left"]]);
+  });
+
+  it("stays where the builder has it, on desktop and on phones", () => {
+    const own = { type: "button", values: { text: "Go", href: go("https://x.test"), textAlign: "center", _override: { mobile: { textAlign: "left" } } } };
+    const linked = (align: string) => ({ type: "text", values: { text: `<p style="text-align:${align}"><a href="https://x.test" style="display:inline-block;padding:10px 20px">Go</a></p>` } });
+    for (const displayMode of ["email", "web", "document"] as const) {
+      const design = holding(own, linked("left"), linked("center"), linked("right"));
+      (design.body.values as Record<string, unknown>).textDirection = "rtl";
+      const read = fromDesign(design, { displayMode }).element;
+      expect(alignments(read).map(([side]) => side), displayMode).toEqual(["center", "left", "center", "right"]);
+      if (displayMode !== "document") expect(alignments(read)[0][1], displayMode).toBe("left");
+    }
+  });
+});
+
 describe("a table cell's blocks spaced apart differently", () => {
+  it("keep their row's height, where one of their spaces can't be kept", () => {
+    const text = '<p style="background-color:#ff0000">One</p><p style="background-color:#00ff00">Two</p><p style="background-color:#0000ff;margin-top:100px">Three</p>';
+    const read = fromDesign(holding({ type: "table", values: { columns: 1, rows: 1, table: { headers: [], footers: [], rows: [{ height: 120, cells: [{ width: 500, text }] }] } } }));
+    expect(read.report).toEqual([expect.stringContaining("(0px, 100px)")]);
+    expect(JSON.stringify(tree(read.element))).toContain('"height":120');
+  });
+
+
   const run = (text: string) => ({ type: "text", version: 1, detail: 0, format: 0, mode: "normal", style: "", text });
   const block = (node: object) => ({ version: 1, format: "", indent: 0, direction: null, ...node });
   const paragraph = (text: string, style: string) => block({ type: "extended-paragraph", style, children: [run(text)] });

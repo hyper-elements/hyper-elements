@@ -55,6 +55,14 @@ export const readRadius = (value: unknown): Json | undefined => {
 };
 /** The builder's alignment (left, center, right) as Elements' (start, center, end); undefined for anything else. */
 export const alignOf = (value: unknown) => (typeof value === "string" && Object.hasOwn(ALIGN, value) ? ALIGN[value] : undefined);
+/** The side a direction's text starts on. */
+export const startOf = (dir: Json | undefined) => (dir === "rtl" ? "right" : "left");
+/** The place across a stack that's on an alignment's side: a Page's or a Document's stack starts on its right where its text runs right to left. */
+export const placeAcross = (align: unknown, { mode, dir }: Pick<Context, "mode" | "dir">) => {
+  const place = alignOf(align);
+  if (place === undefined || place === "center" || mode === "email" || dir !== "rtl") return place;
+  return place === "start" ? "end" : "start";
+};
 export const defined = (record: Record<string, Json | undefined>) => Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined)) as Record<string, Json>;
 
 /** A node with its parts, empty ones left out. */

@@ -257,6 +257,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
     },
     stack: (node, path, around) => stack(node, path, at(path), around),
     textAround,
+    startsRight: (path) => root.type !== "Email" && (at(path).props.dir ?? directionAt(path) ?? resolvedRoot.props.dir) === "rtl",
   };
 
   /** A stack's blocks, its gap above each but the first, its padding around them. */

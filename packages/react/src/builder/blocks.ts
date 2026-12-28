@@ -9,11 +9,11 @@ import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDef
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
 import { oneStyle, parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
-import { ALIGN, color, ESCAPED, escapedTags, fontWeight, font, hidden as hiddenOn, keptTag, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
+import { color, ESCAPED, escapedTags, fontWeight, font, hidden as hiddenOn, keptTag, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
 import { htmlProps, linkedText, textOf } from "./plain-text";
-import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
+import { alignOf, defined, make, obj, phoneText, placeAcross, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, sayRichText, tagsIn, tooDeep, withParagraphMargin } from "./text";
 import { LONG_TAG, TAG_START } from "./text-json";
 import { textTool } from "./text-tool";
@@ -57,7 +57,7 @@ function button(values: Values, context: Context): Node[] {
   // Its alignment on phones places the button there (today's writers' `.v-text-align`).
   const phoneAlign = str(phone.textAlign);
   const moved = phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center");
-  const phonePlace = moved ? ALIGN[phoneAlign] : undefined;
+  const phonePlace = moved ? placeAcross(phoneAlign, context) : undefined;
   if (moved && !phonePlace) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements places a button in: left out`, undefined, "_override.mobile.textAlign");
   const style = defined({
     ...textStyle({ ...values, textAlign: undefined, color: undefined }, defaults, context),
