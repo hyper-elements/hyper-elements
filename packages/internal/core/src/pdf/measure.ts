@@ -4,7 +4,7 @@
  */
 import type { MeasuredBlock, MeasuredLine, MeasuredPage } from "../plan";
 import type { Block, DrawnDocument, PlacedBlock, PlacedPage, Run, ShownImage } from "./model";
-import { plainText, runsLineEnds } from "./runs";
+import { laidText, plainText, runsLineEnds } from "./runs";
 import { visibleEnds } from "./visible";
 
 /** A length to a thousandth of a point (no negative zero). */
@@ -71,7 +71,7 @@ function linesOf(block: TextBlock, lines: NonNullable<PlacedBlock["lines"]>, off
     const start = j === 0 ? 0 : ends[j - 1].next;
     // Its spaces between words, less one it ends in (from its text: a line written right to left is reported
     // in the order it's drawn, where the space it ends in comes first).
-    const between = (text.slice(start, end.end).trimEnd().match(/ /g) ?? []).length;
+    const between = (laidText(text.slice(start, end.end)).trimEnd().match(/ /g) ?? []).length;
     // Squeezed where its glyphs are wider than its room; justified to fill it but at a paragraph's end.
     const last = j === ends.length - 1 || end.next > end.end;
     const spacing = !between ? 0 : line.natural > line.width + 0.01 || (justified && !last) ? (line.width - line.natural) / between : 0;

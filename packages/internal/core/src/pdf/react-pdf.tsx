@@ -10,6 +10,7 @@ import { Circle, Document, Ellipse, Font, G, Image, Line, Link, Page, Path, Poly
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { base64, fingerprint, sha256, subtleDigest } from "./bytes";
 import { lineEdges, type LaidOutLine } from "./carets";
+import { laidText, RIGHT_TO_LEFT } from "./runs";
 import type { Block, Engine, Font as FontFile, PlacedBlock, PlacedLine, PlacedPage, Run, Shape, Style } from "./model";
 
 /** The names fonts are registered under with react-pdf (whose registry is the process's, shared by every render). */
@@ -152,7 +153,7 @@ export async function fontsOf(fonts: readonly FontFile[]): Promise<(style: Style
 export const reactPdf: Engine = async (document, options = {}) => {
   const styled = await fontsOf(document.fonts);
   const run = (item: Run, key: number): ReactNode => {
-    if (typeof item === "string") return item;
+    if (typeof item === "string") return laidText(item);
     switch (item.kind) {
       case "span":
         return el(Text, { key, style: styled(item.style) }, item.runs.map(run));
@@ -238,8 +239,15 @@ interface LaidOutNode {
 
 /** A run of a laid-out line: its glyphs' own advances, in its font's units, and its size and spacing. */
 interface LaidOutRun {
+  start?: number;
+  end?: number;
   glyphs?: Array<{ advanceWidth?: number; codePoints?: number[] }>;
-  attributes?: { fontSize?: number; characterSpacing?: number; attachment?: { width?: number }; font?: Array<{ unitsPerEm?: number }> | { unitsPerEm?: number } };
+  attributes?: { fontSize?: number; characterSpacing?: number; attachment?: { width?: number }; align?: string; font?: Array<LaidOutFont> | LaidOutFont };
+}
+
+interface LaidOutFont {
+  unitsPerEm?: number;
+  layout?(text: string, features?: undefined, script?: undefined, language?: undefined, direction?: "ltr"): { glyphs: unknown[]; positions: Array<{ xAdvance: number }> };
 }
 
 /** The character an image in a line of text is to the engine, which gives it the image's width (textkit's attachment). */
@@ -247,10 +255,33 @@ const OBJECT = 0xfffc;
 
 /**
  * A line's glyphs' own advances, in points: as wide as it would be with no spacing added or taken. An image in it is as
- * wide as it's drawn, not as the character that holds its place.
+ * wide as it's drawn, not as the character that holds its place. Where the line's spaces are given another width by it (it's
+ * justified, or looks wider than its box), its words as wide as they're drawn, their letters kerned: shaped again, since
+ * the engine keeps only what justifying them made of it. (Not one with text that runs right to left: it's reported in the
+ * order it's drawn, not as it's shaped.)
  */
-export function naturalWidth(line: { runs?: LaidOutRun[] }): number {
-  return (line.runs ?? []).reduce((sum, { glyphs, attributes }) => {
+export function naturalWidth(line: { runs?: LaidOutRun[]; string?: string; box?: { width: number } }): number {
+  const plain = advances(line.runs ?? []);
+  const { string, box } = line;
+  if (string === undefined || !box || RIGHT_TO_LEFT.test(string) || (plain <= box.width + 0.01 && !line.runs?.some((run) => run.attributes?.align === "justify"))) return plain;
+  return (line.runs ?? []).reduce((sum, run) => {
+    const { start, end, attributes } = run;
+    const font = Array.isArray(attributes?.font) ? attributes!.font[0] : attributes?.font;
+    if (start === undefined || end === undefined || attributes?.attachment || typeof font?.layout !== "function") return sum + advances([run]);
+    const scale = (attributes?.fontSize ?? 0) / (font.unitsPerEm ?? 1000);
+    // Each word and each space on its own, as a line is drawn with its spaces' room (paint.ts).
+    for (const piece of string.slice(start, end).split(/( )/)) {
+      if (!piece) continue;
+      const { glyphs, positions } = font.layout(piece, undefined, undefined, undefined, "ltr");
+      sum += positions.reduce((width, { xAdvance }) => width + xAdvance * scale, 0) + glyphs.length * (attributes?.characterSpacing ?? 0);
+    }
+    return sum;
+  }, 0);
+}
+
+/** Runs' glyphs' advances, in points, as their font has them: with no kerning. */
+function advances(runs: LaidOutRun[]): number {
+  return runs.reduce((sum, { glyphs, attributes }) => {
     const font = Array.isArray(attributes?.font) ? attributes!.font[0] : attributes?.font;
     const scale = (attributes?.fontSize ?? 0) / (font?.unitsPerEm ?? 1000);
     const image = attributes?.attachment?.width;

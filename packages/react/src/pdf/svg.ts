@@ -6,7 +6,7 @@
  * Its text is in the families the Document names: for its glyphs to be the PDF's, the page it's shown in has the same
  * font files (fontFaces()). Text in a standard PDF font is drawn in the browser's nearest (Arial has Helvetica's widths).
  */
-import { base64, hasher, imageSize, SourceCache, type Drawn } from "@hyper-elements/core/pdf";
+import { base64, hasher, imageSize, SourceCache, type Drawn, type Rounded } from "@hyper-elements/core/pdf";
 import type { PdfFont } from "./index";
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -71,7 +71,20 @@ export class SharedImages {
   }
 }
 
-function item(drawn: Drawn, images?: SharedImages): string {
+/**
+ * What's drawn cut to a box's rounded corners. Its id is from the corners it cuts and the page it's on (`scope`), so another
+ * page's, or another box's, is never taken for it.
+ */
+function rounded(inner: string, round: Rounded | undefined, scope: string): string {
+  if (!round) return inner;
+  const d = outline(round.x, round.y, round.width, round.height, round.radius);
+  const hash = hasher();
+  hash.add(`${scope} ${d}`);
+  const id = `elements-round-${hash.hex()}`;
+  return `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${inner}</g>`;
+}
+
+function item(drawn: Drawn, scope: string, images?: SharedImages): string {
   switch (drawn.kind) {
     case "rect": {
       const { x, y, width, height, fill, radius, border } = drawn;
@@ -100,8 +113,8 @@ function item(drawn: Drawn, images?: SharedImages): string {
     }
     case "image": {
       const id = images?.use(drawn);
-      if (id) return `<use x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" href="#${id}" xlink:href="#${id}"/>`;
-      return `<image x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" preserveAspectRatio="${aspectOf(drawn)}" href="${escape(drawn.src)}"/>`;
+      if (id) return rounded(`<use x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" href="#${id}" xlink:href="#${id}"/>`, drawn.round, scope);
+      return rounded(`<image x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" preserveAspectRatio="${aspectOf(drawn)}" href="${escape(drawn.src)}"/>`, drawn.round, scope);
     }
     case "drawing": {
       // A shape with its attributes; a group around what it holds.
@@ -122,18 +135,18 @@ function item(drawn: Drawn, images?: SharedImages): string {
       return out;
     }
     case "clip":
-      return `<svg x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" viewBox="${n(drawn.x)} ${n(drawn.y)} ${n(drawn.width)} ${n(drawn.height)}" overflow="hidden">${drawn.items.map((inner) => item(inner, images)).join("")}</svg>`;
+      return rounded(`<svg x="${n(drawn.x)}" y="${n(drawn.y)}" width="${n(drawn.width)}" height="${n(drawn.height)}" viewBox="${n(drawn.x)} ${n(drawn.y)} ${n(drawn.width)} ${n(drawn.height)}" overflow="hidden">${drawn.items.map((inner) => item(inner, scope, images)).join("")}</svg>`, drawn.round, scope);
   }
 }
 
 /**
  * A page drawn as an SVG: `width` and `height` its paper in points, shown in px (96 to the inch). `images`: its images
- * drawn from symbols defined once (SharedImages), else each in it. Its text is drawn at the font's own advances
+ * drawn from symbols defined once (SharedImages), else each in it; `page`, its number, from 1. Its text is drawn at the font's own advances
  * (`geometricPrecision`): Chromium on Linux otherwise rounds each glyph's advance to a whole pixel, half a point off the
  * PDF by a word's third letter.
  */
-export function pageSvg(drawn: Drawn[], width: number, height: number, images?: SharedImages): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg"${images ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : ""} width="${n(width / 0.75)}" height="${n(height / 0.75)}" viewBox="0 0 ${n(width)} ${n(height)}" text-rendering="geometricPrecision">${drawn.map((inner) => item(inner, images)).join("")}</svg>`;
+export function pageSvg(drawn: Drawn[], width: number, height: number, images?: SharedImages, page = 1): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg"${images ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : ""} width="${n(width / 0.75)}" height="${n(height / 0.75)}" viewBox="0 0 ${n(width)} ${n(height)}" text-rendering="geometricPrecision">${drawn.map((inner) => item(inner, String(page), images)).join("")}</svg>`;
 }
 
 /** A font file's format, for its @font-face: by its first bytes. */

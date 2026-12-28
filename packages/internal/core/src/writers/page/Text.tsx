@@ -100,7 +100,7 @@ export const textBlock = ({ node, style, parent, placement, classes, children, r
     id={node.id}
     class={classes()}
     dir={node.props.dir as string | undefined}
-    style={[placement, { margin: 0 }, textDeclarations(node.text, parent.text, always), { textDecoration: style.textDecoration }, box(node, parent.type !== "Row")]}
+    style={[placement, { margin: node.ends ? `0 0 -${Math.floor(Math.max(0, node.text.lineHeightPx - node.text.fontSize) / 2)}px` : 0 }, textDeclarations(node.text, parent.text, always), { textDecoration: style.textDecoration }, box(node, parent.type !== "Row")]}
   >
     {node.flowed ? flowedLines({ node, render, rtl }) : children()}
   </Tag>

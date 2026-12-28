@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, base64, createLayout, designPrint, drawPage, fingerprint, fontsKey, flowDocument, keeping, KeptSources, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, sourceHash, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
+import { assetParts, base64, createLayout, damaged, designPrint, drawPage, fingerprint, fontsKey, flowDocument, keeping, KeptSources, laidText, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, sourceHash, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
 import type { FontFace, Plan } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -272,7 +272,7 @@ function drawn(svg: true | SvgWanted, pages: DrawnDocument, placed: ReadonlyArra
   // Every image of the Document defined, not only those on the pages drawn now: a page view keeps the pages it drew, and
   // swaps in the newest svgImages.
   if (images) for (const image of imagesIn(pages)) images.use(image);
-  const out = pages.pages.map((page, i) => (wants(svg, i + 1) && placed[i] ? pageSvg(drawPage(page, placed[i]!) ?? [], page.width, page.height, images) : undefined));
+  const out = pages.pages.map((page, i) => (wants(svg, i + 1) && placed[i] ? pageSvg(drawPage(page, placed[i]!) ?? [], page.width, page.height, images, i + 1) : undefined));
   return { svg: out, ...(images ? { svgImages: images.svg() } : {}) };
 }
 
@@ -620,6 +620,9 @@ const woff2 = (bytes: Uint8Array) => String.fromCharCode(...bytes.subarray(0, 4)
 /** The Document's own font faces (its `fonts` prop): the files renderPdf's fonts option gives. */
 const facesOf = (root: ResolvedNode): FontFace[] => (root.props.fonts as FontFace[] | undefined) ?? [];
 
+/** A font's weight as a number, also where plain JavaScript gives it as CSS does ("700", "bold"). */
+const weightOf = (weight: unknown): number => (weight === "bold" ? 700 : Number(weight ?? 400) || 400);
+
 /** The font files given, by the family the template names (lowercased); a file a PDF can't draw noted. */
 function drawnFonts(given: PdfFont[], found: Diagnostic[]): Font[] {
   const files = given.map((font) => ({ font, data: font.src instanceof ArrayBuffer ? new Uint8Array(font.src) : font.src }));
@@ -632,7 +635,7 @@ function drawnFonts(given: PdfFont[], found: Diagnostic[]): Font[] {
     const meanwhile = families.has(font.family.toLowerCase()) ? `${font.family}'s other files` : "a standard PDF font";
     found.push({ code: "pdf/font", severity: "warning", message: `${font.family}'s file is WOFF2: a PDF draws TTF, OTF and WOFF files. Its text is drawn in ${meanwhile} meanwhile`, path: "root.props.fonts" });
   }
-  return drawn.map(({ font, data }) => ({ family: font.family.toLowerCase(), data, weight: font.weight ?? 400, style: font.style ?? "normal" }));
+  return drawn.map(({ font, data }) => ({ family: font.family.toLowerCase(), data, weight: weightOf(font.weight), style: font.style ?? "normal" }));
 }
 
 /** The Document's own font faces whose files aren't given (a family given only as WOFF2 is said by drawnFonts()). */
@@ -694,7 +697,7 @@ function beyondStandard(root: ResolvedNode, families: ReadonlySet<string>): Diag
     if (node.hidden?.desktop) return;
     const family = pdfFamily(String(node.text.fontFamily), families);
     if (!families.has(family) && !out.has(family)) {
-      const char = node.children.flatMap((child) => (typeof child === "string" ? [...child] : [])).find((c) => !drawnInStandard(c));
+      const char = node.children.flatMap((child) => (typeof child === "string" ? [...laidText(child)] : [])).find((c) => !drawnInStandard(c));
       if (char) {
         out.set(family, {
           code: "pdf/font",
@@ -733,27 +736,31 @@ const SVG = /^data:image\/svg\+xml[;,]/;
 function imageSources(root: ResolvedNode, given: Record<string, Uint8Array | ArrayBuffer>, found: Diagnostic[], sources?: WeakMap<object, string>, editing = false): Map<string, string> {
   const out = new Map<string, string>();
   const bytes = (file: Uint8Array | ArrayBuffer) => (file instanceof ArrayBuffer ? new Uint8Array(file) : file);
-  /** The image's data URI, "svg" for an SVG, or undefined where there's none. */
+  /** The image's data URI, "svg" for an SVG, "damaged" for a PNG react-pdf can't read, or undefined where there's none. */
   const resolve = (src: string): string | undefined => {
     if (out.has(src)) return out.get(src);
-    if (DRAWN.test(src)) out.set(src, src);
-    else if (SVG.test(src)) return "svg";
-    else if (given[src]) {
+    const source = fileOf(src);
+    if (source === undefined || source === "svg") return source;
+    if (damaged(source)) return "damaged";
+    out.set(src, source);
+    return source;
+  };
+  const fileOf = (src: string): string | undefined => {
+    if (DRAWN.test(src)) return src;
+    if (SVG.test(src)) return "svg";
+    if (given[src]) {
       const file = given[src];
       const known = sources?.get(file);
-      if (known !== undefined) {
-        out.set(src, known);
-        return known;
-      }
+      if (known !== undefined) return known;
       const type = mime(bytes(file));
       if (type === "image/svg+xml") return "svg";
       if (type) {
         const uri = `data:${type};base64,${encode(file)}`;
         sources?.set(file, uri);
-        out.set(src, uri);
+        return uri;
       }
     }
-    return out.get(src);
+    return undefined;
   };
   for (const { node, src, thumbnail } of imagesOf(root)) {
     const source = resolve(src);
@@ -764,6 +771,13 @@ function imageSources(root: ResolvedNode, given: Record<string, Uint8Array | Arr
         code: "pdf/image",
         severity: "warning",
         message: "A PDF draws PNG and JPEG images, not SVG: give this one as a PNG or JPEG (its file in renderPdf's images option, by its URL, or a data: URI). Meanwhile its alt text is shown in its box, or, in a line of text, its room is left empty",
+        ...where,
+      });
+    } else if (source === "damaged") {
+      found.push({
+        code: "pdf/image",
+        severity: "warning",
+        message: "This image's file is damaged: its pixels can't be read. Its alt text is shown in its box, or, in a line of text, its room is left empty. Save or upload the file again",
         ...where,
       });
     } else if (!source) {

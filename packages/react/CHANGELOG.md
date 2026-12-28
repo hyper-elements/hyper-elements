@@ -13,7 +13,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   padding and border on their first part and their bottom ones on the page they end on. A list item, a table row and
   an `Html` block stay whole (see Known limits in `docs/render-pdf.md`).
 - A Table splits between its rows, its header rows again on top of each page and its footer rows at the foot of each.
-- A Row taller than a page goes on by its columns, whatever they are: Columns, Texts, a Table, a Row in a Row.
+- A Row taller than a page goes on by its columns, whatever they are: Columns, Texts, a Table, a Row in a Row. One whose
+  columns sit at its middle or end, or that wraps, stays whole and is cut off, with a `document/overflow` warning.
 - A `Link` of words goes on between its lines, a link on each page.
 - A Heading goes on with what follows it, and a Section or a Column it opens goes on with it. Headings one after
   another fill their pages.
@@ -29,8 +30,14 @@ A Document whose pages fit has the same pages as before, with these changes:
   draws it, its number read "1.". It was on its left.
 - Text written right to left is laid out right to left: a paragraph's closing full stop is on its left, where it was
   on its right.
-- An Image with no width given, and no size in its `src`, is drawn as wide as its file, no wider than its parent, as
-  the print HTML draws it. It drew nothing.
+- An Image with no width given, and no size in its `src`, is drawn as wide as its file, no wider than its `maxWidth` or
+  its parent, as the print HTML draws it. It drew nothing. One taller than its page keeps its shape and is cut off, with a
+  `document/overflow` warning.
+- A see-through or interlaced PNG whose file is damaged shows its alt text, with a `pdf/image` warning. It ended the
+  Node process, past any `try`/`catch`.
+- In a Row, a `flex: "none"` column is as wide as what it holds, and the others share what's left, as in a browser. It
+  was squeezed, and its text could run into the column beside it.
+- A line or paragraph separator (U+2028, U+2029) in a text is a space, as in a browser, and a word joiner (U+2060) isn't drawn.
 - An SVG image in a line of text leaves its room empty instead of showing its alt text.
 - A Row's columns are as wide with `@react-pdf/renderer` 4.9.1 and later as with 4.9.0. They could be a fraction of a
   point wider.

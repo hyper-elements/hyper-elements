@@ -22,10 +22,19 @@ export interface DrawnWord {
   rtl: boolean;
 }
 
+/** A box with rounded corners (top left, top right, bottom right, bottom left) that what's drawn is cut to. */
+export interface Rounded {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: [number, number, number, number];
+}
+
 export type Drawn =
   | { kind: "rect"; x: number; y: number; width: number; height: number; fill?: string; radius?: [number, number, number, number]; border?: Partial<Record<"top" | "right" | "bottom" | "left", DrawnSide>> }
   /** An image: `bottom`, fitted inside its box on its bottom edge (one in a line of text, on its baseline). */
-  | { kind: "image"; x: number; y: number; width: number; height: number; src: string; fit: "fill" | "cover" | "contain"; bottom?: boolean }
+  | { kind: "image"; x: number; y: number; width: number; height: number; src: string; fit: "fill" | "cover" | "contain"; bottom?: boolean; round?: Rounded }
   | { kind: "drawing"; x: number; y: number; width: number; height: number; viewBox: string; shapes: Shape[] }
   /**
    * A run of a line's words, in one font, from its baseline. `family` as the page model names it (a given family's,
@@ -33,10 +42,18 @@ export type Drawn =
    */
   | { kind: "words"; baseline: number; family: string; weight: number; style: string; size: number; color: string; opacity?: number; spacing?: number; words: DrawnWord[] }
   /** What's drawn inside a box that cuts off what's past it: its items, cut to it. */
-  | { kind: "clip"; x: number; y: number; width: number; height: number; items: Drawn[] };
+  | { kind: "clip"; x: number; y: number; width: number; height: number; items: Drawn[]; round?: Rounded };
 
 const number = (value: unknown): number => (typeof value === "number" ? value : 0);
 const SIDES = ["top", "right", "bottom", "left"] as const;
+
+/** A box's corners' radii, where any is rounded: each no rounder than half the box across and half down, as react-pdf draws it (a pill's 999). */
+function cornersOf({ style, width, height }: PlacedFrame): [number, number, number, number] | undefined {
+  const all = number(style.borderRadius);
+  const corner = (own: unknown) => Math.min(number(own) || all, 0.5 * width, 0.5 * height);
+  const radius: [number, number, number, number] = [corner(style.borderTopLeftRadius), corner(style.borderTopRightRadius), corner(style.borderBottomRightRadius), corner(style.borderBottomLeftRadius)];
+  return radius.some(Boolean) ? radius : undefined;
+}
 
 /** A box's background and border, where it has either. */
 function rect(frame: PlacedFrame): Drawn | undefined {
@@ -49,15 +66,7 @@ function rect(frame: PlacedFrame): Drawn | undefined {
   }
   const fill = typeof style.backgroundColor === "string" && style.backgroundColor !== "transparent" ? style.backgroundColor : undefined;
   if (!fill && !Object.keys(border).length) return undefined;
-  const all = number(style.borderRadius);
-  // Each corner no rounder than half the box across and half down, as react-pdf draws it (a pill's 999).
-  const corner = (r: number) => Math.min(r, 0.5 * frame.width, 0.5 * frame.height);
-  const radius: [number, number, number, number] = [
-    corner(number(style.borderTopLeftRadius) || all),
-    corner(number(style.borderTopRightRadius) || all),
-    corner(number(style.borderBottomRightRadius) || all),
-    corner(number(style.borderBottomLeftRadius) || all),
-  ];
+  const radius = cornersOf(frame);
   return {
     kind: "rect",
     x: frame.x,
@@ -65,7 +74,7 @@ function rect(frame: PlacedFrame): Drawn | undefined {
     width: frame.width,
     height: frame.height,
     ...(fill ? { fill } : {}),
-    ...(radius.some(Boolean) ? { radius } : {}),
+    ...(radius ? { radius } : {}),
     ...(Object.keys(border).length ? { border } : {}),
   };
 }
@@ -155,12 +164,14 @@ export function drawPage(page: Page, placed: PlacedPage): Drawn[] | undefined {
       width: frame.width - number(style.paddingLeft) - number(style.paddingRight) - number(style.borderLeftWidth) - number(style.borderRightWidth),
       height: frame.height - number(style.paddingTop) - number(style.paddingBottom) - number(style.borderTopWidth) - number(style.borderBottomWidth),
     };
+    const radius = cornersOf(frame);
+    const round = radius ? { round: { x: frame.x, y: frame.y, width: frame.width, height: frame.height, radius } } : {};
     switch (block.kind) {
       case "text":
         lines(frame, out);
         return;
       case "image":
-        out.push({ kind: "image", ...inner, src: block.src, fit: fitOf(style) });
+        out.push({ kind: "image", ...inner, src: block.src, fit: fitOf(style), ...round });
         return;
       case "drawing":
         out.push({ kind: "drawing", x: inner.x, y: inner.y, width: block.width, height: block.height, viewBox: block.viewBox, shapes: block.shapes });
@@ -171,7 +182,7 @@ export function drawPage(page: Page, placed: PlacedPage): Drawn[] | undefined {
         if (style.overflow === "hidden") {
           const items: Drawn[] = [];
           block.children.forEach((child) => draw(child, items));
-          out.push({ kind: "clip", x: frame.x, y: frame.y, width: frame.width, height: frame.height, items });
+          out.push({ kind: "clip", x: frame.x, y: frame.y, width: frame.width, height: frame.height, items, ...round });
         } else block.children.forEach((child) => draw(child, out));
       }
     }

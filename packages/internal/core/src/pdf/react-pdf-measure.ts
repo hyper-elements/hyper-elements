@@ -16,10 +16,11 @@ import type { Fragment } from "@react-pdf/textkit";
 import { lineEdges, type LaidOutLine, type LineEdges } from "./carets";
 import type { Block, DrawnDocument, Font as FontFile, Page, PlacedBlock, PlacedFrame, PlacedLine, PlacedPage, Run, Style } from "./model";
 import { faceOf, fontsOf, naturalWidth, reactPdf } from "./react-pdf";
-import { runsText } from "./runs";
+import { laidText, runsText } from "./runs";
 import { SourceCache } from "./source-cache";
 
-const OPTIONS = { shrinkWhitespaceFactor: { before: -0.5, after: -0.5 } };
+/** What react-pdf's layout hands textkit: the project's own hyphenation too (Font.registerHyphenationCallback()), as it's set now. */
+const optionsNow = () => ({ shrinkWhitespaceFactor: { before: -0.5, after: -0.5 }, hyphenationCallback: Font.getHyphenationCallback() ?? undefined });
 
 /** react-pdf's text layout: its engine as its layout runs it, and what makes its text. */
 export interface Textkit {
@@ -124,10 +125,10 @@ const edges = (style: Style) => ({
   right: number(style.paddingRight) + number(style.borderRightWidth),
 });
 const set = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
-/** A block's own width, no wider than `room` where its maxWidth is all of it (an image as wide as its file: write.ts). */
+/** A block's own width, no wider than its maxWidth where it has one (a share of `room`: an image as wide as its file, write.ts). */
 const widthOf = (style: Style, room: number | undefined): number | undefined => {
   const own = set(style.width);
-  return own !== undefined && style.maxWidth === "100%" && room !== undefined ? Math.min(own, room) : own;
+  return own !== undefined && typeof style.maxWidth === "string" && room !== undefined ? Math.min(own, (parseFloat(style.maxWidth) / 100) * room) : own;
 };
 
 /** The text styles a box hands what's in it, as react-pdf's styles inherit. */
@@ -223,11 +224,11 @@ function withFaces(edges: LineEdges | undefined): LineEdges | undefined {
   return edges;
 }
 
-/** A font's number in a cache's keys: the same font object, the same number. */
+/** A font's number in a cache's keys (or a hyphenation callback's): the same object, the same number. */
 const fontIds = new WeakMap<object, number>();
 let fonted = 0;
 const fontId = (font: unknown): number => {
-  if (!font || typeof font !== "object") return 0;
+  if (!font || (typeof font !== "object" && typeof font !== "function")) return 0;
   let id = fontIds.get(font);
   if (id === undefined) fontIds.set(font, (id = ++fonted));
   return id;
@@ -330,7 +331,7 @@ class Measurer {
   fragments(runs: Run[], style: Style, link?: string, out: Fragment[] = [], inner = false): Fragment[] {
     const attributes = this.attributes(style, link, inner);
     for (const run of runs) {
-      if (typeof run === "string") out.push({ string: transformed(run, style.textTransform), attributes } as Fragment);
+      if (typeof run === "string") out.push({ string: transformed(laidText(run), style.textTransform), attributes } as Fragment);
       else if (run.kind === "image") {
         const fontSize = number(attributes.fontSize);
         // Its file goes with it (what's drawn from its lines draws it: drawing.ts), not to textkit, which only sizes it.
@@ -347,10 +348,12 @@ class Measurer {
   lines(block: Extract<Block, { kind: "text" }>, width: number, height = Infinity): Laid[] {
     const fragments = this.fragments(block.runs, block.style);
     if (!fragments.length) return [];
-    const key = this.cache && keyOf(fragments, width, height);
+    const options = optionsNow();
+    // (Lines broken by another hyphenation aren't these.)
+    const key = this.cache && `${fontId(options.hyphenationCallback)}#${keyOf(fragments, width, height)}`;
     const cached = key === undefined ? undefined : this.cache!.get(key);
     if (cached) return cached;
-    const paragraphs = this.kit.engine(this.kit.fromFragments(fragments), { x: 0, y: 0, width, height }, OPTIONS);
+    const paragraphs = this.kit.engine(this.kit.fromFragments(fragments), { x: 0, y: 0, width, height }, options);
     const lines = paragraphs.flat() as unknown as Array<
       LaidOutLine & {
         box: { x: number; y: number; width: number; height: number };
@@ -442,6 +445,11 @@ class Measurer {
         const given = set(style.height) ?? tall;
         if (given !== undefined) {
           height = given;
+          break;
+        }
+        // One that may be taller than its page: its width over its file's ratio, whatever the page's (write.ts).
+        if (typeof style.aspectRatio === "number") {
+          height = own / style.aspectRatio;
           break;
         }
         // No height of its own: as react-pdf sizes it (measureImage). With no width either, it's offered its room across
@@ -635,19 +643,24 @@ class Measurer {
     const widths = children.map((child) => (grows(child) ? 0 : ("style" in child ? widthOf(child.style, width) : undefined) ?? this.intrinsic(child, width)));
     const gaps = gap * Math.max(0, children.length - 1);
     const fixed = widths.reduce((sum, w) => sum + w, 0);
-    const growing = children.filter(grows).length;
+    // Each that grows, by its share: from nothing but its own edges, where it has no basis but that.
+    const grown = children.map((child) => (grows(child) && "style" in child ? { by: number(child.style.flexGrow), from: child.style.flexBasis === 0 ? edges(child.style).left + edges(child.style).right : 0 } : undefined));
+    const growing = grown.reduce((sum, child) => sum + (child?.by ?? 0), 0);
+    const based = grown.reduce((sum, child) => sum + (child?.from ?? 0), 0);
+    // One kept to a least or a most: how the rest is shared then isn't followed.
+    for (const child of children) if (grows(child) && "style" in child && (child.style.minWidth !== undefined || child.style.maxWidth !== undefined)) this.refuse(child.path);
     if (fixed + gaps > width + 0.001 && fixed > 0) {
       const factor = (fixed + gaps - width) / fixed;
       widths.forEach((w, i) => (widths[i] = w - w * factor));
     }
-    const share = growing ? Math.max(0, width - fixed - gaps) / growing : 0;
+    const share = growing ? Math.max(0, width - fixed - gaps - based) / growing : 0;
     // The room its children leave across it, where its justifyContent puts it (a child that grows takes it all).
     const free = growing ? 0 : Math.max(0, width - fixed - gaps);
     const justify = style.justifyContent;
     const between = justify === "space-between" && children.length > 1 ? free / (children.length - 1) : 0;
     let at = x + (justify === "center" ? free / 2 : justify === "flex-end" ? free : 0);
     const laid = children.map((child, i) => {
-      const childWidth = grows(child) ? share : widths[i];
+      const childWidth = grown[i] ? grown[i]!.from + share * grown[i]!.by : widths[i];
       const from = this.frames.length;
       const height = this.block(child, at, y, childWidth, true, inherited);
       const entry = { child, from, to: this.frames.length, height, x: at, width: childWidth };

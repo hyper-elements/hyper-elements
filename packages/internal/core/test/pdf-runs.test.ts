@@ -103,8 +103,20 @@ describe("a block of text's runs", () => {
       { end: 4, next: 4, hyphenated: false },
       { end: 10, next: 10, hyphenated: false },
     ]);
-    // A line that ends inside what one character became can't be cut there.
-    expect(runsLineEnds(["Straße"], { textTransform: "uppercase" }, ["STRAS", "SE"])).toBeUndefined();
+    // A line that ends inside what one character became: the character is whole, on one of the two lines.
+    expect(runsLineEnds(["Straße"], { textTransform: "uppercase" }, ["STRAS", "SE"])).toEqual([
+      { end: 5, next: 5, hyphenated: false },
+      { end: 6, next: 6, hyphenated: false },
+    ]);
+  });
+
+  it("match lines with what's laid out as a space (a line or paragraph separator), or as nothing (a word joiner)", () => {
+    const text = "one\u2028two \u2060three\u2029four\u2060";
+    expect(runsLineEnds([text], {}, ["one two ", "three four"])).toEqual([
+      { end: 9, next: 9, hyphenated: false },
+      { end: text.length, next: text.length, hyphenated: false },
+    ]);
+    expect(drawnOffsets([text], {})!.text).toBe("one two three four");
   });
 
   it("match lines drawn without the text's soft hyphens, which the engine never draws, each offset taken back past them", () => {

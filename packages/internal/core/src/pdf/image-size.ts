@@ -136,3 +136,62 @@ export function imageSize(src: string): { width: number; height: number } | unde
   }
   return size ?? undefined;
 }
+
+/** Each byte's CRC-32, as a PNG's chunks have it. */
+let table: Uint32Array | undefined;
+function crc(bytes: Uint8Array, from: number, to: number): number {
+  table ??= Uint32Array.from({ length: 256 }, (_, n) => {
+    for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+    return n;
+  });
+  let out = -1;
+  for (let i = from; i < to; i++) out = table[(out ^ bytes[i]) & 0xff] ^ (out >>> 8);
+  return ~out >>> 0;
+}
+
+/** Whether a PNG's pixels are read to draw it (they're see-through, or interlaced), and can't be. */
+function unreadable(bytes: Uint8Array): boolean {
+  if (!png(bytes)) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // Its color type: with an alpha channel (4, 6), or a palette (3), whose colors a tRNS chunk makes see-through.
+  let read = bytes[25] === 4 || bytes[25] === 6 || bytes[28] === 1;
+  let good = true;
+  let pixels = false;
+  for (let at = 8; at + 12 <= bytes.length; ) {
+    const length = view.getUint32(at);
+    const end = at + 8 + length;
+    if (end + 4 > bytes.length) return read;
+    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+    if (type === "tRNS" && bytes[25] === 3) read = true;
+    // An opaque one's pixels are drawn as they are: not worked through.
+    if (type === "IDAT") {
+      if (!read) return false;
+      pixels = true;
+    }
+    if (type === "IDAT" || type === "IHDR") good &&= view.getUint32(end) === crc(bytes, at + 4, end);
+    if (type === "IEND") return read && !(good && pixels);
+    at = end + 4;
+  }
+  return read;
+}
+
+/** The files checked, the last used. */
+const checked = new SourceCache<boolean>();
+
+/**
+ * Whether a file (a data URI's) is a see-through or interlaced PNG with damaged pixels (they don't match their checksum, or
+ * aren't all there). react-pdf reads those pixels in a callback of its own, where what it throws can't be caught: it would
+ * end the process. Browsers don't draw such a file whole either.
+ */
+export function damaged(src: string): boolean {
+  let out = checked.get(src);
+  if (out === undefined) {
+    const head = bytesOf(src, 30);
+    // An opaque one's pixels (gray, or colors with no palette) are drawn as they are: nothing to check, or keep.
+    if (!head || head[0] !== 0x89 || ((head[25] === 0 || head[25] === 2) && head[28] === 0)) return false;
+    const bytes = bytesOf(src, Infinity);
+    out = bytes !== undefined && unreadable(bytes);
+    checked.set(src, out);
+  }
+  return out;
+}

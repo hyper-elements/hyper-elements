@@ -483,7 +483,10 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number): Plan
   }
   const room = measured.room.bottom - measured.room.top;
   const seen = Math.max(measured.room.top, ...pieces.map((piece) => piece.measured.seen ?? piece.measured.y + piece.measured.height));
-  if (room < LEAST_ROOM || seen <= measured.room.bottom + ROUNDING) return [{ from, parts: pieces.map(entire) }];
+  if (room < LEAST_ROOM || seen <= measured.room.bottom + ROUNDING) {
+    const past = Math.max(...pieces.map((piece) => piece.measured.y + piece.measured.height)) - measured.room.bottom;
+    return [{ from, parts: pieces.map(entire), ...(room >= LEAST_ROOM && past > SLACK ? { past: true as const } : {}) }];
+  }
   // The page's content as a stack of its own: its gap between, no edges.
   const top = measured.room.top;
   const bottom = Math.max(top, ...pieces.map((piece) => piece.measured.y + piece.measured.height));
@@ -509,7 +512,7 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number): Plan
       // Nothing of it could be placed (a fault here): what's left is cut off on this page rather than lost. Nor is there a
       // page after this one for what's empty (an empty Text, a spacer at the end): it would be blank.
       if (!taken || (taken.rest && !seenOf(taken.rest))) {
-        pages.push({ from, parts: rest(left).children ?? left.children!.map(rest) });
+        pages.push({ from, parts: rest(left).children ?? left.children!.map(rest), ...(taken && seenOf(left) <= room + ROUNDING ? { past: true as const } : {}) });
         break;
       }
       pages.push({ from, parts: taken.part.children! });

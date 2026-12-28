@@ -14,7 +14,7 @@ import { chromium, type Browser } from "playwright";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { ReactElement } from "react";
 import { Button, Column, Document, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render, type RenderOptions } from "@hyper-elements/react";
-import { renderPdf, type PdfOptions } from "../../../src/pdf";
+import { createPaginator, layoutDocument, renderPdf, type PdfOptions } from "../../../src/pdf";
 import { png } from "../png";
 
 let browser: Browser;
@@ -737,6 +737,174 @@ describe("a Document's print HTML drawn from its plan", () => {
         await page.close();
         expect(marked.equals(bare), `${dir}, ${options.plan ? "from a plan" : "as written"}`).toBe(false);
       }
+    }
+  });
+});
+
+describe("a Document's print HTML and its PDF, side by side", () => {
+  const filed: PdfOptions = { fonts: [{ family: "Liberation", src: liberation }] };
+  const liberated = { fonts: [liberationFace], style: { fontFamily: "Liberation" } };
+  const paragraph = (count: number) => prose(1, count)[0];
+
+  it("take as many sheets as pages where the empty room under the last line is more than the page's margin, at any length", async () => {
+    const footer = (
+      <PageFooter>
+        <Text>FOOT</Text>
+      </PageFooter>
+    );
+    const kinds: Record<string, [number, (length: number) => ReactElement]> = {
+      "no margin, padding 40": [850, (length) => (
+        <Document margin={0} {...liberated}>
+          {footer}
+          <Section style={{ padding: 40 }}>
+            <Text>{paragraph(length)}</Text>
+          </Section>
+        </Document>
+      )],
+      "a spacer at its end": [745, (length) => (
+        <Document {...liberated}>
+          {footer}
+          <Text>{paragraph(length)}</Text>
+          <Section style={{ padding: [100, 0, 0, 0] }}>
+            <Text style={{ fontSize: 1 }}> </Text>
+          </Section>
+        </Document>
+      )],
+      "no margin and no footer, a filled Column in a padded Section": [870, (length) => (
+        <Document margin={0} {...liberated}>
+          <Section style={{ padding: 20, backgroundColor: "#f4f4f5" }}>
+            <Column style={{ padding: 20, backgroundColor: "#ffffff" }}>
+              <Text>{paragraph(length)}</Text>
+            </Column>
+          </Section>
+        </Document>
+      )],
+    };
+    for (const [name, [from, design]] of Object.entries(kinds)) {
+      for (let i = 0; i < 10; i++) {
+        // About a page of words, and a few more each time: its last line is over the page's foot, with room under it past it.
+        const { hidden, pdf, printed } = await compared(design(from + i * 6), filed);
+        expect(printed, `${name}, ${i}`).toEqual(pdf);
+        expect(hidden, `${name}, ${i}`).toEqual([]);
+      }
+    }
+  });
+
+  it('break the text beside a flex: "none" label at the same words: as many sheets as pages', async () => {
+    for (const label of ["Payment terms", "Terms and conditions of the sale"]) {
+      const design = (
+        <Document {...liberated}>
+          {prose(24, 30).map((text, i) => (
+            <Row key={i} style={{ gap: 12 }}>
+              <Column style={{ flex: "none" }}>
+                <Text>{label}</Text>
+              </Column>
+              <Column>
+                <Text>{text}</Text>
+              </Column>
+            </Row>
+          ))}
+        </Document>
+      );
+      const { hidden, pdf, printed } = await compared(design, filed);
+      expect(pdf.length).toBeGreaterThan(1);
+      expect(printed, label).toEqual(pdf);
+      expect(hidden, label).toEqual([]);
+    }
+  });
+
+  it("keep a merge tag typed in a text whole, at a line's end and at a page's", async () => {
+    for (const margin of [48, 61, 74, 90]) {
+      const design = (
+        <Document size="A5" margin={margin} {...liberated}>
+          <Text>{Array.from({ length: 48 }, (_, i) => `Dear customer number ${i + 1}, call us on {{customer_service_phone}} or write. `).join("")}</Text>
+        </Document>
+      );
+      const { hidden, plan, html, printed } = await compared(design, filed);
+      expect(plan.pages.length).toBeGreaterThan(1);
+      expect(html.split("{{customer_service_phone}}"), `margin ${margin}`).toHaveLength(49);
+      expect(hidden).toEqual([]);
+      for (let i = 1; i <= 48; i++) expect(printed.join("")).toContain(`Dearcustomernumber${i},callus`);
+    }
+  });
+
+  it("size an Image with only a width, only a maxWidth, or neither, the same", async () => {
+    const src = png(1600, 800);
+    const image = (style: object) => <Image id="photo" src={src} alt="" style={style} />;
+    const places: Record<string, (child: ReactElement) => ReactElement> = {
+      page: (child) => child,
+      Section: (child) => <Section style={{ padding: 20 }}>{child}</Section>,
+      Column: (child) => (
+        <Row>
+          <Column>{child}</Column>
+          <Column>
+            <Text>Beside</Text>
+          </Column>
+        </Row>
+      ),
+      Link: (child) => <Link href="https://example.test">{child}</Link>,
+      header: (child) => <PageHeader>{child}</PageHeader>,
+      footer: (child) => <PageFooter>{child}</PageFooter>,
+    };
+    for (const [place, around] of Object.entries(places)) {
+      for (const style of [{ width: 200 }, { maxWidth: 300 }, { maxWidth: "50%" }, {}]) {
+        const design = <Document>{around(image(style))}</Document>;
+        const what = `${place}, ${JSON.stringify(style)}`;
+        const node = (await layoutDocument(design)).nodes.find(({ id }) => id === "photo")!;
+        const drawn = (await createPaginator()).paginate(design, { layout: true }).layout!.nodes.find(({ id }) => id === "photo")!;
+        const page = await browser.newPage();
+        await page.setContent((await render(design)).html);
+        const box = (await page.locator("#photo").boundingBox())!;
+        await page.close();
+        for (const [name, { width, height }] of Object.entries({ node, drawn })) {
+          expect(Math.abs(width - box.width), `${what}: ${name}'s width`).toBeLessThan(1);
+          expect(Math.abs(height - box.height), `${what}: ${name}'s height`).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
+  it("draw a justified paragraph's lines up to the margin in a font with kerning, split over pages or not", async () => {
+    const inter = new Uint8Array(readFileSync(new URL("../../../../../templates/_assets/fonts/Inter-400.ttf", import.meta.url)));
+    const face = { family: "Inter", src: `data:font/ttf;base64,${Buffer.from(inter).toString("base64")}` };
+    for (const [count, pages] of [[200, 1], [500, 2]]) {
+      const design = (
+        <Document size="A5" fonts={[face]} style={{ fontFamily: "Inter" }}>
+          <Text id="text" style={{ textAlign: "justify" }}>{`To Yvonne, AVATAR. ${paragraph(count)}`}</Text>
+          <Text>After</Text>
+        </Document>
+      );
+      const { pdf, plan } = await renderPdf(design, { fonts: [{ family: "Inter", src: inter }] });
+      expect(plan.pages).toHaveLength(pages);
+      const right = plan.pages.flatMap(({ parts }) => parts[0].lines ?? []).length;
+      expect(right).toBeGreaterThan(5);
+      // Each PDF line's last glyph's end, by its baseline: A5 is 419.53 points wide, its margin 36.
+      const drawn = await (await getDocument({ data: pdf.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise).getPage(1);
+      const ends = new Map<number, number>();
+      for (const item of (await drawn.getTextContent()).items)
+        if ("str" in item && item.str.trim()) ends.set(Math.round(item.transform[5]), Math.max(ends.get(Math.round(item.transform[5])) ?? 0, item.transform[4] + item.width));
+      const lines = [...ends.entries()].sort(([a], [b]) => b - a).map(([, end]) => end);
+      // (All but its paragraph's last, and what's after it.)
+      for (const end of pages === 1 ? lines.slice(0, -2) : lines) expect(Math.abs(end - 383.53), `${pages}: PDF line end`).toBeLessThan(0.5);
+      const page = await browser.newPage();
+      await page.setContent((await render(design, { plan })).html);
+      await page.evaluate(() => document.fonts.ready);
+      const short = await page.evaluate(() => {
+        const text = document.querySelector("#text")!;
+        const box = text.getBoundingClientRect();
+        const range = document.createRange();
+        const right = new Map<number, number>();
+        const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode())
+          for (const word of node.textContent!.matchAll(/\S+/g)) {
+            range.setStart(node, word.index!);
+            range.setEnd(node, word.index! + word[0].length);
+            for (const rect of range.getClientRects()) right.set(Math.round(rect.top), Math.max(right.get(Math.round(rect.top)) ?? 0, rect.right));
+          }
+        return [...right.entries()].sort(([a], [b]) => a - b).map(([, end]) => box.right - end);
+      });
+      await page.close();
+      for (const gap of pages === 1 ? short.slice(0, -1) : short) expect(Math.abs(gap), `${pages}: print line end`).toBeLessThan(1);
     }
   });
 });

@@ -99,6 +99,11 @@ export interface PlannedPage {
   from: number;
   parts: PlannedPart[];
   /**
+   * Its content ends in room past the page's foot with nothing seen in it (a Section's bottom padding, a spacer): its PDF
+   * cuts it off, and the print HTML leaves it out.
+   */
+  past?: true;
+  /**
    * Its PageHeader and its PageFooter, with their lines as measured on it (each with its page numbers): where a browser
    * breaks one into a line more, the page's content has less room than its PDF's. None where they hold no text.
    */

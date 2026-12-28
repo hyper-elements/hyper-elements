@@ -78,7 +78,9 @@ passed.
 | `image/fit` | [Fitted text](/docs/templates/fields#fitted-text) that fits at none of its sizes | Canvas |
 
 Requiring a check does two things. A finding of it is an error, with "(required by …)", where on a design of its own
-most of these are warnings. And the check has to have run: `check()` reports it `not-run` until it has, and a design
+most of these are warnings. (One exception: `render()` of a Document without a plan reports `document/overflow` as a
+warning and goes on, with one sheet for each page as written: content that doesn't fit is cut off there. Give it the
+[plan](/docs/outputs/pdf) to print every page.) And the check has to have run: `check()` reports it `not-run` until it has, and a design
 with a required rule that hasn't run can't be rendered. That's what stops a Canvas passing on its values alone, before
 anything measured it.
 

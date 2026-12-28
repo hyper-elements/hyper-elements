@@ -104,8 +104,14 @@ const unnamed = (node: ResolvedNode): ResolvedNode => ({ ...node, id: undefined,
 const placedIn = (children: ResolvedNode["children"], copies: ReadonlyMap<string, ResolvedNode>): ResolvedNode["children"] =>
   children.map((child) => (typeof child === "string" ? child : (copies.get(child.path) ?? (child.children.length ? { ...child, children: placedIn(child.children, copies) } : child))));
 
-/** Whether runs have a merge tag among them (in a Span or a Link too; not in a ListItem's Lists, whose items have their own lines). */
-const tagged = (runs: ResolvedNode["children"]): boolean => runs.some((run) => typeof run !== "string" && shown(run) && (run.type === "MergeTag" || (run.type !== "List" && tagged(run.children))));
+/** Where the merge tags typed in a text are ("{{first_name}}"), from and up to. */
+const typed = (text: string): Array<[number, number]> => (text.includes("{{") ? [...text.matchAll(/\{\{\{?[^{}\n]+\}\}\}?/g)].map((tag) => [tag.index!, tag.index! + tag[0].length]) : []);
+
+/** An offset in a text, or, inside a merge tag typed in it, the tag's end: it's in one piece, in the part it starts in. */
+const pastTag = (text: string, offset: number): number => typed(text).find(([from, to]) => offset > from && offset < to)?.[1] ?? offset;
+
+/** Whether runs have a merge tag among them, typed or a MergeTag (in a Span or a Link too; not in a ListItem's Lists, whose items have their own lines). */
+const tagged = (runs: ResolvedNode["children"]): boolean => runs.some((run) => typeof run !== "string" && shown(run) && (run.type === "MergeTag" || (run.type !== "List" && tagged(run.children)))) || runs.some((run) => typeof run === "string" && typed(run).length > 0);
 
 /** The node a part shows: as written, or a copy of it with the part's blocks or lines; `page`, the numbers it was measured with. */
 function copy(part: PlannedPart, nodes: Nodes, page: { number: number; total: number }, numbered?: Plan["numbered"]): ResolvedNode | undefined {
@@ -137,18 +143,41 @@ function copy(part: PlannedPart, nodes: Nodes, page: { number: number; total: nu
   return { ...base, children };
 }
 
+/** Whether nothing's seen of a block: a Text with no words, a box of such blocks, neither filled nor bordered. */
+const blank = ({ type, style, children }: ResolvedNode): boolean =>
+  ["Text", "Heading", "Section", "Column"].includes(type) && !style.backgroundColor && !style.border && children.every((child) => (typeof child === "string" ? !child.trim() : blank(child)));
+
+/**
+ * The blocks of a page that ends in room past its foot with nothing seen in it (plan.ts's `past`), without that room, so
+ * its sheet ends where its PDF's page does (Chromium goes on to another for a bottom padding that doesn't fit): the blank
+ * blocks it ends in left out, a box it ends in down to the foot with no bottom padding, and the room under a last line's
+ * letters taking none. As they are where `parent` places its blocks down it (they'd move).
+ */
+function ended(blocks: ResolvedNode["children"], parent: ResolvedNode): ResolvedNode[] {
+  const nodes = blocks.filter((block): block is ResolvedNode => typeof block !== "string" && shown(block));
+  if (parent.style.justifyContent) return nodes;
+  while (nodes.length > 1 && blank(nodes[nodes.length - 1])) nodes.pop();
+  const last = nodes.pop();
+  if (!last) return nodes;
+  if (last.type === "Section" || last.type === "Column") return [...nodes, { ...last, style: sliced(last.style, true, false), fills: true as const, children: ended(last.children, last) }];
+  if (last.type === "Text" || last.type === "Heading") return [...nodes, { ...last, style: sliced(last.style, true, false), ends: true as const }];
+  return [...nodes, last];
+}
+
 /** A Document's pages as its plan places its blocks. */
 export function flowedPages(root: ResolvedNode, plan: Plan): FlowedPage[] {
   const nodes = nodesOf(root);
   // The numbers each page as written was measured with: its own, of as many as were written.
-  const total = documentPages(root).pages.length;
-  return plan.pages.map(({ from, parts, header, footer }, index) => {
+  const written = documentPages(root).pages;
+  const total = written.length;
+  return plan.pages.map(({ from, parts, past, header, footer }, index) => {
     const numbers = plan.numbers === undefined ? { number: from + 1, total } : { number: plan.numbers, total: plan.numbers };
     // A header's and a footer's: those it's drawn with.
     const drawn = { number: index + 1, total: plan.pages.length };
+    const content = parts.map((part) => copy(part, nodes, numbers, plan.numbered)).filter((node): node is ResolvedNode => node !== undefined);
     return {
       from,
-      content: parts.map((part) => copy(part, nodes, numbers, plan.numbered)).filter((node): node is ResolvedNode => node !== undefined),
+      content: past ? ended(content, written[from]?.page ?? root) : content,
       header: header && copy(header, nodes, drawn),
       footer: footer && copy(footer, nodes, drawn),
     };
@@ -201,7 +230,10 @@ function cut(children: Runs, from: number, to: number, next: number, numbers: Nu
     at += lengthOf(child, numbers);
     if (start >= next) break;
     if (typeof child === "string") {
-      if (at > from && start < to) out.push(child.slice(Math.max(0, from - start), to - start));
+      if (at > from && start < to) {
+        const piece = child.slice(pastTag(child, Math.max(0, from - start)), pastTag(child, to - start));
+        if (piece) out.push(piece);
+      }
     } else if (atomic(child)) {
       if (at > start && start >= from && start < to) out.push(child.type === "Image" ? { ...child, inLine: true } : child);
     } else if (at >= from && shown(child)) {
@@ -247,6 +279,7 @@ export function insideAtomic(children: Array<ResolvedNode | string>, offset: num
     const start = at;
     at += length;
     if (offset <= start) return false;
+    if (offset < at && typeof child === "string") return pastTag(child, offset - start) !== offset - start;
     if (offset < at && typeof child !== "string") return atomic(child) || insideAtomic(child.children, offset - start, numbers);
   }
   return false;

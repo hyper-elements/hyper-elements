@@ -132,7 +132,7 @@ function trimEnd(runs: Run[]): Run[] {
   while (out.length) {
     const last = out[out.length - 1];
     if (typeof last === "string") {
-      const trimmed = last.replace(/[ \t]+$/, "");
+      const trimmed = last.replace(/[ \t\u2028\u2029]+$/, "");
       if (trimmed) {
         out[out.length - 1] = trimmed;
         return out;
@@ -158,7 +158,7 @@ function filling(block: Block, inRow: boolean): Block {
 }
 
 /** A block as wide as its part says (a Row's child with no width of its own, a Link), no less, or as it is. */
-const wide = (block: Block, width: number | undefined): Block => (width === undefined || !("style" in block) ? block : ({ ...block, style: { ...block.style, width, flexShrink: 0 } } as Block));
+const wide = (block: Block, width: number | undefined): Block => (width === undefined || !("style" in block) ? block : ({ ...block, style: { ...block.style, width, flexShrink: 0, ...(block.style.flexBasis === 0 ? { flexGrow: 0, flexBasis: undefined, minWidth: undefined, maxWidth: undefined } : {}) } } as Block));
 
 export class Painter {
   /** `blocks`: the page as written, each block by its path. */

@@ -9,7 +9,7 @@ export { assetParts, LAYOUT_VERSION, type Asset, type FontFace } from "../index"
 export { pdfFamily } from "./styles";
 export { reactPdf } from "./react-pdf";
 export { designPrint, hasher, isComplete } from "../plan";
-export { imageSize } from "./image-size";
+export { damaged, imageSize } from "./image-size";
 export { keeping, KeptSources, SourceCache, sourcesKept } from "./source-cache";
 export { fontsKey, pageHash, sourceHash } from "./page-hash";
 export { agrees as textkitAgrees, createLayout, LineCache, reactPdfLayout, type Layout, type Textkit } from "./react-pdf-measure";
@@ -18,6 +18,6 @@ export { flowDocument, linedAround, planPages, thumbnailOf, writeDocument, type 
 export { LEAST_ROOM } from "./flow";
 export { blocksOf, measure } from "./measure";
 export { ROUNDING, visibleEnd } from "./visible";
-export { apartStarts, drawnOffsets, lineEnds, runsText } from "./runs";
+export { apartStarts, drawnOffsets, laidText, lineEnds, runsText } from "./runs";
 export type { LineEdges } from "./carets";
-export { drawPage, type Drawn, type DrawnSide, type DrawnWord } from "./drawing";
+export { drawPage, type Drawn, type DrawnSide, type DrawnWord, type Rounded } from "./drawing";

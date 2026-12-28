@@ -79,6 +79,8 @@ export interface ResolvedNode {
    * of its page, as a box broken between pages does in a browser (grown down its stack, stretched across its Row).
    */
   fills?: true;
+  /** In the same print HTML: the text a page ends in, where the room under its letters is past the page's foot. */
+  ends?: true;
 }
 
 export interface ResolvedDocument {

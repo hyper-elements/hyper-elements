@@ -64,6 +64,10 @@ export function writeDocument(root: ResolvedNode, context: WriteContext, reserve
       write.page = reserve === undefined ? { number: index + 1, total } : { number: reserve, total: reserve };
       const content = page ?? root;
       const margin = { top: pt(box.margin.top), right: pt(box.margin.right), bottom: pt(box.margin.bottom), left: pt(box.margin.left) };
+      // The room inside the margins, as react-pdf works it out (the paper's height less them, in points), less a
+      // thousandth: react-pdf warns that a box taller than the room can't wrap, and Yoga lays it out in 32-bit
+      // floats (A4's 769.89 points is 769.8900146). The page box's contentHeight is a whole px (1027 for 1026.52).
+      write.room = Math.floor((pt(box.height) - margin.bottom - margin.top - 0.001) * 1000) / 1000;
       return {
         width: pt(box.width),
         height: pt(box.height),
@@ -71,10 +75,7 @@ export function writeDocument(root: ResolvedNode, context: WriteContext, reserve
         // Paper is white: a page with no background of its own paints one, as a viewer may show a page left
         // transparent as black (in dark mode), under text that's dark.
         background: (page?.style.backgroundColor ?? root.style.backgroundColor ?? "#ffffff") as string,
-        // The room inside the margins, as react-pdf works it out (the paper's height less them, in points), less a
-        // thousandth: react-pdf warns that a box taller than the room can't wrap, and Yoga lays it out in 32-bit
-        // floats (A4's 769.89 points is 769.8900146). The page box's contentHeight is a whole px (1027 for 1026.52).
-        contentHeight: Math.floor((pt(box.height) - margin.bottom - margin.top - 0.001) * 1000) / 1000,
+        contentHeight: write.room,
         header: header && write.block(header, root),
         content: present(children.filter(shown).map((child) => write.block(child, content))),
         gap: typeof content.style.gap === "number" ? pt(content.style.gap) : undefined,
@@ -101,6 +102,7 @@ export function flowDocument(root: ResolvedNode, context: WriteContext, document
     let painter = painters.get(from);
     if (!painter) painters.set(from, (painter = new Painter(blocksOf(page))));
     write.page = { number: index + 1, total: planned.length };
+    write.room = page.contentHeight;
     // Its content's page numbers too, as its header's: this page's, of the pages there are now. A split text is cut where
     // it was measured with the numbers it was written with (as the print HTML cuts it), then numbered.
     const content = parts.map((part) => numbered(painter.part(part), write.page));
@@ -139,6 +141,9 @@ export function linedAround(planned: PlannedPage[], document: DrawnDocument, pla
   });
 }
 
+/** What puts room or a line around what's in a box. */
+const EDGES = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"];
+
 const gap = (node: ResolvedNode): Style => (typeof node.style.gap === "number" ? { gap: pt(node.style.gap) } : {});
 
 /** A block with its page numbers (PageNumber's runs) for `page`: itself where it has none, else a copy. */
@@ -168,6 +173,17 @@ function numbered(block: Block, page: { number: number; total: number }): Block 
     const children = block.children.map((child) => numbered(child, page));
     return children.every((child, i) => child === block.children[i]) ? block : { ...block, children };
   }
+  return block;
+}
+
+/** Whether a Row's child is as wide as what it holds, not a share of the Row (resolve.ts's flexItem()). */
+const takesOwnSize = ({ type, style }: ResolvedNode): boolean => style.width === undefined && (style.flex === "none" || style.flex === 0 || type === "Svg");
+
+/** A Row's child that shares what's left of it, growing to its share, from its edges, between its least and most widths. */
+function shared(block: Block | undefined, node: ResolvedNode): Block | undefined {
+  if (!block || !("style" in block) || node.style.width !== undefined || takesOwnSize(node)) return block;
+  const limit = (value: unknown) => (typeof value === "number" ? pt(value) : typeof value === "string" ? value : undefined);
+  Object.assign(block.style, { width: undefined, flexGrow: typeof node.style.flex === "number" ? node.style.flex : 1, flexBasis: 0, minWidth: limit(node.style.minWidth), maxWidth: limit(node.style.maxWidth) });
   return block;
 }
 
@@ -207,6 +223,8 @@ function rightToLeft(root: ResolvedNode): Set<string> {
 
 class Writer {
   page = { number: 1, total: 1 };
+  /** A page's room inside its margins, in points. */
+  room = Infinity;
   /** Where a text's page numbers are written as the page it's drawn on (writeDocument()'s `numbered`), by its path. */
   numbered?: ReadonlyMap<string, { number: number; total: number }>;
 
@@ -308,11 +326,14 @@ class Writer {
         // sit at its top or are stretched down it and don't wrap.
         const columns = nodes(node);
         const splits = rowSplits(columns, node.style);
+        // One as wide as what it holds, with no width known (`flex: "none"`): what's left of it is the others', shared as the
+        // engine measures it, not as it's worked out here without it.
+        const sharing = columns.some((child) => child.width === null && takesOwnSize(child));
         return {
           kind: "box",
           ...(splits ? { splits: "columns" as const } : {}),
           style: { ...boxStyle(node), ...placed, flexDirection: "row", ...gap(node), alignItems: flex(node.style.alignItems ?? "start"), justifyContent: flex(node.style.justifyContent) },
-          children: present(columns.map((child) => this.block(child, node, true))),
+          children: present(columns.map((child) => (sharing ? shared(this.block(child, node, true), child) : this.block(child, node, true)))),
         };
       }
       case "Layer":
@@ -398,9 +419,25 @@ class Writer {
     const source = this.context.image(src);
     // Its file's size, where its height isn't given: what an engine sizes it by.
     const size = source && style.height === undefined ? sized(source) : {};
-    // A block with no width of its own given or known: as wide as its file, no wider than its parent (as the print HTML
-    // and a browser show it). Without a width, react-pdf draws it 0 tall.
-    if (source && size.size && style.width === undefined && cover === undefined && !inline) Object.assign(style, { width: pt(size.size.width), maxWidth: "100%" });
+    // A block with no width of its own given or known: as wide as its file, no wider than its maxWidth, or else its parent
+    // (as the print HTML and a browser show it). Without a width, react-pdf draws it 0 tall.
+    if (source && size.size && style.width === undefined && cover === undefined && !inline) {
+      // A share of its parent's width, worked out here where that's known (in a Link, the engine takes it of the Link's own).
+      const share = node.style.maxWidth;
+      const most = typeof share === "string" && share.endsWith("%") && node.available !== null && !this.shrunk ? (parseFloat(share) / 100) * node.available : share;
+      const file = pt(size.size.width);
+      Object.assign(style, typeof most === "number" ? { width: Math.min(file, pt(most)) } : { width: file, maxWidth: most ?? "100%" });
+    }
+    if (source && size.size && !inline && cover === undefined && typeof style.width === "number") {
+      const ratio = size.size.width / size.size.height;
+      // One that may be taller than its page keeps its file's shape, and is cut off there: react-pdf would squash it to fit.
+      // (Its width over its ratio, by its aspectRatio; one with edges, or no wider than its parent, in a box that has them, as Yoga takes it of its box, and before it narrows it.)
+      if (style.width / ratio > this.room - 10) {
+        if (style.maxWidth === undefined && !EDGES.some((edge) => style[edge])) return { kind: "image", src: source, style: { ...style, aspectRatio: ratio }, ...size };
+        const { objectFit, ...outer } = style;
+        return { kind: "box", style: { ...outer, flexDirection: "column", overflow: "hidden" }, children: [{ kind: "image", src: source, style: { width: "100%", aspectRatio: ratio, objectFit }, ...size }] };
+      }
+    }
     if (source) return { kind: "image", src: source, style, ...size };
     const alt = String(node.props.alt ?? "");
     return { kind: "box", style: { ...style, objectFit: undefined, overflow: "hidden" }, children: alt ? [{ kind: "text", style: this.text(node), runs: [alt] }] : [] };

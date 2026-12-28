@@ -61,6 +61,31 @@ export interface CaretHit extends Caret {
   affinity: "before" | "after";
 }
 
+/** Whether a node is in another (a design's paths: "root.children[0]"). */
+const isIn = (node: DocumentNode, outer: DocumentNode) => node.path.startsWith(`${outer.path}.`);
+
+/**
+ * Of a page's nodes with lines, those a place that's in none of them is for: in a Row beside or under what a column holds,
+ * that column's (the nearest across, of those with text), however near another's lines are; in a Row in it, that one's.
+ */
+function beside<T extends DocumentNode>(layout: DocumentLayout, nodes: T[], point: PagePoint): T[] {
+  let among = nodes;
+  // (A design's nodes are in its order: a Row before the Rows in it.)
+  for (const row of layout.nodes) {
+    if (row.type !== "Row" || row.page !== point.page || point.y < row.y || point.y > row.y + row.height || point.x < row.x || point.x > row.x + row.width) continue;
+    if (!among.some((node) => isIn(node, row))) continue;
+    let nearest: { nodes: T[]; across: number } | undefined;
+    for (const column of layout.nodes) {
+      if (column.page !== row.page || !isIn(column, row) || column.path.indexOf(".", row.path.length + 1) >= 0) continue;
+      const own = among.filter((node) => node.path === column.path || isIn(node, column));
+      const across = Math.max(0, column.x - point.x, point.x - column.x - column.width);
+      if (own.length && (!nearest || across < nearest.across)) nearest = { nodes: own, across };
+    }
+    if (nearest) among = nearest.nodes;
+  }
+  return among;
+}
+
 /**
  * The caret nearest a place on a page: in the line it's on (or the nearest), at the nearest edge between characters.
  * Its `affinity` is the side it was found on, where its offset is in two places (the end of a line and the start of the
@@ -76,7 +101,7 @@ export function caretAt(layout: DocumentLayout, point: PagePoint): CaretHit | un
   // ends and the next starts, the next. Else the first.
   const holds = (x: number, y: number, width: number, height: number) => point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
   const holding = nodes.filter((node) => holds(node.x, node.y, node.width, node.height) || node.lineBoxes.some((line) => holds(line.x, line.y, line.width, line.height)));
-  const candidates = holding.length ? holding : nodes;
+  const candidates = holding.length ? holding : beside(layout, nodes, point);
   let best: { node: DocumentNode; line: DocumentLine; down: number; across: number } | undefined;
   for (const node of candidates) {
     for (const line of node.lineBoxes) {

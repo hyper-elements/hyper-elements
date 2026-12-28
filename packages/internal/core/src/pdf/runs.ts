@@ -3,8 +3,7 @@
  * engine laid out. The engine reports each line's characters, less the block's line breaks and with a hyphen where a
  * word is broken; they're matched against the runs' text as drawn (transformed), and each line's end taken back to its
  * character in the runs' own text, where they're cut: an uppercase "Straße" is drawn "STRASSE", one character longer.
- * Where they don't match (a run the engine draws otherwise, a line that ends inside what one character became) the block
- * isn't split. A line with words written right to left, or in a text that runs right to left, is reported as it's drawn, its
+ * Where they don't match (a run the engine draws otherwise) the block isn't split. A line with words written right to left, or in a text that runs right to left, is reported as it's drawn, its
  * characters in the order they're seen and its brackets mirrored: it's matched by its characters, in any order.
  */
 import type { Run, Style } from "./model";
@@ -15,20 +14,31 @@ const OBJECT = "￼";
 /** A soft hyphen: where a word may be broken. The engine never draws one: a word broken there ends in a hyphen of its own. */
 const SOFT_HYPHEN = "\u00ad";
 
+/** A word joiner: where a line may not break. It isn't handed to the engine (laidText()). */
+const WORD_JOINER = "\u2060";
+
+/**
+ * A run's text as the engine is handed it: a line or paragraph separator (U+2028, U+2029: what some apps write for a line
+ * break where they copy text) as the space a browser draws for one, and no word joiners. react-pdf would leave out the
+ * first of them in each run, joining the words beside it, and draw a box for the others, in a font without them.
+ */
+export const laidText = (text: string): string => text.replace(/[\u2028\u2029]/g, " ").replace(/\u2060/g, "");
+
 /** A letter of a script written right to left: Hebrew, Arabic, Syriac, Thaana, N'Ko and the rest to U+08FF, their presentation forms, and those past U+FFFF. */
 export const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 
 /**
  * The runs' text as the engine lays it out, with its transform (inherited from `transform`, the run's own over it) and
- * without its soft hyphens, and where each of its characters is in the runs' own text (`source`: -1 for one past the
+ * without its soft hyphens and word joiners, and where each of its characters is in the runs' own text (`source`: -1 for one past the
  * first that a character became).
  */
 function textOf(runs: Run[], transform: unknown, out: { text: string[]; source: number[]; at: number }): boolean {
   for (const run of runs) {
     if (typeof run === "string") {
-      const whole = transformed(run, transform);
+      const laid = laidText(run);
+      const whole = transformed(laid, transform);
       const drawn = whole.split(SOFT_HYPHEN).join("");
-      if (drawn.length === run.length && whole.length === run.length) {
+      if (drawn.length === run.length && whole.length === run.length && laid.length === run.length) {
         for (let i = 0; i < run.length; i++) out.source.push(out.at + i);
       } else if (!mapped(run, transform, drawn, out)) return false;
       out.text.push(drawn);
@@ -47,17 +57,24 @@ const alone = (text: string) => text.replace(/ς/g, "σ");
 
 /**
  * Where each character of a run drawn at another length (`drawn`) is in the run: each of its characters transformed
- * alone, each of what it became at it, and a soft hyphen at nothing. False where that isn't `drawn`.
+ * alone, each of what it became at it, and a soft hyphen or a word joiner at nothing. False where that isn't `drawn`.
  */
 function mapped(run: string, transform: unknown, drawn: string, out: { source: number[]; at: number }): boolean {
   const pieces: string[] = [];
   const source: number[] = [];
+  // The unit before it, as laid out.
+  let before = " ";
   for (let i = 0; i < run.length; ) {
+    if (run[i] === WORD_JOINER) {
+      i++;
+      continue;
+    }
     const code = run.codePointAt(i)!;
     const width = code > 0xffff ? 2 : 1;
     // Capitalized: a character (a UTF-16 unit, as its pattern reads one) at the run's start or after a space.
-    const piece = transform === "capitalize" ? (/\S/.test(run[i]) && (i === 0 || /\s/.test(run[i - 1])) ? run[i].toUpperCase() + run.slice(i + 1, i + width) : run.slice(i, i + width)) : transformed(run.slice(i, i + width), transform);
+    const piece = transform === "capitalize" ? (/\S/.test(run[i]) && /\s/.test(before) ? run[i].toUpperCase() + run.slice(i + 1, i + width) : laidText(run.slice(i, i + width))) : transformed(laidText(run.slice(i, i + width)), transform);
     i += width;
+    before = run[i - 1];
     if (piece === SOFT_HYPHEN) continue;
     pieces.push(piece);
     for (let j = 0; j < piece.length; j++) source.push(j === 0 ? out.at + i - width : -1);
@@ -103,7 +120,7 @@ export const runsText = (runs: Run[], style: Style): string | undefined => drawn
 
 /**
  * The runs' text, transformed as drawn, and, where its characters aren't where they're written (one a transform draws
- * longer, any run's, a span's own too; a soft hyphen, which isn't drawn), where an offset in their own text (a plan's)
+ * longer, any run's, a span's own too; a soft hyphen or a word joiner, which isn't drawn), where an offset in their own text (a plan's)
  * is in it: undefined where they're the same.
  */
 export function drawnOffsets(runs: Run[], style: Style): { text: string; at?: (offset: number) => number } | undefined {
@@ -117,8 +134,8 @@ export function drawnOffsets(runs: Run[], style: Style): { text: string; at?: (o
   return {
     text: drawn.text,
     at: (offset) => {
-      // An offset at a soft hyphen: the character's after it.
-      while (own[offset] === SOFT_HYPHEN) offset++;
+      // An offset at one that isn't drawn: the character's after it.
+      while (own[offset] === SOFT_HYPHEN || own[offset] === WORD_JOINER) offset++;
       // An offset inside a character (between a UTF-16 pair transformed together): that character's.
       return places[offset] ?? places[offset - 1] ?? offset;
     },
@@ -234,17 +251,21 @@ export function lineEnds(text: string, lines: readonly string[], rtl = false): L
 
 /**
  * Each line's end in the runs' own text: the lines matched to their text as drawn (lineEnds), each end taken back to its
- * character in the runs. Undefined where they don't match, or a line ends inside what one character became.
+ * character in the runs. One that ends inside what a character became ("STRAS-SE") has all of it, and the next line
+ * none: a character is on one line. Undefined where they don't match.
  */
 export function runsLineEnds(runs: Run[], style: Style, lines: readonly string[]): LineEnd[] | undefined {
   const drawn = drawnText(runs, style);
   const ends = drawn && lineEnds(drawn.text, lines, style.direction === "rtl");
   if (!drawn || !ends) return undefined;
+  // (The text's end has a place, so there's always one on from here.)
+  const at = (i: number) => {
+    while (drawn.source[i] < 0) i++;
+    return drawn.source[i];
+  };
   const out: LineEnd[] = [];
   for (const { end, next, hyphenated } of ends) {
-    const [from, to] = [drawn.source[end], drawn.source[next]];
-    if (from < 0 || to < 0) return undefined;
-    out.push({ end: from, next: to, hyphenated });
+    out.push({ end: at(end), next: at(next), hyphenated });
   }
   return out;
 }
