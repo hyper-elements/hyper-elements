@@ -83,6 +83,17 @@ describe("a Document", () => {
     expect(readFileSync(join(dir, "out2/docs/invoice.pdf")).equals(readFileSync(join(dir, "out/docs/invoice.pdf")))).toBe(true);
   });
 
+  it.skipIf(ON_BUN)("writes print HTML with its PDF's pages, all of a long Document", async () => {
+    const dir = withFixtures(project({ "docs/long.tsx": documentTemplate(FONTS, `{Array.from({ length: 120 }, (_, i) => <Text key={i}>{"Line " + (i + 1)}</Text>)}`) }));
+    const ran = await cli(dir, ["render", "docs", "--json", "--html"]);
+    expect(ran.code, ran.stdout + ran.stderr).toBe(0);
+    // Nothing's cut off, so nothing says so.
+    expect(lines(ran)[0]).toMatchObject({ status: "ok", diagnostics: [] });
+    const html = readFileSync(join(dir, "out/docs/long.html"), "utf8");
+    expect(html.match(/class="elements-page"/g)!.length).toBeGreaterThan(2);
+    expect(html).toContain("Line 120");
+  });
+
   it.runIf(ON_BUN)("isn't written on Bun: exit 2, saying to use Node", async () => {
     const dir = withFixtures(project({ "docs/invoice.tsx": documentTemplate(FONTS) }));
     const ran = await cli(dir, ["render", "docs", "--json"]);

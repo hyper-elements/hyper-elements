@@ -71,7 +71,9 @@ export function caretAt(layout: DocumentLayout, point: PagePoint): CaretHit | un
   const nodes = layout.nodes.filter((node) => node.page === point.page && lined(node)) as Array<DocumentNode & { lineBoxes: DocumentLine[] }>;
   if (!nodes.length) return undefined;
   // In a node whose box holds the place (or one of its lines: an empty block of text's is taller than its box), the
-  // innermost; else any on its page. Of two as near, the first.
+  // innermost; else any on its page. Of two as near, the one whose box the place is in, the last of them: an empty text has
+  // no height, so its line lies over the first of the text after it, whose start is that text's; and where one block
+  // ends and the next starts, the next. Else the first.
   const holds = (x: number, y: number, width: number, height: number) => point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
   const holding = nodes.filter((node) => holds(node.x, node.y, node.width, node.height) || node.lineBoxes.some((line) => holds(line.x, line.y, line.width, line.height)));
   const candidates = holding.length ? holding : nodes;
@@ -80,7 +82,7 @@ export function caretAt(layout: DocumentLayout, point: PagePoint): CaretHit | un
     for (const line of node.lineBoxes) {
       const down = point.y < line.y ? line.y - point.y : point.y > line.y + line.height ? point.y - line.y - line.height : 0;
       const across = point.x < line.x ? line.x - point.x : point.x > line.x + line.width ? point.x - line.x - line.width : 0;
-      if (!best || down < best.down || (down === best.down && across < best.across)) best = { node, line, down, across };
+      if (!best || down < best.down || (down === best.down && (across < best.across || (across === best.across && point.x >= node.x && point.x < node.x + node.width && point.y >= node.y && point.y < node.y + node.height)))) best = { node, line, down, across };
     }
   }
   if (!best) return undefined;

@@ -273,6 +273,53 @@ describe("a paginator's layout with its lines", () => {
     expect(caretBox(layout, { path: link.path, offset: 8 })).toMatchObject({ page: 1, y: line.y });
   });
 
+  it("puts a caret in the block that starts where another ends: a paragraph's top, a cell's left", async () => {
+    const layout = await laidOut(
+      <Document style={{ fontFamily: "Liberation" }}>
+        <Text>Above</Text>
+        <Text id="below">Below</Text>
+        <Table>
+          <TableRow>
+            <TableCell style={{ textAlign: "right" }}>1</TableCell>
+            <TableCell id="cell">2</TableCell>
+          </TableRow>
+        </Table>
+      </Document>
+    );
+    for (const id of ["below", "cell"]) {
+      const { path, lineBoxes } = layout.nodes.find((node) => node.id === id)!;
+      expect(caretAt(layout, { page: 1, x: lineBoxes![0].x, y: lineBoxes![0].y }), id).toMatchObject({ path, offset: 0 });
+    }
+  });
+
+  it("puts a caret in an empty list item, and in one with only a List in it", async () => {
+    const design = (
+      <Document style={{ fontFamily: "Liberation" }}>
+        <List>
+          <ListItem>First</ListItem>
+          <ListItem id="empty" />
+          <ListItem id="outer">
+            <List>
+              <ListItem id="nested">Nested</ListItem>
+            </List>
+          </ListItem>
+        </List>
+      </Document>
+    );
+    const layout = await laidOut(design);
+    const node = (id: string) => layout.nodes.find((node) => node.id === id)!;
+    const empty = caretBox(layout, { path: node("empty").path, offset: 0 })!;
+    expect(empty).toMatchObject({ page: 1, height: node("nested").lineBoxes![0].height });
+    expect(empty.y).toBeCloseTo(node("empty").y, 1);
+    for (const x of [empty.x, empty.x + 200]) expect(caretAt(layout, { page: 1, x, y: empty.y + empty.height / 2 })).toMatchObject({ path: node("empty").path, offset: 0 });
+    expect(caretBox(layout, { path: node("outer").path, offset: 0 })).toMatchObject({ y: node("nested").lineBoxes![0].y });
+    // Its text is the nested item's, whose start is there too.
+    const nested = node("nested").lineBoxes![0];
+    expect(caretAt(layout, { page: 1, x: nested.x, y: nested.y + 1 })!.path).toBe(node("nested").path);
+    // As tall as it was, its marker's line.
+    expect(node("empty").height).toBeCloseTo(node("nested").height, 1);
+  });
+
   it("puts a caret in an empty text, and after a line break a text ends in, where its first character would go", async () => {
     const layout = await laidOut(
       <Document style={{ fontFamily: "Liberation" }}>
@@ -288,9 +335,11 @@ describe("a paginator's layout with its lines", () => {
     for (const id of ["empty", "centered"]) {
       const [line] = node(id).lineBoxes!;
       expect(line, id).toMatchObject({ start: 0, end: 0, width: 0, height: next.height });
-      const box = caretBox(layout, { path: node(id).path, offset: 0 })!;
-      expect(caretAt(layout, { page: 1, x: box.x, y: box.y + box.height / 2 })!.path, id).toBe(node(id).path);
+      expect(caretBox(layout, { path: node(id).path, offset: 0 }), id).toMatchObject({ x: line.x, y: line.y });
     }
+    // It has no height, so its line lies over the text after it: a click at that text's start is that text's.
+    const start = caretBox(layout, { path: node("broken").path, offset: 0 })!;
+    expect(caretAt(layout, { page: 1, x: start.x, y: start.y + start.height / 2 })).toMatchObject({ path: node("broken").path, offset: 0 });
     const content = node("empty");
     expect(node("empty").lineBoxes![0].x).toBe(content.x);
     expect(node("centered").lineBoxes![0].x).toBeCloseTo(content.x + content.width / 2, 0);

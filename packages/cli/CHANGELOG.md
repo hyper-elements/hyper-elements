@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A Document's HTML has its PDF's pages.** `render --html` draws a Document's print HTML from the plan its PDF was
+  made with, so a long one goes on to the next page there too. Before, it was cut off at its first page's foot, with a
+  `document/overflow` warning.
 - **An Email's pictures.** A Canvas in an Email (or an `Svg` on its own) is a PNG file the email links to.
   `render --assets-url <url>` links each under the URL and writes it in `<out>/assets/` (or `--assets-dir <dir>`), to
   upload there; without `--assets-url`, such an Email fails with `email/canvas-assets`. `check --rendered` draws them

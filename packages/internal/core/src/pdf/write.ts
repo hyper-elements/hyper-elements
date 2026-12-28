@@ -437,7 +437,9 @@ class Writer {
     // Its own text is the item's (`of` it), a paragraph or more beside the Lists in it. In a List as wide as what it holds
     // it's laid out before the List has a width, so it's as wide as its own lines, on the side they're aligned to.
     const side = this.shrunk ? { center: "center", right: "flex-end" }[String(item.text.textAlign)] : undefined;
-    return itemParts(item).flatMap((part): Block[] =>
+    const parts = itemParts(item);
+    // One with nothing in it has a line of its own text, empty, as an empty Text has: as tall as its marker's.
+    return (parts.length ? parts : [{ text: [] }]).flatMap((part): Block[] =>
       "text" in part ? [{ kind: "text", of: item.path, style: { ...this.text(item), ...(side ? { alignSelf: side } : {}) }, runs: this.runs({ ...item, children: part.text }) }] : shown(part.list) ? [this.list(part.list, {})] : []
     );
   }

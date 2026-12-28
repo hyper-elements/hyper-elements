@@ -451,6 +451,23 @@ describe("renderPdf", () => {
     expect(Buffer.from(replaced.pdf).equals(fresh.pdf)).toBe(true);
   });
 
+  it("keeps a page view going where an image's file isn't one a PDF draws: said, with its alt text in its box", async () => {
+    const design = (
+      <Document>
+        <Image src={{ src: "https://example.com/a.gif", width: 40, height: 40 }} alt="A gif" />
+        <Text>After</Text>
+      </Document>
+    );
+    const images = { "https://example.com/a.gif": new Uint8Array(Buffer.from("GIF89a and more")) };
+    const { plan, diagnostics } = (await createPaginator({ images })).paginate(design);
+    expect(plan.pages).toHaveLength(1);
+    expect(diagnostics).toEqual([expect.objectContaining({ code: "pdf/image", severity: "warning", path: "root.children[0].props.src", message: expect.stringContaining("isn't a PNG or JPEG") })]);
+    // Its PDF isn't made without it. Nor is a page view of an image not given at all.
+    await expect(renderPdf(design, { images })).rejects.toMatchObject({ diagnostics: [expect.objectContaining({ code: "pdf/image", severity: "error" })] });
+    const paginator = await createPaginator();
+    expect(() => paginator.paginate(design)).toThrow("PDF output loads no images");
+  });
+
   it("keeps the last few large images it read and hashed, not the last 1,000: a server's memory stays level", async () => {
     // 24 Documents, each with its own photo (1 MB, 1.4 million characters as base64), in a box and in a line, drawn
     // and paginated with its pages in SVG, each image defined once: its size read, its bytes hashed for its page's hash

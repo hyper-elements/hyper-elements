@@ -46,7 +46,17 @@ const loadTextkit = (): Promise<Textkit | undefined> =>
     () => undefined
   ));
 
-/** A page of text that tells two textkits apart: justified, kerned, hyphenated, with quotes and figures. */
+/**
+ * Text that tells two textkits apart, each in a paragraph of its own: justified, kerned, hyphenated, with quotes and
+ * figures; words with dashes in them, broken after a dash or not; and Japanese, broken between any two characters or
+ * only where a word is hyphenated (7.1.0 changed both).
+ */
+const PROBES = [
+  "Typography: AVAWAY, Wolf, office efficiency, internationalization and characterization, “quoted” words and figures (1,234.56) on lines justified across the page.",
+  "A state-of-the-art, customer-facing, end-to-end, business-critical and cost-effective service-level agreement for long-term, high-availability, multi-region, well-documented, third-party-maintained systems.",
+  "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。",
+];
+
 const PROBE: DrawnDocument = {
   date: new Date(0),
   fonts: [],
@@ -58,12 +68,7 @@ const PROBE: DrawnDocument = {
       background: "#ffffff",
       contentHeight: 340,
       content: [
-        {
-          kind: "text",
-          path: "probe",
-          style: { fontFamily: "Helvetica", fontSize: 11, textAlign: "justify" },
-          runs: ["Typography: AVAWAY, Wolf, office efficiency, internationalization and characterization, “quoted” words and figures (1,234.56) on lines justified across the page."],
-        },
+        ...PROBES.map((text, i): Block => ({ kind: "text", path: `probe${i}`, style: { fontFamily: "Helvetica", fontSize: 11, textAlign: "justify" }, runs: [text] })),
       ],
     },
   ],
@@ -75,19 +80,20 @@ const PROBE: DrawnDocument = {
  * textkit (one for react-pdf, another for this) measures by drawing, not by a textkit that breaks lines elsewhere.
  */
 export async function agrees(kit: Textkit): Promise<boolean> {
-  let drawn: PlacedBlock["lines"];
+  let drawn: PlacedPage["blocks"] | undefined;
   try {
     await fonts.load({ fontFamily: "Helvetica", fontWeight: 400, fontStyle: "normal" });
-    drawn = (await reactPdf(PROBE)).placed?.[0]?.blocks[0]?.lines;
+    drawn = (await reactPdf(PROBE)).placed?.[0]?.blocks;
   } catch {
     // Where a PDF can't be drawn (a browser's bundle, without what drawing needs), there's nothing to hold it to.
     return true;
   }
   // Where react-pdf says nothing of where it drew (an older one), there's nothing to hold it to either: as it was.
-  if (!drawn) return true;
+  if (!drawn?.every((block) => block.lines)) return true;
   try {
-    const measured = measurePages(PROBE, (style) => style, kit)?.[0]?.blocks[0]?.lines;
-    return !!measured && measured.length === drawn.length && measured.every((line, i) => line.text === drawn![i].text && Math.abs(line.width - drawn![i].width) <= 0.05);
+    const measured = measurePages(PROBE, (style) => style, kit)?.[0]?.blocks;
+    const same = (own: PlacedBlock["lines"], lines: PlacedBlock["lines"]) => own?.length === lines?.length && !!own?.every((line, i) => line.text === lines![i].text && Math.abs(line.width - lines![i].width) <= 0.05);
+    return measured?.length === drawn.length && measured.every((block, i) => same(block.lines, drawn![i].lines));
   } catch {
     return false;
   }
@@ -95,6 +101,17 @@ export async function agrees(kit: Textkit): Promise<boolean> {
 
 /** react-pdf's font store, as react-pdf.tsx reaches it (its own types are closed). */
 const fonts = Font as unknown as { load(descriptor: object): Promise<void>; getFont(descriptor: object): { data?: unknown } | undefined };
+
+/** The first block of text in a block, laid out down it (not laid over it: a Layer's). */
+function textIn(block: Block): Extract<Block, { kind: "text" }> | undefined {
+  if (block.kind === "text") return block;
+  if (block.kind !== "box" && block.kind !== "link") return undefined;
+  for (const child of block.children) {
+    const text = "style" in child && child.style.position === "absolute" ? undefined : textIn(child);
+    if (text) return text;
+  }
+  return undefined;
+}
 
 /** A block this can't measure without drawing: the page is measured by drawing it. */
 class Unmeasured extends Error {}
@@ -455,6 +472,11 @@ class Measurer {
         this.within -= frame.top + frame.bottom;
         const content = this.children(block, x + frame.left, y + frame.top, inner, fixed === undefined ? undefined : fixed - frame.top - frame.bottom, inheritedOf(style));
         this.within = within;
+        // Text taller than the box holds is cut to it: react-pdf shrinks the text's box and draws the lines that fit.
+        if (fixed !== undefined && content > fixed - frame.top - frame.bottom + 0.05) {
+          const cut = textIn(block);
+          if (cut) this.refuse(cut.path ?? cut.of ?? block.path);
+        }
         height = fixed ?? content + frame.top + frame.bottom;
         break;
       }

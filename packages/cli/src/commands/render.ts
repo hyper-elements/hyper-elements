@@ -55,7 +55,7 @@ const bun = typeof (process.versions as Record<string, string | undefined>).bun 
 
 interface DrawEntry {
   templateAssets(element: unknown): TemplateAssets;
-  renderPdf?(element: unknown, options: { fonts: FontFile[]; images: Record<string, Uint8Array> }): Promise<{ pdf: Uint8Array; diagnostics: Diagnostic[] }>;
+  renderPdf?(element: unknown, options: { fonts: FontFile[]; images: Record<string, Uint8Array> }): Promise<{ pdf: Uint8Array; plan?: unknown; diagnostics: Diagnostic[] }>;
   renderImage?(element: unknown, options: { fonts: FontFile[]; images: Record<string, Uint8Array>; format?: "png" | "svg"; scale?: number; strict?: boolean }): Promise<{ image: Uint8Array; diagnostics: Diagnostic[] }>;
   layoutImage?(element: unknown, options: { fonts: FontFile[]; images: Record<string, Uint8Array>; scale?: number; strict?: boolean }): Promise<{ fits: unknown[]; nodes: unknown[]; diagnostics: Diagnostic[] }>;
   /** What draws an Email's pictures, as render()'s `assets.draw` takes it. */
@@ -133,10 +133,13 @@ async function renderDrawn(context: TemplateContext, root: "Document" | "Canvas"
   let file: Uint8Array;
   let found: Diagnostic[];
   const outputs: Record<string, string> = {};
+  // The PDF's pages, which its print HTML has too (an Elements from before plans returns none: as it was).
+  let plan: unknown;
   try {
     if (root === "Document") {
       const result = await entry.renderPdf!(element, { fonts: loaded.fonts, images: loaded.images });
       file = result.pdf;
+      plan = result.plan;
       found = result.diagnostics;
     } else {
       // A template's design is drawn strict, at its format's scale where --scale gives none (Decision 19).
@@ -155,7 +158,7 @@ async function renderDrawn(context: TemplateContext, root: "Document" | "Canvas"
   const diagnostics = [...loaded.diagnostics, ...found];
   if (root === "Document" && options.html) {
     const html = await renderOptions(context);
-    const result = await elements.render(element, html.options);
+    const result = await elements.render(element, plan ? { ...html.options, plan } : html.options);
     outputs.html = result.html;
     // What prepare() says is in both: said once.
     const said = new Set(diagnostics.map((d) => JSON.stringify(d)));

@@ -211,7 +211,7 @@ const setupOf = (options: PdfOptions): Setup => {
  * `lines`: with its layout, each text node's lines in it.
  */
 function paginateWith(layout: Layout, setup: Setup, element: ReactElement | Snapshot, check: boolean, lines: boolean | PagesWanted = false, svg: boolean | SvgWanted = false, exact = false, fonts?: string): PaginateResult | undefined {
-  const document = written(element, setup, check);
+  const document = written(element, setup, check, !exact);
   // Measured, what it doesn't follow exactly guessed: each such block said (pdf/measure), the editor kept working.
   // `exact` (paginate()'s): not measured, undefined, so it's measured by drawing.
   const guessed = new Set<string>();
@@ -360,11 +360,12 @@ async function planDocument(element: ReactElement | Snapshot, options: PdfOption
 /**
  * A Document written as pages, with what's said of it so far: prepare()'s diagnostics (`diagnostics`) and its files'
  * and fonts' (`found`; `check`, all of them, else the errors only). A template with errors throws.
+ * `editing` (a page view's): an image file a PDF can't draw is said, not thrown.
  */
-function written(element: ReactElement | Snapshot, setup: Setup, check: boolean) {
+function written(element: ReactElement | Snapshot, setup: Setup, check: boolean, editing = false) {
   const { root, diagnostics } = documentOf(element);
   const found: Diagnostic[] = [...setup.notes, ...notGiven(root, setup.given)];
-  const images = imageSources(root, setup.images, found, setup.sources);
+  const images = imageSources(root, setup.images, found, setup.sources, editing);
   if (found.some((d) => d.severity === "error")) throw new ElementsError([...diagnostics, ...found]);
   const { fonts } = setup;
   const families = new Set(fonts.map((font) => font.family));
@@ -729,7 +730,7 @@ const SVG = /^data:image\/svg\+xml[;,]/;
  * Each image's source as the pages hold it, without the network: a data URI. An image without one is an error; an
  * SVG, which a PDF can't draw, a warning (its alt text is shown in its box).
  */
-function imageSources(root: ResolvedNode, given: Record<string, Uint8Array | ArrayBuffer>, found: Diagnostic[], sources?: WeakMap<object, string>): Map<string, string> {
+function imageSources(root: ResolvedNode, given: Record<string, Uint8Array | ArrayBuffer>, found: Diagnostic[], sources?: WeakMap<object, string>, editing = false): Map<string, string> {
   const out = new Map<string, string>();
   const bytes = (file: Uint8Array | ArrayBuffer) => (file instanceof ArrayBuffer ? new Uint8Array(file) : file);
   /** The image's data URI, "svg" for an SVG, or undefined where there's none. */
@@ -768,8 +769,8 @@ function imageSources(root: ResolvedNode, given: Record<string, Uint8Array | Arr
     } else if (!source) {
       found.push({
         code: "pdf/image",
-        severity: "error",
-        message: given[src] ? "This image's file isn't a PNG or JPEG, the formats a PDF draws" : "PDF output loads no images: give this one's file in renderPdf's images option (by its URL), or its src as a data: URI",
+        severity: editing && given[src] ? "warning" : "error",
+        message: given[src] ? `This image's file isn't a PNG or JPEG, the formats a PDF draws${editing ? ": renderPdf() refuses it. Meanwhile its alt text is shown in its box, or, in a line of text, its room is left empty" : ""}` : "PDF output loads no images: give this one's file in renderPdf's images option (by its URL), or its src as a data: URI",
         ...where,
       });
     }

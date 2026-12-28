@@ -14,7 +14,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   an `Html` block stay whole (see Known limits in `docs/render-pdf.md`).
 - A Table splits between its rows, its header rows again on top of each page and its footer rows at the foot of each.
 - A Row of Columns taller than a page goes on by its columns.
-- A Heading goes on with what follows it, and a Section or a Column it opens goes on with it.
+- A Heading goes on with what follows it, and a Section or a Column it opens goes on with it. Headings one after
+  another fill their pages.
+- Only what's seen past a page's foot makes another page: not an empty block, or the space under the last line.
 
 A Document whose pages fit has the same pages as before, with these changes:
 - A list item's text stays inside the right margin (it ran up to 17 points into it), so a list's text aligned right
@@ -55,6 +57,7 @@ See "Pages that flow" in `docs/render-pdf.md`.
   no room. `render()` without a plan still reports each page that looks too long, which its print HTML cuts off.
 - **New warnings:**
   - `pdf/measure`: a paginator guessed a block it can't measure exactly.
+  - `pdf/image`: a paginator was given an image file that isn't a PNG or JPEG. `renderPdf()` still refuses it.
   - `pdf/layer`: text over a Layer is taller than the Layer, so the PDF cuts it off or doesn't draw it.
   - `pdf/layout`: the installed react-pdf doesn't say where it laid the PDF out.
   - `render/plan`: a plan made from another version of the Document, or without its `design`, is drawn as written.

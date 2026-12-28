@@ -107,6 +107,22 @@ function partsOf(parts: PlannedPart[], out = new Map<string, PlannedPart>()): Ma
 }
 
 /**
+ * A list item with nothing but a List in it has no line of its own: its marker is beside that List's first line, so a
+ * caret in it goes at that line's start, with no characters.
+ */
+function withItems(nodes: DocumentNode[]): DocumentNode[] {
+  return nodes.map((node, i) => {
+    if (node.type !== "ListItem" || node.lineBoxes || node.part > 0) return node;
+    let first: DocumentLine | undefined;
+    for (let j = i + 1; !first && j < nodes.length && nodes[j].page === node.page && inside(nodes[j].path, node.path); j++) first = nodes[j].lineBoxes?.[0];
+    if (!first) return node;
+    const { y, height, baseline } = first;
+    const rtl = first.runs[0]?.rtl;
+    return { ...node, text: "", lineBoxes: [{ start: 0, end: 0, x: rtl ? first.x + first.width : first.x, width: 0, y, height, baseline, runs: [] }] };
+  });
+}
+
+/**
  * The Document as laid out: its pages, and each block on each; with the plan it was flowed by, where it was. `texts`,
  * each node's text (lines.ts's nodeTexts()): with its lines, where they were drawn with their characters.
  */
@@ -114,7 +130,7 @@ export function documentLayout(root: ResolvedNode, pages: Page[], placed: Placed
   const nodes = byPath(root);
   return {
     pages: pages.map((page, i) => ({ page: i + 1, width: px(page.width), height: px(page.height), room: { top: px(placed[i].room.top), bottom: px(placed[i].room.bottom) } })),
-    nodes: placed.flatMap(({ room, blocks }, i) => {
+    nodes: withItems(placed.flatMap(({ room, blocks }, i) => {
       if (only && !only.has(i + 1)) return [];
       const outside = chrome(pages[i]);
       const planned = plan?.pages[i];
@@ -148,7 +164,7 @@ export function documentLayout(root: ResolvedNode, pages: Page[], placed: Placed
           ...(cut ? { cut } : {}),
         };
       });
-    }),
+    })),
     diagnostics,
     ...(only ? { only: [...only] } : {}),
   };

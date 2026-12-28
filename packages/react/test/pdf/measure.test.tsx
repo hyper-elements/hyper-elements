@@ -16,6 +16,7 @@ import { createLayout, flowDocument, reactPdf, reactPdfLayout, textkitAgrees, wr
 import { gallery } from "../../src/primitives/examples/gallery";
 import { stress } from "../../src/primitives/examples/stress";
 import { arabicFonts, arabicSentences } from "./arabic";
+import { createPaginator, paginate, renderPdf } from "../../src/pdf";
 import { png } from "./png";
 const liberation = (name: string) => readFileSync(join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "standard_fonts", name));
 const PNG = `data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==`;
@@ -468,6 +469,23 @@ async function attributed(design: ReactElement, files: typeof fonts, label: stri
   return true;
 }
 
+it("says text cut to a set height is measured with a guess, and measures it exactly by drawing it", async () => {
+  const lines = "One line of the row's text\nTwo lines of the row's text\nThree lines of the row's text";
+  const cases: Record<string, ReactElement> = {
+    "a row": <Table><TableRow style={{ height: 30 }}><TableCell>{lines}</TableCell></TableRow></Table>,
+    "a Column": <Column style={{ height: 30 }}><Text>{lines}</Text></Column>,
+  };
+  for (const [name, block] of Object.entries(cases)) {
+    const design = <Document>{block}</Document>;
+    const { diagnostics } = (await createPaginator()).paginate(design);
+    expect(diagnostics.map(({ code, path }) => ({ code, path })), name).toEqual([{ code: "pdf/measure", path: expect.stringMatching(/^root\.children\[0\]\./) }]);
+    expect((await paginate(design)).plan, name).toEqual((await renderPdf(design)).plan);
+  }
+  // One it fits in is measured as it is.
+  const { diagnostics } = (await createPaginator()).paginate(<Document><Column style={{ height: 80 }}><Text>{lines}</Text></Column></Document>);
+  expect(diagnostics).toEqual([]);
+});
+
 it("measures Documents made at random as react-pdf draws them, or doesn't measure them: never otherwise", async () => {
   const out = tally();
   let flowed = 0;
@@ -563,6 +581,11 @@ it("measures with a textkit only where it lays text out as react-pdf draws it, n
   // One that breaks lines elsewhere (as another version might): a tenth narrower.
   const other: Textkit = { ...kit, engine: (text, box, options) => kit.engine(text, { ...box, width: (box as { width: number }).width * 0.9 }, options) };
   expect(await textkitAgrees(other)).toBe(false);
+  // One that breaks only some text elsewhere: Japanese, or words with dashes in them (7.1.0 breaks both otherwise).
+  for (const only of [/[\u3040-\u30ff]/, /state-of-the-art/]) {
+    const some: Textkit = { ...kit, engine: (text, box, options) => kit.engine(text, only.test((text as { string: string }).string) ? { ...box, width: (box as { width: number }).width * 0.8 } : box, options) };
+    expect(await textkitAgrees(some), String(only)).toBe(false);
+  }
 });
 
 it("finds a measurer that's off: what's measured a tenth of a point down is different, for every Document made at random", async () => {
