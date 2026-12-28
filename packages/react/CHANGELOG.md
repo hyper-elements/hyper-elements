@@ -15,7 +15,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   placeholder. Any other merge tag as a link's URL, such as `{{unsubscribe_url}}`, is kept, as the editor keeps it. A
   field of the editor's own email, phone or SMS type the design has no value for (an email's subject) is empty, and a
   link with none of its fields filled in is no link. A link type an embedder names `constructor` or `toString` is read
-  as any other.
+  as any other. Half an emoji in one of these values (text cut short) is `\ufffd`.
 - Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), links that
   go elsewhere, are on other words or have other attributes (a target, a title, a rel), or line breaks elsewhere, it
   reads `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
@@ -46,7 +46,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
   `Html` block. Where no paragraph of it is read, it still is. An element with paragraphs in it (a table's cells, a
   styled box) is kept whole. A background, a border, padding or corners the tool's paragraphs share are drawn on that
-  markup too, where they were left out.
+  markup too, where they were left out, and not on a list, a heading or a line beside them.
 - Ids come back where something can use them. `fromDesign()` keeps an id the builder numbered (`u_content_text_1`,
   `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves
   out the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to
@@ -55,7 +55,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
   `my-intro`) that the design doesn't have already, on a table's rows and cells too, and the design's links to it
   change with it, in an `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro`
-  became `myintro`, its links unchanged. Where nothing written holds an id or an anchor (an empty paragraph's),
+  became `myintro`, its links unchanged. One with nothing a template takes (`登録`) is `id`, and those that differ only
+  by the spaces around them are each their own. Where nothing written holds an id or an anchor (an empty paragraph's),
   `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
   a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
   that padding. `report` says the body's own id is left out: a root has no id.
@@ -81,6 +82,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - A `Span` takes a `lineHeight` (and `style.mobile.lineHeight`), in an Email in px with `mso-line-height-rule: exactly`.
   A raised or lowered one (`verticalAlign`) keeps one it sets; with none it still has no line height of its own, as
   before; its line is as tall in a Page and a Document as in an Email (a multiple of the `Span`'s font size, in px).
+  In an Email its line grows with its font size on phones. A `lineHeight` of `"normal"` on phones is written over
+  another (any text's), where it was left out.
   `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
   `toDesign()` writes it back.
 

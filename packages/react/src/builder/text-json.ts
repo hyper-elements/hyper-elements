@@ -74,7 +74,8 @@ export interface TextJsonHtml {
 export function textJsonHtml(textJson: string): TextJsonHtml {
   const unread = new Set<string>();
   const lost = new Set<string>();
-  const tags: Record<string, TagLabels> = {};
+  // (No prototype: a tag may be named `constructor`.)
+  const tags: Record<string, TagLabels> = Object.create(null);
   try {
     const parsed = JSON.parse(textJson) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || "__html" in parsed || textJson.includes("")) return generated(textJson);

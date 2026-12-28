@@ -160,7 +160,8 @@ const LINK_TEMPLATES: Record<string, string> = {
  */
 function filledLink(template: string, values: Record<string, any>, own = ""): string {
   const text = (value: unknown) => (typeof value === "number" ? String(value) : value && typeof value === "object" && "value" in value ? String((value as { value: unknown }).value ?? "") : typeof value === "string" ? value : "");
-  const encoded = (value: string) => Array.from(value, (c) => (c === "{" || c === "}" ? c : encodeURIComponent(c))).join("");
+  // (Half of an emoji, which text cut short can end in, can't be encoded: it's the character a browser draws for it.)
+  const encoded = (value: string) => Array.from(value.replace(/\p{Surrogate}/gu, "\ufffd"), (c) => (c === "{" || c === "}" ? c : encodeURIComponent(c))).join("");
   const query = template.indexOf("?");
   const amp = template.search(/&(?!amp;)/);
   let unset = false;

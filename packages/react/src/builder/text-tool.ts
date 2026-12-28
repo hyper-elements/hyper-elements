@@ -31,6 +31,11 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
   const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags });
   const boxed = boxOf(hidden);
+  // What each paragraph is drawn in is the paragraphs' alone: a list, a heading or a line beside them has the tool's own.
+  const drawn = (part: (typeof parts)[number]) => !each || /^<p\b/i.test(part.block?.html ?? "");
+  const quiet = { ...context, say: () => {} };
+  const bare = each ? readHidden(tool, type, fields, quiet.say) : hidden;
+  const bareStyle = each ? { ...textStyle(fields, taken, quiet), ...bare.style } : style;
   // Text of several blocks, some of them read and the others each holding what it doesn't read: each such block is an
   // Html block of its own markup, the others are read. (Not where what isn't read is the text's as a whole: rich text
   // nodes it doesn't read, an email service's tag, a tag that isn't closed. Where no block is read, the text is one Html block, as it was.)
@@ -49,7 +54,8 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   // What paints it (a background, a border, padding), as CSS around its markup, but what its markup draws itself: all
   // its text's does, and a block's of it where its paragraphs do (one in a table's cell too), as they're written.
   const repaints = !!each && paragraphs(html) === paragraphs(rich.html);
-  const { style: paint } = intoMarkup(Object.fromEntries(Object.entries(values).filter(([key]) => key in hidden.style && !((repaints || !byBlock) && key in painted))));
+  const paintOf = (values: Values, style: object, skip: boolean) => intoMarkup(Object.fromEntries(Object.entries(values).filter(([key]) => key in style && !(skip && key in painted)))).style;
+  const paint = paintOf(values, hidden.style, repaints || !byBlock);
   const paints = (key: string) => key in painted || Object.keys(intoMarkup({ [key]: values[key] }).values).length === 0;
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
@@ -81,7 +87,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       const { html: plainBlock, at } = part.block!;
       const block = repaints ? repainted(plainBlock, paragraphs(html.slice(0, at)), rich.html) : plainBlock;
       const own = unread.some((what) => what.endsWith("margins")) ? block : withoutOwnMargin(block);
-      return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(own, "margin:0")), values, level, paint) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
+      return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(own, "margin:0")), values, level, drawn(part) ? paint : paintOf(fields, bare.style, false)) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
     }
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a
     // Text in its styles.
@@ -89,7 +95,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     // A paragraph in a direction of its own is aligned as its block is (its block's alignment is the one it inherits).
     const dir = own === "List" ? undefined : (part.node.props?.dir as string | undefined);
     const turned: Record<string, Json> = dir && dir !== blockDir && part.node.style?.textAlign === undefined ? { textAlign: (style.textAlign as string | undefined) ?? (taken.textAlign as string | undefined) ?? "left" } : {};
-    const partStyle = { ...style, ...turned, ...part.node.style, ...(own === "List" && type === "Heading" ? headingAsText(taken, style) : {}), ...(own === "List" ? listSpace : {}) };
+    const partStyle = { ...(drawn(part) ? style : bareStyle), ...turned, ...part.node.style, ...(own === "List" && type === "Heading" ? headingAsText(taken, style) : {}), ...(own === "List" ? listSpace : {}) };
     // A paragraph's indent is at the side its line starts.
     const start = (dir ?? blockDir) === "rtl" ? "right" : "left";
     const space = { top: above, bottom: below, [start]: part.indent ?? 0 } as Partial<Sides>;
@@ -100,7 +106,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   /** A block in a box of its own (its box's padding its own, an indent inside it), its spacing around it. */
   const indentedIn = (node: Node, space: Partial<Sides>) => (space.left || space.right ? { ...node, style: { ...node.style, padding: add((node.style?.padding as Sides | undefined) ?? ZERO, { ...ZERO, left: space.left ?? 0, right: space.right ?? 0 }) as Json } } : node);
   // A paragraph with a background of its own is in a box of its own.
-  const inBox = (i: number) => boxed || margined[i].node.style?.backgroundColor !== undefined;
+  const inBox = (i: number) => (drawn(margined[i]) ? boxed : boxOf(bare)) || margined[i].node.style?.backgroundColor !== undefined;
   if (several) {
     // One block (its id, its padding, where it's hidden), as an html or table tool's: each part in it with its own
     // spacing (its margins and indent), in a Column where it's in a box of its own or an Html block.
