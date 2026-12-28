@@ -239,15 +239,22 @@ interface LaidOutNode {
 /** A run of a laid-out line: its glyphs' own advances, in its font's units, and its size and spacing. */
 interface LaidOutRun {
   glyphs?: Array<{ advanceWidth?: number; codePoints?: number[] }>;
-  attributes?: { fontSize?: number; characterSpacing?: number; font?: Array<{ unitsPerEm?: number }> | { unitsPerEm?: number } };
+  attributes?: { fontSize?: number; characterSpacing?: number; attachment?: { width?: number }; font?: Array<{ unitsPerEm?: number }> | { unitsPerEm?: number } };
 }
 
-/** A line's glyphs' own advances, in points: as wide as it would be with no spacing added or taken. */
-function naturalWidth(line: NonNullable<LaidOutNode["lines"]>[number]): number {
-  return (line.runs ?? []).reduce((sum, run) => {
-    const font = Array.isArray(run.attributes?.font) ? run.attributes!.font[0] : run.attributes?.font;
-    const scale = (run.attributes?.fontSize ?? 0) / (font?.unitsPerEm ?? 1000);
-    return sum + (run.glyphs ?? []).reduce((width, glyph) => width + (glyph.advanceWidth ?? 0) * scale + (run.attributes?.characterSpacing ?? 0), 0);
+/** The character an image in a line of text is to the engine, which gives it the image's width (textkit's attachment). */
+const OBJECT = 0xfffc;
+
+/**
+ * A line's glyphs' own advances, in points: as wide as it would be with no spacing added or taken. An image in it is as
+ * wide as it's drawn, not as the character that holds its place.
+ */
+export function naturalWidth(line: { runs?: LaidOutRun[] }): number {
+  return (line.runs ?? []).reduce((sum, { glyphs, attributes }) => {
+    const font = Array.isArray(attributes?.font) ? attributes!.font[0] : attributes?.font;
+    const scale = (attributes?.fontSize ?? 0) / (font?.unitsPerEm ?? 1000);
+    const image = attributes?.attachment?.width;
+    return sum + (glyphs ?? []).reduce((width, glyph) => width + (image && glyph.codePoints?.includes(OBJECT) ? image : (glyph.advanceWidth ?? 0) * scale + (attributes?.characterSpacing ?? 0)), 0);
   }, 0);
 }
 

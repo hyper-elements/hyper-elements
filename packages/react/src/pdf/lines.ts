@@ -3,7 +3,7 @@
  * caret goes between its characters (DocumentLine). Made from where the measurer (or the PDF engine) drew each line and
  * each of its characters (core's carets.ts), and from the node's text as the page model holds it.
  */
-import { drawnOffsets, lineEnds, runsText, type Block, type DrawnDocument, type PlacedBlock, type PlacedLine, type Run } from "@hyper-elements/core/pdf";
+import { apartStarts, drawnOffsets, lineEnds, runsText, type Block, type DrawnDocument, type PlacedBlock, type PlacedLine, type Run } from "@hyper-elements/core/pdf";
 import type { PlannedPart } from "@hyper-elements/core";
 
 /** A run of a line's characters written one way, side by side: where a caret goes between them. */
@@ -187,12 +187,17 @@ function lineOf(text: string, box: PlacedLine, range: { start: number; end: numb
   const { start, end } = range;
   const edges = box.edges;
   // Its characters drawn: those of its text it shows (a line drawn on its own has no space it ends in), not a hyphen.
-  const drawn = edges ? Math.min(edges.length - (range.hyphenated ? 1 : 0), end - start) : 0;
-  const left = (u: number) => box.x + edges!.edges[u * 2];
-  const right = (u: number) => box.x + edges!.edges[u * 2 + 1];
+  const length = edges ? edges.length - (range.hyphenated ? 1 : 0) : 0;
+  // Where each of them is among those drawn, where the engine took some apart (a Bengali vowel sign, drawn as two).
+  const starts = edges && apartStarts(text.slice(start, end), edges.text.slice(0, length));
+  const drawn = starts ? starts.length : Math.min(length, end - start);
+  const first = (u: number) => starts?.[u] ?? u;
+  const final = (u: number) => (starts ? Math.max(starts[u], (starts[u + 1] ?? length) - 1) : u);
+  const left = (u: number) => box.x + edges!.edges[first(u) * 2];
+  const right = (u: number) => box.x + edges!.edges[final(u) * 2 + 1];
   const runs: Array<{ start: number; end: number; rtl: boolean; carets: number[] }> = [];
   for (let u = 0; u < drawn; u++) {
-    const rtl = edges!.rtl[u] === 1;
+    const rtl = edges!.rtl[first(u)] === 1;
     const run = runs[runs.length - 1];
     const within = inside(text, start + u);
     // A character beside the one before it, written the same way: in its run.

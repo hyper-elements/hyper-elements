@@ -152,6 +152,51 @@ function sameCharacters(a: string, b: string): boolean {
   return true;
 }
 
+/** A character and the marks on it. */
+const CLUSTER = /[^]\p{M}*/uy;
+
+/**
+ * How many of the text's characters from `at` a line is, as it's written: the line itself, or the line with characters
+ * taken apart, as the engine lays out an Indic script's (NFD: a Bengali "\u09cb" is two characters to it, a Hindi "\u0958"
+ * a letter and its dot). Undefined where they aren't the line's.
+ * `starts`, where it's given, is filled with where each of those characters starts in the line.
+ */
+function lengthAt(text: string, at: number, line: string, starts?: number[]): number | undefined {
+  if (!starts && text.startsWith(line, at)) return line.length;
+  let from = at;
+  for (let i = 0; i < line.length; ) {
+    if (text[from] === line[i]) {
+      starts?.push(i);
+      from++;
+      i++;
+      continue;
+    }
+    CLUSTER.lastIndex = from;
+    const cluster = CLUSTER.exec(text)?.[0];
+    const apart = cluster?.normalize("NFD");
+    if (!cluster || apart === cluster || !line.startsWith(apart!, i)) return undefined;
+    for (let k = 0; k < cluster.length; k++) starts?.push(i + Math.min(k, apart!.length - 1));
+    from += cluster.length;
+    i += apart!.length;
+  }
+  return from - at;
+}
+
+/**
+ * Where each character of a line's text starts in the line as the engine laid it out, where it took some apart
+ * (lengthAt()): undefined where they're one for one. Those the line doesn't have (a space it ends in, not drawn) have
+ * none.
+ */
+export function apartStarts(text: string, line: string): number[] | undefined {
+  if (text.startsWith(line)) return undefined;
+  const starts: number[] = [];
+  return lengthAt(text, 0, line, starts) === undefined ? undefined : starts;
+}
+
+/** Whether the text has a hyphen at `at` that a line starts with: one the line before it doesn't end in. */
+const startsWithHyphen = (text: string, at: number, line: string | undefined): boolean =>
+  line !== undefined && line.startsWith("-") && lengthAt(text, at, line.replace(/(?<=.)-$/, "")) !== undefined;
+
 /**
  * Each line's end in `text`, from the lines' characters as laid out; undefined where they don't match it. `rtl`: its text
  * runs right to left, so a line of it is reordered as drawn with no right-to-left letter in it too ("Acme Inc." has its
@@ -161,20 +206,23 @@ export function lineEnds(text: string, lines: readonly string[], rtl = false): L
   const ends: LineEnd[] = [];
   const reordered = (slice: string) => rtl || RIGHT_TO_LEFT.test(slice);
   let at = 0;
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     let hyphenated = false;
-    let length = line.length;
-    if (text.startsWith(line, at)) {
-      // As laid out.
-    } else if (line.endsWith("-") && text.startsWith(line.slice(0, -1), at)) {
+    let length = lengthAt(text, at, line);
+    const broken = line.endsWith("-") ? lengthAt(text, at, line.slice(0, -1)) : undefined;
+    if (broken !== undefined && (length === undefined || startsWithHyphen(text, at + broken, lines[i + 1]))) {
+      // Broken by a hyphen of the engine's: the text has none there, or has one the next line starts with (a word broken
+      // where a run ends, right before its own hyphen: "customer" in bold, then "-facing").
       hyphenated = true;
-      length -= 1;
-    } else if (reordered(text.slice(at, at + length)) && sameCharacters(line, text.slice(at, at + length))) {
+      length = broken;
+    } else if (length === undefined) {
       // Its words reordered, as drawn.
-    } else if (line.includes("-") && reordered(text.slice(at, at + length - 1)) && sameCharacters(line.replace("-", ""), text.slice(at, at + length - 1))) {
-      hyphenated = true;
-      length -= 1;
-    } else return undefined;
+      if (reordered(text.slice(at, at + line.length)) && sameCharacters(line, text.slice(at, at + line.length))) length = line.length;
+      else if (line.includes("-") && reordered(text.slice(at, at + line.length - 1)) && sameCharacters(line.replace("-", ""), text.slice(at, at + line.length - 1))) {
+        hyphenated = true;
+        length = line.length - 1;
+      } else return undefined;
+    }
     at += length;
     const end = at;
     // A line break ends the line it's in, and isn't in any line.

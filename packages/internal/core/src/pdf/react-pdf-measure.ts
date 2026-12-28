@@ -15,7 +15,7 @@ import { Font } from "@react-pdf/renderer";
 import type { Fragment } from "@react-pdf/textkit";
 import { lineEdges, type LaidOutLine, type LineEdges } from "./carets";
 import type { Block, DrawnDocument, Font as FontFile, Page, PlacedBlock, PlacedFrame, PlacedLine, PlacedPage, Run, Style } from "./model";
-import { faceOf, fontsOf, reactPdf } from "./react-pdf";
+import { faceOf, fontsOf, naturalWidth, reactPdf } from "./react-pdf";
 import { runsText } from "./runs";
 import { SourceCache } from "./source-cache";
 
@@ -353,7 +353,7 @@ class Measurer {
       height: line.box.height,
       ascent: number(line.ascent),
       text: line.string,
-      natural: natural(line),
+      natural: naturalWidth(line as Parameters<typeof naturalWidth>[0]),
       advance: number(line.xAdvance),
       edges: withFaces(lineEdges(line)),
       // Drawn from its box's left and top (react-pdf's renderLine).
@@ -691,15 +691,6 @@ class Measurer {
 
 /** How wide a text's widest line is, one by one: a long text has more lines than a call takes arguments. */
 const widestOf = (lines: readonly Laid[]): number => lines.reduce((widest, line) => Math.max(widest, line.advance), 0);
-
-/** A laid-out line's glyphs' own advances, in points (react-pdf.tsx's naturalWidth, on textkit's line). */
-function natural(line: { runs: Array<{ glyphs?: Array<{ advanceWidth?: number }>; attributes?: Record<string, unknown> }> }): number {
-  return line.runs.reduce((sum, run) => {
-    const font = (Array.isArray(run.attributes?.font) ? run.attributes!.font[0] : run.attributes?.font) as { unitsPerEm?: number } | undefined;
-    const scale = number(run.attributes?.fontSize) / (font?.unitsPerEm ?? 1000);
-    return sum + (run.glyphs ?? []).reduce((width, glyph) => width + (glyph.advanceWidth ?? 0) * scale + number(run.attributes?.characterSpacing), 0);
-  }, 0);
-}
 
 /** Every font descriptor a page's text names, to load each before measuring (as react-pdf loads them before laying out). */
 function named(blocks: Array<Block | undefined>, styled: (style: Style) => Style, out = new Map<string, object>()): Map<string, object> {

@@ -23,6 +23,37 @@ describe("a block of text's lines, matched to its text", () => {
     ]);
   });
 
+  it("knows a word broken where its run ends, right before a hyphen of its own, from one that ends in that hyphen", () => {
+    expect(lineEnds("A customer-facing page", ["A customer-", "-facing page"])).toEqual([
+      { end: 10, next: 10, hyphenated: true },
+      { end: 22, next: 22, hyphenated: false },
+    ]);
+    expect(lineEnds("A customer-facing page", ["A customer-", "facing page"])).toEqual([
+      { end: 11, next: 11, hyphenated: false },
+      { end: 22, next: 22, hyphenated: false },
+    ]);
+    // Two hyphens: each reading, told apart by what the next line has left.
+    expect(lineEnds("a--b", ["a-", "-b"])!.map((line) => line.hyphenated)).toEqual([false, false]);
+    expect(lineEnds("a--b", ["a-", "--b"])!.map((line) => line.hyphenated)).toEqual([true, false]);
+    // The next line broken by a hyphen too.
+    expect(lineEnds("customer-facing", ["customer-", "-fac-", "ing"])!.map((line) => line.end)).toEqual([8, 12, 15]);
+  });
+
+  it("knows a line whose letters the engine took apart: each its own characters' length", () => {
+    // Bengali "\u09cb" as "\u09c7\u09be", Tamil "\u0bca" as "\u0bc6\u0bbe", Hindi "\u0958" as "\u0915\u093c".
+    for (const letter of ["\u0995\u09cb", "\u0b95\u0bca", "\u0958"]) {
+      const text = `${letter} ${letter} ${letter}`;
+      const apart = letter.normalize("NFD");
+      expect(apart).not.toBe(letter);
+      expect(lineEnds(text, [`${apart} `, `${apart} ${apart}`])).toEqual([
+        { end: letter.length + 1, next: letter.length + 1, hyphenated: false },
+        { end: text.length, next: text.length, hyphenated: false },
+      ]);
+    }
+    // Its marks put in their order too.
+    expect(lineEnds("\u0915\u094d\u093c x", ["\u0915\u093c\u094d ", "x"])!.map((line) => line.end)).toEqual([4, 5]);
+  });
+
   it("matches nothing where the lines aren't the text, or don't reach its end", () => {
     expect(lineEnds("One two", ["One ", "three"])).toBeUndefined();
     expect(lineEnds("One two three", ["One ", "two "])).toBeUndefined();

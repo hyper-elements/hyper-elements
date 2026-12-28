@@ -17,6 +17,6 @@ export { base64, digest, fingerprint, nativeBase64, sha256 } from "./bytes";
 export { flowDocument, linedAround, planPages, thumbnailOf, writeDocument, type WriteContext } from "./write";
 export { LEAST_ROOM } from "./flow";
 export { blocksOf, measure } from "./measure";
-export { drawnOffsets, lineEnds, runsText } from "./runs";
+export { apartStarts, drawnOffsets, lineEnds, runsText } from "./runs";
 export type { LineEdges } from "./carets";
 export { drawPage, type Drawn, type DrawnSide, type DrawnWord } from "./drawing";

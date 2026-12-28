@@ -55,15 +55,18 @@ function withHyphen(runs: Run[]): Run[] {
   return out;
 }
 
-/** A line's runs with each space between its words given `spacing` more room (its letter spacing). */
-function spaced(runs: Run[], spacing: number): Run[] {
+/** A line's runs with each space between its words given `spacing` more room (its letter spacing), over the text's own (`own`). */
+function spaced(runs: Run[], spacing: number, own = 0): Run[] {
   if (!spacing) return runs;
   return runs.flatMap((run): Run[] => {
-    if (typeof run === "string") return run.split(/( )/).filter(Boolean).map((piece): Run => (piece === " " ? { kind: "span", style: { letterSpacing: spacing }, runs: [" "] } : piece));
+    if (typeof run === "string") return run.split(/( )/).filter(Boolean).map((piece): Run => (piece === " " ? { kind: "span", style: { letterSpacing: own + spacing }, runs: [" "] } : piece));
     if (run.kind === "image") return [run];
-    return [{ ...run, runs: spaced(run.runs, spacing) }];
+    return [{ ...run, runs: spaced(run.runs, spacing, spacingOf(run.style, own)) }];
   });
 }
+
+/** A style's letter spacing, or what it takes from the text it's in. */
+const spacingOf = (style: Style, own = 0): number => (typeof style.letterSpacing === "number" ? style.letterSpacing : own);
 
 /** The runs between two characters of their text. */
 const runsBetween = (runs: Run[], from: number, to: number): Run[] => splitRuns(splitRuns(runs, to)[0], from)[1];
@@ -203,7 +206,7 @@ export class Painter {
             const { marginLeft, marginRight, ...style } = styleOf(line, i);
             return { kind: "text", of: part.path, style: { ...style, height: line.height }, runs: [...(cut.length ? cut : breakAsSpace(next())), ...end] };
           }
-          const drawn = spaced(line.hyphenated ? withHyphen(runs) : runs, line.wordSpacing);
+          const drawn = spaced(line.hyphenated ? withHyphen(runs) : runs, line.wordSpacing, spacingOf(block.style));
           return { kind: "text", of: part.path, style: styleOf(line, i), runs: [...drawn, ...end] };
         }),
       };

@@ -188,6 +188,85 @@ describe("a Document's content that doesn't fit its page", () => {
     }
   });
 
+  it("splits a paragraph with a word broken right before a hyphen of its own: a bold one, a link or a merge tag's, then \"-facing\"", async () => {
+    // Every sentence of a different length, so some break there: the hyphen the engine adds, and the text's own after it.
+    const design = (
+      <Document>
+        <Row>
+          <Column style={{ width: "50%" }}>
+            <Text style={{ textAlign: "justify" }}>
+              {Array.from({ length: 160 }, (_, i) => [
+                `${"abcdefghijklm".slice(0, 1 + (i % 13))} our `,
+                <Span key={i} style={{ fontWeight: 700 }}>
+                  customer
+                </Span>,
+                `-facing page ${i + 1}. `,
+              ])}
+            </Text>
+          </Column>
+          <Column style={{ width: "50%" }} />
+        </Row>
+      </Document>
+    );
+    const { pdf, diagnostics, plan } = await renderPdf(design);
+    const broken = plan.pages.flatMap((page) => page.parts.flatMap(function lines(part): string[] {
+      return [...(part.lines ?? []).filter((line) => line.hyphenated).map((line) => String(line.end)), ...(part.children ?? []).flatMap(lines)];
+    }));
+    expect(broken.length).toBeGreaterThan(0);
+    expect(diagnostics).toEqual([]);
+    const pages = await words(pdf);
+    expect(pages.length).toBeGreaterThan(1);
+    for (let i = 1; i <= 160; i++) expect(pages.join(" ")).toMatch(new RegExp(`page ${i}\\.`));
+  });
+
+  it("splits a paragraph with letters its engine takes apart (Bengali and Tamil vowel signs, Hindi letters typed as one character), a caret at each", async () => {
+    for (const word of ["ক\u09cb", "க\u0bca", "\u0958"]) {
+      const text = Array.from({ length: 1200 }, (_, i) => `${word}${word} ${i + 1}`).join(" ");
+      const design = (
+        <Document style={{ fontFamily: "Liberation" }}>
+          <Text style={{ fontSize: 20 }}>{text}</Text>
+        </Document>
+      );
+      const fonts = [{ family: "Liberation", src: liberation }];
+      const { diagnostics, plan } = await renderPdf(design, { fonts });
+      expect(diagnostics).toEqual([]);
+      expect(plan.pages.length).toBeGreaterThan(1);
+      const last = plan.pages[plan.pages.length - 1].parts[0].lines!;
+      expect(last[last.length - 1].end).toBe(text.length);
+      // Each line's carets, one a character of its text and one after, from left to right.
+      const { nodes } = (await createPaginator({ fonts })).paginate(design, { layout: true }).layout!;
+      for (const line of nodes.flatMap((node) => node.lineBoxes ?? [])) {
+        const carets = line.runs.flatMap((run) => run.carets);
+        expect(line.runs.reduce((sum, run) => sum + run.end - run.start, 0)).toBe(line.end - line.start);
+        expect(carets).toEqual([...carets].sort((a, b) => a - b));
+        expect(carets[carets.length - 1]).toBeLessThanOrEqual(line.x + line.width + 20);
+      }
+    }
+  });
+
+  it("keeps a split paragraph's lines inside its margins with pictures in them, and with its letters set closer or apart", async () => {
+    const icon = { src: png(14, 14), width: 14, height: 14 };
+    for (const textAlign of ["justify", "left"] as const) {
+      for (const [pictures, letterSpacing] of [[true, 0], [false, -0.5], [false, 1], [true, 1]] as const) {
+        const design = (
+          <Document>
+            <Text style={{ textAlign, letterSpacing }}>
+              {Array.from({ length: 200 }, (_, i) => [`Sentence ${i + 1} of one long paragraph `, pictures && <Image key={i} src={icon} alt="" style={{ width: 14 }} />, ". "])}
+            </Text>
+          </Document>
+        );
+        const { pdf, plan } = await renderPdf(design);
+        expect(plan.pages.length).toBeGreaterThan(1);
+        // A4 less its margins of 27.. points each side: where the lines of the paragraph drawn whole end at most.
+        const { root } = prepare(design);
+        const image = () => ({ data: icon.src, width: 14, height: 14 });
+        const whole = await lines((await reactPdf(writeDocument(root!, { families: new Set(), fonts: [], image: image as never, date: new Date(0) }))).pdf);
+        const right = Math.max(...whole.map((line) => line.end));
+        for (const line of await lines(pdf)) expect(line.end, `${textAlign}, ${pictures}, ${letterSpacing}: ${line.words}`).toBeLessThan(right + 2);
+      }
+    }
+  });
+
   it("keeps every character of a text that a span's transform draws longer: an uppercase \"Straße\" (\"STRASSE\") before an amount", async () => {
     const design = (more: number) => (
       <Document>
