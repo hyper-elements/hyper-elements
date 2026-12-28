@@ -114,15 +114,15 @@ describe("text as the builder's editors write it", () => {
     expect(back.report).toEqual([]);
     const text = (tree(back.element).children as Node[])[2];
     expect(text).toEqual(
-      line(["Read the ", { type: "Link", props: { href: { href: "https://x.test/guide", target: "_blank" } }, children: ["guide"] }, " or ", { type: "Link", props: { href: { href: "https://x.test/faq", target: "_self" } }, children: ["FAQ"] }], 10, 10)
+      line(["Read the ", { type: "Link", props: { href: { href: "https://x.test/guide", target: "_blank" } }, children: ["guide"] }, " or ", { type: "Link", props: { href: { href: "https://x.test/faq", target: "_self" }, attrs: { rel: "NoReferrer  noopener" } }, children: ["FAQ"] }], 10, 10)
     );
-    // Drawn with the same href, target and rel (Elements' own on a link opening a new window; on one opening in its
-    // own, noopener and noreferrer change nothing).
+    // Drawn with the same href, target and rel (Elements' own on a link opening a new window; one opening in its own
+    // keeps the noreferrer it was given, which keeps the page from the site it goes to).
     const links = [...new JSDOM((await render(back.element)).html).window.document.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")]);
     // (The third text's links, the first two drawn.)
     expect(links.slice(0, 2)).toEqual([
       ["https://x.test/guide", "_blank", "noopener noreferrer"],
-      ["https://x.test/faq", "_self", null],
+      ["https://x.test/faq", "_self", "NoReferrer  noopener"],
     ]);
     // Another rel (nofollow) is the link's own, in its attrs: drawn as the editor writes it.
     design.body.rows[0].columns[0].contents[2].values.textJson = textJson.replace('"noopener noreferrer"', '"noopener nofollow"');

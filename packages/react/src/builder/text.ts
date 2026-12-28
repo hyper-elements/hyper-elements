@@ -152,23 +152,29 @@ export function richText(values: Record<string, unknown>, tool: TextToolName, di
 /** Where a link starts and ends among shownOf()'s words: characters no text holds. */
 const LINK_START = "\uE000";
 const LINK_END = "\uE001";
+/** A line break among them. */
+const BREAK = "\uE002";
 
 /**
  * What the editor's export of rich text and Elements' own share, though their markup differs: markup's words, without
- * its tags or entities, one space where white space, a line break or a block is between them, each link's start and
- * end marked among them (a space at a link's edge counted outside it); and where its links go. (The editor compares
- * its own export with `text` whole.)
+ * its tags or entities, one space where white space or a block is between them, each line break and each link's start
+ * and end marked among them (a space or a break at a link's edge counted outside it); and its links' attributes (where
+ * they go, how they open, their titles), but their style. (The editor compares its own export with `text` whole.)
  */
 export const shownOf = (html: string) => {
-  const marked = html.replace(/<\s*(?:br|\/?(?:p|div|h[1-6]|ul|ol|li))\b[^>]*>/gi, " ").replace(/<a\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, LINK_START).replace(/<\/a\s*>/gi, LINK_END);
+  const marked = html.replace(/<\s*br\b[^>]*>/gi, BREAK).replace(/<\s*(?:\/?(?:p|div|h[1-6]|ul|ol|li))\b[^>]*>/gi, " ").replace(/<a\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, LINK_START).replace(/<\/a\s*>/gi, LINK_END);
   const words = decode(marked.replace(/<[^>]*>/g, ""), [])
-    .replace(new RegExp(`${LINK_START}(\\s+)`, "g"), `$1${LINK_START}`)
-    .replace(new RegExp(`(\\s+)${LINK_END}`, "g"), `${LINK_END}$1`);
-  const links = [...html.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)].map((tag) => {
-    const href = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag[1]);
-    return href ? decode(href.slice(1).find((value) => value !== undefined)!, []) : "";
-  });
-  return JSON.stringify([words.replace(/\s+/g, " ").trim(), links]);
+    .replace(new RegExp(`${LINK_START}([\\s${BREAK}]+)`, "g"), `$1${LINK_START}`)
+    .replace(new RegExp(`([\\s${BREAK}]+)${LINK_END}`, "g"), `${LINK_END}$1`);
+  const links = [...html.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)].map((tag) =>
+    [...tag[1].matchAll(/([^\s"'=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)]
+      .map(([, name, ...given]) => [name.toLowerCase(), decode(given.find((value) => value !== undefined)!, [])])
+      .filter(([name, value]) => value && name !== "style")
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+  const shown = words.replace(new RegExp(`\\s*${BREAK}\\s*`, "g"), BREAK).replace(/\s+/g, " ").trim();
+  // (An empty paragraph's placeholder break is no words.)
+  return JSON.stringify([shown.split(BREAK).join("") ? shown : "", links]);
 };
 
 /** A tool's text as HTML, what's said about it, and why it's kept as markup, where it is. */
@@ -255,12 +261,18 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     if (inline.trim()) read(inline, () => ({ node: { type: "Text", children: runs(inline, weight, true) }, margin: NONE }));
     inline = "";
   };
-  // The top level: `<p>`s, headings and lists as blocks, what's between them as lines.
+  // The top level: `<p>`s, headings and lists as blocks, what's between them as lines. A block inside another element
+  // (a paragraph in a table's cell) is that element's, whole; only a bare `<div>` or `<span>` is nothing of its own.
   let at = 0;
+  let inside = 0;
   for (const match of [...html.matchAll(TAG)]) {
-    if (match.index! < at) continue;
+    if (match.index! < Math.max(at, inside)) continue;
     const tag = match[2].toLowerCase();
-    if (match[1] || !/^(p|ul|ol|h[1-6])$/.test(tag)) continue;
+    if (match[1]) continue;
+    if (!/^(p|ul|ol|h[1-6])$/.test(tag)) {
+      if (!match[4] && !VOID.has(tag) && !(/^(div|span)$/.test(tag) && !match[3].trim())) inside = closing(html, tag, match.index! + match[0].length)?.end ?? html.length;
+      continue;
+    }
     inline += html.slice(at, match.index);
     const end = closing(html, tag, match.index! + match[0].length);
     if (end === null) {

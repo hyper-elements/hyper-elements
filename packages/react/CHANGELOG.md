@@ -10,12 +10,15 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   editor does. Before, a button's, an image's or a menu item's link came back as its template
   (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a
   link saved with its values and no `attrs` as `#`. Where the link's URL field has no value (`{{href}}`, `{{url}}` or
-  `{{custom}}`, in the editor's own link types and an embedder's), a button's or a menu item's link is `#`, and `report`
-  says it's empty. An image has no link, with nothing in `report`. Before, all three came back as that placeholder. Any
-  other merge tag as a link's URL, such as `{{unsubscribe_url}}`, is kept, as the editor keeps it.
-- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), or links
-  that go elsewhere or are on other words, it reads `text`, which the editor shows. Before, it read the rich text,
-  with nothing in `report`.
+  `{{custom}}`, in the editor's own link types and an embedder's), a button's or a menu item's link is `#`, and
+  `report` says it's empty. An image has no link, with nothing in `report`. Before, all three came back as that
+  placeholder. Any other merge tag as a link's URL, such as `{{unsubscribe_url}}`, is kept, as the editor keeps it. A
+  field of the editor's own email, phone or SMS type the design has no value for (an email's subject) is empty, and a
+  link with none of its fields filled in is no link. A link type an embedder names `constructor` or `toString` is read
+  as any other.
+- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), links that
+  go elsewhere, are on other words or have other attributes (a target, a title, a rel), or line breaks elsewhere, it
+  reads `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
 - Rich text saved before the editor's list migration (`bulletlist`, `numberedlist`) is read as Lists. Before, the tool
   was an `Html` block holding bare `<li>`s.
 - `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
@@ -31,29 +34,31 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   translations (fr, pt-BR) aren't read"), where the line quoted each language's text whole.
 - What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
   left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link
-  hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and a `rel` other than noopener and
-  noreferrer (the `Link`'s `attrs`); an underline and a strike in one run's style (a `Span` of each); an image in a
-  legacy text tool's paragraph (an `Image` in its `Text`). White space between a legacy text tool's paragraphs is
-  nothing, as the editor draws it.
+  hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and `rel` (the `Link`'s `attrs`), but
+  the noopener and noreferrer Elements writes itself on a link opening a new window, and a noopener alone on any
+  other; an underline and a strike in one run's style (a `Span` of each); an image in a legacy text tool's paragraph
+  (an `Image` in its `Text`). White space between a legacy text tool's paragraphs is nothing, as the editor draws it.
 - `fromDesign()` reads a text or heading tool of several paragraphs (or a paragraph beside a list or a heading) as one
   `Column` with the tool's `id`, its padding, its phone padding and where it's hidden, each paragraph in it with only
   its own spacing, as it reads an HTML or a table tool. Before, each paragraph was a block of its own, the id on the
   first and the tool's padding split between them. What's drawn is the same.
 - A paragraph of it that a `Text` doesn't hold (a `text-shadow`, a class of its own) is an `Html` block of that
   paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
-  `Html` block. Where no paragraph of it is read, it still is.
+  `Html` block. Where no paragraph of it is read, it still is. An element with paragraphs in it (a table's cells, a
+  styled box) is kept whole. A background, a border, padding or corners the tool's paragraphs share are drawn on that
+  markup too, where they were left out.
 - Ids come back where something can use them. `fromDesign()` keeps an id the builder numbered (`u_content_text_1`,
-  `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves out
-  the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to one
-  went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or
-  a tool's anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id.
-  Before, an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does
-  (`id-9intro`, `my-intro`) that the design doesn't have already, and the design's links to it change with it, in an
-  `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro` became `myintro`, its links
-  unchanged. Where nothing written holds an id or an anchor (an empty paragraph's), `report` says links to it go
-  nowhere. A block's id is on the box its padding is in (a `Column`
-  around an `Image` or a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on
-  the block, inside that padding. `report` says the body's own id is left out: a root has no id.
+  `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves
+  out the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to
+  one went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or a tool's
+  anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id. Before,
+  an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
+  `my-intro`) that the design doesn't have already, on a table's rows and cells too, and the design's links to it
+  change with it, in an `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro`
+  became `myintro`, its links unchanged. Where nothing written holds an id or an anchor (an empty paragraph's),
+  `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
+  a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
+  that padding. `report` says the body's own id is left out: a root has no id.
 - `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
   refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
   Before, a block it numbered could have the id of one further on, and a link to it went to the first.
@@ -75,7 +80,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   merge tag can't be raised or lowered, so a raised or lowered one is written as its text: `report` says so.
 - A `Span` takes a `lineHeight` (and `style.mobile.lineHeight`), in an Email in px with `mso-line-height-rule: exactly`.
   A raised or lowered one (`verticalAlign`) keeps one it sets; with none it still has no line height of its own, as
-  before. `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
+  before; its line is as tall in a Page and a Document as in an Email (a multiple of the `Span`'s font size, in px).
+  `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
   `toDesign()` writes it back.
 
 ### Padding that leaves no room is reported
@@ -330,7 +336,7 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
-- **A shape in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
+- **A shape or a group in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
   and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
 - **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone
   values and where it's hidden, so those weren't drawn. Both are now written, as for a `Button`.

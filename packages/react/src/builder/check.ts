@@ -60,7 +60,7 @@ function checkNode(node: Node, path: string, report: string[], inText = false): 
           continue;
         }
         if (node.type !== "Link") {
-          report.push(`${path}: its ${key} ${JSON.stringify(value)} isn't one Elements writes: left out`);
+          note(report, path, `its ${key} ${JSON.stringify(value)} isn't one Elements writes: left out`, "builder/block-left-out");
           return null;
         }
         // In text, its words as a Span; elsewhere (around an image), what it holds, in its place.
