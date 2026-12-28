@@ -158,7 +158,7 @@ jobs:
       # from 352,900 bytes on, and the pictures and an Svg's groups from 374,700 bytes on.
       # 397,600 bytes (71 more: 397,533 measured) for an image's size refused where it isn't finite, and named as it is.
       # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
-      # 400,400 bytes (400,352 measured) for the two together, and a raised Span's line height in px and a hidden Svg group
+      # 400,500 bytes (400,443 measured) for the two together, and a raised Span's line height in px and a hidden Svg group
       # on a page.
       - name: Check main entry bundle size
         run: |
@@ -166,7 +166,7 @@ jobs:
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=400400
+          MAX_SIZE=400500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -250,14 +250,14 @@ jobs:
       # 628,800 bytes (71 more: 628,703 measured) for the main entry's refusing of an image's size that isn't finite.
       # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
       # builder's copy of core has too.
-      # 633,600 bytes (633,571 measured) for the two together, and what an imported design kept wrongly or lost: elements
+      # 634,600 bytes (634,565 measured) for the two together, and what an imported design kept wrongly or lost: elements
       # with paragraphs in them, links' attributes and empty fields, and a table's rows' and cells' ids.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=633600
+          MAX_SIZE=634600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

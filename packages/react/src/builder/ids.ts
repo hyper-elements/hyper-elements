@@ -101,18 +101,20 @@ export interface DesignIds {
 }
 
 /**
- * Each item's id as a template holds it (a table's rows' and cells' too). One the builder numbered (`u_content_text_1`) is kept only where something in
- * the design refers to it (a link, a selector, a script), as it writes none in an email; any other is kept. An item's
- * anchor, which the builder writes as a link target before it, is its id where it has none of its own. An id a template
+ * Each item's id as a template holds it (a table's rows' and cells' too). One the builder numbered (`u_content_text_1`)
+ * is kept only where something in the design refers to it (a link, a selector, a script), as it writes none in an email;
+ * any other is kept. An item's anchor, which the builder writes as a link target before it, is its id where it has none of its own. An id a template
  * doesn't take is changed into one it does, and links to it with it: said.
  */
 export function designIds(design: Values, report: string[]): DesignIds {
   const body = obj(design.body);
   const arr = (value: unknown): unknown[] => (Array.isArray(value) ? Array.from(value) : []);
   const items: Array<[string, Values, string?]> = [];
-  /** A table's rows and cells, each by the id it gives itself. */
-  const inTable = (where: string, table: Values) => {
-    for (const [part, kind] of [["headers", "header row"], ["rows", "row"], ["footers", "footer row"]]) {
+  /** A table's rows and cells it draws (readTable() reads the same), each by the id it gives itself. */
+  const inTable = (where: string, values: Values) => {
+    const table = obj(values.table);
+    for (const [part, kind, drawn] of [["headers", "header row", values.enableHeader !== false], ["rows", "row", true], ["footers", "footer row", values.enableFooter === true]] as const) {
+      if (!drawn) continue;
       arr(table[part]).map(obj).forEach((row, r) => {
         items.push([where, tableItem(row), `its ${kind} ${r + 1}'s`]);
         arr(row.cells).forEach((cell, c) => items.push([where, tableItem(obj(cell)), `its ${kind} ${r + 1}'s cell ${c + 1}'s`]));
@@ -128,7 +130,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
           const where = `${part}[${r}].columns[${c}].contents[${i}]`;
           const values = obj(obj(content).values);
           items.push([where, values]);
-          if (obj(content).type === "table") inTable(where, obj(values.table));
+          if (obj(content).type === "table") inTable(where, values);
         });
       });
     });
@@ -178,6 +180,8 @@ export function designIds(design: Values, report: string[]): DesignIds {
     const name = anchor(values);
     return (id === undefined ? undefined : valid(id)) ?? (name === undefined ? undefined : valid(name));
   };
+  /** The ids and anchors held as they are, which another's with spaces around it takes no link from. */
+  const exact = new Set(items.flatMap(([, values]) => [obj(values._meta).htmlID, values.anchor]).filter((name) => name === text(name)));
   /** Each item's id in the template: where it is, whether it's its anchor, and the id. */
   const given: Array<[string, string, string]> = [];
   for (const [where, values, whose = "its"] of items) {
@@ -187,7 +191,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     const held = kept ?? (name === undefined ? undefined : valid(name));
     if (held) given.push([where, `${whose} ${kept ? "id" : "anchor"}`, held]);
     // One the builder holds with spaces around it, which a link to it may have too: links to it go to the id without.
-    for (const name of [obj(values._meta).htmlID, values.anchor]) if (text(name) && name !== text(name) && VALID.test(text(name)!)) renamed.set(text(name)!, text(name)!);
+    for (const name of [obj(values._meta).htmlID, values.anchor].map(text)) if (name && !exact.has(name) && !renamed.has(name) && VALID.test(name)) renamed.set(name, name);
     for (const [what, given] of [["id", id], ["anchor", kept ? undefined : name]] as const) {
       if (given === undefined || VALID.test(given)) continue;
       const made = valid(given);
@@ -196,7 +200,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
     if (name && kept && name !== kept) {
-      if (!owned.has(name)) renamed.set(name, kept);
+      if (!owned.has(name) && (values.anchor === name || !exact.has(name))) renamed.set(name, kept);
       note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
     }
   }

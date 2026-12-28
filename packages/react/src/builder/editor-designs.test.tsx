@@ -698,7 +698,9 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
       const parts = out.root.children[0].children;
       expect(parts.map((part: any) => part.type)).toEqual(["Text", "Html", "Text"]);
       for (const part of [parts[0], parts[2]]) expect(part.style).toMatchObject({ backgroundColor: "#eeeeee", borderRadius: 8 });
-      const box = new JSDOM(parts[1].props.html).window.document.body.firstElementChild as HTMLElement;
+      // (Its paragraph draws it where it did in the text; its text's own is around it.)
+      const whole = new JSDOM(parts[1].props.html).window.document.body.firstElementChild as HTMLElement;
+      const box = out === painted ? whole.querySelector("p")! : whole;
       expect([box.style.backgroundColor, box.style.padding, box.style.borderRadius, box.textContent]).toEqual(["rgb(238, 238, 238)", expect.stringMatching(/^12px/), "8px", "Two"]);
       if (out === painted) expect([box.style.borderTopWidth, box.style.fontStyle]).toEqual(["1px", "italic"]);
     }
@@ -706,6 +708,16 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
     const one = read(holding(text('<p class="x">One</p>', { backgroundColor: "#eeeeee" })));
     expect(one.report).toEqual([expect.stringContaining("it's an Html block of its markup")]);
     expect(JSON.stringify(one.root)).toContain("background-color:#eee");
+  });
+
+  it("keeps what paints each paragraph on those in a table's cells too, not once around the table", () => {
+    const p = (words: string) => `<p style="background-color:#dadada;padding:12px;border-radius:8px">${words}</p>`;
+    const out = read(holding(text(`${p("Before")}<table><tr><td>${p("Left")}</td><td>${p("Right")}</td></tr></table>${p("After")}`)));
+    const parts = out.root.children[0].children;
+    expect(parts.map((part: any) => part.type)).toEqual(["Text", "Html", "Text"]);
+    const page = new JSDOM(parts[1].props.html).window.document;
+    expect([...page.querySelectorAll("p")].map((one) => [one.textContent, one.style.padding, one.style.borderRadius, one.style.backgroundColor])).toEqual([["Left", "12px", "8px", "rgb(218, 218, 218)"], ["Right", "12px", "8px", "rgb(218, 218, 218)"]]);
+    expect((page.body.firstElementChild as HTMLElement).style.backgroundColor).toBe("");
   });
 
   it("is one Html block of its markup still, where no paragraph of it is read", () => {
@@ -851,6 +863,28 @@ describe("a design's ids, where the editor writes them", () => {
     expect(out.report).toHaveLength(6);
     expect(out.report[0]).toContain(`its header row 1's id "1head" isn't one a template takes`);
     expect(out.report[3]).toContain(`its row 2's cell 1's id "2cell"`);
+  });
+
+  it("a table's header or footer that isn't drawn takes no link from what has its id", () => {
+    const table = toolOf("table");
+    const row = { ...structuredClone(table.values.table.rows[0]), id: "9intro" };
+    Object.assign(table.values, { enableHeader: false, enableFooter: false, table: { ...table.values.table, headers: [row], footers: [row] } });
+    const design = holding(table);
+    design.body.rows[0].columns[0].contents.push({ type: "html", values: { html: '<div id="9intro">Intro</div><a href="#9intro">Read</a>' } });
+    const out = read(design);
+    expect(JSON.stringify(out.root)).toContain('href=\\"#9intro\\"');
+    expect(out.report).toEqual([]);
+  });
+
+  it("an anchor with spaces around it takes no link from another's without", () => {
+    for (const own of [undefined, "details"]) for (const turned of [false, true]) {
+      const target = (anchor: string, htmlID?: string) => ({ type: "text", values: { text: "<p>Words</p>", anchor, ...(htmlID ? { _meta: { htmlID } } : {}) } });
+      const link = { type: "html", values: { html: '<a href="#signup">Start</a>' } };
+      const both = [target("signup", "hero"), target(" signup ", own)];
+      const design = holding(link);
+      design.body.rows[0].columns[0].contents.push(...(turned ? both.reverse() : both));
+      expect(JSON.stringify(read(design).root), `${own} ${turned}`).toContain('href=\\"#hero\\"');
+    }
   });
 
   it("a changed id is none the design has already: a table cell's, or one in an Html block's markup", () => {

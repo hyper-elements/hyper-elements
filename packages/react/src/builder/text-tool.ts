@@ -7,7 +7,7 @@
 import { Heading as HeadingDefinition, type Json, type Node } from "@hyper-elements/core";
 import { color, fontWeight, font, hidden as hiddenOn, linkStyleOf, serviceTag, sides, some, styled, type Sides, type Values } from "./read-values";
 import { readHidden } from "./hide";
-import { intoMarkup, outOfMarkup } from "./paint";
+import { intoMarkup, outOfMarkup, paragraphs, repainted } from "./paint";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
 import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 
@@ -16,7 +16,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   // A heading the builder saved with no weight of its own, it draws at 400, not as a heading's bold.
   const fields = tool === "heading" && !given.fontWeight ? { ...given, fontWeight: 400 } : given;
   const rich = richText(fields, builderTool, str(fields.textDirection) ?? context.dir);
-  const { values: painted, html: plain } = outOfMarkup(rich.html);
+  const { values: painted, html: plain, each } = outOfMarkup(rich.html);
   const values = { ...fields, ...painted };
   const listed = /^\s*<(ul|ol)\b/i.test(plain);
   const level = tool === "heading" ? Number(/^h([1-6])$/.exec(String(values.headingType ?? "h1"))?.[1] ?? 1) : undefined;
@@ -46,9 +46,10 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const visibility = { ...hiddenOn(values), ...hidden.hidden };
   // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
   const links = linkStyleOf(values);
-  // What paints each of its paragraphs (a background, a border, padding), as CSS for its markup: in all its text's
-  // markup, the paragraphs that hold theirs keep it.
-  const { style: paint } = intoMarkup(Object.fromEntries(Object.entries(values).filter(([key]) => key in hidden.style && (byBlock || !(key in painted)))));
+  // What paints it (a background, a border, padding), as CSS around its markup, but what its markup draws itself: all
+  // its text's does, and a block's of it where its paragraphs do (one in a table's cell too), as they're written.
+  const repaints = !!each && paragraphs(html) === paragraphs(rich.html);
+  const { style: paint } = intoMarkup(Object.fromEntries(Object.entries(values).filter(([key]) => key in hidden.style && !((repaints || !byBlock) && key in painted))));
   const paints = (key: string) => key in painted || Object.keys(intoMarkup({ [key]: values[key] }).values).length === 0;
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
@@ -77,7 +78,9 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
       const which = part.node.type === "List" ? "list" : part.node.type === "Heading" ? "heading" : "paragraph";
       context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup");
       // Its margins, where they're read, are the space around it: none of its own in its markup.
-      const own = unread.some((what) => what.endsWith("margins")) ? part.block!.html : withoutOwnMargin(part.block!.html);
+      const { html: plainBlock, at } = part.block!;
+      const block = repaints ? repainted(plainBlock, paragraphs(html.slice(0, at)), rich.html) : plainBlock;
+      const own = unread.some((what) => what.endsWith("margins")) ? block : withoutOwnMargin(block);
       return { node: make("Html", { props: { html: markup(context.safe(withParagraphMargin(own, "margin:0")), values, level, paint) } }), space: { top: above, bottom: below } as Partial<Sides>, html: true };
     }
     // A list takes the block's text styles, as a heading in text does its own; a heading's part beside one is a

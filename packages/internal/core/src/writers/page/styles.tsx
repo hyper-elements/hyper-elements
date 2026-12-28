@@ -40,7 +40,7 @@ export function classesFor(node: ResolvedNode, parent: ResolvedNode): string | u
     const { width, ...rest } = node.mobile;
     // Raised or lowered text's line height, in px of its size there, as it is elsewhere (Span.tsx).
     const height = rest.lineHeight ?? (rest.fontSize !== undefined ? node.style.lineHeight : undefined);
-    if (height !== undefined && (node.style.verticalAlign === "super" || node.style.verticalAlign === "sub")) rest.lineHeight = px(lineHeightPx(height as LineHeight, (rest.fontSize as number | undefined) ?? node.text.fontSize));
+    if (height !== undefined && height !== "normal" && (node.style.verticalAlign === "super" || node.style.verticalAlign === "sub")) rest.lineHeight = px(lineHeightPx(height as LineHeight, (rest.fontSize as number | undefined) ?? node.text.fontSize));
     if (Object.keys(rest).length) classes.push(rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}{${css(declarationsOf(rest), true)}}`));
     const line = node.type === "Divider" && node.style.padding !== undefined ? ">hr" : "";
     if (width !== undefined) classes.push(rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}${line}{${css(declarationsOf({ width }), true)}}`));

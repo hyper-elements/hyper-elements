@@ -378,6 +378,10 @@ describe("web HTML", () => {
     const phone = web(page([{ type: "Text", children: ["E=mc", { type: "Span", style: { verticalAlign: "sub", lineHeight: 1.5 }, mobile: { fontSize: 20 }, children: ["2"] }] }]));
     expect(phone.body).toContain("line-height:24px");
     expect(JSON.stringify(phone)).toContain("line-height:30px!important");
+    // A font's own line height stays the font's.
+    const normal = web(page([{ type: "Text", children: ["a", { type: "Span", style: { verticalAlign: "super", fontSize: 26, lineHeight: "normal" }, children: ["2"] }, { type: "Span", style: { verticalAlign: "sub", fontSize: 26 }, mobile: { lineHeight: "normal" }, children: ["3"] }] }]));
+    expect(normal.body).toMatch(/<sup[^>]*line-height:normal[^>]*>2</);
+    expect(JSON.stringify(normal)).toContain("line-height:normal!important");
     expect(body).toContain('<a href="https://example.com" title="Go" aria-label="Go to the shop" style=');
   });
 
