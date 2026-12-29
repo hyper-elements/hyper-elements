@@ -45,10 +45,16 @@ export interface Props {
   fill: boolean;
   /** Inside text. */
   inline: boolean;
+  /** The room its box has for it on desktop, in px, where that's known. */
+  room: number | null;
+  /** The email's width, in px. */
+  rootWidth: number | null;
   /** Inside raised or lowered text with no line height, where none has been set since: its own is written, though it's its parent's. */
   flat: boolean;
   /** The phone text styles of its text: its own, and its parents' where it doesn't set them itself (a run inside text: its own only, as CSS carries the text's to it). */
   phoneText: Declarations;
+  /** The phone text styles of a child's text, for what its parent writes for it (a List, its items' markers). */
+  phoneTextOf(child: ResolvedNode): Declarations;
   /** Its text, and the runs in it. */
   text(): Html;
   /** Whether its text runs right to left: its own `dir`, else its parent's (the root's `dir` to start with). */

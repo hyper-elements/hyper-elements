@@ -28,6 +28,8 @@ export interface Props {
   inline: boolean;
   /** The template's root: a Page, a Document or a Canvas. */
   root: ResolvedNode;
+  /** The room its box has for it on desktop, in px, where that's known. */
+  room: number | null;
   /** What its parent's layout adds to its style: a Row's flex, a stack's `align-self`. */
   placement: Declarations;
   /** Its classes: its phone styles, hiding, hover, a Row's stacking on phones. A List adds its indent to phone padding. */

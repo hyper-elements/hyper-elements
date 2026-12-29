@@ -38,6 +38,7 @@ import { attrs, css, escapeText, inheritedText, phoneTextIn, styleAttr, type Pho
 import { fontFaces } from "../shared/fonts";
 import { emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
+import { roomIn } from "../shared/proportion";
 import { Button } from "./Button";
 import { Column } from "./Column";
 import { Divider } from "./Divider";
@@ -97,6 +98,9 @@ interface Place {
   fill: boolean;
   mobile: PhoneText;
   inline: boolean;
+  /** The room its box has on desktop, in px, where that's known, and the email's width. */
+  room: number | null;
+  rootWidth: number | null;
   /** Inside raised or lowered text with no line height, where none has been set since. */
   flat?: boolean;
   /** The parent's text runs right to left. */
@@ -110,7 +114,7 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
   const flat = place.inline && !!place.flat;
   const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
   const flatInside = place.inline && (raised && node.style.lineHeight === undefined ? true : flat && !writesLine(node, place.parent, flat));
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, flat: flatInside, rtl }, options);
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, room: roomIn(node, place.room), rootWidth: place.rootWidth, flat: flatInside, rtl }, options);
   return {
     node,
     style: node.style,
@@ -119,8 +123,11 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     inherited: inheritedText(node, place.parent.text, place.mobile),
     fill: place.fill,
     inline: place.inline,
+    room: place.room,
+    rootWidth: place.rootWidth,
     flat,
     phoneText: place.inline ? phoneRun(node, phoneTextIn(node, {}), mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
+    phoneTextOf: (child) => phoneText(child, phoneTextIn(child, mobileText)),
     text: () => <>{node.children.map((child) => (typeof child === "string" ? child : render(child, { inline: true })))}</>,
     rtl,
     render,
@@ -172,7 +179,7 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const width = emailWidth(root);
   const write = (marks: BlockMarks | null) => {
     const sheet = new Stylesheet(options.classPrefix);
-    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, rtl: false }, options)), root))));
+    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, room: null, rootWidth: root.width, rtl: false }, options)), root))));
     return { sheet, markup };
   };
   // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.

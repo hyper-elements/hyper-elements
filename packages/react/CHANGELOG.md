@@ -114,6 +114,13 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - An `Image` in a `Text` on a Page, or among the words of a `TableCell` or a `Link`, sits in its line and goes by the
   text's alignment, as it does in an Email. Before, it was a block at the start of a line of its own. An `Image` on its
   own, or alone in a `TableCell` or a `Link` (or both), is still a block.
+- An `Image` with both a width and a height in px keeps its proportions where a phone, or what it's in, is narrower
+  than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone isn't
+  squashed on phones either. On an Email's phones its proportions are the file's. A small one is written as before.
+- A raised or lowered `Span` with a `lineHeight` of its own goes by the text's phone size on a Page, as in an Email.
+  Before, it kept its desktop line, which held the lines around it apart.
+- A `List`'s markers in an Email take their item's text styles on phones. Before, they kept their desktop size and line
+  there, and so did the height of each item.
 
 ### Lists on a Page keep their indent on phones
 
