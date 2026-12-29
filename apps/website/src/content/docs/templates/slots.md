@@ -173,7 +173,7 @@ Two options set a slot's limits: which elements its content may use (`allow`), a
 | Option | What it sets | Refused as |
 |--------|--------------|------------|
 | `allow: [Column, Heading, …]` | The elements the content may use, given as the elements themselves | `template/slot-element` |
-| `allow: "all"` | Every built-in the template's root may hold, but the roots and `Html`. `deny: [Table, Video]` takes some out; `["all", ProductCard]` adds your own | `template/slot-element` |
+| `allow: "all"` | Every built-in the template's root may hold, but the roots and `Html` (an Email's slot takes a `Canvas`, a picture in it). `deny: [Table, Video]` takes some out; `["all", ProductCard]` adds your own | `template/slot-element` |
 | `count: { Button: { min: 1, max: 2 } }` | How many of a type, counting what's shown at some width | `template/slot-count` |
 
 `styles` has three settings, from the brand's look only to anything:

@@ -33,7 +33,7 @@ Local development uses the Node version in `.nvmrc`; CI runs Node 20.
 
 The rules are in `CONTRIBUTING.md`, under "Pull Requests", and the code is held to its "Code Standards". In short:
 
-- One change per PR, and one template per PR.
+- A PR for each template merges soonest: one that's ready doesn't wait on one that needs changes.
 - A new element, prop, output or package, or a change to the API or the builder design, needs an issue that a
   maintainer agreed to before the code.
 - A fix comes with a test that fails without it. Run `pnpm build && pnpm test`, and for a template the commands in
@@ -42,6 +42,12 @@ The rules are in `CONTRIBUTING.md`, under "Pull Requests", and the code is held 
   the package's `CHANGELOG.md` (core's in `packages/react/CHANGELOG.md`).
 - Write the description under the headings of `.github/PULL_REQUEST_TEMPLATE.md` (What and why, Kind, How I checked
   it, Checklist), and fill them in. `gh pr create --body` doesn't add the template for you.
+
+## Commits
+
+- Don't add a `Co-Authored-By:` trailer for an AI agent or tool (Claude Code, Codex, Cursor, Copilot and the like) to
+  a commit, a merge commit or a squash-merge message, even where the tool adds one by default. Say that an AI agent
+  helped in the pull request, with the last box of the template's checklist.
 
 ## Layout
 
@@ -261,8 +267,8 @@ skip it):
 
 - **Tests** (Node 20 and Bun 1.3): `pnpm build`; typechecks of react, core, migrate, email-clients, cli, lint and the
   template loader; the release script's tests
-  (`node --test scripts/release.test.mjs`); bundle budgets (`dist/primitives.js` 350,800 bytes, `dist/builder.js`
-  522,500 bytes, `dist/template.js` 108,200 bytes, email-clients' `dist/index.js` 64,200 bytes, lint's `dist/index.js` 41,500 bytes and `dist/html.js` 22,700 bytes, unminified ESM; raise one on purpose and say what grew);
+  (`node --test scripts/release.test.mjs`); bundle budgets (`dist/primitives.js` 387,150 bytes, `dist/builder.js`
+  593,900 bytes, `dist/template.js` 108,200 bytes, email-clients' `dist/index.js` 65,200 bytes, lint's `dist/index.js` 41,500 bytes and `dist/html.js` 22,700 bytes, unminified ESM; raise one on purpose and say what grew);
   no bundle imports `@unlayer/exporters`; unit tests with coverage; the CSP gates (react and email-clients);
   email-clients packed and installed beside the packed core and the models package from npm (`test:pack`); the CLI's
   tests on Node and Bun, and its consumer app (`tests/cli-integration`).

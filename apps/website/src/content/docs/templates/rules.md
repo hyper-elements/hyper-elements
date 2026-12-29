@@ -69,7 +69,7 @@ passed.
 
 | Code | What it finds | Runs on |
 |------|---------------|---------|
-| `layout/overflow` | Content wider than the space it has | Every root |
+| `layout/overflow` | Content wider than the space it has, or padding that leaves it none | Every root |
 | `layout/shrunk` | A Row's children narrowed, because their widths add up to more than it has | Every root |
 | `document/overflow` | A page's content that looks taller than the page (an estimate) | Document |
 | `canvas/overflow` | A Canvas's content that looks taller than the Canvas (an estimate, made before it's measured) | Canvas |
@@ -223,7 +223,7 @@ on a bound node also names its `field`. Errors make a design invalid; warnings a
 
 | Code | What triggers it |
 |------|------------------|
-| `template/slot-element` | Content uses an element the slot doesn't allow, a root, an `Html` block, or its own definition of a custom element |
+| `template/slot-element` | Content uses an element the slot doesn't allow, a root (but a `Canvas` in an Email), an `Html` block, or its own definition of a custom element |
 | `template/slot-style` | A style or a brand value the slot's `styles` doesn't take: a literal under `"theme"`, any style under `"none"` |
 | `template/slot-tokens` | Content sets `tokens` or `theme` |
 | `template/slot-attrs` | Content sets `attrs` |

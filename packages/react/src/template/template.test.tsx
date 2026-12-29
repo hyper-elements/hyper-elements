@@ -297,6 +297,34 @@ describe("images where they're shown", () => {
     expect(found(make({ width: 400, height: 400 }, { label: "Photo", fit: "contain" }))).toEqual(["template/asset-distorted"]);
   });
 
+  it("reads an image bound in an Email's Canvas where the Canvas lays it out, as it reads one outside", () => {
+    const portrait = (inCanvas: boolean, box: { width: number; height: number }, bound = "photo") =>
+      template({
+        id: "acme.Portrait",
+        version: "1.0.0",
+        label: "Portrait",
+        root: "Email",
+        fields: { photo: field.image({ label: "Photo", required: true, fit: "contain" }) },
+        example: { photo: { src: `${CDN}/p.png`, width: 10, height: 20 } },
+        render: (v) => {
+          const image = <Image field={bound} src={v.photo!} alt="" style={box} />;
+          return <Email>{inCanvas ? <Canvas width={200} height={200} alt="A portrait">{image}</Canvas> : image}</Email>;
+        },
+      });
+    const errorsOf = (t: ReturnType<typeof portrait>, values: unknown = t.example) => t.check(values).diagnostics.filter((d) => d.severity === "error").map((d) => [d.code, d.path]);
+    // Stretched, it's the template's mistake; sized to its aspect, it's fine; with no value, it's required.
+    expect(errorsOf(portrait(false, { width: 100, height: 100 }))).toEqual([["template/asset-distorted", "root.children[0]"]]);
+    expect(errorsOf(portrait(true, { width: 100, height: 100 }))).toEqual([["template/asset-distorted", "root.children[0].children[0]"]]);
+    for (const inCanvas of [false, true]) {
+      expect(errorsOf(portrait(inCanvas, { width: 50, height: 100 }))).toEqual([]);
+      expect(errorsOf(portrait(inCanvas, { width: 50, height: 100 }), {}).map(([code]) => code)).toEqual(["template/required"]);
+      // Its region is read where it's shown, in a Canvas too.
+      expect(portrait(inCanvas, { width: 50, height: 100 }).describe().fields.find((f) => f.path === "photo")?.regions).toEqual({ default: { box: [50, 100], pixels: [50, 100] } });
+    }
+    // A binding in a Canvas that names no field is found there.
+    expect(errorsOf(portrait(true, { width: 50, height: 100 }, "nothing"))).toEqual([["template/unknown-binding", "root.children[0].children[0].field"]]);
+  });
+
   it("a contain image as a Layer's base is cropped; a cover image is cropped past maxCrop or not", () => {
     expect(found(make({ width: 400, height: 400 }, { label: "Photo", fit: "contain" }, true))).toEqual(["template/asset-cropped"]);
     expect(found(make({ width: 400, height: 400 }, { label: "Photo", fit: "cover", maxCrop: 0.3 }, true))).toEqual(["template/asset-cropped"]);

@@ -13,7 +13,8 @@ export const ELEMENTS_RANGE = ">=0.4.0 <0.6.0";
 export const TEMPLATES_RELEASE = "0.5.0";
 
 export interface ElementsMain {
-  render(element: unknown, options?: Record<string, unknown>): Promise<{ html: string; text: string; diagnostics: Diagnostic[] }>;
+  /** `files`: an Email's pictures, drawn, where it's given `assets` (an Elements that draws them). */
+  render(element: unknown, options?: Record<string, unknown>): Promise<{ html: string; text: string; diagnostics: Diagnostic[]; files?: Array<{ name: string; bytes: Uint8Array }> }>;
   validate(element: unknown, options?: Record<string, unknown>): { valid: boolean; diagnostics: Diagnostic[] };
   outline(element: unknown): string;
   formatDiagnostics(diagnostics: readonly Diagnostic[]): string;
@@ -67,11 +68,13 @@ export interface EmailClientsModule {
   emailClients(options?: { clients?: readonly string[] }): Promise<unknown>;
   renderInEmailClients?(
     element: unknown,
-    options?: { emailClients?: readonly string[]; dark?: boolean; fonts?: "url" | "inline" },
+    options?: { emailClients?: readonly string[]; dark?: boolean; fonts?: "url" | "inline"; assets?: unknown },
   ): Promise<{
     previews: Array<{ id: string; client: string; filename: string; html: string }>;
     skipped: Array<{ client: string; dark: boolean; reason: string }>;
     diagnostics: Diagnostic[];
+    /** An Email's pictures, drawn, where it's given `assets` (an email-clients before this leaves it out). */
+    files?: Array<{ name: string; bytes: Uint8Array }>;
   }>;
 }
 

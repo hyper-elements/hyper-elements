@@ -3,6 +3,7 @@ import {
   acceptPlugins,
   checkPluginsOption,
   ElementsError,
+  finishRender,
   LAYOUT_VERSION,
   pagedSupport,
   prepareTemplate,
@@ -18,6 +19,15 @@ import { collectTemplate, snapshotData, withFound, type CollectedTemplate } from
 
 /** Given to prepare() by the entry that decides a template's measured rules: they're handed over, not refused. */
 const DECIDES = Symbol.for("hyper-elements.decides-measured");
+/** Given to prepare() by /image's templateAssets(): an Email's pictures, each laid out as the Canvas it's drawn as. */
+const PICTURES = Symbol.for("hyper-elements.email-pictures");
+/** Given to prepare() by a template's check: each picture laid out, with where it is in the Email (the check reads what's in it). */
+const PLACES = Symbol.for("hyper-elements.email-picture-places");
+/**
+ * On render()'s `assets`, from a tool that links an Email's pictures under a URL of its own (the CLI's preview, check
+ * and dev): not where the files will be hosted, so there's no host to hold to the template's image domains.
+ */
+const STAND_IN = Symbol.for("hyper-elements.assets-stand-in");
 import { outlineOf } from "./outline";
 import type { Snapshot } from "./snapshot";
 
@@ -95,13 +105,46 @@ function movedNote(options: { emailClients?: unknown } | undefined): Diagnostic[
  */
 export async function render(element: React.ReactElement | Snapshot, options: RenderOptions = {}): Promise<RenderResult & { template?: TemplateUsed }> {
   checkPluginsOption(options.plugins);
-  const { document, diagnostics, components, fields, template: from, pending } = template(element, "render");
+  const { document, diagnostics, components, fields, template: from, pending, imageDomains } = template(element, "render");
   const refused = undecided(pending, "render()");
   if (refused.length) throw new ElementsError(refused);
   if (!document || diagnostics.some((d) => d.severity === "error")) throw new ElementsError(diagnostics);
-  const rendered = renderTemplate(document, { ...options, components });
+  const written = renderTemplate(document, { ...options, components });
+  const standIn = (options.assets as Record<symbol, unknown> | undefined)?.[STAND_IN] === true;
+  const offHost = standIn ? [] : picturesOffHost(written.pictures, options.assets?.baseUrl, imageDomains, from);
+  if (offHost.length) throw new ElementsError(offHost);
+  // An Email's pictures (each Canvas, and Svg) are files it links to: drawn now, by `assets.draw`.
+  const rendered = await finishRender(written, options);
   const all = withFound(diagnostics, rendered.diagnostics, fields);
   return { ...rendered, diagnostics: [...all, ...callNotes(document.root.type, all, options)], ...used(from) };
+}
+
+/**
+ * An Email's pictures hosted where its template's images may not load from: the template's check saw only their files'
+ * names, so the host they go under (`assets.baseUrl`) is checked here, as an Image's src is there.
+ */
+function picturesOffHost(pictures: ReadonlyArray<{ path: string; nodeId?: string }> | undefined, baseUrl: unknown, domains: readonly string[] | undefined, from: TemplateUsed | undefined): Diagnostic[] {
+  if (!pictures?.length || !domains?.length || typeof baseUrl !== "string") return [];
+  let host: string;
+  try {
+    host = new URL(baseUrl).hostname;
+  } catch {
+    return []; // (render/assets says what's wrong with it)
+  }
+  const matches = (domain: string) => {
+    const rule = domain.toLowerCase();
+    return rule.startsWith("*.") ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule;
+  };
+  if (domains.some(matches)) return [];
+  const id = from?.id ?? "its template";
+  return pictures.map((picture) => ({
+    code: "template/image-domain",
+    severity: "error" as const,
+    message: `This picture's file is hosted at ${host} (assets.baseUrl), which isn't one of ${id}'s image domains (${domains.join(", ")}) (required by ${id})`,
+    path: picture.path,
+    fix: `host the Email's files under one of ${domains.join(", ")}`,
+    ...(picture.nodeId ? { nodeId: picture.nodeId } : {}),
+  }));
 }
 
 /** `validate()`'s options: `plugins`, the packages that add checks (`[await emailClients()]`). */
@@ -172,9 +215,18 @@ export function prepare(
   if (!document || diagnostics.some((d) => d.severity === "error")) return { root: null, diagnostics: [...diagnostics, ...moved], layout: LAYOUT_VERSION, ...used(from) };
   const prepared = prepareTemplate(document, { components });
   const root = prepared.resolved?.root ?? null;
+  const asked = options as Record<symbol, unknown> | undefined;
+  // Each picture as the Canvas it's drawn as: its paths (a diagnostic's) said as the Email template's.
+  const drawn = prepared.pictures?.length && (asked?.[PICTURES] || asked?.[PLACES])
+    ? prepared.pictures.flatMap((picture) => {
+        const laid = prepareTemplate(picture.document).resolved;
+        return laid ? [{ root: laid.root, laidOut: picture.laidOut, at: (path: string) => picture.at(laid.templatePath?.(path) ?? path) }] : [];
+      })
+    : [];
+  const pictures = { ...(asked?.[PICTURES] && drawn.length ? { [PICTURES]: drawn.map((picture) => picture.root) } : {}), ...(asked?.[PLACES] && drawn.length ? { [PLACES]: drawn } : {}) };
   // A Document is prepared for its PDF and a Canvas for its image: what they can't show that the HTML can.
   const paged = root?.type === "Document" ? pagedSupport(root, "pdf") : root?.type === "Canvas" ? pagedSupport(root, "image") : [];
-  return { root, diagnostics: [...withFound(diagnostics, [...prepared.diagnostics, ...paged], fields), ...moved], layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}) };
+  return { root, diagnostics: [...withFound(diagnostics, [...prepared.diagnostics, ...paged], fields), ...moved], layout: LAYOUT_VERSION, ...used(from), ...(decides && pending?.length ? { [DECIDES]: pending } : {}), ...pictures };
 }
 
 export type { RenderOptions, RenderResult, ResolvedNode };

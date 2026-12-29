@@ -76,6 +76,8 @@ export const isStoredSlot = (value: unknown): value is StoredSlot =>
 
 const PRIMITIVE = Symbol.for("@hyper-elements/react/primitive");
 const ROOTS = ["Email", "Page", "Document", "Canvas"];
+/** The roots that are never a slot's content under a root: all of them, but a Canvas in an Email (drawn as a picture). */
+const rootsOutside = (root: RootName) => ROOTS.filter((type) => !(root === "Email" && type === "Canvas"));
 const CUSTOM_TYPE = /^[a-z][a-z0-9-]*\.[A-Z][A-Za-z0-9]*$/;
 
 /** A built-in element's type, or a custom element's definition. */
@@ -90,6 +92,8 @@ function identify(component: unknown): { builtIn: string } | { custom: CustomDef
 /** A slot's rules, resolved for the template's root: the built-in types it allows, and its custom elements by type. */
 export interface ResolvedSlot {
   path: string;
+  /** The template's root. */
+  root: RootName;
   label: string;
   required: boolean;
   builtIns: ReadonlySet<string>;
@@ -104,9 +108,10 @@ const problem = (code: string, message: string, path: string): Diagnostic => ({ 
 
 /** Every built-in a root may hold at some depth (as describeElements({ root }) lists them), but the roots and Html. */
 export function allUnder(root: RootName): string[] {
+  const outside = rootsOutside(root);
   return describeElements({ root }).elements
     .map((c) => c.type)
-    .filter((type) => !ROOTS.includes(type) && type !== "Html" && !CUSTOM_TYPE.test(type));
+    .filter((type) => !outside.includes(type) && type !== "Html" && !CUSTOM_TYPE.test(type));
 }
 
 /** A slot's `allow` and `deny` read for the template's root, with the problems a template is refused for. */
@@ -138,8 +143,8 @@ export function resolveSlot(path: string, spec: SlotSpec, root: RootName): { slo
     else problems.push(problem("template/slot-allow", `The slot ${path}'s deny holds built-in elements (Table, Video)`, `${at}.deny`));
   }
   if (all) for (const type of allUnder(root)) if (!denied.includes(type)) builtIns.add(type);
-  // A root and Html are never slot content, listed or not.
-  for (const type of [...ROOTS, "Html"]) builtIns.delete(type);
+  // A root (but an Email's Canvas) and Html are never slot content, listed or not.
+  for (const type of [...rootsOutside(root), "Html"]) builtIns.delete(type);
   if (!["none", "theme", "free"].includes(spec.slot.styles)) problems.push(problem("template/slot-allow", `The slot ${path}'s styles is "none", "theme" or "free", not ${JSON.stringify(spec.slot.styles)}`, `${at}.styles`));
   for (const [type, limits] of Object.entries(spec.slot.count)) {
     const bad = !limits || typeof limits !== "object" || [limits.min, limits.max].some((n) => n !== undefined && !(Number.isInteger(n) && n >= 0)) || (limits.min !== undefined && limits.max !== undefined && limits.min > limits.max);
@@ -147,7 +152,7 @@ export function resolveSlot(path: string, spec: SlotSpec, root: RootName): { slo
   }
   return {
     problems,
-    slot: { path, label: spec.label, required: !!spec.required, builtIns, customs, all, denied, styles: spec.slot.styles, count: spec.slot.count },
+    slot: { path, root, label: spec.label, required: !!spec.required, builtIns, customs, all, denied, styles: spec.slot.styles, count: spec.slot.count },
   };
 }
 
@@ -244,7 +249,7 @@ export function preflight(context: PreflightContext, capture: FragmentCapture, h
     const custom = CUSTOM_TYPE.test(node.type);
     if (node.type === "#slot") return;
     // Which elements: built-ins by type, a custom element by its definition, never its name.
-    if (ROOTS.includes(node.type) || node.type === "Html") {
+    if (rootsOutside(slot.root).includes(node.type) || node.type === "Html") {
       out.push(problem("template/slot-element", `A slot's content can't hold ${node.type === "Html" ? "an Html block" : `a ${node.type}`}: ${context.id}'s ${slot.path} takes ${list}`, path));
       return;
     }

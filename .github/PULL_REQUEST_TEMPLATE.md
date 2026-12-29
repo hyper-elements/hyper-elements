@@ -18,8 +18,8 @@
 
 ## Checklist
 
-- [ ] One change (one template per PR)
 - [ ] `pnpm build` and `pnpm test` pass (for a template, the commands in CONTRIBUTING.md)
 - [ ] Tests cover the change
 - [ ] Generated files are regenerated, not edited by hand
 - [ ] A changelog entry, if users will notice the change
+- [ ] An AI agent helped write this, and I've reviewed and tested it

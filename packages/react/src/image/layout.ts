@@ -4,7 +4,7 @@
  * path, the text no given font covers, and what runs past the Canvas. What `layoutImage()` returns and what
  * `renderImage()` draws by.
  */
-import { fontStack, lineHeightPx, satoriLayout, satoriMissing, satoriWidest, satoriWords, writeCanvas, type DrawnCanvas, type Font, type LaidOutBox, type Style } from "@hyper-elements/core/image";
+import { drawnText, fontStack, lineHeightPx, satoriLayout, satoriMissing, satoriWidest, satoriWords, writeCanvas, type DrawnCanvas, type Font, type LaidOutBox, type Style } from "@hyper-elements/core/image";
 import type { Diagnostic, ResolvedNode } from "@hyper-elements/react";
 
 export interface LaidOutNode {
@@ -94,6 +94,8 @@ function wrappingText(node: ResolvedNode): string {
 const piecesOf = (text: string): string[] => [...new Set(text.split(/[ \t\n\r\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]+/).filter(Boolean))];
 
 const textOf = (node: ResolvedNode): string => {
+  // An Html's text and a Video's title, drawn from their props.
+  if (node.type === "Html" || node.type === "Video") return drawnText(node).join("");
   const parts: string[] = [];
   const visit = (n: ResolvedNode) => {
     for (const child of n.children) {
@@ -312,7 +314,7 @@ export async function measure(context: Context, options: { strict: boolean; scal
     for (const m of missing) for (const c of m.segment) languages.set(c, m.language);
     const candidates: ResolvedNode[] = [];
     walk(root, (node) => {
-      if (node.children.some((c) => typeof c === "string" && [...c].some((ch) => chars.has(ch)))) candidates.push(node);
+      if (drawnText(node).some((c) => [...c].some((ch) => chars.has(ch)))) candidates.push(node);
     });
     const fittedPaths = new Set(fitted.map((f) => f.node.path));
     for (const node of candidates) {
@@ -333,7 +335,7 @@ export async function measure(context: Context, options: { strict: boolean; scal
   // Strict: text whose stack names no given font, which would be drawn in the first given one.
   if (options.strict) {
     walk(root, (node) => {
-      if (!node.children.some((c) => typeof c === "string" && c.trim())) return;
+      if (!drawnText(node).some((c) => c.trim())) return;
       const stack = fontStack(String(node.text.fontFamily));
       if (!stack.some((family) => context.families.has(family.toLowerCase()))) {
         diagnostics.push({ code: "image/font", severity: "error", message: `No font in this ${node.type}'s stack (${stack.join(", ")}) is given: it would be drawn in ${context.fallback}. Give its file in renderImage's fonts option`, ...where(node) });

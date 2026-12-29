@@ -1,8 +1,9 @@
 /**
  * `check`: validate() with email-clients' plugin where the template's project has @hyper-elements/email-clients, and
  * lint's (unless --no-lint); with `--rendered`, render() as well (writing nothing), for the checks only the written
- * HTML has.
+ * HTML has: an Email's pictures are drawn, linked under `--assets-url` or a stand-in.
  */
+import { STAND_IN_URL, withPictures } from "./pictures";
 import { elementsErrorDiagnostics, hasErrors, withPluginNotes, type CommandResult, type TemplateContext } from "./shared";
 
 export async function checkTemplate(context: TemplateContext): Promise<CommandResult> {
@@ -13,7 +14,10 @@ export async function checkTemplate(context: TemplateContext): Promise<CommandRe
   if (options.rendered) {
     try {
       // render() gives what validate() does, and its plugins' checks of the written HTML.
-      diagnostics = (await elements.render(element, plugins)).diagnostics;
+      // Under the stand-in (no --assets-url), there's no host for the template's image domains to hold.
+      const tried = await withPictures(context, options.assetsUrl ?? STAND_IN_URL, (assets) => elements.render(element, { ...plugins, ...(assets ? { assets } : {}) }), undefined, options.assetsUrl === undefined);
+      if ("failed" in tried && tried.failed.error !== undefined) return tried.failed;
+      diagnostics = "failed" in tried ? tried.failed.diagnostics : [...tried.diagnostics, ...tried.value.diagnostics];
     } catch (error) {
       diagnostics = elementsErrorDiagnostics(error);
       if (!diagnostics) throw error;

@@ -1,6 +1,7 @@
 /**
  * What each command does with a template's element, in the child process.
  */
+import type { ValuesImages } from "../assets";
 import type { ElementsMain, EmailClientsModule } from "../elements";
 import type { ChildOptions, Diagnostic, ResultMessage, Root } from "../protocol";
 
@@ -25,13 +26,20 @@ export interface TemplateContext {
   emailClients?: EmailClientsModule;
   /** inspect()'s result, which the child reads the root from. */
   inspection: { root: string | null; valid: boolean; diagnostics: Diagnostic[] };
+  /**
+   * An Email template design's images, by src, and the folder each is read from: its values file's. Its HTML keeps them
+   * as written; its pictures draw them from there, as its files are checked.
+   */
+  imageFolders?: ReadonlyMap<string, string>;
+  /** A values file's images, by src as the design lists them: its data, loaded inside its project or from the public internet. */
+  fromValues?: ValuesImages;
   /** A template's design (a values file, a template module): drawn strict (Decision 19). */
   strict?: boolean;
   /** A template format's scale, where `--scale` gives none. */
   scale?: number;
 }
 
-export type CommandResult = Pick<ResultMessage, "status" | "diagnostics" | "outputs" | "binary" | "error" | "previews" | "inspection" | "usage">;
+export type CommandResult = Pick<ResultMessage, "status" | "diagnostics" | "outputs" | "binary" | "error" | "previews" | "pictures" | "inspection" | "usage">;
 
 /** What the run was asked can't be done for this template (exit 2). */
 export class UsageFailure extends Error {}

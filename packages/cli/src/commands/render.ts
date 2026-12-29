@@ -4,7 +4,8 @@
  *
  * A Document and a Canvas are drawn with the project's own `@hyper-elements/react/pdf` or `/image` (and so its
  * `@react-pdf/renderer`, or its `satori` and `@resvg/resvg-js`), loaded as the template resolves them, with the fonts
- * and images `templateAssets()` lists, loaded by assets.ts.
+ * and images `templateAssets()` lists, loaded by assets.ts. So are an Email's pictures (pictures.ts), linked under
+ * `--assets-url`, which the parent writes in `--assets-dir`.
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -12,6 +13,7 @@ import { loadAssets, offlineFailure, type FontFile, type TemplateAssets } from "
 import { exportsOf, resolvedPath } from "../elements";
 import { notFound } from "../errors";
 import type { Diagnostic } from "../protocol";
+import { missingUrl, pictureFiles, withPictures } from "./pictures";
 import { cliDiagnostic, elementsErrorDiagnostics, hasErrors, withPluginNotes, type CommandResult, type PluginsFor, type TemplateContext } from "./shared";
 
 /**
@@ -56,6 +58,8 @@ interface DrawEntry {
   renderPdf?(element: unknown, options: { fonts: FontFile[]; images: Record<string, Uint8Array> }): Promise<{ pdf: Uint8Array; diagnostics: Diagnostic[] }>;
   renderImage?(element: unknown, options: { fonts: FontFile[]; images: Record<string, Uint8Array>; format?: "png" | "svg"; scale?: number; strict?: boolean }): Promise<{ image: Uint8Array; diagnostics: Diagnostic[] }>;
   layoutImage?(element: unknown, options: { fonts: FontFile[]; images: Record<string, Uint8Array>; scale?: number; strict?: boolean }): Promise<{ fits: unknown[]; nodes: unknown[]; diagnostics: Diagnostic[] }>;
+  /** What draws an Email's pictures, as render()'s `assets.draw` takes it. */
+  emailImages?(options: { fonts: FontFile[]; images: Record<string, Uint8Array> }): unknown;
 }
 
 export async function renderTemplate(context: TemplateContext): Promise<CommandResult> {
@@ -70,15 +74,21 @@ export async function renderTemplate(context: TemplateContext): Promise<CommandR
   }
 }
 
-/** An Email's or a Page's HTML (and an Email's text); a Document's or a Canvas's HTML, with `note` saying why. */
+/**
+ * An Email's or a Page's HTML (and an Email's text, and its pictures, linked under `--assets-url`); a Document's or a
+ * Canvas's HTML, with `note` saying why.
+ */
 async function renderHtml(context: TemplateContext, note?: Diagnostic): Promise<CommandResult> {
   const { element, root, elements } = context;
   const { options, made } = await renderOptions(context);
-  const result = await elements.render(element, options);
-  const diagnostics = [...withPluginNotes(result.diagnostics, made), ...(note ? [note] : [])];
+  const tried = await withPictures(context, context.options.assetsUrl, (assets) => elements.render(element, { ...options, ...(assets ? { assets } : {}) }), missingUrl);
+  if ("failed" in tried) return tried.failed;
+  const result = tried.value;
+  const diagnostics = [...tried.diagnostics, ...withPluginNotes(result.diagnostics, made), ...(note ? [note] : [])];
   const outputs: Record<string, string> = { html: result.html };
   if (root === "Email") outputs.txt = result.text;
-  return { status: hasErrors(diagnostics) ? "error" : "ok", diagnostics, outputs };
+  const pictures = pictureFiles(result.files);
+  return { status: hasErrors(diagnostics) ? "error" : "ok", diagnostics, outputs, ...(pictures ? { pictures } : {}) };
 }
 
 async function renderDrawn(context: TemplateContext, root: "Document" | "Canvas"): Promise<CommandResult> {
@@ -111,6 +121,8 @@ async function renderDrawn(context: TemplateContext, root: "Document" | "Canvas"
 
   const loaded = await loadAssets(entry.templateAssets(element), {
     template: context.file,
+    // A values file's images: loaded as its check loaded them, inside its project or from the public internet.
+    fromValues: context.fromValues,
     cwd: context.cwd,
     public: options.public,
     refreshSince: options.refreshSince,

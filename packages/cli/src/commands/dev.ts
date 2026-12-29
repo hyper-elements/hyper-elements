@@ -23,6 +23,7 @@ import { errorLine } from "../errors";
 import { displayPath, findInputs, packageFolder, typeScriptTwin, type Input } from "../inputs";
 import { cleanFiles, ownToken, parseToken, stale } from "../loader-module";
 import { inputText, type Outcome } from "../output";
+import { PICTURE_NAME } from "../pictures";
 import type { Diagnostic, Group, Late, ResultMessage, Root } from "../protocol";
 import { keepSpareChildren, readProps, runChild, unfinished, type ChildReport, type Io, type RunState } from "../run";
 import { cliDiagnostic } from "./shared";
@@ -117,6 +118,9 @@ export async function runDev(args: Args, io: Io, state: RunState): Promise<numbe
     offline: args.offline || undefined,
     dark: args.dark || undefined,
     fonts: args.fonts,
+    // An Email's pictures: linked where this server serves them, in pictures/ (kept for every render: they're named by
+    // what they show).
+    assetsUrl: `${server.base}pictures/`,
   };
 
   /** One render of every template: undefined where a newer change ended it. */
@@ -244,6 +248,12 @@ export async function runDev(args: Args, io: Io, state: RunState): Promise<numbe
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, preview.html);
           template.previews.push({ id: preview.id, client: preview.client, url: urlOf(folder, file) });
+        }
+        // Only a name Elements gives is written, and only there.
+        for (const picture of (result.pictures ?? []).filter((p) => PICTURE_NAME.test(p.name))) {
+          const file = join(folder, "pictures", picture.name);
+          mkdirSync(dirname(file), { recursive: true });
+          writeFileSync(file, Buffer.from(picture.data, "base64"));
         }
       } catch (error) {
         template.status = "error";

@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { pixel, pngSize } from "./png";
 import { fileURLToPath } from "node:url";
 import { COMPONENTS, LAYOUT_VERSION } from "@hyper-elements/core";
 import {
@@ -14,6 +15,7 @@ import {
   Column,
   Divider,
   Email,
+  G,
   Grid,
   Heading,
   Html,
@@ -23,9 +25,11 @@ import {
   List,
   ListItem,
   Menu,
+  Page,
   Text,
   prepare,
   Rect,
+  render,
   Row,
   Section,
   Social,
@@ -39,7 +43,7 @@ import {
 } from "@hyper-elements/react";
 import type { ReactElement, ReactNode } from "react";
 import { writeCanvas } from "@hyper-elements/core/image";
-import { renderImage, templateAssets } from "../../src/image";
+import { emailImages, renderImage, templateAssets } from "../../src/image";
 
 /** What prepare() gives, where a test gives another layout version (another copy of Elements, newer or older). */
 const other = vi.hoisted(() => ({ prepared: undefined as { layout?: number } | undefined }));
@@ -47,9 +51,9 @@ vi.mock("@hyper-elements/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hyper-elements/react")>();
   return {
     ...actual,
-    prepare: (element: ReactElement) => {
-      if (!other.prepared) return actual.prepare(element);
-      const { layout: _, ...prepared } = actual.prepare(element);
+    prepare: (element: ReactElement, options?: Record<string, never>) => {
+      if (!other.prepared) return actual.prepare(element, options);
+      const { layout: _, ...prepared } = actual.prepare(element, options);
       return { ...prepared, ...other.prepared };
     },
   };
@@ -79,6 +83,41 @@ const card = (
 );
 
 describe("renderImage", () => {
+  it("draws an Svg whose viewBox is another shape at one scale, centered, what's beside it in the margins, as a page does", async () => {
+    // A square viewBox in a wide drawing: shown at its height's scale in the middle, the rect beside it in the margin.
+    const wide = (
+      <Canvas width={400} height={20}>
+        <Svg width={400} height={20} viewBox="0 0 20 20">
+          <Rect x={60} width={20} height={20} style={{ fill: "#123456" }} />
+        </Svg>
+      </Canvas>
+    );
+    const { image } = await renderImage(wide);
+    expect(pngSize(image)).toEqual([400, 20]);
+    // The viewBox's 20 units at 1 px each, centered (190 to 210): its x 60 to 80 is 250 to 270.
+    expect(await pixel(image, 260, 10)).toEqual([0x12, 0x34, 0x56, 255]);
+    expect((await pixel(image, 300, 10))[3]).toBe(0);
+  });
+
+  it("draws a group's transform over what it holds, and a shape's own", async () => {
+    // A 40x20 rect in a group moved to 50,50 and turned 90°: it covers x 30 to 50, y 50 to 90. A square moved to 85,5.
+    const turned = (
+      <Canvas width={100} height={100} style={{ backgroundColor: "#ffffff" }}>
+        <Svg width={100} height={100}>
+          <G transform="translate(50 50) rotate(90)">
+            <Rect width={40} height={20} style={{ fill: "#ff0000" }} />
+          </G>
+          <Rect width={10} height={10} transform="translate(85 5)" style={{ fill: "#0000ff" }} />
+        </Svg>
+      </Canvas>
+    );
+    const { image } = await renderImage(turned);
+    expect(await pixel(image, 40, 70)).toEqual([255, 0, 0, 255]);
+    expect(await pixel(image, 60, 55)).toEqual([255, 255, 255, 255]);
+    expect(await pixel(image, 90, 10)).toEqual([0, 0, 255, 255]);
+    expect(await pixel(image, 5, 5)).toEqual([255, 255, 255, 255]);
+  });
+
   it("writes a PNG of the Canvas's size, sharper at a scale", async () => {
     const { image, width, height, diagnostics } = await renderImage(card, { fonts });
     expect(Buffer.from(image.subarray(1, 4)).toString()).toBe("PNG");
@@ -301,7 +340,8 @@ describe("renderImage", () => {
 
     it("has a sample of each (a new block needs its case in the writer, and one here)", () => {
       const takes = new Set(COMPONENTS.Canvas.children.categories);
-      const blocks = Object.values(COMPONENTS).filter((definition) => definition.categories.some((category) => takes.has(category)));
+      // A root isn't a block in it (a Canvas is one only in an Email, as a picture).
+      const blocks = Object.values(COMPONENTS).filter((definition) => !definition.categories.includes("root") && definition.categories.some((category) => takes.has(category)));
       expect(Object.keys(SAMPLES).sort()).toEqual(blocks.map((definition) => definition.type).sort());
     });
 
@@ -428,14 +468,47 @@ describe("templateAssets", () => {
     expect(size(image)).toEqual([400, 300]);
   });
 
+  // An Email's pictures: each Canvas in it, with its own fonts, and an Svg on its own; text and an image outside them.
+  const brand = { family: "Brand", src: "https://fonts.acme.test/brand.ttf", weight: 400 };
+  const own = { family: "Brand", src: "fonts/brand-bold.ttf", weight: 700 };
+  const email = (
+    <Email fonts={[brand]} style={{ fontFamily: "Brand" }}>
+      <Text>Beside the pictures</Text>
+      <Image src={{ src: "/hero.png", width: 20, height: 20 }} alt="Outside" />
+      <Canvas width={200} height={60} alt="Bold" fonts={[own]}>
+        <Text style={{ fontWeight: 700 }}>Bold</Text>
+        <Image src={{ src: "https://cdn.acme.test/photo.png", width: 20, height: 20 }} alt="Photo" />
+      </Canvas>
+      <Canvas width={200} height={60} alt="Regular" style={{ backgroundColor: "#ffffff" }}>
+        <Text>Regular</Text>
+      </Canvas>
+      <Svg width={20} height={20} title="Box">
+        <Rect width={20} height={20} style={{ fill: "#16a34a" }} />
+      </Svg>
+    </Email>
+  );
+
+  it("lists an Email's pictures' sources, for emailImages(): their own fonts, then the Email's, and the images in them, each once", () => {
+    expect(templateAssets(email)).toEqual({ fonts: [own, brand], images: ["https://cdn.acme.test/photo.png"] });
+    expect(templateAssets(<Email><Text>No pictures</Text></Email>)).toEqual({ fonts: [], images: [] });
+  });
+
+  it("is all emailImages() needs for an Email: given exactly what it lists, it says nothing of a font or an image", async () => {
+    const { fonts: faces, images } = templateAssets(email);
+    const draw = emailImages({ fonts: faces.map((face) => ({ family: face.family, src: load(face.src), weight: face.weight as number })), images: Object.fromEntries(images.map((src) => [src, load(src)])) });
+    const { files, diagnostics } = await render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw } });
+    expect(files!.length).toBe(3);
+    expect(diagnostics.filter((d) => d.code.startsWith("image/"))).toEqual([]);
+  });
+
   it("rejects a template as renderImage() does", () => {
-    const email = (
-      <Email>
+    const page = (
+      <Page>
         <Column>
           <Text>Hi</Text>
         </Column>
-      </Email>
+      </Page>
     );
-    expect(() => templateAssets(email)).toThrow(expect.objectContaining({ diagnostics: [expect.objectContaining({ code: "image/root" })] }));
+    expect(() => templateAssets(page)).toThrow(expect.objectContaining({ diagnostics: [expect.objectContaining({ code: "image/root" })] }));
   });
 });
