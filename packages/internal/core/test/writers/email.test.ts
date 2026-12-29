@@ -92,7 +92,7 @@ describe("email HTML", () => {
     expect(tag(text(image({ height: 240, maxWidth: 200 })))).toContain("max-width:200px;height:auto;max-height:240px");
     expect(tag(text(image({ height: 240, maxWidth: 200 })))).not.toContain("class=");
     // (400px, and 20px of padding around it.)
-    expect(render(email([text(image({ height: 240, maxWidth: 400 }))])).head).toMatch(/@media \(max-width: 419px\)\{\.\w+\{max-width:100%!important\}\}/);
+    expect(render(email([text(image({ height: 240, maxWidth: 400 }))])).head).toMatch(/@media \(max-width: 419px\)\{img\.\w+\{max-width:100%!important\}\}/);
     expect(render(email([table(image({ height: 240, maxWidth: 200 }))])).head).toContain("{max-width:100%!important}");
     expect(render(email([text(image({ height: 240, maxWidth: "50%" }))])).head).toContain("{max-width:50%!important}");
     expect(tag(text(image({ height: 240, maxWidth: 200 }, file)))).toContain('width="200" height="100"');
@@ -104,7 +104,10 @@ describe("email HTML", () => {
     expect(tag(column(image({ height: 240, border: "10px solid #cccccc" })))).toContain("max-width:100%;box-sizing:border-box;height:auto;max-height:260px");
     const wide = render(email([beside({ ...image({ height: 240 }), mobile: { width: 400 } })])).head;
     expect(wide).toMatch(/\{max-width:400px!important;width:100%!important;height:auto!important;max-height:none!important\}/);
-    expect(render(email([beside({ ...image({ height: 240 }), mobile: { maxWidth: 350 } })])).head).toMatch(/\{max-width:350px!important;max-width:100%!important\}/);
+    expect(render(email([beside({ ...image({ height: 240 }), mobile: { maxWidth: 350 } })])).head).toMatch(/@media \(max-width: 349px\)\{img\.\w+\{max-width:100%!important\}\}/);
+    // One of 250px fits in the narrowest phone, stacked too. A border of style none draws nothing.
+    expect(render(email([beside(image({ height: 240, maxWidth: 250 }))])).head).not.toContain("{img.");
+    expect(tag(image({ height: 100, border: { bottom: { width: 40, style: "none", color: "#000000" } } }, file))).toContain("max-width:200px;height:100px");
   });
 
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {
