@@ -104,7 +104,7 @@ describe("email HTML", () => {
     expect(tag(column(image({ height: 240, border: "10px solid #cccccc" })))).toContain("max-width:100%;box-sizing:border-box;height:auto;max-height:260px");
     const wide = render(email([beside({ ...image({ height: 240 }), mobile: { width: 400 } })])).head;
     expect(wide).toMatch(/\{max-width:400px!important;width:100%!important;height:auto!important;max-height:none!important\}/);
-    expect(render(email([beside({ ...image({ height: 240 }), mobile: { maxWidth: 350 } })])).head).toContain("{max-width:100%!important}");
+    expect(render(email([beside({ ...image({ height: 240 }), mobile: { maxWidth: 350 } })])).head).toMatch(/\{max-width:350px!important;max-width:100%!important\}/);
   });
 
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {
