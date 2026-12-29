@@ -85,7 +85,7 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   const id = ids.of(obj(body.values));
   const read = { ...(id ? { id } : {}), ...root, children };
   ids.unheld(read);
-  return withRenamedLinks(read, ids.renamed);
+  return withRenamedLinks(read, ids.links(read));
 }
 
 /** The root, from the body's values. */

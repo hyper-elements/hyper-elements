@@ -20,17 +20,21 @@ export function hiding(node: Pick<ResolvedNode, "hidden">, display: string): { c
   return { style: {} };
 }
 
-/** The phone text styles of a node's own text: its own overrides, and its parents' where it doesn't set the style itself. */
-export function mobileTextOf(node: ResolvedNode, inherited: MobileText, parentSize?: number): MobileText {
+/**
+ * The phone text styles of a node's own text: its own overrides, and its parents' where it doesn't set the style itself.
+ * A run's (`inline`, inside its parent's text) size that's its parent's too isn't written, so it has its parent's on phones.
+ */
+export function mobileTextOf(node: ResolvedNode, inherited: MobileText, parent?: ResolvedNode, inline = false): MobileText {
   const out: MobileText = {};
-  for (const key of TEXT_KEYS) if (inherited[key] !== undefined && node.style[key] === undefined) out[key] = inherited[key];
+  const inherits = (key: string) => node.style[key] === undefined || (key === "fontSize" && inline && parent?.text.fontSize === node.text.fontSize);
+  for (const key of TEXT_KEYS) if (inherited[key] !== undefined && inherits(key)) out[key] = inherited[key];
   for (const key of TEXT_KEYS) if (node.mobile?.[key] !== undefined) out[key] = node.mobile[key];
   // A size relative to the text around it, in px: of that text's phone size (its own phone size relative to its desktop
   // one, where the text has none). A desktop size relative to text with no phone size has none.
   const own = relativeSize(node.mobile?.fontSize);
   const desktop = relativeSize(node.style.fontSize);
   const around = inherited.fontSize as number | undefined;
-  if (own !== undefined && parentSize !== undefined) out.fontSize = round((around ?? parentSize) * own);
+  if (own !== undefined && parent !== undefined) out.fontSize = round((around ?? parent.text.fontSize) * own);
   else if (node.mobile?.fontSize === undefined && desktop !== undefined && around !== undefined) out.fontSize = round(around * desktop);
   return out;
 }
@@ -64,6 +68,30 @@ export function phoneText(node: ResolvedNode, mobile: MobileText): Declarations 
   return out;
 }
 
+/** The line height a node's text has on phones, with its phone text styles. */
+function phoneLine(node: ResolvedNode, mobile: MobileText): string {
+  const height = (mobile.lineHeight as typeof node.text.lineHeight | undefined) ?? node.text.lineHeight;
+  return height === "normal" ? "normal" : px(lineHeightPx(height, (mobile.fontSize as number | undefined) ?? node.text.fontSize))!;
+}
+
+/** Whether a run's line height is written: another than its parent's, or its own inside raised text that has none (`flat`). */
+export const writesLine = (node: ResolvedNode, parent: ResolvedNode, flat: boolean): boolean =>
+  node.text.lineHeightPx !== parent.text.lineHeightPx || (flat && node.style.lineHeight !== undefined);
+
+/**
+ * Phone text styles of text inside text, `own` its own and `mobile` with its parents'. CSS carries the rest down to it,
+ * but a line height in px as its parent's: its own is written where that, or the one written for desktop, isn't it.
+ */
+export function phoneRun(node: ResolvedNode, own: MobileText, mobile: MobileText, parent: ResolvedNode, parentMobile: MobileText, flat: boolean): Declarations {
+  const out = phoneText(node, own).filter(([property]) => property !== "line-height");
+  const sets = (styles: MobileText) => styles.fontSize !== undefined || styles.lineHeight !== undefined;
+  if (!sets(mobile) && !sets(parentMobile)) return out;
+  const line = phoneLine(node, mobile);
+  const written = writesLine(node, parent, flat) ? px(node.text.lineHeightPx) : phoneLine(parent, parentMobile);
+  if (line !== written || (line === "normal" ? own.lineHeight === "normal" : sets(own))) out.push(["line-height", line]);
+  return out;
+}
+
 /**
  * All of a node's text styles: every client gets them on the element with the
  * text, as Outlook doesn't carry styles down through tables. The line height
@@ -86,9 +114,9 @@ export function fullText(node: ResolvedNode, { weight = false, align = true } = 
   };
 }
 
-/** Text inside text: only what differs from its parent, and its line height in px where its size changes it, or it's its own (its parent's may be another on phones). */
-export function runText(node: ResolvedNode, parent: ResolvedNode, always: Array<"color"> = []): Declarations {
+/** Text inside text: only what differs from its parent, and its line height in px where that's another. */
+export function runText(node: ResolvedNode, parent: ResolvedNode, flat: boolean, always: Array<"color"> = []): Declarations {
   const out = textDeclarations(node.text, parent.text, always).filter(([property]) => property !== "line-height");
-  if (node.style.lineHeight !== undefined || node.text.lineHeightPx !== parent.text.lineHeightPx) out.push(["line-height", px(node.text.lineHeightPx)]);
+  if (writesLine(node, parent, flat)) out.push(["line-height", px(node.text.lineHeightPx)]);
   return out;
 }

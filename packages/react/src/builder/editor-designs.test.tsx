@@ -1619,6 +1619,80 @@ describe("a design's ids, where the editor writes them", () => {
     }
   });
 
+  it("a link goes where a browser takes it in the design: to an anchor, an id or an Html block's own id, by its spaces and by which is first", () => {
+    // Where each name leads, in the design's order: [name, where].
+    type Targets = Array<[string, string]>;
+    const goes = (targets: Targets, href: string) => {
+      const fragment = href.replace(/^\s*#/, "").trimEnd();
+      return [encodeURI(decodeURI(fragment)), decodeURIComponent(fragment)].map((name) => targets.find(([id]) => id === name)?.[1]).find((where) => where !== undefined);
+    };
+    const links = ["#intro", "# intro", "#%20intro", "#intro%20", "#intro ", "#9intro"];
+    const names = ["intro", " intro", "intro ", "9intro"];
+    const html = (id: string) => ({ tool: { type: "html", values: { html: `<div id="${id}">Html</div>` } }, targets: [[id, "Html"]] as Targets });
+    const words = (label: string, anchor?: string, own?: string) => ({
+      tool: { type: "text", values: { text: `<p>${label}</p>`, ...(anchor === undefined ? {} : { anchor }), ...(own === undefined ? {} : { _meta: { htmlID: own } }) } },
+      targets: [anchor, own].flatMap((name): Targets => (name === undefined ? [] : [[name, label]])),
+    });
+    const wrong: string[] = [];
+    let held = 0;
+    const check = (...blocks: Array<{ tool: object; targets: Targets }>) => {
+      const design = written();
+      design.body.rows[0].columns[0].contents = [{ type: "html", values: { html: links.map((href) => `<a href="${href}">a</a>`).join("") } }, ...blocks.map((block) => block.tool)] as Tool[];
+      const out: Targets = [];
+      const now: string[] = [];
+      const words = (node: any): string => (node.children ?? []).map((child: any) => (typeof child === "string" ? child : words(child))).join("");
+      const visit = (node: any) => {
+        if (node.id) out.push([node.id, words(node)]);
+        for (const [, name, value] of String(node.props?.html ?? "").matchAll(/ (id|href)="([^"]*)"/g)) name === "id" ? out.push([value, "Html"]) : now.push(value);
+        for (const child of node.children ?? []) if (typeof child !== "string") visit(child);
+      };
+      visit(read(design).root);
+      const targets = blocks.flatMap((block) => block.targets);
+      links.forEach((href, i) => {
+        const to = goes(targets, href);
+        // (An item keeps its own id where something before it has the same: a link to its anchor goes to that, as the id does.)
+        const own = blocks.find((block) => block.targets.some(([, label]) => label === to))?.targets.at(-1)![0];
+        if (own === undefined || goes(targets, `#${encodeURIComponent(own)}`) !== to) return;
+        held++;
+        if (goes(out, now[i]) !== to) wrong.push(`${JSON.stringify(targets)}: ${href} goes to ${goes(out, now[i])} (${now[i]}), not ${to}`);
+      });
+    };
+    for (const id of names)
+      for (const anchor of [undefined, ...names])
+        for (const own of [undefined, "details", ...names]) {
+          check(html(id), words("Text", anchor, own));
+          check(words("Text", anchor, own), html(id));
+          for (const other of [...names.map((name) => words("Other", name)), words("Other", undefined, id), words("Other", id, "more")]) {
+            check(words("Text", anchor, own), other);
+            check(html(id), other, words("Text", anchor, own));
+            check(other, words("Text", anchor, own), html(id));
+          }
+        }
+    expect(held).toBeGreaterThan(3000);
+    expect(wrong).toEqual([]);
+  });
+
+  it("a link goes past an id a browser makes no element of, or that isn't written, to the one that has it", () => {
+    const anchored = { type: "text", values: { text: "<p>Prices</p>", anchor: "pricing", _meta: { htmlID: "details" } } };
+    const start = '<a href="#pricing">Prices</a>';
+    const to = (...contents: object[]) => {
+      const design = written();
+      design.body.rows[0].columns[0].contents = [{ type: "html", values: { html: start } }, ...contents] as Tool[];
+      return [...JSON.stringify(read(design).root).matchAll(/href=\\"(#[^"\\]*)/g)].map((match) => match[1]);
+    };
+    const html = (markup: string) => ({ type: "html", values: { html: markup } });
+    for (const markup of ['<!-- <div id="pricing">Old</div> -->', '<!--[if mso]><div id="pricing">x</div><![endif]-->', '<script>"<b id=pricing>"</script>', '<style>/* <b id="pricing"> */</style>', '<template><b id="pricing">x</b></template>', '<textarea><b id="pricing">x</b></textarea>', '<p>x</p><!-- <b id="pricing">'])
+      expect([markup, to(html(markup), anchored)]).toEqual([markup, ["#details"]]);
+    for (const markup of ['<div id="pricing">New</div>', '<!--[if !mso]><!--><div id="pricing">x</div><!--<![endif]-->', '<!-- a --><b id="pricing">x</b><!-- b -->', '<style id="pricing"></style>', "<!--><b id=pricing>x</b>"])
+      expect([markup, to(html(markup), anchored)]).toEqual([markup, ["#pricing"]]);
+    // An empty paragraph's anchor is written on nothing: the next that has it.
+    expect(to({ type: "paragraph", values: { text: "<p></p>", anchor: "pricing", _meta: { htmlID: "gone" } } }, anchored)).toEqual(["#details"]);
+    // A text with an id in its markup is an Html block with it.
+    const worded = { type: "text", values: { text: '<p><span id="pricing">Words</span></p>' } };
+    expect(JSON.stringify(read({ body: { values: {}, rows: [{ cells: [1], values: {}, columns: [{ values: {}, contents: [worded] }] }] } }).root)).toContain('id=\\"pricing\\"');
+    expect(to(worded, anchored)).toEqual(["#pricing"]);
+  });
+
   it("an id or an anchor with spaces around it, which links to it may have too, is found by them once it has none", () => {
     for (const [anchor, id] of [[" my intro ", "my-intro"], [" 9intro", "id-9intro"], ["intro ", "intro"]]) {
       const design = written();

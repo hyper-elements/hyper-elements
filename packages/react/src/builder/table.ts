@@ -24,7 +24,7 @@
  */
 import { holdsBlocks, type Border, type BorderSide, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import { leftOut } from "./hide";
-import { cellBlocksJson, cellJson, hides, holdsImage, sayUnheld, typedAsTag, typedNames, type CellBlock } from "./runs";
+import { cellBlocksJson, cellJson, hides, holdsImage, sayUnheld, typedNames, type CellBlock } from "./runs";
 import { EDITOR_INDENT, editorMargin } from "./text";
 import { builderBorder, builderFont, cssPx, cssSides, fieldLineHeight, type Values } from "./values";
 
@@ -454,7 +454,7 @@ export function tableValues(node: Node, path: string, place: TablePlace, align: 
     const left = unheld(row.node, ROW_FIELDS);
     if (left.length) say(row.path, `the builder's table has no place for a row's ${left.join(", ")}: left out`, `a row's ${left.join(", ")}`);
     for (const cell of cellsOf(row)) {
-      noted.push(...typedNames(cell.node).map((tag) => `${cell.path}: ${typedAsTag(tag)}`));
+      noted.push(...typedNames(cell.node).map((said) => `${cell.path}: ${said}`));
       const left = unheld(cell.node, CELL_FIELDS);
       if (left.length) say(cell.path, `the builder's table has no place for a cell's ${left.join(", ")}: left out`, `a cell's ${left.join(", ")}`);
     }
