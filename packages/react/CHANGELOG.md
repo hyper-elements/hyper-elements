@@ -115,8 +115,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   text's alignment, as it does in an Email. Before, it was a block at the start of a line of its own. An `Image` on its
   own, or alone in a `TableCell` or a `Link` (or both), is still a block.
 - An `Image` with both a width and a height in px keeps its proportions where a phone, or what it's in, is narrower
-  than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone isn't
-  squashed on phones either; in an Email it's no taller than its file there. In an Email's narrow windows an image
+  than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone
+  keeps them too: in an Email it's as wide as its file's proportions make it where its `src` says its size, within its
+  `maxWidth`. Where the file's size isn't known and the image may be wider than its room, it's no taller than its file.
+  Before, a column, a cell or the file's own width stretched it, on desktop too. In an Email's narrow windows an image
   has its file's proportions, unless its `src` says they're others than the ones it's given: that one keeps its
   height, as before. On a Page, one directly in a Row is no wider than it's given where the Row stacks on phones.
   Before, it was stretched across the phone.

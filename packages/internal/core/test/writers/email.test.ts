@@ -31,7 +31,7 @@ describe("email HTML", () => {
       expect(wide.tag).toMatch(/ width="600" height="300".*height:300px/);
       expect(wide.phone).toBe("height:auto!important");
       expect(of(wrap(image({ width: 100, height: 50 }))).phone).toBeUndefined();
-      expect(of(wrap(image({ height: 240 }))).phone).toBe("height:auto!important;max-height:240px!important");
+      expect(of(wrap(image({ height: 240 }))).tag).toMatch(/ height="240".*max-width:100%;height:auto;max-height:240px/);
       expect(of(wrap(image({ height: 16 }))).phone).toBeUndefined();
     }
   });
@@ -65,6 +65,34 @@ describe("email HTML", () => {
     expect(phone({ type: "Column", mobile: { width: 160 }, children: [small] })).toBe(true);
     expect(phone({ type: "Row", children: [{ type: "Column", children: [small] }, { type: "Text", children: ["b"] }] })).toBe(true);
     expect(phone({ type: "Section", children: [small] })).toBe(false);
+  });
+
+  it("keeps the proportions of an Image with a height alone, in every window", () => {
+    const image = (style: Record<string, unknown>, file: Record<string, unknown> = {}) => ({ type: "Image", props: { src: { src: "https://example.com/a.png", ...file }, alt: "" }, style });
+    const file = { width: 800, height: 400 };
+    const tag = (node: unknown) => render(email([node])).body.match(/<img[^>]*>/)![0];
+    const text = (child: unknown) => ({ type: "Text", style: { padding: 10 }, children: [child] });
+    const linked = (child: unknown) => ({ type: "Link", props: { href: "https://example.com" }, children: [child] });
+    const beside = (child: unknown) => ({ type: "Row", children: [child, { type: "Text", children: ["b"] }] });
+    const column = (child: unknown) => beside({ type: "Column", children: [child] });
+    const table = (child: unknown) => ({ type: "Table", children: [{ type: "TableRow", children: [{ type: "TableCell", children: [child] }, { type: "TableCell", children: ["b"] }] }] });
+    for (const wrap of [(x: unknown) => column(text(x)), (x: unknown) => column(text(linked(x))), column, beside, table, text]) {
+      // Its file's size isn't known: its height is its maximum, and it has no width to be stretched to.
+      const unknown = tag(wrap(image({ height: 240 })));
+      expect(unknown).toMatch(/ height="240".*max-width:100%;height:auto;max-height:240px/);
+      expect(unknown).not.toMatch(/ width="|[";]width:/);
+      // Where it's known, it's as wide as its height makes it, not as its file or its cell.
+      expect(tag(wrap(image({ height: 24 }, file)))).toMatch(/ width="48" height="24".*max-width:48px;height:24px/);
+    }
+    expect(tag(column(text(image({ height: 240 }, file))))).toContain('width="280" height="140"');
+    // With room for it however wide it is, its height is as given.
+    expect(tag(column(text(image({ height: 24 }))))).toContain("max-width:100%;height:24px");
+    // A maximum of its own, and on a phone that's narrower, all of its cell.
+    expect(tag(text(image({ height: 240, maxWidth: 200 })))).toContain("max-width:200px;height:auto;max-height:240px");
+    expect(tag(text(image({ height: 240, maxWidth: 200 })))).not.toContain("class=");
+    expect(render(email([text(image({ height: 240, maxWidth: 400 }))])).head).toContain("{max-width:100%!important}");
+    expect(render(email([text(image({ height: 240, maxWidth: "50%" }))])).head).toContain("{max-width:50%!important}");
+    expect(tag(text(image({ height: 240, maxWidth: 200 }, file)))).toContain('width="200" height="100"');
   });
 
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {
