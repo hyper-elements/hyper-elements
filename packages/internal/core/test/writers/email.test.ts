@@ -571,13 +571,11 @@ describe("email HTML", () => {
     type Line = { size: number; height: string | number };
     /** What a run's text is, worked out from the styles alone: [its size, its line height], a multiple's or a percentage's by its size. */
     const wanted = (runs: Run[], phone: boolean) => {
-      let [size, height, desktopSize]: [number, unknown, number] = [16, 1.5, 16];
+      let [size, height]: [number, unknown] = [16, 1.5];
       return runs.map(({ style = {}, mobile = {} }) => {
         // (A size in % is of the text around it, there or on phones.)
         const of = (given: unknown, around: number) => (typeof given === "string" ? (parseFloat(given) / 100) * around : (given as number | undefined));
-        const same = of(style.fontSize, desktopSize) === desktopSize;
-        desktopSize = of(style.fontSize, desktopSize) ?? desktopSize;
-        size = of(phone ? mobile.fontSize : undefined, size) ?? (phone && same ? undefined : of(style.fontSize, size)) ?? size;
+        size = of(phone ? mobile.fontSize : undefined, size) ?? of(style.fontSize, size) ?? size;
         height = (phone ? mobile.lineHeight : undefined) ?? style.lineHeight ?? height;
         const value = String(height);
         return { size, height: value === "normal" ? "normal" : value.endsWith("px") ? parseFloat(value) : Math.round((value.endsWith("%") ? parseFloat(value) / 100 : Number(value)) * size * 100) / 100 };
@@ -644,6 +642,14 @@ describe("email HTML", () => {
           }
         }
     expect(wrong.slice(0, 5)).toEqual([]);
+  });
+
+  it("a run's own text style is its own on phones too, though it's its Text's on desktop and phones change that one", () => {
+    const run = (mobile: object, style: object) => render(email([{ type: "Text", mobile, children: ["a ", { type: "Span", style, children: ["x"] }] }])).body;
+    expect(run({ fontSize: 14 }, { fontSize: 16 })).toMatch(/<span[^>]*style="font-size:16px[^"]*">x/);
+    expect(run({ letterSpacing: 2 }, { letterSpacing: 0 })).toMatch(/<span[^>]*style="letter-spacing:0">x/);
+    expect(run({}, { fontSize: 16, letterSpacing: 0 })).toContain("<span>x</span>");
+    expect(run({}, { fontSize: 16, verticalAlign: "super" })).toContain('<sup style="font-size:16px;line-height:0">');
   });
 
   it("writes a link's, a button's and an image's title and aria-label", () => {

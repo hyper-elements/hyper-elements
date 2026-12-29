@@ -5,10 +5,11 @@
  *
  * Only `fontSize` can be a phone style of what lint reads (`color`, `fontWeight` and `backgroundColor` can't), so
  * those are the same at both widths. How a phone size reaches a node depends on the writer:
- * - an Email's blocks take their parent's phone value unless their own style sets the key (`mobileTextOf`), then their
+ * - an Email's blocks take their parent's phone value unless their own style sets the key (`phoneTextIn`), then their
  *   own `mobile` value wins;
  * - a Page's nodes, and an Email's nodes inside text, write a desktop declaration only where they differ from their
- *   parent (or for a key their writer always writes), so CSS carries the parent's phone value to them otherwise;
+ *   parent (or for a key their writer always writes, or one their own style sets that phones change above them, or the
+ *   size raised text sets), so CSS carries the parent's phone value to them otherwise;
  * - a Page root's phone text styles aren't written.
  */
 import type { PluginNode } from "@hyper-elements/react";
@@ -29,7 +30,7 @@ export interface Info {
   size: Record<Width, number>;
   /** What's behind its content at each width. */
   under: Record<Width, Under>;
-  /** An Email block's phone font size passed down to its children (`mobileTextOf`), undefined where none. */
+  /** The phone font size it passes down to its children (`phoneTextIn`), undefined where none. */
   phoneDown: number | undefined;
 }
 
@@ -122,17 +123,17 @@ export function readTree(root: PluginNode): Tree | undefined {
     const own = node.text.fontSize;
     const ownPhone = num(node.mobile?.fontSize);
     let size: Info["size"];
-    let phoneDown: number | undefined;
+    // phoneTextIn: the parent's phone value where its own style doesn't set the key, then its own.
+    const phoneDown = ownPhone ?? (node.style.fontSize === undefined ? parent?.phoneDown : undefined);
     if (rootType === "Email" && !inline) {
-      // mobileTextOf: the parent's phone value where its own style doesn't set the key, then its own.
-      phoneDown = ownPhone ?? (node.style.fontSize === undefined ? parent?.phoneDown : undefined);
       size = { desktop: own, mobile: phoneDown ?? own };
     } else if (!parent) {
       // A Page root: its phone text styles aren't written.
       size = { desktop: own, mobile: own };
     } else {
-      // A desktop declaration where it differs from its parent's (or one its writer always writes).
-      const written = own !== parent.node.text.fontSize || (rootType === "Page" && ALWAYS_SIZE.has(node.type));
+      // A desktop declaration where it differs from its parent's (or one its writer always writes, or its own that it wouldn't inherit: inheritedText()).
+      const kept = node.style.fontSize !== undefined && (parent.phoneDown !== undefined || raised(node));
+      const written = own !== parent.node.text.fontSize || kept || (rootType === "Page" && ALWAYS_SIZE.has(node.type));
       const inherited = (width: Width) => (raised(node) ? parent.size[width] / SMALLER : parent.size[width]);
       // A MergeTag writes no element: its text is its parent's.
       // A size relative to its text's (a Span's "1.5em") follows that text's phone size: as written on a Page, and in

@@ -184,13 +184,14 @@ jobs:
       # 450,400 bytes (450,331 measured) with the latest fixes of the branch it builds on.
       # 451,500 bytes (451,432 measured) with main's Page image's height.
       # 452,800 bytes (452,766 measured) for a run's own line height on phones and inside raised text, in an Email.
+      # 453,700 bytes (453,648 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=452800
+          MAX_SIZE=453700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -308,12 +309,13 @@ jobs:
       # 717,500 bytes (717,396 measured) with main's Page image's height.
       # 720,600 bytes (720,499 measured) for links that go where a browser takes them, past ids in comments, and a MergeTag's tag that's a name's, said.
       # 720,700 bytes (720,612 measured) with main's plugin diagnostics for an Email's pictures.
+      # 722,900 bytes (722,796 measured) for the same, and a paragraph's or heading's own styles on phones.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=720700
+          MAX_SIZE=722900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -346,12 +348,13 @@ jobs:
       # what the main entry's checking gained with its 418,800, and nodes listed where their author gave them.
       # 273,600 bytes (273,510 measured) for the definitions and checking it shares with the main entry's 450,200.
       # 273,700 bytes (273,634 measured) with main's plugin diagnostics for an Email's pictures.
+      # 273,800 bytes (273,703 measured) for a node's own text styles on phones, where only its parent's change there.
       - name: Check /inspect bundle size
         run: |
           BUNDLE="packages/react/dist/inspect.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/inspect.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=273700
+          MAX_SIZE=273800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/inspect bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

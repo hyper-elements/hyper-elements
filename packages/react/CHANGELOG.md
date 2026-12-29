@@ -249,6 +249,11 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
   a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
   that padding. The body's own id is the root's, which every output now writes (see above).
+- A paragraph or a heading in a text tool keeps the line height, the alignment and the size it sets itself on phones,
+  where the tool has others there, as the editor draws it. A heading that sets none has its share of the text's phone
+  size, and its line height too where that's a percentage; one without a unit (`1.5`) goes by its own size. Before,
+  the tool's phone styles went over them. A `line-height` without a unit (`1.5`) on one is a multiple.
+  Before, it was read as px, and its lines were drawn over each other.
 - `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
   refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
   Before, a block it numbered could have the id of one further on, and a link to it went to the first.
@@ -285,6 +290,18 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `maxWidth`, a box given a `width` of 0, phone styles, a box hidden on desktop, one that fits only by a border whose
   style is `none`, and one in a Row that wraps its words. An Email's Button
   gives no warning, as it grows to its label.
+
+### Text styles on phones, and images in text on a Page
+
+- A text style set on something inside a `Text` or a box is its own on phones too, where it's the same as its parent's
+  on desktop and only the parent has a phone style. A `Span` with `lineHeight: 1.5` in a `Text` of 1.5, whose phone
+  line height is 1, stays 1.5 there. Before, a Page left the style out as already inherited, and an Email left out a
+  run's size, weight, letter spacing and color, so on phones it took the parent's. Take the style off to have the
+  parent's. A raised or lowered `Span` that sets the size its text has is drawn at that size, not smaller. Lint's
+  `text-size` reads them the same way.
+- An `Image` in a `Text` on a Page, or among the words of a `TableCell` or a `Link`, sits in its line and goes by the
+  text's alignment, as it does in an Email. Before, it was a block at the start of a line of its own. An `Image` on its
+  own, or alone in a `TableCell` or a `Link` (or both), is still a block.
 
 ### The builder keeps what's hidden on phones or desktops
 
@@ -592,6 +609,12 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
   an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
   (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
+- **Lists in a custom element's object prop.** When an optional `prop.list()` or `prop.blocks()` field is left out
+  of a `prop.object()`, the element's render function now gets an empty array, as its type promises. The same
+  minimum length applies as when you pass `[]` yourself, so a design that leaves out a list with a `min` or an exact
+  count is now refused. An element's own fallback for a missing list (`product.tags ?? ["Classic"]`) no longer runs:
+  check the list's `length` instead. An element that draws one row per field gets a row for the empty list, and one
+  that passes the whole object on to an element without that field is refused.
 - **A root's font named in another case, or with an apostrophe, in the builder.** `toDesign()` gave a font from the
   root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
   Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next

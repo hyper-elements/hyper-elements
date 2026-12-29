@@ -33,6 +33,73 @@ describe("web HTML", () => {
     );
   });
 
+  it("sets an Image among text in its line, linked or not, as in an email; on its own, and in a Link or a TableCell on its own, as a block", () => {
+    const image = { type: "Image", props: { src: "https://example.com/a.png" }, style: { width: 16 } };
+    const link = (children: unknown[]) => ({ type: "Link", props: { href: "https://example.com" }, children });
+    const cell = (children: unknown[]) => ({ type: "Table", children: [{ type: "TableRow", children: [{ type: "TableCell", children }] }] });
+    const display = (child: unknown) => /<img[^>]*style="(?:align-self:[^;]*;)?display:([^;]*)/.exec(web(page([child])).body)?.[1];
+    for (const runs of [[image], ["Support ", image, " Call"], [link([image])], ["Support ", link([image]), " Call"], [link(["the ", image, " map"])]]) {
+      expect(display({ type: "Text", children: runs })).toBe("inline-block");
+      expect(display(cell(runs))).toBe(runs.length === 1 && !JSON.stringify(runs).includes("map") ? "block" : "inline-block");
+    }
+    expect(display(link(["the ", image, " map"]))).toBe("inline-block");
+    expect(display(image)).toBe("block");
+    expect(display(link([image]))).toBe("block");
+    expect(display({ type: "Row", children: [link([image])] })).toBe("block");
+  });
+
+  it("a text style set on a node is its own on phones too, though it's its parent's on desktop and phones change that one", () => {
+    // What text at `path` ends up with, as a browser cascades it: a class's rule on phones, over the inline style, over its parent's.
+    const drawn = (input: unknown, phone: boolean) => {
+      const { html } = web(input);
+      const { document } = new JSDOM(html).window;
+      const sheet = document.querySelector("style")?.textContent ?? "";
+      const out: Record<string, string> = {};
+      const last = [...document.querySelectorAll("main *")].filter((element) => element.textContent?.endsWith("x")).pop()!;
+      const chain: Element[] = [];
+      for (let element: Element | null = last; element; element = element.parentElement) chain.unshift(element);
+      for (const element of chain) {
+        const rules = [element.getAttribute("style") ?? ""];
+        if (phone) for (const name of element.classList) rules.push(new RegExp(`\\.${name}\\{([^}]*)\\}`).exec(sheet)?.[1] ?? "");
+        for (const declaration of rules.join(";").split(";")) {
+          const [property, value] = declaration.replace("!important", "").split(":");
+          if (value !== undefined) out[property] = value;
+        }
+      }
+      return out;
+    };
+    // Each style: on phones above, set below (what desktop has already), and as CSS there.
+    const styles: Array<[string, unknown, unknown, string, string]> = [
+      ["lineHeight", 1, 1.5, "line-height", "1.5"],
+      ["lineHeight", 2, "150%", "line-height", "1.5"],
+      ["fontSize", 14, 16, "font-size", "16px"],
+      ["letterSpacing", 2, 0, "letter-spacing", "0"],
+      ["textAlign", "right", "left", "text-align", "left"],
+    ];
+    const run = (type: string, style: object, children: unknown[] = ["x"]) => ({ type, ...(type === "Link" ? { props: { href: "https://example.com" } } : {}), style, children });
+    for (const [key, onPhones, value, property, css] of styles) {
+      const own = { [key]: value };
+      const text = (children: unknown[]) => page([{ type: "Text", mobile: { [key]: onPhones }, children: ["a ", ...children] }]);
+      const inputs: Array<[string, unknown]> = [
+        ["a Text in a Section", page([{ type: "Section", mobile: { [key]: onPhones }, children: [run("Text", own)] }])],
+        ["a Text in a Column in a Section", page([{ type: "Section", mobile: { [key]: onPhones }, children: [{ type: "Column", children: [run("Text", own)] }] }])],
+      ];
+      if (key !== "textAlign") {
+        inputs.push(["a Span", text([run("Span", own)])], ["a Span in a Span", text([run("Span", { color: "#ff0000" }, [run("Span", own)])])]);
+        inputs.push(["a Span in one that sets it", text([run("Span", own, [run("Span", { color: "#ff0000" })])])]);
+        if (key !== "lineHeight") inputs.push(["a Link", text([run("Link", own)])]);
+      }
+      for (const [where, input] of inputs) for (const phone of [false, true]) expect([where, key, phone, drawn(input, phone)[property]]).toEqual([where, key, phone, css]);
+      // One that doesn't set it has the phones' one, and nothing more is written.
+      const plain = text([run("Span", { color: "#ff0000" })]);
+      if (key !== "textAlign") expect(web(plain).body).toContain('<span style="color:#f00">x</span>');
+    }
+    // Nor where phones don't change it.
+    expect(web(page([{ type: "Text", children: [run("Span", { fontSize: 16, lineHeight: 1.5, letterSpacing: 0 })] }])).body).toContain("<span>x</span>");
+    // Raised text is smaller than the text around it, unless it sets its size.
+    expect(web(page([{ type: "Text", children: [run("Span", { verticalAlign: "super", fontSize: 16 })] }])).body).toContain('<sup style="font-size:16px;line-height:0">');
+  });
+
   it("writes a heading's size and weight even where they're inherited, as the browser has its own", () => {
     const { body } = web(page([{ type: "Heading", props: { level: 5 }, style: { fontWeight: 400 }, children: ["x"] }]));
     expect(body).toContain('<h5 style="margin:0;font-size:16px;font-weight:400;line-height:1.25">');

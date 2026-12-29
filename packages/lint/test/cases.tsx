@@ -38,7 +38,7 @@ export const cases: Case[] = [
         </Text>
       </Email>
     ),
-    runs: { Around: [16, 13], "the same size": [16, 13], larger: [18, 18] },
+    runs: { Around: [16, 13], "the same size": [16, 16], larger: [18, 18] },
   },
   {
     name: "Spans sized in em and % of their Text's size, under its phone size, one with a phone size in em (Email)",
@@ -71,7 +71,7 @@ export const cases: Case[] = [
         </Text>
       </Page>
     ),
-    runs: { Around: [16, 13], "the same size": [16, 13], larger: [18, 18] },
+    runs: { Around: [16, 13], "the same size": [16, 16], larger: [18, 18] },
   },
   {
     name: "a Page Text repeating its Section's size, under the Section's phone size",
@@ -83,7 +83,18 @@ export const cases: Case[] = [
         </Section>
       </Page>
     ),
-    runs: { "Repeats the size": [17, 12], "Its own size": [15, 15] },
+    runs: { "Repeats the size": [17, 17], "Its own size": [15, 15] },
+  },
+  {
+    name: "a raised Span setting its Text's size",
+    template: (
+      <Page width={600} lang="en" title="t">
+        <Text style={{ fontSize: 16 }}>
+          Around <Span style={{ fontSize: 16, verticalAlign: "super" }}>its own size</Span>
+        </Text>
+      </Page>
+    ),
+    runs: { Around: [16, 16], "its own size": [16, 16] },
   },
   {
     name: "an Email Section's phone size, cut off by a Text's own size",
@@ -223,7 +234,7 @@ export const cases: Case[] = [
         </List>
       </Email>
     ),
-    runs: { "The item": [15, 13], "and a span": [15, 13], Nested: [15, 13] },
+    runs: { "The item": [15, 13], "and a span": [15, 15], Nested: [15, 13] },
   },
 ];
 
