@@ -604,11 +604,11 @@ describe("what the editor draws that Elements holds, read so (where its text was
   });
 
   it("a paragraph's or heading's own line height, alignment and size on phones too, where the tool has others there", () => {
-    const parts = (html: string, mobile: Record<string, unknown>) => {
+    const parts = (html: string, mobile: Record<string, unknown>, lineHeight = "150%") => {
       const tool = toolOf("paragraph");
       tool.type = "text";
       delete tool.values.textJson;
-      Object.assign(tool.values, { text: html, fontSize: "16px", lineHeight: "150%", textAlign: "left", _override: { mobile } });
+      Object.assign(tool.values, { text: html, fontSize: "16px", lineHeight, textAlign: "left", _override: { mobile } });
       const back = fromDesign(holding(tool));
       expect(back.report).toEqual([]);
       return (collectTemplate(back.element).document!.root as any).children[0].children.map((child: any) => [child.style?.lineHeight, child.mobile]);
@@ -622,6 +622,11 @@ describe("what the editor draws that Elements holds, read so (where its text was
     // A heading's size is a share of the text's, its line height the text's length: of the phone's there.
     expect(parts("<p>a</p><h2>b</h2>", { fontSize: "20px" })[1][1]).toEqual({ fontSize: 30, lineHeight: "30px" });
     expect(parts("<p>a</p><h2>b</h2>", { lineHeight: "200%" })[1][1]).toEqual({ lineHeight: "32px" });
+    // A multiple is the heading's own size's, where a percentage is the text's.
+    expect(parts("<p>a</p><h2>b</h2>", { lineHeight: "1.1" })[1][1]).toEqual({ lineHeight: 1.1 });
+    expect(parts("<p>a</p><h2>b</h2>", { lineHeight: 1.1 })[1][1]).toEqual({ lineHeight: 1.1 });
+    expect(parts("<p>a</p><h2>b</h2>", { lineHeight: "110%" })[1][1]).toEqual({ lineHeight: "17.6px" });
+    expect(parts("<p>a</p><h2>b</h2>", { fontSize: "20px" }, "1.1")[1]).toEqual([1.1, { fontSize: 30, lineHeight: 1.1 }]);
     expect(parts('<p>a</p><h2 style="font-size: 20px; line-height: 1.2">b</h2>', { fontSize: "14px", lineHeight: "200%" })[1]).toEqual([1.2, undefined]);
   });
 

@@ -63,7 +63,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   that padding. `report` says the body's own id is left out: a root has no id.
 - A paragraph or a heading in a text tool keeps the line height, the alignment and the size it sets itself on phones,
   where the tool has others there, as the editor draws it. A heading that sets none has its share of the text's phone
-  size. Before, the tool's phone styles went over them. A `line-height` without a unit (`1.5`) on one is a multiple.
+  size, and its line height too where that's a percentage; one without a unit (`1.5`) goes by its own size. Before,
+  the tool's phone styles went over them. A `line-height` without a unit (`1.5`) on one is a multiple.
   Before, it was read as px, and its lines were drawn over each other.
 - `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
   refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.

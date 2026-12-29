@@ -249,10 +249,10 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
 
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
- * one: its font size (px) its own. `images` reads an image
+ * one: its font size (px) its own. `multiple`: its line height is written as one. `images` reads an image
  * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels> } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, multiple = false, cell = false, images = false, tags = {} as Record<string, TagLabels> } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
@@ -301,7 +301,7 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     flush();
     const markup = html.slice(match.index!, end.end);
     if (tag === "p") read(markup, match.index!, () => readParagraph(match[3], inner, (html) => runs(html, weight, true), fontSize, left, cell));
-    else if (tag[0] === "h") read(markup, match.index!, () => readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, left));
+    else if (tag[0] === "h") read(markup, match.index!, () => readHeading(Number(tag[1]), match[3], inner, runs, fontSize, lineHeight, multiple, left));
     else read(markup, match.index!, () => readList(tag, match[3], inner, runs, fontSize, left));
     at = end.end;
   }
@@ -315,15 +315,17 @@ const HEADING_SIZES = [2, 1.5, 1.17, 1, 0.83, 0.67];
 const HEADING_MARGINS = [0.67, 0.83, 1, 1.33, 1.67, 2.33];
 /** A line height without a unit: a multiple of the text's size. */
 const MULTIPLE = /^\s*(?=.*[1-9])\d*\.?\d+\s*$/;
+/** Whether a line height is a multiple (`1.5`): what's inside goes by its own size, where a percentage's a length there. */
+export const isMultiple = (value: unknown) => typeof value === "number" || (typeof value === "string" && MULTIPLE.test(value));
 const HEADING_STYLES = new Set(["font-size", "font-weight", "line-height", "text-align", "color"]);
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * An `<h1>` to `<h6>` in text (the builder's editor writes one in its own style) as a Heading of its level, drawn as the
  * browser draws it there: in bold, its size its level's share of the text's, its margins its level's, its line as tall
- * as the text's (a percentage is the text's size's, inherited as a length), but where its style says otherwise.
+ * as the text's (a percentage is the text's size's, inherited as a length; a multiple is its own size's), but where its style says otherwise.
  */
-function readHeading(level: number, attrs: string, inner: string, runs: (html: string, weight?: number) => Child[], fontSize: number, lineHeight: Json, left: string[]): TextPart {
+function readHeading(level: number, attrs: string, inner: string, runs: (html: string, weight?: number) => Child[], fontSize: number, lineHeight: Json, multiple: boolean, left: string[]): TextPart {
   const d = declarations(styleOf(attrs));
   const size = d["font-size"] === undefined ? round(HEADING_SIZES[level - 1] * fontSize) : length(d["font-size"], fontSize);
   if (size === undefined) left.push(`a heading's font size ${d["font-size"]}`);
@@ -338,7 +340,7 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
     else if (MULTIPLE.test(height)) css.lineHeight = Number(height);
     else if (px(height) !== undefined) css.lineHeight = `${px(height)}px`;
     else left.push(`a heading's line height ${height}`);
-  } else css.lineHeight = typeof lineHeight === "number" ? `${round(lineHeight * fontSize)}px` : lineHeight;
+  } else css.lineHeight = typeof lineHeight === "number" && !multiple ? `${round(lineHeight * fontSize)}px` : lineHeight;
   if (d["text-align"] !== undefined) css.textAlign = d["text-align"];
   if (d.color !== undefined) {
     const value = color(d.color);
