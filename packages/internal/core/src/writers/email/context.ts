@@ -10,6 +10,7 @@ import type { ResolvedNode, ResolvedText } from "../../resolve";
 import type { Html } from "../jsx";
 import type { Declarations } from "../shared/css";
 import type { PartOptions } from "../shared/part";
+import type { Room } from "../shared/proportion";
 
 export interface EmailOptions {
   /** How a merge tag is written (default `{{name}}`): into the HTML as it is, the name in it escaped. */
@@ -45,10 +46,8 @@ export interface Props {
   fill: boolean;
   /** Inside text. */
   inline: boolean;
-  /** The room its box has for it on desktop, in px, where that's known. */
-  room: number | null;
-  /** The email's width, in px. */
-  rootWidth: number | null;
+  /** The width it may take, on desktop and on phones. */
+  room: Room;
   /** Inside raised or lowered text with no line height, where none has been set since: its own is written, though it's its parent's. */
   flat: boolean;
   /** The phone text styles of its text: its own, and its parents' where it doesn't set them itself (a run inside text: its own only, as CSS carries the text's to it). */

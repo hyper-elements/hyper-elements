@@ -329,7 +329,7 @@ describe("web HTML", () => {
     expect(body).toContain('alt="Url" width="300" style="');
     expect(body).toContain('alt="Wide" width="600" style="');
     expect(body).toContain('alt="Half" style="');
-    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:auto;aspect-ratio:300/200">');
+    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:200px">');
     expect(body).toContain('alt="Layered" width="300" height="150" style="');
     expect(body).toContain('alt="Rule" width="300" style="');
     expect(body).toContain('alt="Vast" width="300" style="');

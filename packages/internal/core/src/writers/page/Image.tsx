@@ -13,8 +13,8 @@ export const Image: Component = ({ node, style, parent, inline, room, root, plac
   // On a Page, its height in proportion, so the page holds its place before the file arrives. A height of its own, or the Layer's, is the style's.
   // Both in px a browser lays out: a width or a height of millions isn't an image's, and past them a number is written with an exponent.
   const height = root.type === "Page" && !covers && style.height === undefined && width !== undefined && width < 1e7 && fileWidth && fileHeight ? Math.round((fileHeight * width) / fileWidth) : 0;
-  // With both sizes of its own, its height goes with its width where that's narrowed (but a Row that stretches its children would stretch it).
-  const proportion = root.type === "Page" && !covers && !(parent.type === "Row" && parent.style.alignItems === "stretch") ? proportionOf(node, room, root.width) : undefined;
+  // With both sizes of its own, its height goes with its width where that's narrowed (but a Row or a Layer that stretches its children would stretch it).
+  const proportion = root.type === "Page" && !covers && !((parent.type === "Row" || parent.type === "Layer") && parent.style.alignItems === "stretch") ? proportionOf(node, room) : undefined;
   return (
   <img
     id={node.id}

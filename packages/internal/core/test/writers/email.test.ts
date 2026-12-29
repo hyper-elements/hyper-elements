@@ -36,6 +36,24 @@ describe("email HTML", () => {
     }
   });
 
+  it("leaves an Image's size as given where it has the room, and fits it to the room it's laid out in", () => {
+    const image = (style: Record<string, unknown>) => ({ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style });
+    const tags = (node: unknown) => render(email([node])).body.match(/<img[^>]*>/g)!;
+    // It fits the narrowest phone: no rule changes its height.
+    expect(tags(image({ width: 300, height: 50 }))[0]).not.toContain("class=");
+    // The border is around the Section's band, so the Image has its whole width inside.
+    expect(tags({ type: "Section", style: { border: "60px solid #cccccc" }, children: [image({ width: 560, height: 280 })] })[0]).toContain('width="560" height="280"');
+    // A maximum in % is a share of its box, and its height is meant whatever that is.
+    expect(tags(image({ width: 900, maxWidth: "50%", height: 450 }))[0]).toContain('width="300" height="450"');
+    // In a Row, its place there is its room.
+    const row = tags({ type: "Row", children: [image({ width: 900, height: 450 }), image({ width: 300, height: 150 })] });
+    expect(row[0]).toContain('width="450" height="225"');
+    expect(row[1]).toContain('width="150" height="75"');
+    // Only the windows that narrow it: 40px of padding each side leave 300px in one of 380px.
+    const { html } = render(email([{ type: "Section", style: { padding: 40 }, children: [image({ width: 300, height: 150 })] }]));
+    expect(html).toMatch(/@media \(max-width: 379px\)\{\.\w+\{height:auto!important\}\}/);
+  });
+
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {
     const list = { type: "List", style: { fontSize: 32, lineHeight: 1.5 }, mobile: { fontSize: 16, textAlign: "center" }, children: [{ type: "ListItem", children: ["a"] }, { type: "ListItem", style: { fontSize: 20 }, children: ["b"] }] };
     const { head, body } = render(email([list]));
