@@ -2,7 +2,7 @@
  * A page that ends in room past its foot, printed: what's left out of its print HTML moves nothing that's seen, and adds
  * no sheet.
  */
-import { Column, Document, List, ListItem, PageFooter, Row, Table, TableCell, TableRow, Text, render } from "@hyper-elements/react";
+import { Column, Document, LineBreak, List, ListItem, PageFooter, Row, Table, TableCell, TableRow, Text, render } from "@hyper-elements/react";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { chromium } from "playwright";
 import type { ReactElement } from "react";
@@ -141,6 +141,44 @@ it("ends a page at its foot where a List's or a Table's bottom padding, or the r
         }
       }
       expect(trimmed, name).toBeGreaterThan(3);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+it("keeps a column where its Row places it when only room under it is past the foot", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const alignItems of ["start", "center", "end"] as const) {
+      for (const kind of ["List", "Column"]) {
+        const design = (
+          <Document size="Letter" margin={48} style={{ fontSize: 14, lineHeight: "18px" }}>
+            <Column style={{ height: 850 }}><Text>Payment schedule</Text></Column>
+            <Row style={{ alignItems }}>
+              <Column style={{ padding: [0, 0, 5, 0] }}>
+                <Text>One<LineBreak />Two<LineBreak />Three<LineBreak />Four<LineBreak />Five<LineBreak />Six</Text>
+              </Column>
+              {kind === "List" ? (
+                <List id="terms" style={{ padding: [0, 0, 5, 0] }}><ListItem>First term</ListItem><ListItem>Last term</ListItem></List>
+              ) : (
+                <Column id="terms" style={{ padding: [0, 0, 5, 0] }}><Text>First term</Text><Text>Last term</Text></Column>
+              )}
+            </Row>
+          </Document>
+        );
+        const { plan } = await renderPdf(design);
+        expect([plan.pages.length, Object.keys(plan.pages[0].past ?? {}).length > 0]).toEqual([1, true]);
+        const y = (await layoutDocument(design)).nodes.find(({ id }) => id === "terms")!.y;
+        await page.setContent((await render(design, { plan })).html);
+        const sheet = (await page.locator(".elements-page").boundingBox())!;
+        const terms = (await page.locator("#terms").boundingBox())!;
+        expect(Math.abs(terms.y - sheet.y - y), `${kind}, ${alignItems}`).toBeLessThan(4);
+        const task = getDocument({ data: new Uint8Array(await page.pdf({ preferCSSPageSize: true, printBackground: true })), verbosity: 0 });
+        expect((await task.promise).numPages, `${kind}, ${alignItems}`).toBe(1);
+        await task.destroy();
+      }
     }
   } finally {
     await browser.close();

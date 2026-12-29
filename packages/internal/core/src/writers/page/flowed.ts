@@ -162,6 +162,9 @@ const place = (node: ResolvedNode, across: boolean): ResolvedNode => {
 };
 const named = (node: ResolvedNode): boolean => node.id !== undefined || node.children.some((child) => typeof child !== "string" && named(child));
 
+/** The blocks that are boxes of others, one under another or side by side. */
+const BOXES = new Set(["Section", "Column", "Row", "List"]);
+
 /**
  * A page's blocks without the room they have past its foot, with nothing seen in it (`past`, those that end there:
  * plan.ts), so its sheet ends where its PDF's page does (Chromium goes on to another for a bottom padding that doesn't
@@ -176,10 +179,16 @@ function ended(blocks: ResolvedNode["children"], parent: ResolvedNode, past: Rea
     if (blank(node)) return parent.type === "Row" || named(node) ? [place(node, parent.type === "Row")] : [];
     // Its bottom border is seen, so it's at the foot, give or take a rounding.
     if ((node.style.border as Sides<Json> | undefined)?.bottom) return [node];
-    if (node.type === "Section" || node.type === "Column" || node.type === "Row" || node.type === "List") return [{ ...node, style: sliced(node.style, true, false), fills: true as const, children: ended(node.children, node, past) }];
     // In px, a point being 4/3 of one, and up to a whole one: a browser rounds a table's rows so.
     const over = Math.ceil(past[node.path] / 0.75);
     const padding = (node.style.padding ?? {}) as Sides<number>;
+    // Where a Row places it (at its top, middle or end), it isn't stretched to the foot: it gives up as much as is past it.
+    if (BOXES.has(node.type) && parent.type === "Row" && (parent.style.alignItems ?? "stretch") !== "stretch") {
+      const { height } = node.style;
+      const style = { ...node.style, ...(typeof height === "number" ? { height: Math.max(0, height - over) } : {}), ...(padding.bottom ? { padding: { ...padding, bottom: Math.max(0, padding.bottom - over) } as Json } : {}) };
+      return [{ ...node, style, children: ended(node.children, node, past) }];
+    }
+    if (BOXES.has(node.type)) return [{ ...node, style: sliced(node.style, true, false), fills: true as const, children: ended(node.children, node, past) }];
     const under = Math.max(0, over - (padding.bottom ?? 0));
     if (node.type === "Text" || node.type === "Heading") return [{ ...node, style: sliced(node.style, true, false), ends: under }];
     // An item that ends in a List ends where that does (it's measured with it, so it says how far past the foot both are).
