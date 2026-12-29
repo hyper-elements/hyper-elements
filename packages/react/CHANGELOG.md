@@ -479,6 +479,27 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
   a share of the whole Row, and the builder drew it at that share of its own column: a 260px image filling a column
   half the Row's width came back from `fromDesign()` 130px wide. It's now sized against its own column.
+- **A Page's images hold their place while they load.** An Image with its file's size (`src={{ src, width, height }}`)
+  and a width in px was written with its `width` attribute alone, so a browser gave it no height until the file
+  arrived, and what's under it moved down then. A Page now writes its `height` attribute too, in proportion, as an
+  Email does. So do the HTML blocks `toDesign()` writes for what the builder's tools don't hold (a Layer, a custom
+  element, a Table with an image in a cell), a Document's included, as they're drawn as a page's. `render()` writes no
+  `height` attribute for a Document's or a Canvas's images, as before.
+  - Some images can still move what's under them, on phones most of all: one with a height of its own or covering a
+    Layer, which gets no `height` attribute, as before; a linked one whose width is in %, on phones too; and one
+    directly in a Row that wraps on phones, or with its own `alignSelf` there, which holds its place if it's put in a
+    Column.
+  - With the file loaded, most pages are laid out as before. An SVG with no proportion of its own now takes the one the
+    design gives: one with neither a `viewBox` nor both a width and a height, or one stretched with
+    `preserveAspectRatio="none"` and not both, such as a wave divider. A `Link` around an image, outside a Row, is now
+    no wider than what it's in, so a very long word in it wraps where it ran past the edge; around an image with a
+    `maxWidth` in px it's as wide as before.
+  - An image that fails to load now keeps its box in most layouts, in a `Link` as well. It can still grow where its
+    alternate text wraps to more lines than a small box holds, in Safari where it has alternate text, and on phones in
+    a Table directly in a Row, or beside another image in the same `Link` that has a `maxWidth` in px on phones, where
+    it can still run off the screen.
+- **A Link with a class of its own keeps its hover and phone styles**, in a Page, a Document and a Canvas.
+  `attrs={{ class }}` replaced the class they're written with. It now has both, as a Button does.
 - **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
   but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
   the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,
