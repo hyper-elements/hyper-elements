@@ -26,7 +26,11 @@ const STANDARD: Record<string, string> = {
 const cssString = (name: string) => `'${[...name].map((char) => (char < " " || char === "\x7f" || `\\'"<>&`.includes(char) ? `\\${char.charCodeAt(0).toString(16)} ` : char)).join("")}'`;
 const family = (name: string) => STANDARD[name.toLowerCase()] ?? cssString(name);
 
-const DASHES: Record<string, (width: number) => string> = { dashed: (w) => `${n(w * 3)} ${n(w * 3)}`, dotted: (w) => `${n(w)} ${n(w)}` };
+/** A border's dashes and their gaps, as react-pdf draws them; `into`, how far into the first dash its line starts. */
+function dashes(style: string, width: number, into = 0): string {
+  if (style !== "dashed" && style !== "dotted") return "";
+  return ` stroke-dasharray="${n(style === "dashed" ? width * 2 : width)} ${n(width * 1.2)}"${into ? ` stroke-dashoffset="${n(into)}"` : ""}`;
+}
 
 /** A box's outline, its corners rounded: a path. */
 function outline(x: number, y: number, width: number, height: number, [tl, tr, br, bl]: [number, number, number, number]): string {
@@ -93,19 +97,21 @@ function item(drawn: Drawn, scope: string, images?: SharedImages): string {
       if (border) {
         const sides = Object.values(border);
         const same = sides.length === 4 && sides.every((side) => side!.width === sides[0]!.width && side!.color === sides[0]!.color && side!.style === sides[0]!.style);
-        if (same) {
+        // Dashes start again on each side, but along round corners.
+        if (same && (radius || sides[0]!.style === "solid")) {
           // A border inside its box, as a browser and the PDF draw it.
           const side = sides[0]!;
           const half = side.width / 2;
           const shape = radius ? `<path d="${outline(x + half, y + half, width - side.width, height - side.width, radius.map((r) => Math.max(0, r - half)) as [number, number, number, number])}"` : `<rect x="${n(x + half)}" y="${n(y + half)}" width="${n(width - side.width)}" height="${n(height - side.width)}"`;
-          out += `${shape} fill="none" stroke="${escape(side.color)}" stroke-width="${n(side.width)}"${DASHES[side.style] ? ` stroke-dasharray="${DASHES[side.style](side.width)}"` : ""}/>`;
+          out += `${shape} fill="none" stroke="${escape(side.color)}" stroke-width="${n(side.width)}"${dashes(side.style, side.width)}/>`;
         } else {
-          const lines = { top: [x, y, x + width, y, 1], bottom: [x, y + height, x + width, y + height, -1], left: [x, y, x, y + height, 1], right: [x + width, y, x + width, y + height, -1] } as const;
+          // Around the box from its top left, as react-pdf draws them (the top's from its width down the left): where dashes start.
+          const lines = { top: [x, y, x + width, y, 1], bottom: [x + width, y + height, x, y + height, -1], left: [x, y + height, x, y, 1], right: [x + width, y, x + width, y + height, -1] } as const;
           for (const [name, side] of Object.entries(border)) {
             const [x1, y1, x2, y2, inward] = lines[name as keyof typeof lines];
             const across = name === "top" || name === "bottom";
             const shift = (side!.width / 2) * inward;
-            out += `<line x1="${n(x1 + (across ? 0 : shift))}" y1="${n(y1 + (across ? shift : 0))}" x2="${n(x2 + (across ? 0 : shift))}" y2="${n(y2 + (across ? shift : 0))}" stroke="${escape(side!.color)}" stroke-width="${n(side!.width)}"${DASHES[side!.style] ? ` stroke-dasharray="${DASHES[side!.style](side!.width)}"` : ""}/>`;
+            out += `<line x1="${n(x1 + (across ? 0 : shift))}" y1="${n(y1 + (across ? shift : 0))}" x2="${n(x2 + (across ? 0 : shift))}" y2="${n(y2 + (across ? shift : 0))}" stroke="${escape(side!.color)}" stroke-width="${n(side!.width)}"${dashes(side!.style, side!.width, name === "top" ? side!.width : 0)}/>`;
           }
         }
       }

@@ -6,7 +6,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { Column, Document, Image, Layer, Section, Text } from "@hyper-elements/react";
 import type { ReactElement } from "react";
 import { createPaginator, renderPdf } from "../../src/pdf";
-import { images } from "./operators";
+import { dashes, images } from "./operators";
 import { png } from "./png";
 
 type Attributes = Record<string, string>;
@@ -28,13 +28,8 @@ async function drawn(design: ReactElement, ...names: string[]) {
 const side = (width: number, color: string, style: "solid" | "dashed" | "dotted" = "solid") => ({ width, color, style });
 
 describe("a page's SVG", () => {
-  it.each([
-    ["solid", undefined],
-    // A dash and its gap three times its width, a dot and its gap as long as it's wide: 4px is 3 points.
-    ["dashed", "9 9"],
-    ["dotted", "3 3"],
-  ] as const)("draws a border that's the same on every side as one line inside its box: %s", async (style, dashes) => {
-    const same = side(4, "#2563eb", style);
+  it("draws a solid border that's the same on every side as one line inside its box", async () => {
+    const same = side(4, "#2563eb");
     const { elements, box } = await drawn(
       <Document>
         <Section id="box" style={{ padding: 12, border: { top: same, right: same, bottom: same, left: same } }}>
@@ -47,13 +42,36 @@ describe("a page's SVG", () => {
     expect(stroked).toHaveLength(1);
     const [[, line]] = stroked;
     expect(line).toMatchObject({ fill: "none", stroke: "#2563eb", "stroke-width": "3" });
-    expect(line["stroke-dasharray"]).toBe(dashes);
+    expect(line["stroke-dasharray"]).toBeUndefined();
     // Its middle is half its width inside the box's edges.
     const { x, y, width, height } = box("box");
     expect(Number(line.x)).toBeCloseTo(x + 1.5, 1);
     expect(Number(line.y)).toBeCloseTo(y + 1.5, 1);
     expect(Number(line.width)).toBeCloseTo(width - 3, 1);
     expect(Number(line.height)).toBeCloseTo(height - 3, 1);
+  });
+
+  it.each(["dashed", "dotted"] as const)("draws a %s border's dashes and gaps as long as the PDF's, each side's from its own start", async (style) => {
+    const same = side(4, "#2563eb", style);
+    const design = (borderRadius?: number) => (
+      <Document>
+        <Column id="box" style={{ padding: 12, borderRadius, border: { top: same, right: same, bottom: same, left: same } }}>
+          <Text>In a box</Text>
+        </Column>
+      </Document>
+    );
+    const { pdf } = await renderPdf(design());
+    const inPdf = await dashes(await (await getDocument({ data: pdf.slice(), verbosity: 0 }).promise).getPage(1));
+    expect(inPdf).toHaveLength(4);
+    const { elements, box } = await drawn(design(), "line");
+    expect(elements.map(([, line]) => line["stroke-dasharray"].split(" ").map(Number))).toEqual(inPdf);
+    // The top's start down the left side, a border's width of its first dash; each other's at its corner, around the box.
+    expect(elements.map(([, line]) => line["stroke-dashoffset"])).toEqual(["3", undefined, undefined, undefined]);
+    const { x, y, width, height } = box("box");
+    const starts = elements.map(([, line]) => [Number(line.x1), Number(line.y1)]);
+    [[x, y + 1.5], [x + width - 1.5, y], [x + width, y + height - 1.5], [x + 1.5, y + height]].forEach((corner, i) => corner.forEach((value, j) => expect(starts[i][j], `side ${i}`).toBeCloseTo(value, 1)));
+    const round = (await drawn(design(16), "path")).elements.filter(([, { stroke }]) => stroke);
+    expect(round.map(([, line]) => line["stroke-dasharray"].split(" ").map(Number))).toEqual([inPdf[0]]);
   });
 
   it("rounds a border with its box's corners, its middle's radius half its width less", async () => {
@@ -103,12 +121,12 @@ describe("a page's SVG", () => {
     const all = box("all");
     const [right, bottom] = [all.x + all.width, all.y + all.height];
     at("#111111", 6, [all.x, all.y + 3, right, all.y + 3]);
-    at("#222222", 3, [right - 1.5, all.y, right - 1.5, bottom], "9 9");
-    at("#333333", 1.5, [all.x, bottom - 0.75, right, bottom - 0.75], "1.5 1.5");
-    at("#444444", 3, [all.x + 1.5, all.y, all.x + 1.5, bottom]);
+    at("#222222", 3, [right - 1.5, all.y, right - 1.5, bottom], "6 3.6");
+    at("#333333", 1.5, [right, bottom - 0.75, all.x, bottom - 0.75], "1.5 1.8");
+    at("#444444", 3, [all.x + 1.5, bottom, all.x + 1.5, all.y]);
     const two = box("two");
     at("#555555", 1.5, [two.x, two.y + 0.75, two.x + two.width, two.y + 0.75]);
-    at("#666666", 3, [two.x + 1.5, two.y, two.x + 1.5, two.y + two.height]);
+    at("#666666", 3, [two.x + 1.5, two.y + two.height, two.x + 1.5, two.y]);
   });
 
   it.each([
@@ -128,7 +146,7 @@ describe("a page's SVG", () => {
     );
     const lines = elements.filter(([, { stroke }]) => stroke);
     expect(lines.map(([name]) => name)).toEqual(["line", "line", "line", "line"]);
-    const drawnAs = ({ width, color, style }: typeof other) => ({ stroke: color, "stroke-width": String(width * 0.75), "stroke-dasharray": style === "dashed" ? "9 9" : undefined });
+    const drawnAs = ({ width, color, style }: typeof other) => ({ stroke: color, "stroke-width": String(width * 0.75), "stroke-dasharray": style === "dashed" ? "6 3.6" : undefined });
     const sides = lines.map(([, line]) => ({ stroke: line.stroke, "stroke-width": line["stroke-width"], "stroke-dasharray": line["stroke-dasharray"] }));
     expect(sides.filter((found) => JSON.stringify(found) === JSON.stringify(drawnAs(other)))).toHaveLength(1);
     expect(sides.filter((found) => JSON.stringify(found) === JSON.stringify(drawnAs(same)))).toHaveLength(3);

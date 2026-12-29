@@ -7,13 +7,14 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { Button, Column, Document, Heading, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageBreak, PageFooter, PageHeader, PageNumber, prepare, prop, render, Row, Section, Span, Table, TableCell, TableRow, Text, validate, Video } from "@hyper-elements/react";
-import type { ReactElement } from "react";
+import { Fragment, type ReactElement } from "react";
 import type { PlannedPart } from "@hyper-elements/core";
 import { reactPdf, writeDocument } from "@hyper-elements/core/pdf";
 import { createPaginator, designPages, layoutDocument, paginate, renderPdf } from "../../src/pdf";
 import { fromDesign, toDesign } from "../../src/builder";
 import { template } from "../../src/template";
 import { arabic, arabicFonts, arabicGiven, arabicSentences } from "./arabic";
+import { firstInk, glyphs } from "./operators";
 import { png } from "./png";
 
 /** Each page's words, joined by spaces. */
@@ -2228,5 +2229,31 @@ describe("a builder design's parts on each page", () => {
       { at: "rows[0].columns[1]", id: "u_column_2", first: false, last: pages.length === 2 },
       { at: "rows[0].columns[1].contents[0]", id: "u_content_paragraph_2", first: false, last: pages.length === 2 },
     ]);
+  });
+
+  it("draws a raised mark whole on a page's first line, in the PDF and in its page view", async () => {
+    const options = { fonts: [{ family: "Liberation", src: liberation }] };
+    for (const margin of [48, 0]) {
+      const design = (
+        <Document size="A5" margin={margin} style={{ fontFamily: "Liberation", fontSize: 16, lineHeight: 1.5 }}>
+          <PageHeader><Column style={{ height: 40 }} /></PageHeader>
+          <Text>{Array.from({ length: 2400 }, (_, i) => <Fragment key={i}><Span style={{ fontSize: 12, verticalAlign: "super" }}>H</Span> </Fragment>)}</Text>
+        </Document>
+      );
+      const { pdf } = await renderPdf(design, options);
+      const document = await getDocument({ data: pdf.slice(), verbosity: 0 }).promise;
+      expect(document.numPages).toBeGreaterThan(1);
+      const { svg, layout } = (await createPaginator(options)).paginate(design, { svg: true, layout: true });
+      for (let n = 1; n <= 2; n++) {
+        const page = await document.getPage(n);
+        // A capital's top in Liberation: 1409 of its 2048 units above its baseline.
+        const top = Math.min(...(await glyphs(page)).map(({ baseline }) => baseline)) - 9 * (1409 / 2048);
+        expect(top, "above its line").toBeLessThan(layout!.pages[n - 1].room.top * 0.75);
+        expect(Math.abs((await firstInk(page)) - top), `margin ${margin}, page ${n}`).toBeLessThan(0.5);
+        const clips = [...svg![n - 1]!.matchAll(/<svg x="[^"]*" y="([^"]*)"/g)].map(([, y]) => Number(y));
+        expect(clips.length).toBeGreaterThan(0);
+        for (const y of clips) expect(y, `margin ${margin}, page ${n}, its page view`).toBeLessThanOrEqual(top);
+      }
+    }
   });
 });

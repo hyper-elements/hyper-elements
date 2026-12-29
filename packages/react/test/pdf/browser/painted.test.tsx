@@ -80,6 +80,9 @@ const report = (
     <Text>
       Status <Image src={{ src: PNG, width: 14, height: 14 }} alt="OK" /> ready, an image in a line.
     </Text>
+    <Text>
+      A mark<Span style={{ fontSize: 10, verticalAlign: "super" }}>12</Span> and H<Span style={{ fontSize: 10, verticalAlign: "sub" }}>2</Span>O
+    </Text>
     <Button href="https://example.com">Read more</Button>
     <Text style={{ textAlign: "right" }}>{sentences(120, "a long paragraph")}</Text>
   </Document>
@@ -156,9 +159,9 @@ describe("a Document's pages drawn as SVG", () => {
       expect(near, JSON.stringify(image)).toHaveLength(1);
     }
     expect(page1).toContain('preserveAspectRatio="xMidYMax meet"');
-    // Its content cut to its room: below the header, above the footer, inside the margins.
+    // Its content cut to its room: above the footer, inside the margins, and an inch above its first line (a raised mark).
     const [room] = layout!.pages;
-    expect(page1).toContain(`viewBox="36 ${pt(room.room.top)} ${523.28} ${pt(room.room.bottom - room.room.top)}" overflow="hidden"`);
+    expect(page1).toContain(`viewBox="36 ${pt(room.room.top) - 72} ${523.28} ${pt(room.room.bottom - room.room.top) + 72}" overflow="hidden"`);
   });
 
   it("defines each image once where asked, drawn from it on every page: a long Document's header image in the page once", async () => {

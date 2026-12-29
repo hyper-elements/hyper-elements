@@ -79,6 +79,12 @@ export type Block =
   | ({ kind: "link"; path?: string; href: string; style: Style; children: Block[] } & Flow)
   | { kind: "drawing"; path?: string; width: number; height: number; viewBox: string; style: Style; shapes: Shape[] };
 
+/**
+ * How far above the page's content what's drawn in it still shows, in points: a raised mark, or a letter taller than its
+ * line, on its first line (over the header's room or the top margin, as the print HTML shows it). Blocks start below it.
+ */
+export const ABOVE = 72;
+
 export interface Page {
   /** The paper, in points. */
   width: number;

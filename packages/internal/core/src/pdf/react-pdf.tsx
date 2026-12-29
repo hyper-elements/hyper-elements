@@ -11,6 +11,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { base64, fingerprint, sha256, subtleDigest } from "./bytes";
 import { lineEdges, type LaidOutLine } from "./carets";
 import { laidText, RIGHT_TO_LEFT } from "./runs";
+import { ABOVE } from "./model";
 import type { Block, Engine, Font as FontFile, PlacedBlock, PlacedLine, PlacedPage, Run, Shape, Style } from "./model";
 
 /** The names fonts are registered under with react-pdf (whose registry is the process's, shared by every render). */
@@ -183,31 +184,41 @@ export const reactPdf: Engine = async (document, options = {}) => {
         );
     }
   };
-  const pages = document.pages.map((page, index) =>
-    el(
+  const pages = document.pages.map((page, index) => {
+    const above = Math.min(ABOVE, page.margin.top);
+    return el(
       Page,
       {
         key: index,
         size: [page.width, page.height],
-        style: { paddingTop: page.margin.top, paddingRight: page.margin.right, paddingBottom: page.margin.bottom, paddingLeft: page.margin.left, backgroundColor: page.background, flexDirection: "column" },
+        style: { paddingTop: page.margin.top - above, paddingRight: page.margin.right, paddingBottom: page.margin.bottom, paddingLeft: page.margin.left, backgroundColor: page.background, flexDirection: "column" },
       },
-      // The page's box inside its margins, which nothing leaves: what doesn't fit is cut, not moved on.
+      // The page's box inside its margins (and what shows above its first line), which nothing leaves: what doesn't fit is
+      // cut, not moved on.
       el(
         View,
-        { wrap: false, style: { height: page.contentHeight, overflow: "hidden", flexDirection: "column" } },
+        { wrap: false, style: { height: page.contentHeight + above, paddingTop: above, overflow: "hidden", flexDirection: "column" } },
         page.header && block(page.header),
         // The content laid out at its own height and cut where the page ends: react-pdf squeezes text into a box's
         // height (lines drawn over each other), not into one placed on its own.
         el(
           View,
-          { [ROOM]: true, style: { flexGrow: 1, flexShrink: 1, overflow: "hidden", position: "relative" } },
-          // At least the room's height (never held to it), so a part that goes on to the next page can fill the rest of it.
-          el(View, { style: { position: "absolute", top: 0, left: 0, right: 0, minHeight: "100%", flexDirection: "column", ...(page.gap !== undefined ? { gap: page.gap } : {}) } }, page.content.map(block))
+          { [ROOM]: true, style: { flexGrow: 1, flexShrink: 1, position: "relative" } },
+          el(
+            View,
+            { style: { position: "absolute", top: -ABOVE, left: 0, right: 0, bottom: 0, overflow: "hidden" } },
+            el(
+              View,
+              { style: { position: "absolute", top: ABOVE, left: 0, right: 0, bottom: 0 } },
+              // At least the room's height (never held to it), so a part that goes on to the next page can fill the rest of it.
+              el(View, { style: { position: "absolute", top: 0, left: 0, right: 0, minHeight: "100%", flexDirection: "column", ...(page.gap !== undefined ? { gap: page.gap } : {}) } }, page.content.map(block))
+            )
+          )
         ),
         page.footer && block(page.footer)
       )
-    )
-  );
+    );
+  });
   let layout: LaidOutNode | undefined;
   const onRender = (rendered?: { _INTERNAL__LAYOUT__DATA_?: LaidOutNode }) => {
     layout = rendered?._INTERNAL__LAYOUT__DATA_;

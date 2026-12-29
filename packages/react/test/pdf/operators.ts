@@ -3,6 +3,7 @@
  * baseline, and its characters. Exact where pdf.js's text content (which shares a line's spacing out among its words)
  * isn't.
  */
+import { createRequire } from "node:module";
 import { OPS, type getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 type Matrix = number[];
@@ -59,4 +60,21 @@ export async function images(page: Awaited<ReturnType<Awaited<ReturnType<typeof 
     else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject) out.push({ x: ctm[4], y: height - ctm[5] - ctm[3], width: ctm[0], height: ctm[3] });
   });
   return out;
+}
+
+/** How far down a page of the PDF the first thing drawn on it shows, in points: its pixels, drawn by pdf.js at `scale`. */
+export async function firstInk(page: Awaited<ReturnType<Awaited<ReturnType<typeof getDocument>["promise"]>["getPage"]>>, scale = 4): Promise<number> {
+  const { createCanvas } = createRequire(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"))("@napi-rs/canvas");
+  const viewport = page.getViewport({ scale });
+  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  await page.render({ canvas, canvasContext: canvas.getContext("2d"), viewport }).promise;
+  const { data, width } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+  const at = data.findIndex((value: number, i: number) => i % 4 < 3 && value < 128);
+  return Math.floor(at / 4 / width) / scale;
+}
+
+/** The dashes a page of the PDF draws its lines with, each with its gaps, in points. */
+export async function dashes(page: Awaited<ReturnType<Awaited<ReturnType<typeof getDocument>["promise"]>["getPage"]>>): Promise<number[][]> {
+  const { fnArray, argsArray } = await page.getOperatorList();
+  return fnArray.flatMap((fn, i) => (fn === OPS.setDash && argsArray[i][0].length ? [Array.from(argsArray[i][0] as number[], (length) => Math.round(length * 100) / 100)] : []));
 }

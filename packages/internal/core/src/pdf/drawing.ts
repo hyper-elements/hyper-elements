@@ -4,6 +4,7 @@
  * the page's room. As plain data, in points from the page's top left: an output draws it (the /pdf entry's SVG), and
  * nothing is laid out again, so it's where the PDF has it.
  */
+import { ABOVE } from "./model";
 import type { Block, Page, PlacedFrame, PlacedPage, Shape, Style } from "./model";
 
 /** A side of a box's border. */
@@ -100,8 +101,10 @@ function lines(frame: PlacedFrame, out: Drawn[]): void {
       if (run.end <= run.start) continue;
       if (typeof attributes.backgroundColor === "string") out.push({ kind: "rect", ...across(run.start, run.end), y: line.top, height: line.height, fill: attributes.backgroundColor });
       const size = number(attributes.fontSize) || 18;
-      // A run raised or lowered (super or sub): its baseline by its yOffset, a share of its size.
-      const baseline = line.top + line.ascent - number(attributes.yOffset) * size;
+      // A run raised or lowered (super or sub): its baseline by its yOffset, a share of its size, which react-pdf takes in
+      // its font's units and draws as thousandths (in a font of 2048 to its size, over twice as far).
+      const font = (Array.isArray(attributes.font) ? attributes.font[0] : attributes.font) as { unitsPerEm?: number } | undefined;
+      const baseline = line.top + line.ascent - number(attributes.yOffset) * size * ((number(font?.unitsPerEm) || 1000) / 1000);
       // An image in the line (its object replacement character): as react-pdf draws one (renderAttachment), its box's
       // right at its character's, on the baseline, the image fitted inside it on its bottom edge. Before its words.
       const attachment = attributes.attachment as { width?: number; height?: number; src?: string } | undefined;
@@ -191,12 +194,14 @@ export function drawPage(page: Page, placed: PlacedPage): Drawn[] | undefined {
   if (page.background) out.push({ kind: "rect", x: 0, y: 0, width: page.width, height: page.height, fill: page.background });
   // Inside its margins, its header, its content cut to its room, its footer (react-pdf.tsx draws the page so).
   const margins = { x: page.margin.left, y: page.margin.top, width: page.width - page.margin.left - page.margin.right, height: page.contentHeight };
+  // What shows above its first line too.
+  const above = Math.min(ABOVE, page.margin.top);
   const inside: Drawn[] = [];
   if (page.header) draw(page.header, inside);
   const content: Drawn[] = [];
   page.content.forEach((block) => draw(block, content));
-  inside.push({ kind: "clip", x: margins.x, y: placed.room.top, width: margins.width, height: placed.room.bottom - placed.room.top, items: content });
+  inside.push({ kind: "clip", x: margins.x, y: placed.room.top - ABOVE, width: margins.width, height: placed.room.bottom - placed.room.top + ABOVE, items: content });
   if (page.footer) draw(page.footer, inside);
-  out.push({ kind: "clip", ...margins, items: inside });
+  out.push({ kind: "clip", ...margins, y: margins.y - above, height: margins.height + above, items: inside });
   return out;
 }
