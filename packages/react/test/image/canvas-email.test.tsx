@@ -252,6 +252,9 @@ describe("an Email's pictures in an editor's preview: linked where the host says
         </Row>
         <Section style={{ backgroundColor: "#0f766e", padding: 3, border: "1px solid #ffffff" }}>
           <Divider style={{ borderTop: "2px solid #ffffff" }} />
+          <Link href="https://example.com/">
+            <Image src={{ src: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#fde68a"/></svg>')}`, width: 8, height: 8 }} alt="" />
+          </Link>
         </Section>
       </Canvas>
     );

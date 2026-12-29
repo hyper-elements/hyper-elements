@@ -7,7 +7,7 @@ import { registryOf, type ComponentsOption } from "../registry";
 import type { Target } from "../define";
 import type { ElementsDocument, Json } from "../model";
 import { renderEmail, type EmailOptions } from "./email";
-import { checkAssetsOption, checkDrawer, cutOutPictures, drawingOf, frozenCopy, idAt, pictureHash, pictureName, type DrawnPicture, type EmailAssets, type EmailPicture, type Picture, type PictureDrawer, type RenderedFile } from "./email/pictures";
+import { checkAssetsOption, checkDrawer, cutOutPictures, drawingOf, frozenCopy, nodeAt, pictureHash, pictureName, type DrawnPicture, type EmailAssets, type EmailPicture, type Picture, type PictureDrawer, type RenderedFile } from "./email/pictures";
 import { emailSupport } from "./email/support";
 import { overflow, pagedSupport } from "./shared/paged";
 import { support } from "./shared/support";
@@ -283,10 +283,10 @@ async function drawOne(picture: EmailPicture, name: string, draw: PictureDrawer,
   // Laid out here, as its checks were (prepareTemplate): the drawer draws what's laid out.
   const document = drawingOf(picture.document);
   const prepared = prepareTemplate(document);
-  // Said at its place in the template, with its node's id, which its drawing is made without.
+  // Said at its place in the template, with its node's id and template field, which its drawing is made without.
   const said = (d: Diagnostic): Diagnostic => {
-    const id = d.nodeId ?? idAt(picture.document, d.path);
-    return { ...d, path: at(d.path), ...(id ? { nodeId: id } : {}) };
+    const { id, field } = nodeAt(picture.document, d.path) ?? {};
+    return { ...(id && { nodeId: id }), ...(field && { field }), ...d, path: at(d.path) };
   };
   if (!prepared.resolved) throw new ElementsError(prepared.diagnostics.map(said));
   let drawn: Awaited<ReturnType<typeof draw.draw>>;

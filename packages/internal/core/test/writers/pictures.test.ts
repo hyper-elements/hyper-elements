@@ -584,7 +584,7 @@ describe("a picture linked where a host says (assets.url)", () => {
       style: { backgroundColor: "#ff0000" },
       children: [
         { type: "Row", children: [{ type: "Column", children: [{ type: "Divider" }] }, { type: "Column", style: { backgroundColor: "#00ff00" }, children: [moon] }] },
-        { type: "Section", style: { padding: 4 }, children: [{ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style: { width: 20 } }] },
+        { type: "Section", style: { padding: 4 }, children: [{ type: "Link", props: { href: "https://example.com/" }, children: [{ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style: { width: 20 } }] }] },
       ],
       ...extra,
     });
@@ -631,6 +631,8 @@ describe("a picture linked where a host says (assets.url)", () => {
       for (const child of [
         { type: "Section", children: [{ type: "Text", children: ["Hi"] }] },
         { type: "Button", props: { href: "https://example.com/" }, children: ["Go"] },
+        { type: "Text", children: [{ type: "Link", props: { href: "https://example.com/" }, children: ["Go"] }] },
+        { type: "Link", props: { href: "https://example.com/" }, children: ["Go"] },
         { type: "Html", props: { html: "<p>Hi</p>" } },
         { type: "List", children: [{ type: "ListItem", children: ["One"] }] },
       ]) expect(hashOf(box({ children: [child] }), { style: { color: "#654321" } }), child.type).not.toBe(hashOf(box({ children: [child] })));
@@ -664,20 +666,21 @@ describe("a picture linked where a host says (assets.url)", () => {
       expect(hashOf(labelled({ style: { fontSize: 30 } }))).not.toBe(one);
     });
 
-    it("says what drawing finds with its node's id, which its drawing is made without", async () => {
+    it("says what drawing finds with its node's id and template field, which its drawing is made without", async () => {
       const found = [
         { code: "image/font", severity: "warning" as const, message: "At a text", path: "root.children[1].children[0].props.x" },
         { code: "image/font", severity: "warning" as const, message: "At the picture", path: "root" },
+        { code: "image/font", severity: "warning" as const, message: "At no place in it", path: "root.children[9].children[0]" },
       ];
       const draw = { ...drawer(), draw: async () => ({ bytes: new Uint8Array([1]), diagnostics: found }) };
-      const picture = { ...card({}, [{ type: "Text", id: "first", children: ["Hi"] }, { type: "Section", id: "second", children: [{ type: "Text", id: "third", children: ["Hi"] }] }]), id: "card" };
+      const picture = { ...card({}, [{ type: "Text", id: "first", children: ["Hi"] }, { type: "Section", id: "second", children: [{ type: "Text", id: "third", field: "headline", children: ["Hi"] }] }]), id: "card" };
       const { url } = linker();
       const [own] = (await finishRender(renderTemplate(email([picture]), { assets: { url } }), { assets: { url } })).pictures!;
-      const says = [["root.children[0].children[1].children[0].props.x", "third"], ["root.children[0]", undefined]];
-      expect((await drawPicture(own!, draw)).diagnostics.map((d) => [d.path, d.nodeId])).toEqual(says);
+      const says = [["root.children[0].children[1].children[0].props.x", "third", "headline"], ["root.children[0]", undefined, undefined], ["root.children[0].children[9].children[0]", undefined, undefined]];
+      expect((await drawPicture(own!, draw)).diagnostics.map((d) => [d.path, d.nodeId, d.field])).toEqual(says);
       const refuses = { ...draw, draw: async () => Promise.reject(new ElementsError(found)) };
       const error = (await drawPicture(own!, refuses).catch((e: unknown) => e)) as ElementsError;
-      expect(error.diagnostics.map((d) => [d.path, d.nodeId])).toEqual(says);
+      expect(error.diagnostics.map((d) => [d.path, d.nodeId, d.field])).toEqual(says);
     });
 
     it("draws a copy, from what its hash covers, as the picture itself is drawn", async () => {

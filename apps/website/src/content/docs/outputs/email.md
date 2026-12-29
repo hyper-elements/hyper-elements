@@ -152,6 +152,7 @@ async function updatePreview(design: ReactElement, show: (html: string) => void)
 
   // The two WebAssembly files it draws with: loaded once, a later call waits for the first.
   await Promise.all([loadResvg(resvgWasmUrl), loadHarfBuzz(hbWasmUrl)]);
+  if (run !== shown) return;
   for (const picture of pictures) {
     if (drawn.has(key(picture))) continue;
     try {

@@ -235,7 +235,7 @@ export function pictureName(document: ElementsDocument, draw: Pick<PictureDrawer
  * The elements known to draw no text, and to size nothing by its styles: a picture of these alone is the same whatever
  * its text styles. One that isn't here counts as text, a new one until it's added. (An Svg draws shapes only.)
  */
-const TEXTLESS = new Set(["Canvas", "Section", "Row", "Column", "Grid", "Layer", "Image", "Divider", "Svg"]);
+const TEXTLESS = new Set(["Canvas", "Section", "Row", "Column", "Grid", "Layer", "Link", "Image", "Divider", "Svg"]);
 
 const drawsText = (node: Node): boolean => !TEXTLESS.has(node.type) || (node.type !== "Svg" && (node.children ?? []).some((child) => !isNode(child) || drawsText(child)));
 
@@ -276,15 +276,16 @@ function drawnNode(node: Node): Node {
   };
 }
 
-/** The id of the node a path of a picture's document is in: its drawing is made from nodes without theirs (drawnNode()). */
-export function idAt(document: ElementsDocument, path: string): string | undefined {
-  let node: Node | undefined = document.root;
+/** The node a path of a picture's document is in (none where it has no such place), with the id and field its drawing is made without (drawnNode()). */
+export function nodeAt(document: ElementsDocument, path: string): Node | undefined {
+  let node = document.root;
   for (const [, index] of (/^root((?:\.children\[\d+\])*)/.exec(path)?.[1] ?? "").matchAll(/\[(\d+)\]/g)) {
-    const child: unknown = node?.children?.[Number(index)];
+    const child = node.children?.[Number(index)];
+    if (child === undefined) return undefined;
     // A piece of text is its node's.
-    if (isNode(child as Node)) node = child as Node;
+    if (isNode(child)) node = child;
   }
-  return node?.id;
+  return node;
 }
 
 /**
