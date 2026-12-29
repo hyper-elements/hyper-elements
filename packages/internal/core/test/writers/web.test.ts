@@ -33,13 +33,14 @@ describe("web HTML", () => {
     );
   });
 
-  it("sets an Image among text in its line, linked or not, as in an email; on its own, and in a Link on its own, as a block", () => {
+  it("sets an Image among text in its line, linked or not, as in an email; on its own, and in a Link or a TableCell on its own, as a block", () => {
     const image = { type: "Image", props: { src: "https://example.com/a.png" }, style: { width: 16 } };
     const link = (children: unknown[]) => ({ type: "Link", props: { href: "https://example.com" }, children });
+    const cell = (children: unknown[]) => ({ type: "Table", children: [{ type: "TableRow", children: [{ type: "TableCell", children }] }] });
     const display = (child: unknown) => /<img[^>]*style="(?:align-self:[^;]*;)?display:([^;]*)/.exec(web(page([child])).body)?.[1];
     for (const runs of [[image], ["Support ", image, " Call"], [link([image])], ["Support ", link([image]), " Call"], [link(["the ", image, " map"])]]) {
       expect(display({ type: "Text", children: runs })).toBe("inline-block");
-      expect(display({ type: "Table", children: [{ type: "TableRow", children: [{ type: "TableCell", children: runs }] }] })).toBe("inline-block");
+      expect(display(cell(runs))).toBe(runs.length === 1 && !JSON.stringify(runs).includes("map") ? "block" : "inline-block");
     }
     expect(display(link(["the ", image, " map"]))).toBe("inline-block");
     expect(display(image)).toBe("block");

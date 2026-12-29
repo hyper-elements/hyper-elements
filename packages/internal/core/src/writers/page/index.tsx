@@ -114,6 +114,9 @@ const COMPONENTS: Record<string, Component> = {
   Html: HtmlBlock,
 };
 
+/** An Image, or a Link around Images only. */
+const isPicture = (child: ResolvedNode | string): boolean => isNode(child) && (child.type === "Image" || (child.type === "Link" && child.children.every(isPicture)));
+
 /** What a node is in: its parent, whose text runs right to left (`rtl`), the phone text styles above it (`above`), and whether that's a line of text (`inline`). */
 interface Place {
   parent: ResolvedNode;
@@ -126,8 +129,8 @@ interface Place {
 function propsOf(node: ResolvedNode, place: Place, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode): Props {
   const { parent } = place;
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
-  // A Link that's a block, around Images only, holds blocks; text, and a Link in it or with words of its own, a line.
-  const line = !!node.definition.children.text && (node.type !== "Link" || place.inline || node.children.some((child) => typeof child === "string" || child.type !== "Image"));
+  // A Text holds a line, and a Link in one; a TableCell, or a Link on its own, where it has more than pictures, else blocks.
+  const line = !!node.definition.children.text && ((node.type !== "Link" && node.type !== "TableCell") || place.inline || !node.children.every(isPicture));
   const above = phoneTextIn(node, place.above);
   const render: Props["render"] = (child, childPlacement) => write(child, { parent: node, rtl, above, inline: line }, childPlacement, options, root);
   return {

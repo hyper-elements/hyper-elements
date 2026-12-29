@@ -110,9 +110,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   run's size, weight, letter spacing and color, so on phones it took the parent's. Take the style off to have the
   parent's. A raised or lowered `Span` that sets the size its text has is drawn at that size, not smaller. Lint's
   `text-size` reads them the same way.
-- An `Image` among text on a Page (in a `Text`, a `TableCell`, or a `Link` in one) sits in its line and goes by the
+- An `Image` in a `Text` on a Page, or among the words of a `TableCell` or a `Link`, sits in its line and goes by the
   text's alignment, as it does in an Email. Before, it was a block at the start of a line of its own. An `Image` on its
-  own, or in a `Link` on its own, is still a block.
+  own, or alone in a `TableCell` or a `Link` (or both), is still a block.
 
 ### The builder keeps what's hidden on phones or desktops
 
