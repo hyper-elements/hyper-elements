@@ -104,6 +104,14 @@ See "Pages that flow" in `docs/render-pdf.md`.
 - **Written as before.** `toDesign()` still writes a `PageNumber` as the token in its text, which a document's PDF
   prints as the page's number and the page count. Its report no longer says the builder prints the token as it is.
 
+### Lists on a Page keep their indent on phones
+
+Setting `mobile.padding` on a `List` now leaves room for its numbers or bullets. Previously, setting it to zero
+could put the markers outside the screen.
+
+If you added phone padding to a `List` by hand to make that room, remove it: the indent is now added to it, so a left
+padding of 36px on phones, on a list with a 36px indent, gives 72px.
+
 ### The builder keeps what's hidden on phones or desktops
 
 - A `Grid` with `hidden` hides each of the builder's rows it's written as, there. Before, `toDesign()` wrote its rows
@@ -350,6 +358,27 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
   a share of the whole Row, and the builder drew it at that share of its own column: a 260px image filling a column
   half the Row's width came back from `fromDesign()` 130px wide. It's now sized against its own column.
+- **A Page's images hold their place while they load.** An Image with its file's size (`src={{ src, width, height }}`)
+  and a width in px was written with its `width` attribute alone, so a browser gave it no height until the file
+  arrived, and what's under it moved down then. A Page now writes its `height` attribute too, in proportion, as an
+  Email does. So do the HTML blocks `toDesign()` writes for what the builder's tools don't hold (a Layer, a custom
+  element, a Table with an image in a cell), a Document's included, as they're drawn as a page's. `render()` writes no
+  `height` attribute for a Document's or a Canvas's images, as before.
+  - Some images can still move what's under them, on phones most of all: one with a height of its own or covering a
+    Layer, which gets no `height` attribute, as before; a linked one whose width is in %, on phones too; and one
+    directly in a Row that wraps on phones, or with its own `alignSelf` there, which holds its place if it's put in a
+    Column.
+  - With the file loaded, most pages are laid out as before. An SVG with no proportion of its own now takes the one the
+    design gives: one with neither a `viewBox` nor both a width and a height, or one stretched with
+    `preserveAspectRatio="none"` and not both, such as a wave divider. A `Link` around an image, outside a Row, is now
+    no wider than what it's in, so a very long word in it wraps where it ran past the edge; around an image with a
+    `maxWidth` in px it's as wide as before.
+  - An image that fails to load now keeps its box in most layouts, in a `Link` as well. It can still grow where its
+    alternate text wraps to more lines than a small box holds, in Safari where it has alternate text, and on phones in
+    a Table directly in a Row, or beside another image in the same `Link` that has a `maxWidth` in px on phones, where
+    it can still run off the screen.
+- **A Link with a class of its own keeps its hover and phone styles**, in a Page, a Document and a Canvas.
+  `attrs={{ class }}` replaced the class they're written with. It now has both, as a Button does.
 - **A block's font weight in the builder.** A font from the root's `fonts` went to the builder with its stylesheet
   but no list of weights, so the builder's font weight field offered only 400 and 700 (from the builder's 1.547.0,
   the block's own weight too), and before 1.547.0, selecting a block at another weight, such as a `Text` at 600,
@@ -364,6 +393,12 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   design the same with these or without them. A font that isn't in the root's `fonts`, a system font such as Arial or
   an `Inter` the page loads itself, has no stylesheet: the builder offers it 400 and 700 whatever its design says
   (and from 1.547.0 the block's own weight), and before 1.547.0, selecting a block at 600 in it saves 400.
+- **Lists in a custom element's object prop.** When an optional `prop.list()` or `prop.blocks()` field is left out
+  of a `prop.object()`, the element's render function now gets an empty array, as its type promises. The same
+  minimum length applies as when you pass `[]` yourself, so a design that leaves out a list with a `min` or an exact
+  count is now refused. An element's own fallback for a missing list (`product.tags ?? ["Classic"]`) no longer runs:
+  check the list's `length` instead. An element that draws one row per field gets a row for the empty list, and one
+  that passes the whole object on to an element without that field is refused.
 - **A root's font named in another case, or with an apostrophe, in the builder.** `toDesign()` gave a font from the
   root's `fonts` its stylesheet and weights only where a stack named it exactly, so a block in `geist` for a root's
   Geist, or in `"Brother's Hand"` (whose label lost its apostrophe), was shown and exported in the stack's next
@@ -378,6 +413,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   cell's `width` attribute unused and gives the column the widest column's width, so its text wrapped in a narrow
   column. Classic Outlook now gets its own `<col>` and opening tag for that column, with the width attribute alone,
   which Word scales to the table with the others; every other client reads `width: auto` as before.
+- **Plugin warnings in emails with pictures.** Drawing an `Svg` or `Canvas` no longer drops a warning from
+  `render().diagnostics` when a plugin also reports an info message with the same code, path and text.
 
 ## 0.4.1
 

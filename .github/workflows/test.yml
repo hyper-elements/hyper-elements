@@ -150,6 +150,7 @@ jobs:
       # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
       # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
+      # 388,300 bytes (1,188 more: 388,275 measured) for a Page image's height attribute, and its Link kept in its parent.
       # Then, for a Document's pages, raised from 350,800 bytes before that: 355,500 bytes for a Document's print HTML
       # drawn from its plan, with the PDF's pages (the planned pages' nodes, writers/page/flowed.ts, and a block of text
       # cut between pages drawn line by line: 4,519 bytes more, 354,900 measured); 356,200 bytes for its parts that go
@@ -176,13 +177,14 @@ jobs:
       # as wide on every page (its Texts and Rows too), a Link's in its lines, and a long image URL hashed on its own.
       # 412,700 bytes (2,655 more: 412,418 measured) for a sheet that ends where its PDF's page does, and a typed merge tag kept whole.
       # 415,400 bytes for the two together, that warning and a Document's pages (414,862 measured).
+      # 416,600 bytes for the two together, a Page's images and Links and a Document's pages (416,057 measured).
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=415400
+          MAX_SIZE=416600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -250,6 +252,8 @@ jobs:
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
       # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
       # builder's copy of core has too.
+      # 595,250 bytes (1,214 more: 595,062 measured) for a Page image's height attribute, and its Link kept in its parent,
+      # which the builder's copy of core has too.
       # Then, for a Document's pages, raised from 522,500 bytes before them: 527,200 bytes for a Document's print HTML
       # drawn from its plan, in the writers it shares (4,575 bytes more, 526,690 measured); 527,900 bytes for its parts
       # that go on filling their page, and a Row's column with nothing on a page kept as its room (692 bytes more,
@@ -272,12 +276,13 @@ jobs:
       # 619,200 bytes (1,216 more: 618,572 measured) for the same pictures, Rows, Links and image URLs.
       # 621,600 bytes (2,758 more: 621,330 measured) for the same, in the writers it shares.
       # 624,300 bytes for the two together, that warning and a Document's pages (623,787 measured).
+      # 625,700 bytes for the two together, a Page's images and Links and a Document's pages (625,150 measured).
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=624300
+          MAX_SIZE=625700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
