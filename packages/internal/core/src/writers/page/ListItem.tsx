@@ -6,6 +6,7 @@ import { gapsBefore } from "../shared/gaps";
 import { isNode, type Component, type Props } from "./context";
 import { lengthOf } from "./flowed";
 import { flowedLines } from "./Text";
+import { endMargins } from "./layout";
 
 /** An item drawn from a Document's plan: each paragraph of its text on its PDF's lines, and the Lists in it, in their order. */
 const flowed = ({ node, render, rtl }: Props) => {
@@ -35,7 +36,7 @@ export const ListItem: Component = (props) => {
       class={classes()}
       dir={node.props.dir as string | undefined}
       phone={phoneGap !== gap ? { marginTop: phoneGap ?? 0 } : undefined}
-      style={[{ margin: 0, marginTop: gap, marginBottom: node.ends ? -node.ends : undefined }, textDeclarations(node.text, list.text), { textDecoration: style.textDecoration }]}
+      style={[{ margin: 0, marginTop: gap, ...endMargins(node, Number(gap ?? 0)) }, textDeclarations(node.text, list.text), { textDecoration: style.textDecoration }]}
     >
       {node.flowed ? flowed(props) : children()}
     </li>

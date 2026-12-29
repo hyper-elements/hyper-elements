@@ -19,7 +19,7 @@
  *   background and side borders down to the room's foot. A table's doesn't, as its rows would be stretched with it.
  */
 import { Column } from "../../components";
-import { documentPages, itemParts } from "../../document";
+import { documentPages, itemParts, pageBox } from "../../document";
 import type { Json } from "../../model";
 import { isWhole, type Plan, type PlannedPart } from "../../plan";
 import type { ResolvedNode } from "../../resolve";
@@ -209,20 +209,32 @@ function lastList(item: ResolvedNode): ResolvedNode | undefined {
   return last && "list" in last ? last.list : undefined;
 }
 
+/** Blocks with less room under them on their sheet (`under`, px) than their last text runs past the foot: it's lifted by the rest. */
+const lifted = (node: ResolvedNode, under: number): ResolvedNode => ({
+  ...node,
+  ...(node.ends !== undefined && node.ends > under ? { lifts: node.ends - under } : {}),
+  children: node.children.map((child) => (typeof child === "string" ? child : lifted(child, under))),
+});
+
 /** A Document's pages as its plan places its blocks. */
 export function flowedPages(root: ResolvedNode, plan: Plan): FlowedPage[] {
   const nodes = nodesOf(root);
   // The numbers each page as written was measured with: its own, of as many as were written.
-  const written = documentPages(root).pages;
+  const doc = documentPages(root);
+  const written = doc.pages;
   const total = written.length;
   return plan.pages.map(({ from, parts, past, header, footer }, index) => {
     const numbers = plan.numbers === undefined ? { number: from + 1, total } : { number: plan.numbers, total: plan.numbers };
     // A header's and a footer's: those it's drawn with.
     const drawn = { number: index + 1, total: plan.pages.length };
     const content = parts.map((part) => copy(part, nodes, numbers, plan.numbered)).filter((node): node is ResolvedNode => node !== undefined);
+    // Under its content, its bottom margin; or a footer, which is on the sheet whole.
+    const under = footer || doc.footer ? Infinity : pageBox(root.props).margin.bottom;
     return {
       from,
-      content: past ? ended(content, written[from]?.page ?? root, past).filter((node): node is ResolvedNode => typeof node !== "string") : content,
+      content: past
+        ? ended(content, written[from]?.page ?? root, past).flatMap((node) => (typeof node === "string" ? [] : [under === Infinity ? node : lifted(node, under)]))
+        : content,
       header: header && copy(header, nodes, drawn),
       footer: footer && copy(footer, nodes, drawn),
     };

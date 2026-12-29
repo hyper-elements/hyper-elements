@@ -5,6 +5,7 @@
 import { h } from "../jsx";
 import { textDeclarations } from "../shared/css";
 import type { Component } from "./context";
+import { endMargins } from "./layout";
 import { flowedLines } from "./Text";
 
 export const TableCell: Component = ({ node, style, parent: row, classes, children, render, rtl }) => {
@@ -25,7 +26,7 @@ export const TableCell: Component = ({ node, style, parent: row, classes, childr
         { textDecoration: style.textDecoration },
       ]}
     >
-      {node.ends ? <div style={{ marginBottom: -node.ends }}>{content}</div> : content}
+      {node.ends ? <div style={endMargins(node)}>{content}</div> : content}
     </Cell>
   );
 };

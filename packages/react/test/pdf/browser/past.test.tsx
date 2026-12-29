@@ -184,3 +184,33 @@ it("keeps a column where its Row places it when only room under it is past the f
     await browser.close();
   }
 });
+
+it("prints a page with no margin on one sheet when the room under its last line crosses the paper's edge", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const [height, alignItems, under] of [[986, undefined, 21], [984, "center", 21], [972, "end", 21], [986, "end", 5]] as const) {
+      const design = (
+        <Document size="Letter" margin={0} style={{ fontSize: 14, lineHeight: "18px" }}>
+          <Column style={{ height }}><Text>Payment schedule</Text></Column>
+          <Row style={alignItems ? { alignItems } : {}}>
+            <Column style={{ padding: [0, 0, under, 0] }}><Text id="amounts">One<LineBreak />Two<LineBreak />Three<LineBreak />Four</Text></Column>
+            <Column id="terms" style={{ padding: [0, 0, 8, 0] }}><Text>First term</Text><Text>Last term</Text></Column>
+          </Row>
+        </Document>
+      );
+      const { plan } = await renderPdf(design);
+      expect(plan.pages).toHaveLength(1);
+      const y = (await layoutDocument(design)).nodes.find(({ id }) => id === "amounts")!.y;
+      await page.setContent((await render(design, { plan })).html);
+      const sheet = (await page.locator(".elements-page").boundingBox())!;
+      // Where its PDF has it, give or take the room lifted off the edge.
+      expect(Math.abs((await page.locator("#amounts").boundingBox())!.y - sheet.y - y), `${height}, ${alignItems}`).toBeLessThan(5);
+      const task = getDocument({ data: new Uint8Array(await page.pdf({ preferCSSPageSize: true, printBackground: true })), verbosity: 0 });
+      expect((await task.promise).numPages, `${height}, ${alignItems}`).toBe(1);
+      await task.destroy();
+    }
+  } finally {
+    await browser.close();
+  }
+});

@@ -8,7 +8,7 @@ import { Fragment, h, type Html, type Style } from "../jsx";
 import { textDeclarations } from "../shared/css";
 import type { Props, Component } from "./context";
 import { breakAt, insideAtomic, runsBetween } from "./flowed";
-import { box } from "./layout";
+import { box, endMargins } from "./layout";
 
 /** Runs with nothing in them a browser draws: spaces only, or nothing (in a Span or a Link, or not). */
 const blank = (runs: Array<ResolvedNode | string>): boolean => runs.every((run) => (typeof run === "string" ? !run.trim() : (run.type === "Span" || run.type === "Link") && blank(run.children)));
@@ -101,7 +101,7 @@ export const textBlock = ({ node, style, parent, placement, classes, children, r
     id={node.id}
     class={classes()}
     dir={node.props.dir as string | undefined}
-    style={[placement, { margin: node.ends ? `0 0 -${node.ends}px` : 0 }, textDeclarations(node.text, parent.text, always), { textDecoration: style.textDecoration }, box(node, parent.type !== "Row")]}
+    style={[placement, { margin: 0, ...endMargins(node) }, textDeclarations(node.text, parent.text, always), { textDecoration: style.textDecoration }, box(node, parent.type !== "Row")]}
   >
     {node.flowed ? flowedLines({ node, render, rtl }) : children()}
   </Tag>

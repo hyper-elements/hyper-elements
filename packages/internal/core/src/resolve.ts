@@ -81,6 +81,8 @@ export interface ResolvedNode {
   fills?: true;
   /** In the same print HTML: how much of the room under its last letters is past the page's foot, in px, in the text a page ends in (0: none), or a blank block's place there, which takes no gap. */
   ends?: number;
+  /** How much of that would cross the paper's edge, in px: the text sits that much higher, as Chromium takes a line whose box crosses it to another sheet. */
+  lifts?: number;
 }
 
 export interface ResolvedDocument {
