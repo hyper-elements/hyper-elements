@@ -175,7 +175,7 @@ export function writeParts(body: Body): Design {
 
 /** The ids in what's given (an item's `_meta.htmlID`, a table's rows' and cells' `id`, one in an html tool's markup). */
 function idsIn(value: unknown, ids = new Set<string>()): Set<string> {
-  if (typeof value === "string") for (const id of markupIds(value)) ids.add(id);
+  if (typeof value === "string") for (const id of markupIds(value)) ids.add(id.trim());
   else if (Array.isArray(value)) for (const held of value) idsIn(held, ids);
   else if (value && typeof value === "object")
     for (const [key, held] of Object.entries(value)) {

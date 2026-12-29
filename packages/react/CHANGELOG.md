@@ -168,7 +168,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `my-intro`) that the design doesn't have already, on a table's rows and cells too, and the design's links to it
   change with it, in an `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro`
   became `myintro`, its links unchanged. One with nothing a template takes (`登録`) is `id`, and those that differ only
-  by the spaces around them are each their own. Where nothing written holds an id or an anchor (an empty paragraph's),
+  by the spaces around them are each their own. A link goes where a browser takes it in the design: to the first row,
+  column, tool or tag in an `Html` block's markup with that very id or anchor. Where nothing written holds an id or an anchor (an empty paragraph's),
   `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
   a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
   that padding. `report` says the body's own id is left out: a root has no id.
@@ -194,7 +195,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - A `Span` takes a `lineHeight` (and `style.mobile.lineHeight`), in an Email in px with `mso-line-height-rule: exactly`.
   A raised or lowered one (`verticalAlign`) keeps one it sets; with none it still has no line height of its own, as
   before; its line is as tall in a Page and a Document as in an Email (a multiple of the `Span`'s font size, in px).
-  In an Email its line grows with its font size on phones. A `lineHeight` of `"normal"` on phones is written over
+  In an Email its line grows with its font size on phones, its own or its text's there. A `lineHeight` of `"normal"` on phones is written over
   another (any text's), where it was left out.
   `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
   `toDesign()` writes it back.
