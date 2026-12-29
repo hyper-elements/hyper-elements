@@ -462,7 +462,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       return { problem: `assets.url gave ${kind === "URL" ? "a URL object (return its href)" : kind === "Promise" ? "a promise (render() doesn't wait)" : JSON.stringify(given) ?? typeof given}, not a string, for this picture` };
     }
     const read = asset().parse(given);
-    if (!read.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given)} for this picture, which isn't an image URL Elements will write: an http or https URL (with // after its scheme), a blob: URL (which the Unlayer builder can't load), a path, or a data:image URI` };
+    if (!read.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given)} for this picture, which isn't an image URL Elements will write: an http or https URL (with // after its scheme), a blob: URL or a path (the Unlayer builder can't load either), or a data:image URI` };
     const src = String(read.value);
     addresses.set(picture.hash, src);
     return { src };

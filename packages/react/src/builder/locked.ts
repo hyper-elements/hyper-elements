@@ -44,7 +44,7 @@ export interface Where {
    */
   dir?: Json;
   /**
-   * In an Email, where its pictures' files are (render()'s `assets`); the node's place as laid out (`at`); and the
+   * In an Email, where its pictures' files are (render()'s `assets`, with no `blob:` URL); the node's place as laid out (`at`); and the
    * pictures the whole template's render cut out of it, at their places as laid out: its markup links their files.
    */
   assets?: EmailAssets;

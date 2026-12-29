@@ -200,6 +200,7 @@ describe("toDesign", () => {
 
     it("need the assets render() takes, and say so", () => {
       expect(() => toDesign(launch)).toThrow("toDesign(email, { assets }) with the assets render() takes");
+      expect(() => toDesign(launch)).toThrow("the builder can't load a blob: URL");
       expect(() => toDesign(launch, { assets: { baseUrl: "cdn", draw } })).toThrow("assets.baseUrl");
       expect(() => toDesign(launch, { assets: { baseUrl: "https://999.999.999.999/a", draw } })).toThrow("assets.baseUrl");
     });

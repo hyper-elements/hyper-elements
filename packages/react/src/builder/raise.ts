@@ -76,7 +76,7 @@ const STACKS = new Set(["Email", "Page", "Document", "DocumentPage", "PageHeader
 const BROWSER_TEXT: Record<string, unknown> = { fontSize: 16, fontStyle: "normal", letterSpacing: 0, textAlign: "left", textTransform: "none" };
 
 export interface RaiseOptions {
-  /** An Email's pictures' files (each Canvas's, and Svg's): render()'s assets. */
+  /** An Email's pictures' files (each Canvas's, and Svg's): render()'s assets, its `url` giving no `blob:` URL here. */
   assets?: EmailAssets;
 }
 
@@ -147,7 +147,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
       return {
         body: null,
         report: [
-          `${prepared.pictures[0]!.path}: a Canvas (or an Svg) in an Email is a picture, a PNG file it links to: toDesign(email, { assets }) with the assets render() takes, so its image links to the file render() returns`,
+          `${prepared.pictures[0]!.path}: a Canvas (or an Svg) in an Email is a picture, a PNG file it links to: toDesign(email, { assets }) with the assets render() takes, so its image links to the file render() returns; an assets.url gives a hosted address or a data: URI here, as the builder can't load a blob: URL`,
         ],
       };
     }
