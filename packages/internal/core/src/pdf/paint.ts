@@ -13,7 +13,7 @@
  */
 import type { Block, Run, Style } from "./model";
 import { isComplete, type PlannedLine, type PlannedPart } from "../plan";
-import { plainText, splitRuns } from "./runs";
+import { laidText, plainText, splitRuns } from "./runs";
 
 const TOP = ["paddingTop", "borderTopWidth", "borderTopStyle", "borderTopColor", "borderTopLeftRadius", "borderTopRightRadius"];
 const BOTTOM = ["paddingBottom", "borderBottomWidth", "borderBottomStyle", "borderBottomColor", "borderBottomLeftRadius", "borderBottomRightRadius"];
@@ -59,7 +59,7 @@ function withHyphen(runs: Run[]): Run[] {
 function spaced(runs: Run[], spacing: number, own = 0): Run[] {
   if (!spacing) return runs;
   return runs.flatMap((run): Run[] => {
-    if (typeof run === "string") return run.split(/( )/).filter(Boolean).map((piece): Run => (piece === " " ? { kind: "span", style: { letterSpacing: own + spacing }, runs: [" "] } : piece));
+    if (typeof run === "string") return run.split(/([ \t\u2028\u2029])/).filter(Boolean).map((piece): Run => (laidText(piece) === " " ? { kind: "span", style: { letterSpacing: own + spacing }, runs: [" "] } : piece));
     if (run.kind === "image") return [run];
     return [{ ...run, runs: spaced(run.runs, spacing, spacingOf(run.style, own)) }];
   });

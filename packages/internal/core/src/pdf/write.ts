@@ -6,7 +6,7 @@
  * named here: an engine's adapter draws what this writes (react-pdf.tsx).
  */
 import { assetParts, documentPages, htmlText, itemParts, linkParts, pageBox, rowSplits, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
-import { resized, shareFrame } from "../resolve";
+import { listIndent, resized } from "../resolve";
 import { imageSize } from "./image-size";
 import { flowPage, linedPart } from "./flow";
 import { Painter } from "./paint";
@@ -145,6 +145,9 @@ export function linedAround(planned: PlannedPage[], document: DrawnDocument, pla
 /** What puts room or a line around what's in a box. */
 const EDGES = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"];
 
+/** Those at its sides. */
+const ACROSS = EDGES.filter((edge) => /Left|Right/.test(edge));
+
 const gap = (node: ResolvedNode): Style => (typeof node.style.gap === "number" ? { gap: pt(node.style.gap) } : {});
 
 /** A block with its page numbers (PageNumber's runs) for `page`: itself where it has none, else a copy. */
@@ -207,7 +210,11 @@ const sharing = (columns: ResolvedNode[]): boolean =>
 /** A Row's child that shares what's left of it (sharing()), growing to its share from its edges, and a List's indent (in its items, so the engine doesn't count it itself). */
 function shared(block: Block | undefined, node: ResolvedNode): Block | undefined {
   if (!block || !("style" in block) || takesOwnSize(node)) return block;
-  Object.assign(block.style, { width: undefined, flexGrow: typeof node.style.flex === "number" ? node.style.flex : 1, flexBasis: pt(shareFrame(node)) });
+  const { style } = block;
+  const indent = listIndent(node);
+  // (Its edges as they're drawn: a border with no style takes no room.)
+  const edges = indent ? ACROSS.reduce((sum, edge) => sum + (typeof style[edge] === "number" ? (style[edge] as number) : 0), 0) : 0;
+  Object.assign(style, { width: undefined, flexGrow: typeof node.style.flex === "number" ? node.style.flex : 1, flexBasis: edges + pt(indent) });
   return block;
 }
 

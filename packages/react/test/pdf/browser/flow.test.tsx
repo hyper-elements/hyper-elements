@@ -918,6 +918,8 @@ describe("a Document's print HTML and its PDF, side by side", () => {
       "a List with edges": <List id="next" style={inset}>{items}</List>,
       "a List of two shares": <List id="next" style={{ flex: 2 }}>{items}</List>,
       "a List of less than a share": <List id="next" style={{ flex: 0.4 }}>{items}</List>,
+      "a List with a border that isn't drawn": <List id="next" style={{ border: "60px none #000000" }}>{items}</List>,
+      "a Text with a border that isn't drawn": <Text id="next" style={{ border: "60px none #000000" }}>{paragraph(30)}</Text>,
       "a Text with edges": <Text id="next" style={inset}>{paragraph(30)}</Text>,
       "a List in a Column with edges": <Column id="next" style={inset}><List>{items}</List></Column>,
       "a Row with a List": <Column id="next"><Row style={{ gap: 8, alignItems: "start" }}><Text style={{ flex: "none" }}>EUR</Text><Text id="a">{paragraph(12)}</Text><List id="b">{items}</List></Row></Column>,

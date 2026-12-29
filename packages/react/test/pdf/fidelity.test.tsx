@@ -52,6 +52,22 @@ describe("a paragraph longer than a page", () => {
   });
 });
 
+describe("a paragraph of cells copied from a spreadsheet", () => {
+  it.each([["tabs", "\t"], ["line separators", "\u2028"]])("keeps its lines inside its margins on each page, with %s between them", async (_, character) => {
+    // Lines the engine makes a little wider than their room, for their spaces to be narrowed.
+    const text = `${Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0")).join(character)} `.repeat(110);
+    const { pdf, plan } = await renderPdf(<Document size="A5" margin={[30, 53]}><Text>{text}</Text></Document>);
+    expect(plan.pages.length).toBeGreaterThan(1);
+    expect(plan.pages[0].parts[0].lines!.some(({ wordSpacing }) => wordSpacing < 0)).toBe(true);
+    const document = await open(pdf);
+    for (let n = 1; n <= document.numPages; n++) {
+      const page = await document.getPage(n);
+      const right = page.view[2] - 53 * 0.75;
+      for (const item of (await page.getTextContent()).items) if ("str" in item && item.str.trim()) expect(item.transform[4] + item.width).toBeLessThan(right + 1);
+    }
+  });
+});
+
 describe("a picture with no size given", () => {
   const damaged = (() => {
     const file = Buffer.from(png(60, 40, true, true).split(",")[1], "base64");
