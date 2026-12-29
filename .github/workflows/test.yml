@@ -164,14 +164,14 @@ jobs:
       # 400,700 bytes (221 more: 400,664 measured) for a raised Span's line height on phones in an Email.
       # 401,800 bytes (401,759 measured) for the two together, a Page image's height among them.
       # 403,100 bytes (403,051 measured) for a run's own line height on phones and inside raised text, in an Email.
-      # 410,300 bytes (410,241 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
+      # 410,800 bytes (410,716 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=410300
+          MAX_SIZE=410800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -264,13 +264,13 @@ jobs:
       # 637,500 bytes (637,454 measured) for the two together, a Page image's height among them.
       # 640,300 bytes (640,238 measured) for links that go where a browser takes them, past ids in comments.
       # 640,400 bytes (640,351 measured) with main's plugin diagnostics for an Email's pictures.
-      # 649,000 bytes (648,972 measured) for the same, and a paragraph's or heading's own styles on phones.
+      # 649,500 bytes (649,451 measured) for the same, and a paragraph's or heading's own styles on phones.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=649000
+          MAX_SIZE=649500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
