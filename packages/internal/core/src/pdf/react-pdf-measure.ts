@@ -180,6 +180,8 @@ interface Laid {
   text: string;
   /** Its glyphs' own advances (natural()), and textkit's advance for it (spacing and justification in). */
   natural: number;
+  /** The same as a browser draws them (naturalWidth()'s `browser`). */
+  printed: number;
   advance: number;
   /** Its characters' edges, from its box's left. */
   edges?: LineEdges;
@@ -374,6 +376,7 @@ class Measurer {
       ascent: number(line.ascent),
       text: line.string,
       natural: naturalWidth(line as Parameters<typeof naturalWidth>[0]),
+      printed: naturalWidth(line as Parameters<typeof naturalWidth>[0], true),
       advance: number(line.xAdvance),
       edges: withFaces(lineEdges(line)),
       // Drawn from its box's left and top (react-pdf's renderLine).
@@ -425,7 +428,7 @@ class Measurer {
         const widest = widestOf(laid);
         const alignOffset = offered === undefined ? 0 : (offered - widest) * (style.textAlign === "center" ? 0.5 : style.textAlign === "right" ? 1 : 0);
         const first = laid[0]?.y ?? 0;
-        lines = laid.map((line) => ({ top: y + number(style.paddingTop) + line.y - first, height: line.height, text: line.text, width: line.width, natural: line.natural }));
+        lines = laid.map((line) => ({ top: y + number(style.paddingTop) + line.y - first, height: line.height, text: line.text, width: line.width, natural: line.natural, printed: line.printed }));
         // react-pdf draws a text from its box's left and left padding (renderText), each line where textkit set it.
         boxes = laid.map((line, i) => ({ text: line.text, x: x + number(style.paddingLeft) - alignOffset, top: lines![i].top, height: line.height, ascent: line.ascent, ...(line.edges ? { edges: line.edges } : {}), ...(line.decorations.length ? { decorations: line.decorations } : {}) }));
         // Where a caret goes with no character to go by: in an empty block of text, or after the line break it ends in

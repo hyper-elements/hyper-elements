@@ -22,6 +22,8 @@ export interface MeasuredLine {
   height: number;
   /** Room added to each space between its words, in points: less where its engine squeezed it into its box, more where it justified it. */
   wordSpacing: number;
+  /** The same for a browser, where it draws its words another width (their digits kerned otherwise). */
+  printed?: number;
   /** How far it runs past its box, in points: a word wider than its box, which its engine doesn't break. None where it fits. */
   over?: number;
   /** An image in it is taller than it as a browser shows it (or may be: its file's shape isn't known). */
@@ -55,6 +57,8 @@ export interface PlannedLine {
   hyphenated: boolean;
   /** Room added to each space between its words, in points (less where it was squeezed into its box, more where justified). */
   wordSpacing: number;
+  /** The same for a browser, where it draws its words another width (their digits kerned otherwise). */
+  printed?: number;
   height: number;
   /** How far it runs past its box, in points: a word wider than its box, which its engine doesn't break. None where it fits. */
   over?: number;

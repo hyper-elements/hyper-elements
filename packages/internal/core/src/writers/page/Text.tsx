@@ -41,7 +41,7 @@ function unbroken(lines: PlannedLine[], runs: Array<ResolvedNode | string>, from
   for (const line of lines) {
     const last = out[out.length - 1];
     if (goesOn) out[out.length - 1] = { ...last, end: line.end, hyphenated: line.hyphenated, height: Math.max(last.height, line.height) };
-    else out.push({ ...line, wordSpacing: 0 });
+    else out.push({ ...line, wordSpacing: 0, printed: undefined });
     goesOn = !breakAt(runs, line.end - from, page);
   }
   return out;
@@ -73,13 +73,14 @@ export function flowedLines({ node, render, rtl }: Pick<Props, "node" | "render"
         const images = !tagged && pictured(runs);
         const fixed = blank(runs) || (images && !line.tall);
         const otherwise = text.lineHeight === "normal" || Math.abs(height - text.lineHeightPx) > 0.1;
+        const spacing = line.printed ?? line.wordSpacing;
         const drawn = runs.map((child) => (typeof child === "string" ? child : render(child, [])));
         return (
           <span
             style={[
               { display: "block" },
               wrapping(line),
-              { wordSpacing: line.wordSpacing ? px(line.wordSpacing) : undefined, lineHeight: otherwise && !images ? px(line.height) : undefined, height: fixed ? px(line.height) : undefined },
+              { wordSpacing: spacing ? px(spacing) : undefined, lineHeight: otherwise && !images ? px(line.height) : undefined, height: fixed ? px(line.height) : undefined },
             ]}
           >
             {mixed(runs, text) && !images ? <span style={{ lineHeight: "0" }}>{drawn}</span> : drawn}

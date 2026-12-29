@@ -825,6 +825,37 @@ describe("a Document's print HTML and its PDF, side by side", () => {
     }
   });
 
+  it("keep each line of prices and dates on one line, in a font that kerns digits: as many sheets as pages", async () => {
+    const inter = new Uint8Array(readFileSync(new URL("../../../../../templates/_assets/fonts/Inter-400.ttf", import.meta.url)));
+    const face = { family: "Inter", src: `data:font/ttf;base64,${Buffer.from(inter).toString("base64")}` };
+    // A browser draws "$1,171.17" wider than the PDF, which kerns a word with no letter in it by the font's own default.
+    const texts: Record<string, (p: number) => string> = {
+      payments: (p) => `Payments received ${p + 1}: ${Array.from({ length: 24 }, (_, i) => `$${1 + ((i + p) % 7)},${171 + i * 31}.${17 + i} on ${i + 1} May 2026`).join(", ")}.`,
+      prices: (p) => `Range ${p + 1}: ${Array.from({ length: 34 }, (_, i) => `$${4 + ((i * 3 + p) % 9)}.${10 + ((i * 17 + p * 5) % 90)}`).join(", ")}.`,
+      "prices in Greek": (p) => `Τιμές ${p + 1}: ${Array.from({ length: 34 }, (_, i) => `€${4 + ((i * 3 + p) % 9)}.${10 + ((i * 17 + p * 5) % 90)}`).join(", ")}.`,
+    };
+    for (const [name, text] of Object.entries(texts)) {
+      for (const textAlign of ["left", "justify"] as const) {
+        const design = (
+          <Document size="A4" margin={48} fonts={[face]} style={{ fontFamily: "Inter", fontSize: 14, gap: 10 }}>
+            {Array.from({ length: 30 }, (_, p) => <Text key={p} style={{ textAlign }}>{text(p)}</Text>)}
+          </Document>
+        );
+        const { hidden, pdf, printed, plan, html } = await compared(design, { fonts: [{ family: "Inter", src: inter }] });
+        expect(printed.length, `${name}, ${textAlign}`).toBe(pdf.length);
+        expect(hidden, `${name}, ${textAlign}`).toEqual([]);
+        // Each line on one, none broken by the browser.
+        const page = await browser.newPage();
+        await page.setContent(html);
+        await page.evaluate(() => document.fonts.ready);
+        const tall = await page.evaluate(() => [...document.querySelectorAll("p > span")].map((line) => line.getBoundingClientRect().height));
+        await page.close();
+        expect(tall, name).toHaveLength(plan.pages.flatMap(({ parts }) => parts.flatMap(({ lines }) => lines ?? [])).length);
+        expect(Math.max(...tall), `${name}, ${textAlign}`).toBeLessThan(25);
+      }
+    }
+  });
+
   /** Beside a `flex: "none"` child of a Row: what has widths worked out from the room it leaves, or a List, with its indent. */
   const beside: Record<string, ReactElement> = {
     "a line across a Column": <Column id="next"><Text id="in">{paragraph(30)}</Text><Divider id="line" style={{ borderTop: "2px solid #dc2626" }} /></Column>,

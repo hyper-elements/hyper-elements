@@ -74,13 +74,15 @@ function linesOf(block: TextBlock, lines: NonNullable<PlacedBlock["lines"]>, off
     const between = (laidText(text.slice(start, end.end)).trimEnd().match(/ /g) ?? []).length;
     // Squeezed where its glyphs are wider than its room; justified to fill it but at a paragraph's end.
     const last = j === ends.length - 1 || end.next > end.end;
-    const spacing = !between ? 0 : line.natural > line.width + 0.01 || (justified && !last) ? (line.width - line.natural) / between : 0;
+    const spacingFor = (natural: number) => (between && (natural > line.width + 0.01 || (justified && !last)) ? thousandth((line.width - natural) / between) : 0);
+    const spacing = spacingFor(line.natural);
+    const printed = spacingFor(line.printed ?? line.natural);
     const over = between ? 0 : thousandth(Math.max(0, line.natural - line.width));
     // (Taller by more than a browser's rounding, a third of a point.)
     const tall = images.some(([at, image]) => at >= start && at < end.end && shownHeight(image, line.width) > line.height + 0.375);
     // To a thousandth of a point: what's measured with or without drawing is the same (react-pdf's flexbox holds
     // a width in 32-bit floats), and a plan comes out the same wherever it's made.
-    return { start: offset + start, end: offset + end.end, next: offset + end.next, hyphenated: end.hyphenated, top: line.top, height: thousandth(line.height), wordSpacing: thousandth(spacing), ...(over > 0.01 ? { over } : {}), ...(tall ? { tall } : {}) };
+    return { start: offset + start, end: offset + end.end, next: offset + end.next, hyphenated: end.hyphenated, top: line.top, height: thousandth(line.height), wordSpacing: spacing, ...(printed !== spacing ? { printed } : {}), ...(over > 0.01 ? { over } : {}), ...(tall ? { tall } : {}) };
   });
 }
 

@@ -178,7 +178,7 @@ function pastFoot(stack: Piece, over: number, out: string[] = []): string[] {
 }
 
 /** A measured line as a plan's: what painting it takes. */
-const planned = ({ start, end, hyphenated, wordSpacing, height, over, tall }: MeasuredLine): PlannedLine => ({ start, end, hyphenated, wordSpacing, height, ...(over ? { over } : {}), ...(tall ? { tall } : {}) });
+const planned = ({ start, end, hyphenated, wordSpacing, printed, height, over, tall }: MeasuredLine): PlannedLine => ({ start, end, hyphenated, wordSpacing, ...(printed !== undefined ? { printed } : {}), height, ...(over ? { over } : {}), ...(tall ? { tall } : {}) });
 
 /** A Row's column with nothing on a page: its room, empty. */
 const empty = (piece: Piece): PlannedPart => ({ path: piece.measured.path, part: piece.parts, first: false, last: false, empty: true });

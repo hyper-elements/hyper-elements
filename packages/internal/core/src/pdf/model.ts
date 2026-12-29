@@ -123,7 +123,7 @@ export interface PlacedBlock {
    * the room it was set in (a space ending it past it), and `natural`, its glyphs' own advances: where they're more, its
    * engine squeezed its spaces between words to fit it, and a justified line's are stretched to fill it.
    */
-  lines?: Array<{ top: number; height: number; text: string; width: number; natural: number }>;
+  lines?: Array<{ top: number; height: number; text: string; width: number; natural: number; printed?: number }>;
   /**
    * A block whose text is a text of its own, or more (`of` it: a TableCell's, a Button's, a Link's, a ListItem's
    * paragraphs): each one's lines, as `lines`, so a plan lists them and the print HTML draws them where the PDF does (a

@@ -247,7 +247,7 @@ interface LaidOutRun {
 
 interface LaidOutFont {
   unitsPerEm?: number;
-  layout?(text: string, features?: undefined, script?: undefined, language?: undefined, direction?: "ltr"): { glyphs: unknown[]; positions: Array<{ xAdvance: number }> };
+  layout?(text: string, features?: undefined, script?: string, language?: undefined, direction?: "ltr"): { glyphs: unknown[]; positions: Array<{ xAdvance: number }>; script?: string };
 }
 
 /** The character an image in a line of text is to the engine, which gives it the image's width (textkit's attachment). */
@@ -258,9 +258,10 @@ const OBJECT = 0xfffc;
  * wide as it's drawn, not as the character that holds its place. Where the line's spaces are given another width by it (it's
  * justified, or looks wider than its box), its words as wide as they're drawn, their letters kerned: shaped again, since
  * the engine keeps only what justifying them made of it. (Not one with text that runs right to left: it's reported in the
- * order it's drawn, not as it's shaped.)
+ * order it's drawn, not as it's shaped.) `browser`: as wide as a browser draws it instead, which kerns a word with no letter in
+ * it ("1,171.10") as its line's letters are written, where the engine takes the font's own default.
  */
-export function naturalWidth(line: { runs?: LaidOutRun[]; string?: string; box?: { width: number } }): number {
+export function naturalWidth(line: { runs?: LaidOutRun[]; string?: string; box?: { width: number } }, browser = false): number {
   const plain = advances(line.runs ?? []);
   const { string, box } = line;
   if (string === undefined || !box || RIGHT_TO_LEFT.test(string) || (plain <= box.width + 0.01 && !line.runs?.some((run) => run.attributes?.align === "justify"))) return plain;
@@ -272,11 +273,19 @@ export function naturalWidth(line: { runs?: LaidOutRun[]; string?: string; box?:
     // Each word and each space on its own, as a line is drawn with its spaces' room (paint.ts).
     for (const piece of string.slice(start, end).split(/( )/)) {
       if (!piece) continue;
-      const { glyphs, positions } = font.layout(piece, undefined, undefined, undefined, "ltr");
+      const { glyphs, positions } = font.layout(piece, undefined, browser && !LETTER.test(piece) ? scriptOf(font, string) : undefined, undefined, "ltr");
       sum += positions.reduce((width, { xAdvance }) => width + xAdvance * scale, 0) + glyphs.length * (attributes?.characterSpacing ?? 0);
     }
     return sum;
   }, 0);
+}
+
+const LETTER = /\p{L}/u;
+
+/** The script a browser shapes a line's words with no letter in them in: its letters', or Latin. */
+function scriptOf(font: LaidOutFont, line: string): string {
+  const letter = LETTER.exec(line)?.[0];
+  return (letter && font.layout!(letter, undefined, undefined, undefined, "ltr").script) || "latn";
 }
 
 /** Runs' glyphs' advances, in points, as their font has them: with no kerning. */
@@ -323,7 +332,7 @@ function placed(document: LaidOutNode, withEdges: boolean): PlacedPage[] | undef
         const edges = withEdges && line.runs && line.string !== undefined ? lineEdges(line as unknown as LaidOutLine) : undefined;
         return { text: line.string ?? "", x: x + (node.box!.paddingLeft ?? 0) - (node.alignOffset ?? 0), top: top0 + line.box.y, height: line.box.height, ascent: line.ascent ?? 0, ...(edges ? { edges } : {}) };
       });
-      const lines = node.lines?.map((line) => ({ top: top0 + line.box.y, height: line.box.height, text: line.string ?? "", width: line.box.width, natural: naturalWidth(line) }));
+      const lines = node.lines?.map((line) => ({ top: top0 + line.box.y, height: line.box.height, text: line.string ?? "", width: line.box.width, natural: naturalWidth(line), printed: naturalWidth(line, true) }));
       let gathered = gathering;
       if (typeof path === "string") {
         const placedBlock: PlacedBlock = { path, x, y, width: node.box.width, height: node.box.height };
