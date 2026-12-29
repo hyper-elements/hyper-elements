@@ -8,6 +8,7 @@
 import { assetParts, opaqueRgb, type Asset } from "../../kinds";
 import { h, rule, styleText, type Style } from "../jsx";
 import type { Component } from "./context";
+import { length } from "../shared/css";
 import { fitOf } from "../shared/proportion";
 import { fluidImage, PLACE, toNumber } from "./layout";
 import { hiding } from "./styles";
@@ -16,11 +17,12 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
   const { src, width: fileWidth, height: fileHeight } = assetParts(node.props.src as Asset);
   // With a height of its own, that goes with its width where it's narrowed: on desktop in px, for Word too, and in the
   // windows that narrow it by its file's proportions (few clients read `aspect-ratio`). With a height alone, that's then
-  // its maximum.
-  const { fitted, below } = fitOf(node, parent, room);
-  const width = fitted?.width ?? node.width ?? undefined;
+  // its maximum, and its width goes by its height, not by its cell or its file.
+  const { fitted, below, loose, cap, phoneCap } = fitOf(node, parent, room);
+  const alone = typeof style.height === "number" && style.width === undefined;
+  const width = fitted?.width ?? (alone ? undefined : (node.width ?? undefined));
   const height = fitted?.height ?? (style.height !== undefined ? toNumber(style.height) : undefined);
-  const narrowed: Style = { height: "auto", maxHeight: style.width === undefined ? height : undefined };
+  const narrowed: Style = { height: "auto", maxHeight: alone ? height : undefined };
   const fluid = fluidImage(node, style, mobile, fill);
   // In a stack or a Row its cell hides it; in a link, its own style.
   const hidden: { class?: string; style: Style } = parent.type === "Link" ? hiding(node, "block") : { style: {} };
@@ -33,7 +35,7 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
     <img
       id={node.id}
       class={[hidden.class, typeof below === "number" ? rule("all", `@media (max-width: ${below}px){&{${styleText(narrowed, true)}}}`) : undefined]}
-      phone={[...fluid.phone, below === "phone" && narrowed]}
+      phone={[phoneCap !== undefined && { maxWidth: length(phoneCap) }, ...fluid.phone, below === "phone" && narrowed]}
       src={src}
       alt={(node.props.alt as string) ?? ""}
       title={node.props.title as string | undefined}
@@ -43,7 +45,7 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
       border="0"
       style={[
         // Among text it's in the line.
-        { display: inline ? "inline-block" : "block", verticalAlign: style.verticalAlign, ...fluid.style, ...(fitted && { maxWidth: fitted.width }), height: height ?? "auto", border: "0" },
+        { display: inline ? "inline-block" : "block", verticalAlign: style.verticalAlign, ...fluid.style, ...(alone && { width: fitted && "100%", maxWidth: cap ?? "100%" }), ...(fitted && { maxWidth: fitted.width }), height: height ?? "auto", ...(loose && narrowed), border: "0" },
         { border: style.border, borderRadius: style.borderRadius },
         placeholder,
         PLACE[style.alignSelf as string],
