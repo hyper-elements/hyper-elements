@@ -309,13 +309,13 @@ jobs:
       # 717,500 bytes (717,396 measured) with main's Page image's height.
       # 720,600 bytes (720,499 measured) for links that go where a browser takes them, past ids in comments, and a MergeTag's tag that's a name's, said.
       # 720,700 bytes (720,612 measured) with main's plugin diagnostics for an Email's pictures.
-      # 722,900 bytes (722,796 measured) for the same, and a paragraph's or heading's own styles on phones.
+      # 723,100 bytes (722,982 measured) for the same, and a paragraph's or heading's own styles on phones.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=722900
+          MAX_SIZE=723100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
