@@ -57,7 +57,9 @@ export const Document: Component = ({ node: root, style, rtl, render, options })
   // A Document.Page's id on the first sheet it's drawn on (it goes on to others, from a plan).
   const named = (index: number) => pages.findIndex(({ page }) => page === pages[index].page) === index;
   return (
-    <main style={textDeclarations(root.text, undefined)}>
+    // Planned, its glyphs at the font's own widths, as its lines were measured: Chromium on Linux otherwise rounds each one's to
+    // a whole pixel, printed too, and a line of prices goes on to a second one.
+    <main style={[textDeclarations(root.text, undefined), { textRendering: planned ? "geometricPrecision" : undefined }]}>
       {pages.map(({ page, children, header = written.header, footer = written.footer }, index) =>
         numbering({ page: index + 1, total: pages.length }, () => {
           // A Document.Page's element is its box: in the block map, where the design has one. As written, it's the paper's

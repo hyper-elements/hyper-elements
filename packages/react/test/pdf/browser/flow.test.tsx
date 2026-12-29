@@ -880,6 +880,8 @@ describe("a Document's print HTML and its PDF, side by side", () => {
         const design = <Document {...liberated}><Row style={{ gap: 16, alignItems: "start" }}>{first}{second}</Row><Text>After</Text></Document>;
         const page = await browser.newPage();
         await page.setContent((await render(design)).html);
+        // Chromium on Linux otherwise rounds each glyph's advance to a whole pixel, and a label is two pixels off.
+        await page.addStyleTag({ content: "main { text-rendering: geometricPrecision; }" });
         await page.evaluate(() => document.fonts.ready);
         const sheet = (await page.locator(".elements-page").first().boundingBox())!;
         const paginated = paginator.paginate(design, { layout: true });
