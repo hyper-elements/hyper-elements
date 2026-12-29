@@ -345,12 +345,13 @@ jobs:
       # about 253.5KB unminified ESM. 253,600 bytes (253,492 measured). 255,500 bytes (1,909 more: 255,401 measured) for
       # what the main entry's checking gained with its 418,800, and nodes listed where their author gave them.
       # 273,600 bytes (273,510 measured) for the definitions and checking it shares with the main entry's 450,200.
+      # 273,700 bytes (273,634 measured) with main's plugin diagnostics for an Email's pictures.
       - name: Check /inspect bundle size
         run: |
           BUNDLE="packages/react/dist/inspect.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/inspect.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=273600
+          MAX_SIZE=273700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/inspect bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
