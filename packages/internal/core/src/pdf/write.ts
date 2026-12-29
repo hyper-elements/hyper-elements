@@ -6,6 +6,7 @@
  * named here: an engine's adapter draws what this writes (react-pdf.tsx).
  */
 import { assetParts, documentPages, htmlText, itemParts, linkParts, pageBox, rowSplits, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
+import { resized } from "../resolve";
 import { imageSize } from "./image-size";
 import { flowPage, linedPart } from "./flow";
 import { Painter } from "./paint";
@@ -193,12 +194,100 @@ const follows = (node: ResolvedNode, top = true): boolean => {
   return node.children.every((child) => typeof child === "string" || !shown(child) || follows(child, false));
 };
 
-/** A Row's child that shares what's left of it, growing to its share, from its edges, between its least and most widths. */
+/** Whether a Row's child is as wide as what it holds, and how wide that is isn't known before it's measured. */
+const unsized = (node: ResolvedNode): boolean => node.width === null && takesOwnSize(node);
+
+/**
+ * Whether a Row with a child of a width not known (unsized()) leaves the engine to share what's left of it: where each
+ * child only follows its width, with no least or most. Any other is measured first (ownSizes()).
+ */
+const sharing = (columns: ResolvedNode[]): boolean =>
+  columns.some(unsized) && columns.every((child) => child.style.width === undefined && child.style.minWidth === undefined && child.style.maxWidth === undefined && follows(child));
+
+/** A Row's child that shares what's left of it (sharing()), growing to its share from its edges. */
 function shared(block: Block | undefined, node: ResolvedNode): Block | undefined {
-  if (!block || !("style" in block) || node.style.width !== undefined || takesOwnSize(node)) return block;
-  const limit = (value: unknown) => (typeof value === "number" ? pt(value) : typeof value === "string" ? value : undefined);
-  Object.assign(block.style, { width: undefined, flexGrow: typeof node.style.flex === "number" ? node.style.flex : 1, flexBasis: 0, minWidth: limit(node.style.minWidth), maxWidth: limit(node.style.maxWidth) });
+  if (!block || !("style" in block) || takesOwnSize(node)) return block;
+  Object.assign(block.style, { width: undefined, flexGrow: typeof node.style.flex === "number" ? node.style.flex : 1, flexBasis: 0 });
   return block;
+}
+
+/** A node with no width worked out from its parent's, in it and what's in it: what it holds is as wide as it is. */
+function loose(node: ResolvedNode): ResolvedNode {
+  const { width, maxWidth, ...style } = node.style;
+  const own = typeof width === "number" || node.type === "Svg" || (node.type === "Image" && width === undefined);
+  return {
+    ...node,
+    style: { ...style, ...(typeof width === "number" ? { width } : {}), ...(typeof maxWidth === "number" ? { maxWidth } : {}) },
+    width: own ? node.width : null,
+    columns: null,
+    children: node.children.map((child) => (typeof child === "string" ? child : loose(child))),
+  };
+}
+
+/** Whether a page number is in a node. */
+const hasNumber = (node: ResolvedNode): boolean => node.type === "PageNumber" || node.children.some((child) => typeof child !== "string" && hasNumber(child));
+
+/** The Rows' children to measure before their Rows can be laid out: a page to lay out, and what's read from where it was. */
+export interface OwnSizes {
+  document: DrawnDocument;
+  /** Whether they hold page numbers: they were measured with numbers of as many digits as `total`. */
+  numbered: boolean;
+  /** The Document's tree laid out again with their widths, from the page as an engine laid it out. */
+  resized(placed: PlacedPage[]): ResolvedNode;
+}
+
+/**
+ * The children of a Document's Rows that are as wide as what they hold (`flex: "none"`), where the Row can't leave it to
+ * the engine to share what's left (sharing()): a neighbour holds a picture, a line, a Table, a Row or a share of its
+ * width, which are worked out from that width. Each is laid out on its own first, no wider than its Row. Undefined where
+ * there's none. `total`: the count of pages, for the numbers in them, each written as the widest of as many digits.
+ */
+export function ownSizes(root: ResolvedNode, context: WriteContext, total: number): OwnSizes | undefined {
+  const found: Array<{ node: ResolvedNode; row: ResolvedNode }> = [];
+  // Those to read, and how many of them each holds: a px more for each, as each is rounded up.
+  const inside = new Map<string, number>();
+  const visit = (node: ResolvedNode, within: string[]) => {
+    const columns = nodes(node);
+    const measured = node.type === "Row" && node.contentWidth !== null && !sharing(columns);
+    for (const child of columns) {
+      const own = measured && unsized(child);
+      if (own) {
+        if (!within.length) found.push({ node: child, row: node });
+        inside.set(child.path, 0);
+        for (const path of within) inside.set(path, inside.get(path)! + 1);
+      }
+      visit(child, own ? [...within, child.path] : within);
+    }
+  };
+  visit(root, []);
+  if (!found.length) return undefined;
+  const write = new Writer(context, root);
+  write.loose = true;
+  write.page = { number: total, total };
+  const numbered = found.some(({ node }) => hasNumber(node));
+  const content = (numbered ? ["0", "4", "8"] : [undefined]).flatMap((digit) => {
+    write.digit = digit;
+    return found.map(({ node, row }): Block => {
+      const block = write.block(loose(node), row, true);
+      if (block && "style" in block) Object.assign(block.style, { alignSelf: "flex-start", flexShrink: 0 });
+      return { kind: "box", style: { width: pt(row.contentWidth!), flexDirection: "column", flexShrink: 0 }, children: present([block]) };
+    });
+  });
+  const width = Math.max(...found.map(({ row }) => pt(row.contentWidth!)));
+  const page: Page = { width, height: 14400, margin: { top: 0, right: 0, bottom: 0, left: 0 }, background: "#ffffff", contentHeight: 14399, content };
+  return {
+    document: { date: context.date, fonts: context.fonts, pages: [page] },
+    numbered,
+    resized(placed) {
+      const sizes = new Map<string, number>();
+      for (const { path, width } of placed[0]?.blocks ?? []) {
+        const more = inside.get(path);
+        // Whole px, no less: at just its width, a line could be broken by a rounding.
+        if (more !== undefined) sizes.set(path, Math.max(sizes.get(path) ?? 0, Math.ceil(width / 0.75 + 0.02) + more));
+      }
+      return resized(root, sizes);
+    },
+  };
 }
 
 const LETTER = /\p{L}/u;
@@ -253,6 +342,11 @@ class Writer {
     }
     return this.page;
   }
+
+  /** Written to be measured (ownSizes()): each Row's child as wide as what it holds. */
+  loose = false;
+  /** The digit page numbers are written in (ownSizes()). */
+  digit?: string;
 
   private readonly rtl: Set<string>;
   /**
@@ -341,14 +435,13 @@ class Writer {
         const columns = nodes(node);
         const splits = rowSplits(columns, node.style);
         // One as wide as what it holds, with no width known (`flex: "none"`): what's left of it is the others', shared as the
-        // engine measures it, not as it's worked out here without it (where what they hold has widths worked out from that,
-        // they keep it, and all are narrower in proportion).
-        const sharing = columns.some((child) => child.width === null && takesOwnSize(child)) && columns.every((child) => takesOwnSize(child) || child.style.width !== undefined || follows(child));
+        // engine measures it (where what they hold has widths worked out from that, it was measured first: ownSizes()).
+        const shares = !this.loose && sharing(columns);
         return {
           kind: "box",
           ...(splits ? { splits: "columns" as const } : {}),
           style: { ...boxStyle(node), ...placed, flexDirection: "row", ...gap(node), alignItems: flex(node.style.alignItems ?? "start"), justifyContent: flex(node.style.justifyContent) },
-          children: present(columns.map((child) => (sharing ? shared(this.block(child, node, true), child) : this.block(child, node, true)))),
+          children: present(columns.map((child) => (shares ? shared(this.block(child, node, true), child) : this.block(child, node, true)))),
         };
       }
       case "Layer":
@@ -390,7 +483,8 @@ class Writer {
           case "PageNumber": {
             // Marked, so a page its text goes on to numbers it (flowDocument()).
             const numbers = this.numbersAt(node.path);
-            return { kind: "span", style: {}, runs: [String(child.props.total ? numbers.total : numbers.number)], page: child.props.total ? "total" : "number" };
+            const number = String(child.props.total ? numbers.total : numbers.number);
+            return { kind: "span", style: {}, runs: [this.digit?.repeat(number.length) ?? number], page: child.props.total ? "total" : "number" };
           }
           case "Link":
             return { kind: "link", href: linkParts(child.props.href as LinkValue).href, style: { ...runStyle(child, this.context.families), ...direction }, runs: this.runs(child, direction) };

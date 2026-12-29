@@ -12,8 +12,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import type { ReactElement } from "react";
-import { Button, Column, Document, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render, type RenderOptions } from "@hyper-elements/react";
+import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { Button, Column, Divider, Document, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, MergeTag, PageFooter, PageHeader, PageNumber, Row, Section, Span, Table, TableCell, TableRow, Text, render, type RenderOptions } from "@hyper-elements/react";
 import { createPaginator, layoutDocument, renderPdf, type PdfOptions } from "../../../src/pdf";
 import { png } from "../png";
 
@@ -823,6 +823,94 @@ describe("a Document's print HTML and its PDF, side by side", () => {
       expect(printed, label).toEqual(pdf);
       expect(hidden, label).toEqual([]);
     }
+  });
+
+  /** Beside a `flex: "none"` child of a Row: what has widths worked out from the room it leaves, or a List, with its indent. */
+  const beside: Record<string, ReactElement> = {
+    "a line across a Column": <Column id="next"><Text id="in">{paragraph(30)}</Text><Divider id="line" style={{ borderTop: "2px solid #dc2626" }} /></Column>,
+    "an Image": <Column id="next"><Image id="in" src={png(600, 120)} alt="" style={{ width: 300 }} /><Text>{paragraph(30)}</Text></Column>,
+    "a Table": <Column id="next"><Table id="in" style={{ cellPadding: 8 }}><TableRow><TableCell>{paragraph(12)}</TableCell><TableCell>{paragraph(20)}</TableCell></TableRow></Table></Column>,
+    "a Row": <Column id="next"><Row id="in" style={{ gap: 8, alignItems: "start" }}><Column id="a"><Text>{paragraph(20)}</Text></Column><Column id="b"><Text>{paragraph(15)}</Text></Column></Row></Column>,
+    "a share of its width": <Column id="next"><Text id="in" style={{ width: "60%" }}>{paragraph(20)}</Text></Column>,
+    "a widest": <Column id="next" style={{ maxWidth: 300 }}><Text id="in">{paragraph(20)}</Text></Column>,
+    "a width of its own, too wide": <Column id="next" style={{ width: "95%" }}><Text id="in">{paragraph(30)}</Text></Column>,
+    "a label in it": <Column id="next"><Row style={{ alignItems: "start" }}><Column id="a" style={{ flex: "none" }}><Text>Net 30 days</Text></Column><Column id="b"><Divider id="in" /></Column></Row></Column>,
+  };
+
+  it('put a flex: "none" label and what is beside it at the same places, whatever that holds', async () => {
+    const labels: Record<string, ReactElement> = {
+      "a label": <Column id="label" style={{ flex: "none" }}><Text>Payment terms</Text></Column>,
+      "a label with a widest": <Column id="label" style={{ flex: "none", maxWidth: 150 }}><Heading level={3} style={{ fontWeight: 400 }}>Payment terms and conditions</Heading></Column>,
+      "a label of a Row": <Column id="label" style={{ flex: "none", padding: 4 }}><Row style={{ gap: 6, alignItems: "start" }}><Column style={{ flex: "none" }}><Text>Net</Text></Column><Column id="c"><Text>30 days after</Text></Column></Row><Divider id="d" /></Column>,
+    };
+    const paginator = await createPaginator(filed);
+    for (const [label, first] of Object.entries(labels)) {
+      for (const [name, second] of Object.entries(beside)) {
+        const design = <Document {...liberated}><Row style={{ gap: 16, alignItems: "start" }}>{first}{second}</Row><Text>After</Text></Document>;
+        const page = await browser.newPage();
+        await page.setContent((await render(design)).html);
+        await page.evaluate(() => document.fonts.ready);
+        const sheet = (await page.locator(".elements-page").first().boundingBox())!;
+        const paginated = paginator.paginate(design, { layout: true });
+        // Without the plan, where a browser puts each; from it, their lines (the PDF fits a word more in some).
+        const planned = await browser.newPage();
+        await planned.setContent((await render(design, { plan: paginated.plan })).html);
+        await planned.evaluate(() => document.fonts.ready);
+        // Nothing of it is a guess: a page view's pages are the PDF's.
+        expect(paginated.diagnostics, `${label}, ${name}`).toEqual([]);
+        for (const layout of [await layoutDocument(design, filed), paginated.layout!]) {
+          for (const node of layout.nodes.filter(({ id }) => id)) {
+            const box = (await page.locator(`#${node.id}`).boundingBox())!;
+            expect(Math.abs(node.x - (box.x - sheet.x)), `${label}, ${name}: #${node.id}'s left`).toBeLessThan(2);
+            expect(Math.abs(node.width - box.width), `${label}, ${name}: #${node.id}'s width`).toBeLessThan(2);
+            const { height } = (await planned.locator(`#${node.id}`).boundingBox())!;
+            expect(Math.abs(node.height - height), `${label}, ${name}: #${node.id}'s height`).toBeLessThan(2);
+          }
+        }
+        await planned.close();
+        await page.close();
+      }
+    }
+  });
+
+  it('take as many sheets as pages with a flex: "none" label beside each of those, or a List beside a text', async () => {
+    const rows: Record<string, (i: number) => ReactElement> = {
+      ...Object.fromEntries(Object.entries(beside).map(([name, second]) => [name, () => <Row style={{ gap: 16 }}><Column style={{ flex: "none" }}><Text>Payment terms</Text></Column>{second}</Row>])),
+      "a List": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text><List type="number"><ListItem>{paragraph(12)}</ListItem><ListItem>{paragraph(14)}</ListItem></List></Row>,
+    };
+    const unnamed = (node: ReactElement): ReactElement => cloneElement(node, { id: undefined }, ...Children.toArray((node.props as { children?: ReactNode }).children).map((child) => (isValidElement(child) ? unnamed(child) : child)));
+    for (const [name, row] of Object.entries(rows)) {
+      for (const count of [47, 90]) {
+        const design = <Document {...liberated}>{Array.from({ length: count }, (_, i) => <Fragment key={i}>{unnamed(row(i))}</Fragment>)}</Document>;
+        const { hidden, pdf, printed } = await compared(design, filed);
+        expect(pdf.length, name).toBeGreaterThan(1);
+        expect(printed.length, `${name}, ${count}`).toBe(pdf.length);
+        expect(hidden, `${name}, ${count}`).toEqual([]);
+      }
+    }
+  });
+
+  it("have room for the widest page number in a flex: \"none\" label beside a logo", async () => {
+    const design = (
+      <Document {...liberated}>
+        <PageHeader>
+          <Row style={{ gap: 16 }}>
+            <Image src={png(360, 120)} alt="" style={{ width: 120 }} />
+            <Column><Divider /></Column>
+            <Column style={{ flex: "none" }}><Text>Page <PageNumber /> of <PageNumber total /></Text></Column>
+          </Row>
+        </PageHeader>
+        {prose(130, 65).map((text, i) => <Text key={i}>{text}</Text>)}
+      </Document>
+    );
+    const { plan } = await renderPdf(design, filed);
+    expect(plan.pages.length).toBeGreaterThan(10);
+    const paginated = (await createPaginator(filed)).paginate(design);
+    expect(paginated.plan.pages.map(({ parts }) => parts)).toEqual(plan.pages.map(({ parts }) => parts));
+    // Its label on one line, on every page.
+    const lines = JSON.stringify(plan.pages.map(({ header }) => header)).match(/"lines":\[[^\]]*\]/g)!;
+    expect(lines).toHaveLength(plan.pages.length);
+    for (const line of lines) expect(line.match(/"start"/g)).toHaveLength(1);
   });
 
   it("keep a merge tag typed in a text whole, at a line's end and at a page's", async () => {

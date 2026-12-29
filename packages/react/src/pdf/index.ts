@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, base64, createLayout, damaged, designPrint, drawPage, fingerprint, fontsKey, flowDocument, keeping, KeptSources, laidText, LAYOUT_VERSION, linedAround, nativeBase64, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, sourceHash, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
+import { assetParts, base64, createLayout, damaged, designPrint, drawPage, fingerprint, fontsKey, flowDocument, keeping, KeptSources, laidText, LAYOUT_VERSION, linedAround, nativeBase64, ownSizes, pageHash, planPages, pdfFamily, reactPdf, reactPdfLayout, runsText, thumbnailOf, writeDocument, sourceHash, type Asset, type Block, type Drawn, type DrawnDocument, type Font, type Layout, type PlacedPage, type Run } from "@hyper-elements/core/pdf";
 import type { FontFace, Plan } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -211,7 +211,8 @@ const setupOf = (options: PdfOptions): Setup => {
  * `lines`: with its layout, each text node's lines in it.
  */
 function paginateWith(layout: Layout, setup: Setup, element: ReactElement | Snapshot, check: boolean, lines: boolean | PagesWanted = false, svg: boolean | SvgWanted = false, exact = false, fonts?: string): PaginateResult | undefined {
-  const document = written(element, setup, check, !exact);
+  const asked = (n: number) => wants(lines, n) || wants(svg, n);
+  let document = written(element, setup, check, !exact);
   // Measured, what it doesn't follow exactly guessed: each such block said (pdf/measure), the editor kept working.
   // `exact` (paginate()'s): not measured, undefined, so it's measured by drawing.
   const guessed = new Set<string>();
@@ -221,13 +222,23 @@ function paginateWith(layout: Layout, setup: Setup, element: ReactElement | Snap
     out?.guesses.forEach((path) => guessed.add(path));
     return out?.placed;
   };
-  let laid = measure(document.written);
-  if (!laid) return undefined;
-  let { plan, pages } = planned(document, laid);
+  const base = document;
+  /** The Document with its Rows' children measured, and its pages measured and planned; undefined where they can't be. */
+  const laidOut = (total: number): { laid: PlacedPage[]; plan: Plan; pages: DrawnDocument; counted: boolean } | undefined => {
+    const own = ownSizes(base.root, base.context, total);
+    const sizes = own && (exact ? layout.measure(own.document) : layout.guess(own.document)?.placed);
+    if (own && !sizes) return undefined;
+    if (own) document = resizedWith(base, own, sizes!);
+    const placed = measure(document.written);
+    return placed && { laid: placed, ...planned(document, placed), counted: !!own?.numbered };
+  };
+  let out = laidOut(base.written.pages.length);
+  if (out && recount(out, base.written.pages.length)) out = laidOut(out.pages.pages.length);
+  if (!out) return undefined;
+  let { laid, plan, pages } = out;
   // Its pages as they're drawn, measured: what's cut off, where everything landed, and what draws them; and, where a
   // page's header or footer has page numbers, whether it's as tall as measured.
   // All of them where it says what's cut off; else the pages asked for only.
-  const asked = (n: number) => wants(lines, n) || wants(svg, n);
   const measured = (): Array<PlacedPage | undefined> | undefined => (pages === document.written ? laid : check ? measure(pages) : lines || svg ? measureSome(measure, pages, asked) : undefined);
   let placed = measured();
   // Each page's room, where a header or footer has page numbers: its header and footer alone measured (they set it).
@@ -350,12 +361,29 @@ export async function layoutDocument(element: ReactElement | Snapshot, options: 
  * Documents are drawn once); else measured without drawing it (react-pdf-measure.ts), or drawn where it can't be.
  */
 async function planDocument(element: ReactElement | Snapshot, options: PdfOptions, drawing: boolean) {
-  const document = written(element, setupOf(options), true);
-  const measured = drawing ? undefined : await reactPdfLayout(document.written);
-  const drawn = measured ? undefined : await reactPdf(document.written);
-  const laid = measured ?? drawn?.placed;
-  return { ...document, ...planned(document, laid), drawn, laid };
+  const base = written(element, setupOf(options), true);
+  const laidOut = async (total: number) => {
+    const own = ownSizes(base.root, base.context, total);
+    const sizes = own && ((await reactPdfLayout(own.document)) ?? (await reactPdf(own.document)).placed);
+    const document = own && sizes ? resizedWith(base, own, sizes) : base;
+    const measured = drawing ? undefined : await reactPdfLayout(document.written);
+    const drawn = measured ? undefined : await reactPdf(document.written);
+    const laid = measured ?? drawn?.placed;
+    return { ...document, ...planned(document, laid), drawn, laid, counted: !!own?.numbered };
+  };
+  const total = base.written.pages.length;
+  const first = await laidOut(total);
+  return recount(first, total) ? laidOut(first.pages.pages.length) : first;
 }
+
+/** A Document written again, its Rows laid out with the widths their children were measured to have (core's ownSizes()). */
+function resizedWith(document: ReturnType<typeof written>, own: NonNullable<ReturnType<typeof ownSizes>>, placed: PlacedPage[]): ReturnType<typeof written> {
+  const root = own.resized(placed);
+  return { ...document, root, written: writeDocument(root, document.context) };
+}
+
+/** Whether a page number in a Row's child measured on its own has more digits, in as many pages as were planned, than it was measured with (`total`). */
+const recount = ({ counted, pages }: { counted: boolean; pages: DrawnDocument }, total: number): boolean => counted && String(pages.pages.length).length > String(total).length;
 
 /**
  * A Document written as pages, with what's said of it so far: prepare()'s diagnostics (`diagnostics`) and its files'
