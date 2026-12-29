@@ -78,6 +78,64 @@ describe("web layout in Chromium", () => {
   });
 });
 
+describe("an Image's place in Chromium", () => {
+  const image = { type: "Image", id: "image", props: { src: { src: "https://images.test/a.svg", width: 1120, height: 467 }, alt: "Banner" } };
+  const linked = { type: "Link", props: { href: "https://example.com" }, children: [image] };
+  const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 467"><rect width="1120" height="467"/></svg>';
+  const cases: Array<[string, unknown]> = [
+    ["alone", image],
+    ["in a Link", linked],
+    ["in a Link, in a Column with padding", { type: "Column", style: { padding: 20 }, children: [linked] }],
+    ["in a Link, centered", { type: "Column", style: { alignItems: "center" }, children: [linked] }],
+    ["in a Link, no wider than 960px, or than a phone", { type: "Column", style: { alignItems: "center" }, children: [{ ...linked, children: [{ ...image, style: { maxWidth: 960, mobile: { maxWidth: "100%" } } }] }] }],
+    ["in a Link, in a Row", { type: "Row", children: [linked, { type: "Column", children: [{ type: "Text", children: ["Beside"] }] }] }],
+  ];
+
+  for (const [name, child] of cases) {
+    it(`is the same while its file loads, once it has, and where it fails: ${name}`, async () => {
+      const shown = renderPage(resolveDocument(parseDocument({ root: { type: "Page", props: { width: 1120 }, children: [child, { type: "Text", id: "after", children: ["After"] }] } })));
+      for (const viewport of [390, 1280]) {
+        const place = async (answer: "wait" | "load" | "fail") => {
+          const tab = await browser.newPage({ viewport: { width: viewport, height: 900 } });
+          try {
+            await tab.route("https://images.test/**", (route) => {
+              if (answer === "load") return route.fulfill({ contentType: "image/svg+xml", body: file });
+              if (answer === "fail") return route.fulfill({ status: 404, body: "" });
+            });
+            await tab.setContent(shown.html, { waitUntil: answer === "wait" ? "commit" : "load" });
+            await tab.waitForSelector("#after");
+            return await tab.evaluate(() => {
+              const box = document.getElementById("image")!.getBoundingClientRect();
+              return [box.width, box.height, document.getElementById("after")!.getBoundingClientRect().top, document.documentElement.scrollWidth].map(Math.round);
+            });
+          } finally {
+            await tab.close();
+          }
+        };
+        const waiting = await place("wait");
+        expect(waiting[1]).toBeGreaterThan(100);
+        expect(waiting[3]).toBe(viewport);
+        expect(await place("load")).toEqual(waiting);
+        expect(await place("fail")).toEqual(waiting);
+      }
+    });
+  }
+
+  it("in a Link, centered, with a maxWidth in px wider than what it's in, is past both its sides", async () => {
+    const wide = { ...image, style: { maxWidth: 390 }, props: { ...image.props, src: { src: "https://images.test/a.svg", width: 390, height: 200 } } };
+    const shown = renderPage(resolveDocument(parseDocument({ root: { type: "Page", props: { width: 960 }, children: [{ type: "Column", style: { padding: 24, alignItems: "center" }, children: [{ ...linked, children: [wide] }] }] } })));
+    const tab = await browser.newPage({ viewport: { width: 390, height: 900 } });
+    try {
+      await tab.route("https://images.test/**", (route) => route.fulfill({ contentType: "image/svg+xml", body: file }));
+      await tab.setContent(shown.html);
+      const { x, width } = (await tab.locator("#image").boundingBox())!;
+      expect([x, width, await tab.evaluate(() => document.documentElement.scrollWidth)]).toEqual([0, 390, 390]);
+    } finally {
+      await tab.close();
+    }
+  });
+});
+
 describe("an Svg in Chromium", () => {
   // Its drawing is the width and height it says; its padding and border are around it, as the resolver counts them.
   const svg = (style: Record<string, unknown> = {}) => ({ type: "Svg", id: "drawing", props: { width: 100, height: 50 }, style, children: [{ type: "Rect", props: { width: 100, height: 50 } }] });
