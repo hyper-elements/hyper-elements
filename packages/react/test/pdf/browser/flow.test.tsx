@@ -703,6 +703,8 @@ describe("a Document's print HTML drawn from its plan", () => {
     const widths = async (options: RenderOptions) => {
       const page = await browser.newPage();
       await page.setContent((await render(design, options)).html);
+      // Drawn from a plan, its glyphs are at the font's own widths: without one, Chromium on Linux rounds each to a whole pixel.
+      await page.addStyleTag({ content: "main { text-rendering: geometricPrecision; }" });
       await page.evaluate(() => document.fonts.ready);
       const out = await page.evaluate(() => ["column", "button"].map((id) => document.getElementById(id)!.getBoundingClientRect().width));
       await page.close();
