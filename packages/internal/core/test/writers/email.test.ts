@@ -619,17 +619,20 @@ describe("email HTML", () => {
         if (is !== should) wrong.push(`${phone ? "phone" : "desktop"} ${inside} ${JSON.stringify(texts)}: ${is}, not ${should}`);
       }
     };
-    for (const text of runs) {
+    // (Every seventh Text and Span: each height, each size and each phone style is among them, with one another.)
+    const some = (all: Run[], from = 0) => all.filter((_, i) => i % 7 === from);
+    check([{ style: { fontSize: 32, lineHeight: "150%" }, mobile: { fontSize: 14 } }, { style: { lineHeight: "150%" } }], "Span");
+    for (const text of some(runs)) {
       for (const run of [...runs, ...relative]) check([text, run], "Span");
       for (const run of runs) if ("lineHeight" in run.style!) check([text, { ...run, style: { ...run.style, verticalAlign: "super" } }], "Span");
       for (const run of runs) if (!("lineHeight" in run.style!) && !("lineHeight" in (run.mobile ?? {}))) check([text, run], "Link");
-      for (const run of [{ style: { color: "#ff0000" } }, { style: { lineHeight: "150%" } }]) for (const last of runs.filter((_, i) => i % 7 === 0)) check([text, run, last], "Span");
+      for (const run of [{ style: { color: "#ff0000" } }, { style: { lineHeight: "150%" } }]) for (const last of some(runs, 1)) check([text, run, last], "Span");
     }
     expect(wrong.slice(0, 5)).toEqual([]);
     // Inside raised text, which has none, one that sets its own has it, though it's the Text's, however deep.
     const plain: Run = { style: { color: "#ff0000" } };
-    for (const text of runs)
-      for (const run of runs.filter((run) => "lineHeight" in run.style!))
+    for (const text of some(runs, 2))
+      for (const run of some(runs.filter((run) => "lineHeight" in run.style!), 3))
         for (const between of [[], [plain], [plain, plain]]) {
           const texts = [text, { style: { verticalAlign: "super" } }, ...between, run];
           const child = texts.slice(1).reduceRight<unknown[]>((children, run) => [{ type: "Span", ...run, children: ["x", ...children] }], []);

@@ -56,6 +56,20 @@ export class Diagnostics {
   }
 }
 
+/** Append each new finding once. A theme is checked at every use, and drawing a picture checks it again. */
+export function addDiagnosticsOnce(list: Diagnostic[], previous: Diagnostic[] = []): Diagnostic[] {
+  const key = (d: Diagnostic) => JSON.stringify([d.code, d.path, d.severity, d.message, d.clients]);
+  const seen = new Set(previous.map(key));
+  const out = [...previous];
+  for (const d of list) {
+    const id = key(d);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(d);
+  }
+  return out;
+}
+
 export function hasErrors(diagnostics: readonly Diagnostic[]): boolean {
   return diagnostics.some((d) => d.severity === "error");
 }
