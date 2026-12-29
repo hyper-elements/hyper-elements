@@ -141,7 +141,7 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
     inline: place.inline,
     root,
     placement,
-    classes: () => classesFor(node, parent),
+    classes: (pad) => classesFor(node, parent, pad),
     children: () => {
       // Text and the runs in it; else the nodes it lays out, each placed by its layout.
       if (node.definition.children.text && !holdsBlocks(node)) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
