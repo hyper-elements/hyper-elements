@@ -238,6 +238,27 @@ describe("what a preview lists, and when it's incomplete", () => {
     }
   });
 
+  // A form's field hides the form's own property of that name, and a named form or image the document's.
+  it.each([
+    ["a field named contact", '<form>Hidden<input name="contact"></form>', '<form><input name="contact"></form>'],
+    ["a field named matches", "", '<form><input name="matches"></form>'],
+    ["a field named childNodes", "", '<form><input name="childNodes"></form>'],
+    ["a hidden field named childNodes", '<form>Hidden<input name="childNodes"></form>', ""],
+    ["a hidden field named parentElement", '<form>Hidden<input name="parentElement"></form>', ""],
+    ["a form named createRange", "", '<form name="createRange"><input name="q"></form>'],
+    ["a form named querySelector", "", '<form name="querySelector"><input name="q"></form>'],
+  ])("draws an email with %s, and leaves out the font only hidden text uses", async (_label, hidden, shown) => {
+    const html = `<!doctype html><html><body style="font-family:Arial"><div style="display:none;font-family:MissingHiddenFont">Inbox preview${hidden}</div><p>Body</p>${shown}</body></html>`;
+    const { previews } = await renderInEmailClients(html, { emailClients: ["yahoo"], computers: ["mac"], fonts: "inline" });
+    const { page, findings } = await open(previews[0]!.filename, previews[0]!.html);
+    try {
+      expect(findings.error).toBeNull();
+      expect([...findings.fonts, ...findings.missing].map((f) => f.family)).not.toContain("MissingHiddenFont");
+    } finally {
+      await page.close();
+    }
+  });
+
   it("checks a mobile-only font at each Apple Mail preview's own width", async () => {
     const html = '<!doctype html><html><head><style>@media(max-width:600px){.narrow{display:block!important}}</style></head><body style="font-family:Arial"><div class="narrow" style="display:none;font-family:Georgia">Phone only</div><p>Body</p></body></html>';
     const { previews } = await renderInEmailClients(html, { emailClients: ["apple-mail"], fonts: "inline" });

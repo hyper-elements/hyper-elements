@@ -1,6 +1,12 @@
+/**
+ * `of`'s own property, read from its prototype: in an email, a form's field named `childNodes` hides the form's, and a
+ * form or image named `body` the document's.
+ */
+const own = <T extends object, K extends keyof T>(type: { prototype: T }, of: T, key: K): T[K] => Reflect.get(type.prototype, key, of) as T[K];
+
 /** A pseudo-element can draw text or style part of a word without a text node of its own. */
 function hasPseudoStyles(doc: Document): boolean {
-  for (const sheet of doc.styleSheets) {
+  for (const sheet of own(Document, doc, "styleSheets")) {
     try {
       for (const rule of sheet.cssRules) {
         if (rule.type === CSSRule.FONT_FACE_RULE) continue;
@@ -18,22 +24,24 @@ export function hiddenOnlyFonts(doc: Document): Set<string> {
   const hidden = new Set<string>();
   const shown = new Set<string>();
   const displayNone = new WeakSet<Element>();
-  const view = doc.defaultView;
-  if (!view || !doc.body) return hidden;
-  const range = doc.createRange();
-  if (view.getComputedStyle(doc.documentElement).display === "none") displayNone.add(doc.documentElement);
+  const view = own(Document, doc, "defaultView");
+  const body = own(Document, doc, "body");
+  if (!view || !body) return hidden;
+  const range = Document.prototype.createRange.call(doc);
+  const root = own(Document, doc, "documentElement");
+  if (view.getComputedStyle(root).display === "none") displayNone.add(root);
 
-  const elements = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
-  for (let el: Element | null = doc.body; el; el = elements.nextNode() as Element | null) {
+  const elements = Document.prototype.createTreeWalker.call(doc, body, NodeFilter.SHOW_ELEMENT);
+  for (let el: Element | null = body; el; el = elements.nextNode() as Element | null) {
     const style = view.getComputedStyle(el);
-    const isHidden = displayNone.has(el.parentElement!) || style.display === "none";
+    const isHidden = displayNone.has(own(Node, el, "parentElement")!) || style.display === "none";
     if (isHidden) displayNone.add(el);
     // Native controls, alternative text, quotes and list markers can draw glyphs without a child text node.
     const drawsOwnText = !isHidden && (
-      el.matches("input,textarea,select,button,img[alt],meter,progress,q,details") ||
+      Element.prototype.matches.call(el, "input,textarea,select,button,img[alt],meter,progress,q,details") ||
       style.display.includes("list-item") || (style.content !== "none" && style.content !== "normal")
     );
-    if (drawsOwnText || [...el.childNodes].some((node) => {
+    if (drawsOwnText || [...own(Node, el, "childNodes")].some((node) => {
       if (node.nodeType !== Node.TEXT_NODE) return false;
       if (node.nodeValue?.trim()) return true;
       if (isHidden) return false;
@@ -45,7 +53,7 @@ export function hiddenOnlyFonts(doc: Document): Set<string> {
     }
   }
 
-  if (!hidden.size || doc.querySelector("use,math") || hasPseudoStyles(doc)) return new Set();
+  if (!hidden.size || Document.prototype.querySelector.call(doc, "use,math") || hasPseudoStyles(doc)) return new Set();
   const families = fontFamilies(hidden);
   const possible = fontFamilies(shown);
   if (!families || !possible) return new Set();
