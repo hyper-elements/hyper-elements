@@ -9,7 +9,7 @@ import { wrapsBlocks } from "./columns";
 import { sides } from "./read-values";
 import { block, type Block } from "./design";
 import { hiddenOf, merge } from "./hide";
-import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml, typedAsTag, typedNames } from "./runs";
+import { hidesPart, holdsImage, listJson, paragraphJson, runsHtml, typedNames } from "./runs";
 import { intoMarkup } from "./paint";
 import { textOf } from "./plain-text";
 import { builderTableNode, TABLE_FIELDS, tableValues } from "./table";
@@ -103,7 +103,7 @@ export function blockTool(node: Node, path: string, parent: ResolvedNode, around
     if (lost.length) place.report.push(`${path}: the builder's text holds no ${[...new Set(lost)].join(", ")}: left out`);
   };
   const sayTyped = () => {
-    for (const tag of typedNames(node)) place.report.push(`${path}: ${typedAsTag(tag)}`);
+    for (const said of typedNames(node)) place.report.push(`${path}: ${said}`);
   };
   switch (node.type) {
     case "Heading":

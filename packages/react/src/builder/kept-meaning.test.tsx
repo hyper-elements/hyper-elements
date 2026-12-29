@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Canvas, Column, Document, Email, Grid, Heading, Html, Image, Layer, MergeTag, Page, Rect, render, Row, Section, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Canvas, Column, Document, Email, Grid, Heading, Html, Image, Layer, List, ListItem, MergeTag, Page, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -102,7 +102,15 @@ describe("a link", () => {
 
   it("keeps data attributes with a number in their name, on its words too", async () => {
     const html = '<p><span data-level2="a" data-level="b">One</span> <a href="https://x.test" data-id2="7" data-id="8">Two</a></p>';
-    const out = await render(fromDesign(holding({ type: "text", values: { text: html } })).element);
+    const back = fromDesign(holding({ type: "text", values: { text: html } }));
+    // Still a Span and a Link, to edit: an Html block would have the attributes as they're written, whatever was read.
+    expect(back.code).toMatch(/<Span\b/);
+    expect(back.code).toMatch(/<Link\b/);
+    expect(back.code).not.toMatch(/<Html\b/);
+    expect(back.report).toEqual([]);
+    const link = await render(fromDesign(holding({ type: "text", values: { text: '<p><a href="https://x.test" data-id2="7">Two</a></p>' } })).element);
+    expect(link.html).toMatch(/<a [^>]*data-id2="7"/);
+    const out = await render(back.element);
     for (const attribute of ['data-level2="a"', 'data-level="b"', 'data-id2="7"', 'data-id="8"']) expect(out.html).toContain(attribute);
   });
 });
@@ -119,6 +127,34 @@ describe("a merge tag", () => {
       </Email>
     );
     for (const element of [heading, reopened(heading)]) expect((await render(element)).text).toBe("HI %%firstName%% [[lastName]] %%lastName%%");
+  });
+
+  it("given as a `tag` that's a name's (`{{ first_name }}`) is said to come back by its name, in any block's text", async () => {
+    const tag = <MergeTag tag="{{ first_name }}" />;
+    const options = { mergeTag: (name: string) => `%%${name}%%` };
+    for (const [block, path] of [
+      [<Text>Hi {tag}</Text>, ""],
+      [<Text>Hi <Span style={{ color: "#ff0000" }}>{tag}</Span></Text>, ""],
+      [<Text>Hi <Span style={{ verticalAlign: "super" }}>{tag}</Span></Text>, ""],
+      [<Heading level={2}>Hi {tag}</Heading>, ""],
+      [<Button href="https://x.test">Hi {tag}</Button>, ""],
+      [<List><ListItem>Hi {tag}</ListItem></List>, ""],
+      [<Table><TableRow><TableCell>Hi {tag}</TableCell></TableRow></Table>, ".children[0].children[0]"],
+    ] as Array<[ReactElement, string]>) {
+      const element = <Email>{block}</Email>;
+      const { design, report } = toDesign(element);
+      // (Raised, it's also said to be its text there.)
+      expect(report.filter((line) => !line.includes("in a superscript"))).toEqual([`root.children[0]${path}: a MergeTag's tag "{{ first_name }}" is a merge tag by its name in the builder: it comes back as a MergeTag with that \`name\`, which render() writes in its \`mergeTag\` syntax`]);
+      expect((await render(element, options)).html).toContain("{{ first_name }}");
+      expect((await render(fromDesign(design).element, options)).html).toContain("%%first_name%%");
+    }
+    // One in another syntax, or with a fallback, comes back as it is: nothing to say.
+    for (const kept of ["%%first_name%%", '{{ first_name | default: "you" }}']) {
+      const element = <Email><Text>Hi <MergeTag tag={kept} /></Text></Email>;
+      const { design, report } = toDesign(element);
+      expect(report).toEqual([]);
+      expect((await render(fromDesign(design).element, options)).text).toBe((await render(element, options)).text);
+    }
   });
 
   it("typed as text is said to come back as a MergeTag of its name", () => {

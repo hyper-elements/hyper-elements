@@ -133,22 +133,24 @@ const textItem = (text: string, style: string, format: number): Item => ({ type:
 
 /**
  * The merge tags typed in a node's text that fromDesign() reads as a MergeTag of their name (`{{ first_name }}`), as the
- * builder's own exporters fill them in.
+ * builder's own exporters fill them in: and a MergeTag's own `tag` that's one, which render() writes as it is until then.
+ * What's said of each.
  */
 export function typedNames(node: Node): string[] {
   const out = new Set<string>();
   const visit = ({ children }: Node) => {
     for (const child of children ?? []) {
       if (typeof child === "string") {
-        for (const [tag] of child.matchAll(new RegExp(TYPED_TAG, "g"))) if (MERGE_TAG_NAME.test(tag)) out.add(tag);
-      } else visit(child);
+        for (const [tag] of child.matchAll(new RegExp(TYPED_TAG, "g"))) if (MERGE_TAG_NAME.test(tag)) out.add(typedAsTag(tag));
+      } else if (child.type === "MergeTag" && typeof child.props?.tag === "string" && MERGE_TAG_NAME.test(child.props.tag)) out.add(namedAsTag(child.props.tag));
+      else visit(child);
     }
   };
   visit(node);
   return [...out];
 }
-/** What's said of one. */
-export const typedAsTag = (tag: string) => `${JSON.stringify(tag)} typed in its text is a merge tag in the builder: it comes back as a MergeTag, which render() writes in its \`mergeTag\` syntax`;
+const namedAsTag = (tag: string) => `a MergeTag's tag ${JSON.stringify(tag)} is a merge tag by its name in the builder: it comes back as a MergeTag with that \`name\`, which render() writes in its \`mergeTag\` syntax`;
+const typedAsTag = (tag: string) => `${JSON.stringify(tag)} typed in its text is a merge tag in the builder: it comes back as a MergeTag, which render() writes in its \`mergeTag\` syntax`;
 
 /** A node's runs as rich text's nodes, each run's text in the style and format of the runs around it. */
 function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {

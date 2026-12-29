@@ -100,6 +100,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
     escaped, as one in single quotes was.
   - A tag typed as `%%name%%` or `[[name]]` keeps its case in a large heading's plain text, and any tag the spaces in it.
   - A `{{ name }}` typed as text is said to come back as a `MergeTag`, as it's one in the builder.
+    So is a `MergeTag` whose `tag` is one (`tag="{{ name }}"`), which comes back with that `name`.
   - `fromDesign(design, { language })` says a tool's words aren't in the language wherever none of them are: a color or a
     padding of its own there no longer hides it. It says so of an image's alternate text too.
   - An attribute with a number in its name (`data-level2`) is kept on a `Span` or a `Link`.
