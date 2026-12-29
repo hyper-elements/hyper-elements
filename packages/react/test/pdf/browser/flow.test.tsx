@@ -947,14 +947,8 @@ describe("a Document's print HTML and its PDF, side by side", () => {
     await page.close();
   });
 
-  it('take as many sheets as pages with a flex: "none" label beside each of those, or a List beside a text', async () => {
-    const terms = (i: number) => <List><ListItem>{paragraph(6)}</ListItem><ListItem>{paragraph(9 + (i % 4))}</ListItem></List>;
-    const rows: Record<string, (i: number) => ReactElement> = {
-      "a List beside a text and a label": (i) => <Row style={{ gap: 16 }}><Text style={{ flex: "none" }}>{`${1 + (i % 28)} May 2026`}</Text><Text>{prose(12, 50 + i)[i % 12]}</Text>{terms(i)}</Row>,
-      "a List between a text and a price": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text>{terms(i)}<Text style={{ flex: "none" }}>{`$${i},250.00`}</Text></Row>,
-      "a List beside a text": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text><List type="number"><ListItem>{paragraph(12)}</ListItem><ListItem>{paragraph(14)}</ListItem></List></Row>,
-      ...Object.fromEntries(Object.entries(beside).map(([name, second]) => [name, () => <Row style={{ gap: 16 }}><Column style={{ flex: "none" }}><Text>Payment terms</Text></Column>{second}</Row>])),
-    };
+  /** Rows of a kind, enough of them for several pages, print on as many sheets as their PDF has pages. */
+  const sheeted = async (rows: Record<string, (i: number) => ReactElement>) => {
     const unnamed = (node: ReactElement): ReactElement => cloneElement(node, { id: undefined }, ...Children.toArray((node.props as { children?: ReactNode }).children).map((child) => (isValidElement(child) ? unnamed(child) : child)));
     for (const [name, row] of Object.entries(rows)) {
       for (const count of [47, 90]) {
@@ -965,6 +959,18 @@ describe("a Document's print HTML and its PDF, side by side", () => {
         expect(hidden, `${name}, ${count}`).toEqual([]);
       }
     }
+  };
+
+  it('take as many sheets as pages with a flex: "none" label beside each of those', () =>
+    sheeted(Object.fromEntries(Object.entries(beside).map(([name, second]) => [name, () => <Row style={{ gap: 16 }}><Column style={{ flex: "none" }}><Text>Payment terms</Text></Column>{second}</Row>]))));
+
+  it('take as many sheets as pages with a List beside a text, and a flex: "none" label or price beside both', () => {
+    const terms = (i: number) => <List><ListItem>{paragraph(6)}</ListItem><ListItem>{paragraph(9 + (i % 4))}</ListItem></List>;
+    return sheeted({
+      "a List beside a text": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text><List type="number"><ListItem>{paragraph(12)}</ListItem><ListItem>{paragraph(14)}</ListItem></List></Row>,
+      "a List beside a text and a label": (i) => <Row style={{ gap: 16 }}><Text style={{ flex: "none" }}>{`${1 + (i % 28)} May 2026`}</Text><Text>{prose(12, 50 + i)[i % 12]}</Text>{terms(i)}</Row>,
+      "a List between a text and a price": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text>{terms(i)}<Text style={{ flex: "none" }}>{`$${i},250.00`}</Text></Row>,
+    });
   });
 
   it("have room for the widest page number in a flex: \"none\" label beside a logo", async () => {
