@@ -9,7 +9,7 @@ import { assetParts, opaqueRgb, type Asset } from "../../kinds";
 import { h, rule, styleText, type Style } from "../jsx";
 import type { Component } from "./context";
 import { length } from "../shared/css";
-import { fitOf } from "../shared/proportion";
+import { borders, fitOf } from "../shared/proportion";
 import { fluidImage, PLACE, toNumber } from "./layout";
 import { hiding } from "./styles";
 
@@ -18,12 +18,18 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
   // With a height of its own, that goes with its width where it's narrowed: on desktop in px, for Word too, and in the
   // windows that narrow it by its file's proportions (few clients read `aspect-ratio`). With a height alone, that's then
   // its maximum, and its width goes by its height, not by its cell or its file.
-  const { fitted, below, loose, cap, phoneCap } = fitOf(node, parent, room);
+  const { fitted, below, loose, cap, gives } = fitOf(node, parent, room);
   const alone = typeof style.height === "number" && style.width === undefined;
+  // (With a height alone its border is counted in its box, so all of it fits in 100% of its cell.)
+  const [wide, high] = alone ? [borders(style), borders(style, ["top", "bottom"])] : [0, 0];
   const width = fitted?.width ?? (alone ? undefined : (node.width ?? undefined));
   const height = fitted?.height ?? (style.height !== undefined ? toNumber(style.height) : undefined);
-  const narrowed: Style = { height: "auto", maxHeight: alone ? height : undefined };
+  const narrowed: Style = { height: "auto", maxHeight: alone && !fitted ? height! + high : undefined };
+  // Where there's less room than its maximum: its cell's width, or its share of it.
+  const given: Style = { maxWidth: typeof style.maxWidth === "string" && style.maxWidth.endsWith("%") ? length(style.maxWidth) : "100%" };
   const fluid = fluidImage(node, style, mobile, fill);
+  // Its width isn't written: a phone width is one there, up to all of its cell; a phone maximum most phones are narrower than, all of it.
+  const onPhones: Style | false = alone && !fitted && (mobile.width !== undefined ? { width: "100%", height: "auto", maxHeight: "none" } : toNumber(mobile.maxWidth ?? 0) > 280 && !String(mobile.maxWidth).endsWith("%") && { maxWidth: "100%" });
   // In a stack or a Row its cell hides it; in a link, its own style.
   const hidden: { class?: string; style: Style } = parent.type === "Link" ? hiding(node, "block") : { style: {} };
   // Where it doesn't load: its background, and its alt text in the text's font, in a color that reads on it.
@@ -34,8 +40,8 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
   return (
     <img
       id={node.id}
-      class={[hidden.class, typeof below === "number" ? rule("all", `@media (max-width: ${below}px){&{${styleText(narrowed, true)}}}`) : undefined]}
-      phone={[phoneCap !== undefined && { maxWidth: length(phoneCap) }, ...fluid.phone, below === "phone" && narrowed]}
+      class={[hidden.class, typeof gives === "number" ? rule("all", `@media (max-width: ${gives}px){&{${styleText(given, true)}}}`) : undefined, typeof below === "number" ? rule("all", `@media (max-width: ${below}px){&{${styleText(narrowed, true)}}}`) : undefined]}
+      phone={[gives === "phone" && given, ...fluid.phone, below === "phone" && narrowed, onPhones]}
       src={src}
       alt={(node.props.alt as string) ?? ""}
       title={node.props.title as string | undefined}
@@ -45,7 +51,7 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
       border="0"
       style={[
         // Among text it's in the line.
-        { display: inline ? "inline-block" : "block", verticalAlign: style.verticalAlign, ...fluid.style, ...(alone && { width: fitted && "100%", maxWidth: cap ?? "100%" }), ...(fitted && { maxWidth: fitted.width }), height: height ?? "auto", ...(loose && narrowed), border: "0" },
+        { display: inline ? "inline-block" : "block", verticalAlign: style.verticalAlign, ...fluid.style, ...(alone && { width: fitted && "100%", maxWidth: cap !== undefined ? cap + wide : "100%", boxSizing: wide || high ? "border-box" : undefined }), ...(fitted && { maxWidth: fitted.width + wide }), height: height !== undefined ? height + high : "auto", ...(loose && narrowed), border: "0" },
         { border: style.border, borderRadius: style.borderRadius },
         placeholder,
         PLACE[style.alignSelf as string],

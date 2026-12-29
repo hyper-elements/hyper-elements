@@ -24,7 +24,7 @@ export interface Room {
   taken: number | null;
 }
 
-const borders = (style: Record<string, Json>) => ((style.border as Border | undefined)?.left?.width ?? 0) + ((style.border as Border | undefined)?.right?.width ?? 0);
+export const borders = (style: Record<string, Json>, [a, b]: Array<"left" | "right" | "top" | "bottom"> = ["left", "right"]) => ((style.border as Border | undefined)?.[a!]?.width ?? 0) + ((style.border as Border | undefined)?.[b!]?.width ?? 0);
 const sides = (padding: Json | undefined) => ((padding as Insets | undefined)?.left ?? 0) + ((padding as Insets | undefined)?.right ?? 0);
 /** What's as wide as its parent in any window. */
 const FILLS = new Set(["Email", "Section", "Text", "Heading", "Link", "Column"]);
@@ -53,9 +53,9 @@ export interface Fit {
   below?: "phone" | number;
   /** With a height alone, and a file of no known size, it may be wider than its room: its height is its maximum in every window. */
   loose?: boolean;
-  /** The most px wide it is on desktop, where its style says so and its own width isn't known, and the most it is on phones. */
+  /** The most px wide it is where its style says so and its own width isn't known; and the windows with less room than that (as `below`), where it's its cell's width at most, or its share of it. */
   cap?: number;
-  phoneCap?: Json;
+  gives?: "phone" | number;
 }
 
 /** An email Image's fit in `room`, what `parent` has for it. */
@@ -70,16 +70,20 @@ export function fitOf(node: ResolvedNode, parent: ResolvedNode, room: Room): Fit
   const width = size.width ?? (fileWidth && fileHeight ? (height * fileWidth) / fileHeight : undefined);
   const inCell = parent.type === "Row" || parent.type === "TableRow";
   const line = borders(style);
-  const rooms = [inCell ? node.width : room.desktop, alone || typeof style.maxWidth === "string" ? toPx(style.maxWidth, room.desktop) : null].filter((px) => px !== null && px > 0) as number[];
+  const given = inCell ? node.width : room.desktop;
+  // (Its border is outside its width.)
+  const rooms = [given !== null && alone ? given - line : given, alone || typeof style.maxWidth === "string" ? toPx(style.maxWidth, room.desktop) : null].filter((px) => px !== null && px > 0) as number[];
   const most = Math.min(...rooms);
   const over = width !== undefined && width > most;
-  const sized = mobile?.width !== undefined || mobile?.maxWidth !== undefined || typeof style.maxWidth === "string";
+  const onPhones = mobile?.width !== undefined || mobile?.maxWidth !== undefined;
+  const sized = onPhones || typeof style.maxWidth === "string";
   if (width === undefined && height * WIDE > (rooms.length ? most : PHONE)) {
     if (style.maxWidth === undefined || !rooms.length) return { loose: true };
-    // On phones a share is one of its cell, and a maximum the narrowest has no room for (40px taken, where that can't be told) gives way to it.
-    const narrow = most + line + (room.taken ?? 40) > PHONE;
-    const phoneCap = mobile?.width !== undefined || mobile?.maxWidth !== undefined ? undefined : typeof style.maxWidth === "string" && style.maxWidth.endsWith("%") ? style.maxWidth : narrow ? "100%" : undefined;
-    return { loose: true, cap: most, phoneCap };
+    // Stacked on phones, a Row's child has all of its width but what's around the Row: 120px of it, to be safe.
+    const taken = room.taken ?? (parent.type === "Row" && parent.props.stackOnMobile !== false ? 120 : null);
+    const fits = taken === null ? undefined : Math.ceil(most + line + taken);
+    const share = typeof style.maxWidth === "string" && style.maxWidth.endsWith("%");
+    return { loose: true, cap: most, gives: onPhones ? undefined : share || fits === undefined ? "phone" : fits > PHONE ? fits - 1 : undefined };
   }
   // The narrowest window it has its whole width in, where that can be told.
   const whole = inCell || sized || over || room.taken === null ? undefined : (width ?? height * WIDE) + line + room.taken;
