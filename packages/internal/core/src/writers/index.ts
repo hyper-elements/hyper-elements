@@ -285,8 +285,10 @@ async function drawOne(picture: EmailPicture, name: string, draw: PictureDrawer,
   const prepared = prepareTemplate(document);
   // Said at its place in the template, with its node's id and template field, which its drawing is made without.
   const said = (d: Diagnostic): Diagnostic => {
-    const { id, field } = nodeAt(picture.document, d.path) ?? {};
-    return { ...(id && { nodeId: id }), ...(field && { field }), ...d, path: at(d.path) };
+    const node = nodeAt(picture.document, d.path);
+    const nodeId = d.nodeId ?? node?.id;
+    const field = d.field ?? node?.field;
+    return { ...d, path: at(d.path), ...(nodeId && { nodeId }), ...(field && { field }) };
   };
   if (!prepared.resolved) throw new ElementsError(prepared.diagnostics.map(said));
   let drawn: Awaited<ReturnType<typeof draw.draw>>;

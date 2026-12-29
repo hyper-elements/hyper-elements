@@ -159,7 +159,7 @@ jobs:
       # 395,700 bytes (3,219 more: 395,320 measured) for a picture's address with a sending service's tag after its host
       # held to a template's image domains (the address reader of /template's rules), and a picture's hash covering what's
       # drawn alone: not a theme, a language, fonts or text styles it doesn't use.
-      # 400,700 bytes (400,473 measured) for the Page image and padding changes above beside an Email's pictures, and a
+      # 400,700 bytes (400,560 measured) for the Page image and padding changes above beside an Email's pictures, and a
       # picture's hash leaving out what no picture draws (ids, alts, where links go), its findings keeping their ids and fields.
       - name: Check main entry bundle size
         run: |

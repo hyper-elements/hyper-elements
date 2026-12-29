@@ -22,7 +22,7 @@ import { Diagnostics, type Diagnostic } from "../../diagnostics";
 import { templatePathsOf, type TemplatePaths } from "../../expand";
 import { asset, opaqueRgb } from "../../kinds";
 import { htmlText } from "../../markup";
-import { isNode, type ElementsDocument, type Json, type Node } from "../../model";
+import { isNode, type Child, type ElementsDocument, type Json, type Node } from "../../model";
 import type { Registry } from "../../registry";
 import { directed, passedText, stylesOfText, toPx, type ResolvedNode, type ResolvedText } from "../../resolve";
 import { holdsToken } from "../../theme";
@@ -279,11 +279,12 @@ function drawnNode(node: Node): Node {
 /** The node a path of a picture's document is in (none where it has no such place), with the id and field its drawing is made without (drawnNode()). */
 export function nodeAt(document: ElementsDocument, path: string): Node | undefined {
   let node = document.root;
+  let at: Child | undefined = node;
   for (const [, index] of (/^root((?:\.children\[\d+\])*)/.exec(path)?.[1] ?? "").matchAll(/\[(\d+)\]/g)) {
-    const child = node.children?.[Number(index)];
-    if (child === undefined) return undefined;
+    at = isNode(at) ? at.children?.[Number(index)] : undefined;
+    if (at === undefined) return undefined;
     // A piece of text is its node's.
-    if (isNode(child)) node = child;
+    if (isNode(at)) node = at;
   }
   return node;
 }

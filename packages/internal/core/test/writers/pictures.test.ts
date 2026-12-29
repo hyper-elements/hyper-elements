@@ -668,15 +668,17 @@ describe("a picture linked where a host says (assets.url)", () => {
 
     it("says what drawing finds with its node's id and template field, which its drawing is made without", async () => {
       const found = [
-        { code: "image/font", severity: "warning" as const, message: "At a text", path: "root.children[1].children[0].props.x" },
+        { code: "image/font", severity: "warning" as const, message: "At a text", path: "root.children[1].children[0].props.x", nodeId: undefined, field: undefined },
         { code: "image/font", severity: "warning" as const, message: "At the picture", path: "root" },
         { code: "image/font", severity: "warning" as const, message: "At no place in it", path: "root.children[9].children[0]" },
+        { code: "image/font", severity: "warning" as const, message: "At words", path: "root.children[0].children[0]" },
+        { code: "image/font", severity: "warning" as const, message: "In words, no place either", path: "root.children[0].children[0].children[1]" },
       ];
       const draw = { ...drawer(), draw: async () => ({ bytes: new Uint8Array([1]), diagnostics: found }) };
-      const picture = { ...card({}, [{ type: "Text", id: "first", children: ["Hi"] }, { type: "Section", id: "second", children: [{ type: "Text", id: "third", field: "headline", children: ["Hi"] }] }]), id: "card" };
+      const picture = { ...card({}, [{ type: "Text", id: "first", children: ["Hi ", { type: "Span", id: "span", children: ["you"] }] }, { type: "Section", id: "second", children: [{ type: "Text", id: "third", field: "headline", children: ["Hi"] }] }]), id: "card" };
       const { url } = linker();
       const [own] = (await finishRender(renderTemplate(email([picture]), { assets: { url } }), { assets: { url } })).pictures!;
-      const says = [["root.children[0].children[1].children[0].props.x", "third", "headline"], ["root.children[0]", undefined, undefined], ["root.children[0].children[9].children[0]", undefined, undefined]];
+      const says = [["root.children[0].children[1].children[0].props.x", "third", "headline"], ["root.children[0]", undefined, undefined], ["root.children[0].children[9].children[0]", undefined, undefined], ["root.children[0].children[0].children[0]", "first", undefined], ["root.children[0].children[0].children[0].children[1]", undefined, undefined]];
       expect((await drawPicture(own!, draw)).diagnostics.map((d) => [d.path, d.nodeId, d.field])).toEqual(says);
       const refuses = { ...draw, draw: async () => Promise.reject(new ElementsError(found)) };
       const error = (await drawPicture(own!, refuses).catch((e: unknown) => e)) as ElementsError;
