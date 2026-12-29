@@ -1,6 +1,6 @@
 import { checkDocument } from "../normalize";
 import { checkTargetExpanded, LAYOUT_VERSION, resolveExpanded, type ResolvedDocument, type ResolvedNode } from "../resolve";
-import { ElementsError, type Diagnostic, type DiagnosticCause } from "../diagnostics";
+import { addDiagnosticsOnce, ElementsError, type Diagnostic, type DiagnosticCause } from "../diagnostics";
 import { givenIndex, keepGivenIndex, setGivenIndex } from "../given";
 import { acceptPlugins, pluginChecks, pluginOutputChecks, type ElementsPlugin, type PluginsOption } from "../plugins";
 import { expandDocument } from "../expand";
@@ -549,15 +549,6 @@ async function inTurns<T, R>(items: T[], at: number, work: (item: T, index: numb
   return results;
 }
 
-/** The same finding once: drawing a picture checks it again. */
-function once(diagnostics: Diagnostic[]): Diagnostic[] {
-  const seen = new Set<string>();
-  return diagnostics.filter((d) => {
-    const key = `${d.code}\u0000${d.path}\u0000${d.message}`;
-    return seen.has(key) ? false : (seen.add(key), true);
-  });
-}
-
 /**
  * A written template's pictures drawn, by `assets.draw`, once each: what render() returns. One that can't be drawn
  * rejects it, so no HTML is returned that links to a file that isn't there.
@@ -594,7 +585,7 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
     }
   );
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: pictures[0]!.path }));
-  return { ...result, diagnostics: once([...result.diagnostics, ...found.flat(), ...notes]), files };
+  return { ...result, diagnostics: addDiagnosticsOnce([...found.flat(), ...notes], result.diagnostics), files };
 }
 
 /**

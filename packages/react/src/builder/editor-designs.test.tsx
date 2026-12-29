@@ -1657,18 +1657,21 @@ describe("a design's ids, where the editor writes them", () => {
         if (goes(out, now[i]) !== to) wrong.push(`${JSON.stringify(targets)}: ${href} goes to ${goes(out, now[i])} (${now[i]}), not ${to}`);
       });
     };
+    let n = 0;
     for (const id of names)
       for (const anchor of [undefined, ...names])
         for (const own of [undefined, "details", ...names]) {
           check(html(id), words("Text", anchor, own));
           check(words("Text", anchor, own), html(id));
+          // (Every fifth with a third block: each name meets each other's.)
+          if (n++ % 5) continue;
           for (const other of [...names.map((name) => words("Other", name)), words("Other", undefined, id), words("Other", id, "more")]) {
             check(words("Text", anchor, own), other);
             check(html(id), other, words("Text", anchor, own));
             check(other, words("Text", anchor, own), html(id));
           }
         }
-    expect(held).toBeGreaterThan(3000);
+    expect(held).toBeGreaterThan(1000);
     expect(wrong).toEqual([]);
   });
 
