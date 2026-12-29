@@ -13,6 +13,9 @@ import { boxOf, defined, make, obj, phoneText, placed, startOf, str, textStyle, 
 import { isMultiple, readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 import { buttonLink } from "./button-link";
 
+/** The text styles a block in a text tool sets itself; the rest of its style (a list's gap) is its box's, whose phone value is the tool's. */
+const TEXT_STYLES = new Set(["color", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "textAlign"]);
+
 /** A text or heading tool: a Text or Heading (a `<p>`, or a list, each a block of its own). */
 export function textTool(tool: "paragraph" | "heading", given: Values, context: Context, builderTool: TextToolName = tool): Node[] {
   // A heading the builder saved with no weight of its own, it draws at 400, not as a heading's bold.
@@ -34,9 +37,9 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
   const lineHeight = (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5;
   const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight, multiple: isMultiple(values.lineHeight), images: type === "Text", tags: rich.tags, dir: blockDir });
-  /** A block's phone styles: the tool's, but those the block sets itself, which it keeps on phones; a heading's size and line there go by the text's. */
+  /** A block's phone styles: the tool's, but the text styles the block sets itself, which it keeps on phones; a heading's size and line there go by the text's. */
   const phoneOf = ({ node, follows }: (typeof parts)[number]): Record<string, Json> => {
-    const out = Object.fromEntries(Object.entries(mobile).filter(([key]) => node.style?.[key] === undefined));
+    const out = Object.fromEntries(Object.entries(mobile).filter(([key]) => node.style?.[key] === undefined || !TEXT_STYLES.has(key)));
     const size = (mobile.fontSize as number | undefined) ?? fontSize;
     if (follows?.size !== undefined && mobile.fontSize !== undefined) out.fontSize = Math.round(follows.size * size * 100) / 100;
     if (follows?.line && (mobile.fontSize !== undefined || mobile.lineHeight !== undefined)) {

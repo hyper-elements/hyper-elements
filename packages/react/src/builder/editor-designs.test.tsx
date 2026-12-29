@@ -941,6 +941,16 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(parts('<p>a</p><h2 style="font-size: 20px; line-height: 1.2">b</h2>', { fontSize: "14px", lineHeight: "200%" })[1]).toEqual([1.2, undefined]);
   });
 
+  it("a list's gap on phones, where its markup has one of its own", () => {
+    const tool = toolOf("paragraph");
+    tool.type = "text";
+    delete tool.values.textJson;
+    Object.assign(tool.values, { text: '<ol><li>a</li><li style="margin-top: 24px">b</li></ol>', _override: { mobile: { gap: "4px" } } });
+    const back = fromDesign(holding(tool));
+    const find = (node: any): any => (node.type === "List" ? node : (node.children ?? []).filter((child: any) => typeof child === "object").map(find).find(Boolean));
+    expect(find(collectTemplate(back.element).document!.root)).toMatchObject({ style: { gap: 24 }, mobile: { gap: 4 } });
+  });
+
   it("a run's own line height, size and letter spacing on phones too, where the tool has others there", async () => {
     for (const displayMode of ["web", "email"] as const)
       for (const [style, mobile, css] of [
