@@ -703,7 +703,8 @@ describe("a paginator's layout with its lines", () => {
         );
         const carets = (count: number) => {
           const { layout, plan } = paginator.paginate(design(count), { layout: true });
-          const node = lined(layout!).filter(({ id }) => id === "text").at(-1)!;
+          const nodes = lined(layout!).filter(({ id }) => id === "text");
+          const node = nodes[nodes.length - 1];
           const { text, path } = node;
           return { pages: plan.pages.length, xs: [text.length - 2, text.length - 1, text.length].map((offset) => caretBox(layout!, { path, offset })!.x), node, layout: layout! };
         };
@@ -714,7 +715,7 @@ describe("a paginator's layout with its lines", () => {
         if (dir === "ltr") {
           expect(split.xs[1]).toBeGreaterThan(split.xs[0] + 2);
           expect(split.xs[2]).toBeGreaterThan(split.xs[1] + 2);
-          const line = split.node.lineBoxes.at(-1)!;
+          const line = split.node.lineBoxes[split.node.lineBoxes.length - 1];
           expect(caretAt(split.layout, { page: split.node.page, x: split.xs[2] + 40, y: line.y + line.height / 2 })!.offset).toBe(split.node.text.length);
         }
       }
