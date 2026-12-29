@@ -19,7 +19,7 @@
  *   background and side borders down to the room's foot. A table's doesn't, as its rows would be stretched with it.
  */
 import { Column } from "../../components";
-import { documentPages } from "../../document";
+import { documentPages, itemParts } from "../../document";
 import type { Json } from "../../model";
 import { isWhole, type Plan, type PlannedPart } from "../../plan";
 import type { ResolvedNode } from "../../resolve";
@@ -156,7 +156,7 @@ const place = (node: ResolvedNode, across: boolean): ResolvedNode => {
     type: "Column",
     definition: Column,
     style: across ? { ...style, padding: { ...sides, top: 0, bottom: 0 } as Json } : style,
-    ...(across ? {} : { ends: true as const }),
+    ...(across ? {} : { ends: 0 }),
     children: node.children.flatMap((child) => (typeof child === "string" || (!across && !named(child)) ? [] : [place(child, across)])),
   };
 };
@@ -166,19 +166,38 @@ const named = (node: ResolvedNode): boolean => node.id !== undefined || node.chi
  * A page's blocks without the room they have past its foot, with nothing seen in it (`past`, those that end there:
  * plan.ts), so its sheet ends where its PDF's page does (Chromium goes on to another for a bottom padding that doesn't
  * fit): a blank block left out (its id kept), a box down to the foot with no bottom padding, and the room under a last
- * line's letters taking none. As they are where `parent` places its blocks down it (they'd move).
+ * line's letters taking none. A table's cells give up only as much as is past it, as a table doesn't grow back to the
+ * foot. As they are where `parent` places its blocks down it (they'd move).
  */
-function ended(blocks: ResolvedNode["children"], parent: ResolvedNode, past: ReadonlySet<string>): ResolvedNode["children"] {
+function ended(blocks: ResolvedNode["children"], parent: ResolvedNode, past: Readonly<Record<string, number>>): ResolvedNode["children"] {
   if (parent.style.justifyContent && parent.type !== "Row") return blocks;
   return blocks.flatMap((node) => {
-    if (typeof node === "string" || !past.has(node.path)) return [node];
+    if (typeof node === "string" || past[node.path] === undefined) return [node];
     if (blank(node)) return parent.type === "Row" || named(node) ? [place(node, parent.type === "Row")] : [];
     // Its bottom border is seen, so it's at the foot, give or take a rounding.
     if ((node.style.border as Sides<Json> | undefined)?.bottom) return [node];
-    if (node.type === "Section" || node.type === "Column" || node.type === "Row") return [{ ...node, style: sliced(node.style, true, false), fills: true as const, children: ended(node.children, node, past) }];
-    if (node.type === "Text" || node.type === "Heading") return [{ ...node, style: sliced(node.style, true, false), ends: true as const }];
+    if (node.type === "Section" || node.type === "Column" || node.type === "Row" || node.type === "List") return [{ ...node, style: sliced(node.style, true, false), fills: true as const, children: ended(node.children, node, past) }];
+    // In px, a point being 4/3 of one, and up to a whole one: a browser rounds a table's rows so.
+    const over = Math.ceil(past[node.path] / 0.75);
+    const padding = (node.style.padding ?? {}) as Sides<number>;
+    const under = Math.max(0, over - (padding.bottom ?? 0));
+    if (node.type === "Text" || node.type === "Heading") return [{ ...node, style: sliced(node.style, true, false), ends: under }];
+    // An item that ends in a List ends where that does (it's measured with it, so it says how far past the foot both are).
+    if (node.type === "ListItem") {
+      const list = lastList(node);
+      return [list ? { ...node, children: ended(node.children, node, { ...past, [list.path]: past[node.path] }) } : { ...node, ends: over }];
+    }
+    if (node.type === "Table") return [{ ...node, children: ended(node.children, node, past) }];
+    if (node.type === "TableRow") return [{ ...node, style: typeof node.style.height === "number" ? { ...node.style, height: Math.max(0, node.style.height - over) } : node.style, children: ended(node.children, node, past) }];
+    if (node.type === "TableCell") return [{ ...node, style: padding.bottom ? { ...node.style, padding: { ...padding, bottom: Math.max(0, padding.bottom - over) } as Json } : node.style, ends: under }];
     return [node];
   });
+}
+
+/** The List a ListItem ends in, if it does. */
+function lastList(item: ResolvedNode): ResolvedNode | undefined {
+  const last = itemParts(item).slice(-1)[0];
+  return last && "list" in last ? last.list : undefined;
 }
 
 /** A Document's pages as its plan places its blocks. */
@@ -194,7 +213,7 @@ export function flowedPages(root: ResolvedNode, plan: Plan): FlowedPage[] {
     const content = parts.map((part) => copy(part, nodes, numbers, plan.numbered)).filter((node): node is ResolvedNode => node !== undefined);
     return {
       from,
-      content: past ? ended(content, written[from]?.page ?? root, new Set(past)).filter((node): node is ResolvedNode => typeof node !== "string") : content,
+      content: past ? ended(content, written[from]?.page ?? root, past).filter((node): node is ResolvedNode => typeof node !== "string") : content,
       header: header && copy(header, nodes, drawn),
       footer: footer && copy(footer, nodes, drawn),
     };

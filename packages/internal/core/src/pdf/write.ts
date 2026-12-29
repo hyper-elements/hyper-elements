@@ -378,6 +378,7 @@ class Writer {
   block(node: ResolvedNode, parent: ResolvedNode, row = false): Block | undefined {
     const drawn = this.draw(node, parent, row);
     if (drawn) drawn.path = node.path;
+    if (drawn && row && node.width !== null && takesOwnSize(node) && (drawn.kind === "box" || drawn.kind === "text" || drawn.kind === "link")) drawn.fits = true;
     return drawn;
   }
 

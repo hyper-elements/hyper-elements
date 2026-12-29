@@ -66,6 +66,8 @@ export interface Flow {
   foot?: boolean;
   /** A heading: not the last thing on a page, where what follows it goes on to the next. */
   keepWithNext?: boolean;
+  /** A Row's child as wide as what it holds, its width the one that was measured to be: no width of its own. */
+  fits?: boolean;
 }
 
 /** A block on a page; `path` is the design node it draws (its path in the laid-out tree), where it draws one. */

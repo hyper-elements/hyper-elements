@@ -159,7 +159,7 @@ function seenOf(piece: Piece): number {
  * The blocks of a stack that end past its page's foot, by their paths, and those in them: `over`, how far past it the
  * stack's content ends. A block that ends above it isn't one, whatever comes after it.
  */
-function pastFoot(stack: Piece, over: number, out: string[] = []): string[] {
+function pastFoot(stack: Piece, over: number, out: Record<string, number> = {}): Record<string, number> {
   const { measured, whole, row } = stack;
   const children = stack.children ?? stack.inside ?? [];
   const style = styleOf(stack.block);
@@ -169,7 +169,7 @@ function pastFoot(stack: Piece, over: number, out: string[] = []): string[] {
   for (const child of [...children].reverse()) {
     const past = whole ? child.measured.y + child.measured.height - foot : row ? below - tallest + heightOf(child) : below;
     if (past > SLACK && !child.ended) {
-      out.push(child.measured.path);
+      out[child.measured.path] = Math.round(past * 1000) / 1000;
       pastFoot(child, past, out);
     }
     if (!row) below -= heightOf(child) + gapOf(style);
@@ -189,7 +189,7 @@ const empty = (piece: Piece): PlannedPart => ({ path: piece.measured.path, part:
  * the one it has.
  */
 function widthOf(piece: Piece): number | undefined {
-  const own = styleOf(piece.block).width;
+  const own = "fits" in piece.block && piece.block.fits ? undefined : styleOf(piece.block).width;
   return typeof own === "number" && Math.abs(own - piece.measured.width) < 0.5 ? undefined : widened(piece);
 }
 
@@ -516,8 +516,8 @@ export function flowPage(page: Page, measured: MeasuredPage, from: number): Plan
   };
   const seen = Math.max(measured.room.top, ...pieces.map((piece) => piece.measured.seen ?? piece.measured.y + piece.measured.height));
   if (room < LEAST_ROOM || seen <= measured.room.bottom + ROUNDING) {
-    const past = room < LEAST_ROOM ? [] : pastFoot(stack, bottom - measured.room.bottom);
-    return [{ from, parts: pieces.map(entire), ...(past.length ? { past } : {}) }];
+    const past = room < LEAST_ROOM ? {} : pastFoot(stack, bottom - measured.room.bottom);
+    return [{ from, parts: pieces.map(entire), ...(Object.keys(past).length ? { past } : {}) }];
   }
   let left: Piece | undefined = stack;
   const planner = new Planner(room);

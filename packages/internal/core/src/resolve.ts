@@ -79,8 +79,8 @@ export interface ResolvedNode {
    * of its page, as a box broken between pages does in a browser (grown down its stack, stretched across its Row).
    */
   fills?: true;
-  /** In the same print HTML: the text a page ends in, where the room under its letters is past the page's foot, or a blank block's place there, which takes no gap. */
-  ends?: true;
+  /** In the same print HTML: how much of the room under its last letters is past the page's foot, in px, in the text a page ends in (0: none), or a blank block's place there, which takes no gap. */
+  ends?: number;
 }
 
 export interface ResolvedDocument {

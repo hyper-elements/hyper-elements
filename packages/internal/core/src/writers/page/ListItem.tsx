@@ -35,7 +35,7 @@ export const ListItem: Component = (props) => {
       class={classes()}
       dir={node.props.dir as string | undefined}
       phone={phoneGap !== gap ? { marginTop: phoneGap ?? 0 } : undefined}
-      style={[{ margin: 0, marginTop: gap }, textDeclarations(node.text, list.text), { textDecoration: style.textDecoration }]}
+      style={[{ margin: 0, marginTop: gap, marginBottom: node.ends ? -node.ends : undefined }, textDeclarations(node.text, list.text), { textDecoration: style.textDecoration }]}
     >
       {node.flowed ? flowed(props) : children()}
     </li>

@@ -103,10 +103,10 @@ export interface PlannedPage {
   from: number;
   parts: PlannedPart[];
   /**
-   * The blocks that end past the page's foot, by their paths, where nothing's seen past it (a Section's bottom padding, a
-   * spacer): its PDF cuts that room off, and the print HTML leaves it out.
+   * How far past the page's foot, in points, each block that ends past it goes, by its path, where nothing's seen past it (a
+   * Section's bottom padding, a spacer): its PDF cuts that room off, and the print HTML leaves it out.
    */
-  past?: string[];
+  past?: Record<string, number>;
   /**
    * Its PageHeader and its PageFooter, with their lines as measured on it (each with its page numbers): where a browser
    * breaks one into a line more, the page's content has less room than its PDF's. None where they hold no text.
@@ -216,7 +216,7 @@ const plannedPart = (part: unknown): boolean =>
 
 /** Whether a value has a Plan's shape (what paginate() and renderPdf() return): its pages, each with its parts. */
 export const isPlan = (value: unknown): value is Plan =>
-  record(value) && (value.fonts === undefined || (Array.isArray(value.fonts) && value.fonts.every((font) => typeof font === "string"))) && Array.isArray(value.pages) && value.pages.every((page) => record(page) && typeof page.from === "number" && Array.isArray(page.parts) && page.parts.every(plannedPart) && (page.past === undefined || (Array.isArray(page.past) && page.past.every((path) => typeof path === "string"))) && [page.header, page.footer].every((part) => part === undefined || plannedPart(part)));
+  record(value) && (value.fonts === undefined || (Array.isArray(value.fonts) && value.fonts.every((font) => typeof font === "string"))) && Array.isArray(value.pages) && value.pages.every((page) => record(page) && typeof page.from === "number" && Array.isArray(page.parts) && page.parts.every(plannedPart) && (page.past === undefined || (record(page.past) && Object.values(page.past).every((over) => typeof over === "number"))) && [page.header, page.footer].every((part) => part === undefined || plannedPart(part)));
 
 /** A part that's its block whole, as written, with nothing of what draws it listed. */
 export const isWhole = (part: PlannedPart) => part.first && part.last && !part.lines && !part.children;

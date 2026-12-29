@@ -2,9 +2,10 @@
  * A page that ends in room past its foot, printed: what's left out of its print HTML moves nothing that's seen, and adds
  * no sheet.
  */
-import { Column, Document, Row, Text, render } from "@hyper-elements/react";
+import { Column, Document, List, ListItem, PageFooter, Row, Table, TableCell, TableRow, Text, render } from "@hyper-elements/react";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { chromium } from "playwright";
+import type { ReactElement } from "react";
 import { layoutDocument, renderPdf } from "../../../src/pdf";
 
 async function signatureX(pdf: Uint8Array) {
@@ -37,8 +38,8 @@ it("keeps a signature in its column when the blank gutter extends past the page"
   const signature = layout.nodes.find(({ id }) => id === "signature")!;
   expect(gutter.height).toBeGreaterThan(layout.pages[0].height);
   expect(signature.x).toBeCloseTo(200, 1);
-  expect(plan.pages[0].past).toContain(gutter.path);
-  expect(plan.pages[0].past).not.toContain(signature.path);
+  expect(Object.keys(plan.pages[0].past!)).toContain(gutter.path);
+  expect(Object.keys(plan.pages[0].past!)).not.toContain(signature.path);
 
   const { html } = await render(design, { plan });
   const withoutTrimming = { ...plan, pages: plan.pages.map(({ past, ...page }) => page) };
@@ -68,7 +69,7 @@ it("keeps a named spacer without adding a blank print sheet when the gap crosses
   );
   const { plan } = await renderPdf(design);
   expect(plan.pages).toHaveLength(1);
-  expect(plan.pages[0].past).toEqual([plan.pages[0].parts[1].path]);
+  expect(Object.keys(plan.pages[0].past!)).toEqual([plan.pages[0].parts[1].path]);
   const { html } = await render(design, { plan });
   expect(html).toContain('id="end"');
   // Without the spacer: a control.
@@ -90,6 +91,57 @@ it("keeps a named spacer without adding a blank print sheet when the gap crosses
     };
     expect(await sheetCount(control.html)).toBe(1);
     expect(await sheetCount(html)).toBe(1);
+  } finally {
+    await browser.close();
+  }
+});
+
+it("ends a page at its foot where a List's or a Table's bottom padding, or the room under its last letters, is past it", async () => {
+  const band = { backgroundColor: "#fde68a" };
+  const blocks: Record<string, ReactElement> = {
+    "a List": <List id="block" style={{ padding: [0, 0, 24, 0] }}><ListItem>One</ListItem><ListItem>Last</ListItem></List>,
+    "a filled List": <List id="block" style={{ padding: 24, ...band }}><ListItem>One</ListItem><ListItem>Last</ListItem></List>,
+    "a List in a List": <List id="block"><ListItem>One<List style={{ padding: [0, 0, 20, 0] }}><ListItem>Last</ListItem></List></ListItem></List>,
+    "a Table": <Table id="block" style={{ cellPadding: 16, rowBorder: "1px solid #999999" }}><TableRow><TableCell>One</TableCell><TableCell>1</TableCell></TableRow><TableRow><TableCell>Last</TableCell><TableCell>2</TableCell></TableRow></Table>,
+    "a filled Table": <Table id="block" style={{ cellPadding: 16, ...band }}><TableRow><TableCell>One</TableCell></TableRow><TableRow><TableCell>Last</TableCell></TableRow></Table>,
+    "a Text": <Text id="block">Last</Text>,
+  };
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const [name, block] of Object.entries(blocks)) {
+      let trimmed = 0;
+      for (const margin of [0, 24]) {
+        for (let height = 800; height < 1040; height += 3) {
+          const design = (
+            <Document size="Letter" margin={margin}>
+              <Column style={{ height }}><Text>Above</Text></Column>
+              {block}
+              <PageFooter><Text>Footer</Text></PageFooter>
+            </Document>
+          );
+          const { pdf, plan } = await renderPdf(design);
+          const past = plan.pages[plan.pages.length - 1].past;
+          if (!past || plan.pages.length > 1) continue;
+          trimmed++;
+          const { html } = await render(design, { plan });
+          await page.setContent(html);
+          const sheets = async (bytes: Uint8Array) => {
+            const task = getDocument({ data: new Uint8Array(bytes), verbosity: 0 });
+            try {
+              return (await task.promise).numPages;
+            } finally {
+              await task.destroy();
+            }
+          };
+          expect(await sheets(await page.pdf({ preferCSSPageSize: true })), `${name}, ${margin}, ${height}`).toBe(await sheets(pdf));
+          // It still reaches the footer: only what's past the foot is left out.
+          const [foot, footer] = await page.evaluate(() => [document.querySelector("#block")!.getBoundingClientRect().bottom, [...document.querySelectorAll("p")].find((p) => p.textContent === "Footer")!.getBoundingClientRect().top]);
+          if (name.includes("filled")) expect(Math.abs(footer - foot), `${name}, ${margin}, ${height}: to the footer`).toBeLessThan(2.1);
+        }
+      }
+      expect(trimmed, name).toBeGreaterThan(3);
+    }
   } finally {
     await browser.close();
   }

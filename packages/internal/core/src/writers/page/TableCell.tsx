@@ -10,6 +10,7 @@ import { flowedLines } from "./Text";
 export const TableCell: Component = ({ node, style, parent: row, classes, children, render, rtl }) => {
   const Cell = row.props.header ? "th" : "td";
   const span = Number(node.props.colSpan);
+  const content = node.flowed ? flowedLines({ node, render, rtl }) : children();
   return (
     <Cell
       id={node.id}
@@ -24,7 +25,7 @@ export const TableCell: Component = ({ node, style, parent: row, classes, childr
         { textDecoration: style.textDecoration },
       ]}
     >
-      {node.flowed ? flowedLines({ node, render, rtl }) : children()}
+      {node.ends ? <div style={{ marginBottom: -node.ends }}>{content}</div> : content}
     </Cell>
   );
 };

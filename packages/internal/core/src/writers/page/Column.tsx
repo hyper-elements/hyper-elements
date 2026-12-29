@@ -5,7 +5,7 @@ import type { Component } from "./context";
 import { box, stackOf } from "./layout";
 
 export const Column: Component = ({ node, parent, placement, classes, children }) => (
-  <div id={node.id} class={classes()} style={[placement, stackOf(node), box(node, parent.type !== "Row"), node.ends && parent.style.gap ? { marginTop: -Number(parent.style.gap) } : {}, textDeclarations(node.text, parent.text)]}>
+  <div id={node.id} class={classes()} style={[placement, stackOf(node), box(node, parent.type !== "Row"), node.ends !== undefined && parent.style.gap ? { marginTop: -Number(parent.style.gap) } : {}, textDeclarations(node.text, parent.text)]}>
     {children()}
   </div>
 );
