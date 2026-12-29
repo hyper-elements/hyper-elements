@@ -91,9 +91,20 @@ describe("email HTML", () => {
     // A maximum of its own, and on a phone that's narrower, all of its cell.
     expect(tag(text(image({ height: 240, maxWidth: 200 })))).toContain("max-width:200px;height:auto;max-height:240px");
     expect(tag(text(image({ height: 240, maxWidth: 200 })))).not.toContain("class=");
-    expect(render(email([text(image({ height: 240, maxWidth: 400 }))])).head).toContain("{max-width:100%!important}");
+    // (400px, and 20px of padding around it.)
+    expect(render(email([text(image({ height: 240, maxWidth: 400 }))])).head).toMatch(/@media \(max-width: 419px\)\{\.\w+\{max-width:100%!important\}\}/);
+    expect(render(email([table(image({ height: 240, maxWidth: 200 }))])).head).toContain("{max-width:100%!important}");
     expect(render(email([text(image({ height: 240, maxWidth: "50%" }))])).head).toContain("{max-width:50%!important}");
     expect(tag(text(image({ height: 240, maxWidth: 200 }, file)))).toContain('width="200" height="100"');
+    // A phone width of its own, wider than it is on desktop, isn't held to its height there; its border takes its part of the room.
+    const phone = render(email([beside({ ...image({ height: 240 }, file), mobile: { width: 400 } })])).head;
+    expect(phone).toContain("height:auto!important");
+    expect(phone).not.toContain("max-height:150px");
+    expect(tag(column(image({ height: 240, border: "10px solid #cccccc" }, file)))).toContain('width="280" height="140"');
+    expect(tag(column(image({ height: 240, border: "10px solid #cccccc" })))).toContain("max-width:100%;box-sizing:border-box;height:auto;max-height:260px");
+    const wide = render(email([beside({ ...image({ height: 240 }), mobile: { width: 400 } })])).head;
+    expect(wide).toMatch(/\{max-width:400px!important;width:100%!important;height:auto!important;max-height:none!important\}/);
+    expect(render(email([beside({ ...image({ height: 240 }), mobile: { maxWidth: 350 } })])).head).toContain("{max-width:100%!important}");
   });
 
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {
