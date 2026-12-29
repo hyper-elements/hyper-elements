@@ -875,8 +875,8 @@ describe("a Document's print HTML and its PDF, side by side", () => {
 
   it('take as many sheets as pages with a flex: "none" label beside each of those, or a List beside a text', async () => {
     const rows: Record<string, (i: number) => ReactElement> = {
+      "a List beside a text": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text><List type="number"><ListItem>{paragraph(12)}</ListItem><ListItem>{paragraph(14)}</ListItem></List></Row>,
       ...Object.fromEntries(Object.entries(beside).map(([name, second]) => [name, () => <Row style={{ gap: 16 }}><Column style={{ flex: "none" }}><Text>Payment terms</Text></Column>{second}</Row>])),
-      "a List": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text><List type="number"><ListItem>{paragraph(12)}</ListItem><ListItem>{paragraph(14)}</ListItem></List></Row>,
     };
     const unnamed = (node: ReactElement): ReactElement => cloneElement(node, { id: undefined }, ...Children.toArray((node.props as { children?: ReactNode }).children).map((child) => (isValidElement(child) ? unnamed(child) : child)));
     for (const [name, row] of Object.entries(rows)) {
