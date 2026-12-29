@@ -1,5 +1,6 @@
 /** What inline styles can't do, as classes in the stylesheet: phone overrides, hiding, hover, a Row stacking on phones. */
 import { HOVER, MOBILE } from "../../conditions";
+import type { Insets } from "../../kinds";
 import type { Json } from "../../model";
 import type { ResolvedNode } from "../../resolve";
 import { customPropertiesClass, rule } from "../jsx";
@@ -29,15 +30,16 @@ function declarationsOf(values: Record<string, Json>): Declarations {
 }
 
 /** The classes of the stylesheet's rules for the node (phone styles, hiding, hover, stacking), if any. */
-export function classesFor(node: ResolvedNode, parent: ResolvedNode): string | undefined {
+export function classesFor(node: ResolvedNode, parent: ResolvedNode, pad?: (value: Json) => Insets): string | undefined {
   const classes: string[] = [];
   // A scope's tokens, as CSS custom properties (a Grid's go on the Column it's laid out as).
   const properties = customPropertiesClass(node.customProperties);
   if (properties) classes.push(properties);
   if (node.mobile) {
-    // A Divider's length is its line's.
     const { width, ...rest } = node.mobile;
+    if (pad && rest.padding !== undefined) rest.padding = pad(rest.padding);
     if (Object.keys(rest).length) classes.push(rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}{${css(declarationsOf(rest), true)}}`));
+    // A Divider's length is its line's.
     const line = node.type === "Divider" && node.style.padding !== undefined ? ">hr" : "";
     if (width !== undefined) classes.push(rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}${line}{${css(declarationsOf({ width }), true)}}`));
     // In a Row kept side by side its flex basis wins over a width (rowPlacement), but where it's of its own size and has none.

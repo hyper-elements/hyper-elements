@@ -1,6 +1,6 @@
 import { checkDocument } from "../normalize";
 import { checkTargetExpanded, LAYOUT_VERSION, resolveExpanded, type ResolvedDocument, type ResolvedNode } from "../resolve";
-import { ElementsError, type Diagnostic } from "../diagnostics";
+import { addDiagnosticsOnce, ElementsError, type Diagnostic } from "../diagnostics";
 import { acceptPlugins, pluginChecks, pluginOutputChecks, type ElementsPlugin, type PluginsOption } from "../plugins";
 import { expandDocument } from "../expand";
 import { registryOf, type ComponentsOption } from "../registry";
@@ -257,15 +257,6 @@ async function inTurns<T, R>(items: T[], at: number, work: (item: T, index: numb
   return results;
 }
 
-/** The same finding once: drawing a picture checks it again. */
-function once(diagnostics: Diagnostic[]): Diagnostic[] {
-  const seen = new Set<string>();
-  return diagnostics.filter((d) => {
-    const key = `${d.code}\u0000${d.path}\u0000${d.message}`;
-    return seen.has(key) ? false : (seen.add(key), true);
-  });
-}
-
 /** `email/canvas-assets`: an Email's pictures, each said where it is, and nothing that says where their files are. */
 function needAssets(pictures: ReadonlyArray<Pick<Picture, "path" | "nodeId">>): Diagnostic[] {
   return pictures.map((picture) => ({
@@ -341,7 +332,7 @@ export async function finishRender(written: WrittenTemplate, options: Pick<Rende
     return file;
   });
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: pictures[0]!.path }));
-  return { ...result, diagnostics: once([...result.diagnostics, ...found.flat(), ...notes]), files };
+  return { ...result, diagnostics: addDiagnosticsOnce([...found.flat(), ...notes], result.diagnostics), files };
 }
 
 /**
@@ -376,7 +367,7 @@ export async function drawPicture(picture: EmailPicture, draw: PictureDrawer): P
   // What the drawer says of every picture it draws (that its file names can't follow its engines' versions, say),
   // which a render says once: said with each picture here, at its place.
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: picture.path }));
-  return notes.length ? { ...drawn, diagnostics: once([...drawn.diagnostics, ...notes]) } : drawn;
+  return notes.length ? { ...drawn, diagnostics: addDiagnosticsOnce([...drawn.diagnostics, ...notes]) } : drawn;
 }
 
 /**

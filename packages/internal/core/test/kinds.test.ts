@@ -156,6 +156,10 @@ describe("links and images", () => {
     for (const input of ["javascript:alert(1)", " JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "data:text/html,<b>", "vbscript:x", "file:///etc/passwd"]) rejects(link(), input);
     rejects(asset(), "data:text/html;base64,AAAA");
     rejects(asset(), "javascript:alert(1)");
+    for (const badSize of [Infinity, -Infinity, NaN, 0, -10]) {
+      rejects(asset(), { src: "https://example.com/a.png", width: badSize });
+      rejects(asset(), { src: "https://example.com/a.png", height: badSize });
+    }
     rejects(link(), { href: "https://example.com", target: "_top" });
   });
   it("takes a link to nothing only as { href: \"\" }: an empty string is a mistake", () => {

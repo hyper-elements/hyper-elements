@@ -998,4 +998,10 @@ describe("email HTML", () => {
     expect(body).toContain('dir="ltr"');
     expect(body).toMatch(/<a href="" target="_top"/);
   });
+
+  it.each([["width", { width: Infinity, height: 600 }], ["height", { width: 1200, height: Infinity }]])("rejects an image whose %s is Infinity, and says so", (side, size) => {
+    expect(() =>
+      render(email([{ type: "Image", props: { src: { src: "https://example.com/image.png", ...size }, alt: "Test" }, style: { width: 300 } }]))
+    ).toThrow(`an image's ${side} is its size in px, not Infinity`);
+  });
 });

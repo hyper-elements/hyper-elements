@@ -3,6 +3,7 @@
  * where its parent's layout places it, its classes, and its children
  * written, so components don't import each other.
  */
+import type { Insets } from "../../kinds";
 import type { Json } from "../../model";
 import type { ResolvedNode } from "../../resolve";
 import type { Html } from "../jsx";
@@ -21,10 +22,12 @@ export interface Props {
   /** Its styles, its component's defaults included. */
   style: Record<string, Json>;
   parent: ResolvedNode;
+  /** The template's root: a Page, a Document or a Canvas. */
+  root: ResolvedNode;
   /** What its parent's layout adds to its style: a Row's flex, a stack's `align-self`. */
   placement: Declarations;
-  /** Its classes: its phone styles, hiding, hover, a Row's stacking on phones. */
-  classes(): string | undefined;
+  /** Its classes: its phone styles, hiding, hover, a Row's stacking on phones. A List adds its indent to phone padding. */
+  classes(pad?: (value: Json) => Insets): string | undefined;
   /** Its children: its text and the runs in it, or the nodes it lays out. */
   children(): Html;
   /** Whether its text runs right to left: its own `dir`, else its parent's (the root's `dir` to start with). */

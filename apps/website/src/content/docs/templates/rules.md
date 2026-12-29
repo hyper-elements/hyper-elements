@@ -69,7 +69,7 @@ passed.
 
 | Code | What it finds | Runs on |
 |------|---------------|---------|
-| `layout/overflow` | Content wider than the space it has | Every root |
+| `layout/overflow` | Content wider than the space it has, or padding that leaves it none | Every root |
 | `layout/shrunk` | A Row's children narrowed, because their widths add up to more than it has | Every root |
 | `document/overflow` | A page's content that looks taller than the page (an estimate) | Document |
 | `canvas/overflow` | A Canvas's content that looks taller than the Canvas (an estimate, made before it's measured) | Canvas |
