@@ -19,11 +19,11 @@ export const Image: Component = ({ node, style, parent, inline, root, placement,
   const size = root.type === "Page" && !covers && !stretched ? sizeOf(node) : undefined;
   const ratio = size?.width !== undefined ? `${size.width}/${size.height}` : undefined;
   // A Row stacked on phones makes it as wide as that: no wider than it's given, so no taller either.
-  const stacks = ratio !== undefined && parent.type === "Row" && parent.props.stackOnMobile !== false && typeof style.maxWidth !== "string" && node.mobile?.width === undefined && node.mobile?.maxWidth === undefined;
+  const stacks = ratio !== undefined && parent.type === "Row" && parent.props.stackOnMobile !== false && node.mobile?.width === undefined && node.mobile?.maxWidth === undefined;
   return (
   <img
     id={node.id}
-    class={[classes(), stacks && rule("phone", `&{max-width:min(100%,${size!.width}px)!important}`)]}
+    class={[classes(), stacks ? rule("phone", `&{max-width:min(${typeof style.maxWidth === "string" ? style.maxWidth : "100%"},${size!.width}px)!important}`) : undefined]}
     src={src}
     alt={(node.props.alt as string) ?? ""}
     title={node.props.title as string | undefined}

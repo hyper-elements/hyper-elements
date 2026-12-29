@@ -34,7 +34,8 @@ export function roomIn(node: ResolvedNode, parent: ResolvedNode, room: Room): Ro
   const { style, mobile } = node;
   const line = borders(style);
   const inCell = parent.type === "Row" || parent.type === "TableRow";
-  const widths = [inCell ? node.width : room.desktop, toPx(style.width, room.desktop), toPx(style.maxWidth, room.desktop)].filter((width) => width !== null);
+  // (A cell is as wide as its row lays it out, whatever width it's given.)
+  const widths = (inCell ? [node.width] : [room.desktop, toPx(style.width, room.desktop), toPx(style.maxWidth, room.desktop)]).filter((width) => width !== null);
   // (A Section's border is around its band on desktop, not in its content's width: Section.tsx.)
   const inside = sides(style.padding) + (node.type === "Section" ? 0 : line) + (node.type === "List" ? (toPx(style.indent, null) ?? 0) : 0);
   const simple = FILLS.has(node.type) && !inCell && (node === parent || (style.width === undefined && style.maxWidth === undefined)) && mobile?.width === undefined && mobile?.maxWidth === undefined;
