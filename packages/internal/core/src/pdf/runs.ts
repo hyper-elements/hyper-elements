@@ -243,9 +243,10 @@ export function lineEnds(text: string, lines: readonly string[], rtl = false): L
       } else return undefined;
     }
     at += length;
-    const end = at;
-    // A line break ends the line it's in, and isn't in any line.
-    if (text[at] === "\n") at += 1;
+    // A line break ends the line it's in, and isn't in any line (the engine reports a right-to-left line with it).
+    const within = length > 0 && text[at - 1] === "\n";
+    const end = within ? at - 1 : at;
+    if (!within && text[at] === "\n") at += 1;
     ends.push({ end, next: at, hyphenated });
   }
   return at === text.length ? ends : undefined;

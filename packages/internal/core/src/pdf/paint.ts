@@ -186,16 +186,16 @@ export class Painter {
       const justified = block.style.textAlign === "justify";
       const rtl = block.style.direction === "rtl";
       // Where a line written right to left is a paragraph's last (its block's, or one a line break ends).
-      const text = justified && rtl ? plainText(block.runs) : undefined;
+      const text = plainText(block.runs);
+      const ends = (line: PlannedLine, i: number) => (part.last && i === lines.length - 1) || text[line.end] === "\n";
       // A text that ends in a line break: its last line drawn with it (one with nothing in it too, between two breaks), so
       // the empty line after it (no taller) is laid out, with its caret, as it is in the text drawn whole.
-      const broken = part.last && /^[ \t]*\n$/.test(plainText(block.runs).slice(lines[lines.length - 1]?.end ?? 0));
+      const broken = part.last && /^[ \t]*\n$/.test(text.slice(lines[lines.length - 1]?.end ?? 0));
       // Its lines one under another, each as measured. Its text style is the box's, which they take, and its direction,
       // which react-pdf hands down to nothing. A justified block's lines are as wide as its spacing makes them, each set
       // from its start (its right, written right to left) but a paragraph's last, set from its left as react-pdf sets it.
       const styleOf = (line: PlannedLine, i: number): Style => {
-        const last = (part.last && i === lines.length - 1) || text?.[line.end] === "\n";
-        const align = justified ? (rtl && !last ? "right" : "left") : block.style.textAlign;
+        const align = justified ? (rtl && !ends(line, i) ? "right" : "left") : block.style.textAlign;
         return { ...unbounded(align), ...(justified ? { textAlign: align } : {}), ...(rtl ? { direction: "rtl" } : {}) };
       };
       return {
@@ -215,7 +215,10 @@ export class Painter {
             return { kind: "text", of: part.path, style: { ...style, height: line.height }, runs: [...(cut.length ? cut : breakAsSpace(next())), ...end] };
           }
           const drawn = spaced(line.hyphenated ? withHyphen(runs) : runs, line.wordSpacing, spacingOf(block.style));
-          return { kind: "text", of: part.path, style: styleOf(line, i), runs: [...drawn, ...end] };
+          // The spaces a paragraph's last line ends in, as in the paragraph drawn whole: a caret goes after each.
+          const length = (list: Run[]) => list.reduce((sum, run) => sum + lengthOf(run), 0);
+          const spaces = ends(line, i) && /[ \t\u2028\u2029]/.test(text[line.end - 1]) ? runsBetween(cut, length(runs), length(cut)) : [];
+          return { kind: "text", of: part.path, style: styleOf(line, i), runs: [...drawn, ...spaces, ...end] };
         }),
       };
     }

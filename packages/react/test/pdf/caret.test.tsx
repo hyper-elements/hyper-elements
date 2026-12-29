@@ -689,6 +689,38 @@ describe("a paginator's layout with its lines", () => {
     expect(after.plan.pages[1].hash).not.toBe(before.plan.pages[1].hash);
   });
 
+  it("moves the caret past each space typed at the end of a paragraph split between pages, as in one on a page of its own", async () => {
+    const paginator = await createPaginator({ fonts });
+    for (const textAlign of ["left", "center", "right", "justify"] as const) {
+      for (const dir of ["ltr", "rtl"] as const) {
+        // Its last words after a line break, so they're alike however long it is.
+        const design = (count: number) => (
+          <Document size="A5" style={{ fontFamily: dir === "rtl" ? "Noto Arabic" : "Liberation" }}>
+            <Text id="text" dir={dir} style={{ textAlign }}>
+              {`${dir === "rtl" ? arabicSentences(count) : sentences(count, "a paragraph")}\n${dir === "rtl" ? arabicSentences(1) : "A line"}  \n${dir === "rtl" ? arabicSentences(1, 2) : "The end"}  `}
+            </Text>
+          </Document>
+        );
+        const carets = (count: number) => {
+          const { layout, plan } = paginator.paginate(design(count), { layout: true });
+          const node = lined(layout!).filter(({ id }) => id === "text").at(-1)!;
+          const { text, path } = node;
+          return { pages: plan.pages.length, xs: [text.length - 2, text.length - 1, text.length].map((offset) => caretBox(layout!, { path, offset })!.x), node, layout: layout! };
+        };
+        const [whole, split] = [carets(2), carets(120)];
+        expect([whole.pages, split.pages > 1], `${textAlign}, ${dir}`).toEqual([1, true]);
+        split.xs.forEach((x, i) => expect(x, `${textAlign}, ${dir}, ${i}`).toBeCloseTo(whole.xs[i], 1));
+        expect(split.node.lineBoxes.filter(({ start, end }) => start === end), `${textAlign}, ${dir}: no line after it`).toEqual([]);
+        if (dir === "ltr") {
+          expect(split.xs[1]).toBeGreaterThan(split.xs[0] + 2);
+          expect(split.xs[2]).toBeGreaterThan(split.xs[1] + 2);
+          const line = split.node.lineBoxes.at(-1)!;
+          expect(caretAt(split.layout, { page: split.node.page, x: split.xs[2] + 40, y: line.y + line.height / 2 })!.offset).toBe(split.node.text.length);
+        }
+      }
+    }
+  });
+
   it("hashes a page by where each of its lines is in its text: a space at a line's end draws nothing but moves the lines after it", async () => {
     // A space after line 3 of a paragraph that goes on to page 2: page 1 draws the same, and line 4 on starts a
     // character further into the paragraph, so a page view that kept page 1's layout would put a caret a character off.
