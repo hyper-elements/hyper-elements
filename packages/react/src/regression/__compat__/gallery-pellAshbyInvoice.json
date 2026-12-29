@@ -7575,7 +7575,8 @@
               ]
              }
             ],
-            "path": "root.children[1].children[2].children[1].children[0].children[1]"
+            "path": "root.children[1].children[2].children[1].children[0].children[1]",
+            "fits": true
            },
            {
             "kind": "box",
@@ -7690,7 +7691,8 @@
               ]
              }
             ],
-            "path": "root.children[1].children[2].children[1].children[1].children[1]"
+            "path": "root.children[1].children[2].children[1].children[1].children[1]",
+            "fits": true
            },
            {
             "kind": "box",
@@ -7805,7 +7807,8 @@
               ]
              }
             ],
-            "path": "root.children[1].children[2].children[1].children[2].children[1]"
+            "path": "root.children[1].children[2].children[1].children[2].children[1]",
+            "fits": true
            },
            {
             "kind": "box",
@@ -7920,7 +7923,8 @@
               ]
              }
             ],
-            "path": "root.children[1].children[2].children[1].children[3].children[1]"
+            "path": "root.children[1].children[2].children[1].children[3].children[1]",
+            "fits": true
            },
            {
             "kind": "box",
@@ -8035,7 +8039,8 @@
               ]
              }
             ],
-            "path": "root.children[1].children[2].children[1].children[4].children[1]"
+            "path": "root.children[1].children[2].children[1].children[4].children[1]",
+            "fits": true
            },
            {
             "kind": "box",
