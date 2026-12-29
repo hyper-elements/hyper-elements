@@ -51,7 +51,7 @@ const { pdf, diagnostics } = await renderPdf(<Invoice />, {
 await writeFile("invoice.pdf", pdf);
 ```
 
-`renderPdf(element, options)` returns `{ pdf, diagnostics }`: the file's bytes, and the warnings and notes. Errors reject with an `ElementsError` listing them. The same design writes the same bytes (`date`, a fixed date by default, is when the PDF says it was made).
+`renderPdf(element, options)` returns `{ pdf, diagnostics, plan }`: the file's bytes, the warnings and notes, and its pages, which `render()` draws the print HTML from. Errors reject with an `ElementsError` listing them. The same design writes the same bytes (`date`, a fixed date by default, is when the PDF says it was made).
 
 ## Fonts and images are given as bytes
 
@@ -251,7 +251,7 @@ It draws the PDF to measure it.
 - **WOFF2 isn't drawn**: react-pdf would embed its letters blank. Give TTF, OTF or WOFF.
 - **SVG images aren't drawn**: give a PNG or JPEG. An `Svg` (the element) is drawn as vectors.
 - **The standard PDF fonts draw Western European characters only.** For any other script, give a font file that has it. Whether a file given has every character isn't checked.
-- **What stays whole**: an image, an `Svg`, a Button, a block with a set height, a Row whose columns sit at its middle or end (or wrap), a list item, a table row and an `Html` block don't split between pages. One taller than a page is cut off where it is, with `document/overflow`.
+- **What stays whole**: an image, an `Svg`, a Button, a block with a set height, a Row whose columns sit at its middle or end (or wrap), a list item, a table row and an `Html` block don't split between pages. One taller than a page is cut off where it is, with `document/overflow`. A list item stays whole with the Lists in it: put a clause whose sub-clauses fill more than a page in a List of its own, after the clause's text.
 - **A link in a paragraph split between pages** has a link box for each word (or run of words) in the PDF, not one for each line: the spaces between its words don't click.
 - **Text that changes direction across a line break** (Arabic quoted in an English paragraph, broken inside the quote) can be drawn up to a space's width from where the whole paragraph would set it, when its paragraph is split between pages. Its words and lines are the same.
 - **The print HTML flows only when it's drawn from a plan** (`render(design, { plan })`): plain `render()` has no font files to measure with, so its pages hold what they're given and cut off the rest, with a `document/overflow` warning (an estimate) for each page that looks too long.

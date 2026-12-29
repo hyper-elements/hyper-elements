@@ -19,7 +19,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 `renderPdf()` no longer cuts off what doesn't fit a page: it goes on to the next, with the `PageHeader` and
 `PageFooter` on each page and each `PageNumber` numbered for the pages there are.
 - Text splits between its lines, two at least on each side, right to left too.
-- A Section and a Column split between and inside what they hold, a List between its items, keeping their top
+- A Section and a Column split between and inside what they hold, a List between its items (each whole, with the Lists in it), keeping their top
   padding and border on their first part and their bottom ones on the page they end on. A list item, a table row and
   an `Html` block stay whole (see Known limits in `docs/render-pdf.md`).
 - A Table splits between its rows, its header rows again on top of each page and its footer rows at the foot of each.
@@ -45,8 +45,12 @@ A Document whose pages fit has the same pages as before, with these changes:
   `document/overflow` warning.
 - A see-through or interlaced PNG whose file is damaged shows its alt text, with a `pdf/image` warning. It ended the
   Node process, past any `try`/`catch`.
-- In a Row, a `flex: "none"` column is as wide as what it holds, and the others share what's left, as in a browser. It
-  was squeezed, and its text could run into the column beside it.
+- In a Row, a `flex: "none"` column is as wide as what it holds, whatever is beside it (an Image, a Divider, a Table, a
+  Row), and the others share what's left, as in a browser. It was squeezed, and its text could run into the column beside
+  it.
+- A List directly in a Row has its indent on top of its share of the Row, as in a browser.
+- A raised mark (`verticalAlign: "super"`), or a letter taller than its line, is whole on a page's first line. Its top was
+  cut off.
 - A line or paragraph separator (U+2028, U+2029) in a text is a space, as in a browser, and a word joiner (U+2060) isn't drawn.
 - An SVG image in a line of text leaves its room empty instead of showing its alt text.
 - A Row's columns are as wide with `@react-pdf/renderer` 4.9.1 and later as with 4.9.0. They could be a fraction of a

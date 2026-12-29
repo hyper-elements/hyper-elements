@@ -178,13 +178,15 @@ jobs:
       # 412,700 bytes (2,655 more: 412,418 measured) for a sheet that ends where its PDF's page does, and a typed merge tag kept whole.
       # 415,400 bytes for the two together, that warning and a Document's pages (414,862 measured).
       # 416,600 bytes for the two together, a Page's images and Links and a Document's pages (416,057 measured).
+      # 418,100 bytes (1,553 more: 417,610 measured) for a List or a Table that ends a page leaving out just the room past
+      # its foot, a line's own word spacing where a browser kerns it, and a Row's widths worked out from measured ones.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=416600
+          MAX_SIZE=418100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -277,12 +279,13 @@ jobs:
       # 621,600 bytes (2,758 more: 621,330 measured) for the same, in the writers it shares.
       # 624,300 bytes for the two together, that warning and a Document's pages (623,787 measured).
       # 625,700 bytes for the two together, a Page's images and Links and a Document's pages (625,150 measured).
+      # 627,200 bytes (1,561 more: 626,711 measured) for the same, in the writers it shares.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=625700
+          MAX_SIZE=627200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

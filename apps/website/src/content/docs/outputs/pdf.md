@@ -117,7 +117,7 @@ Open it in a browser to look at the pages, or print it. If you print it to PDF w
 
 ## renderPdf()
 
-`renderPdf(element, options)` returns `{ pdf, diagnostics }`: the file's bytes, and the warnings and notes. Errors reject with an `ElementsError` listing them. Its pages, header, footer and page numbers are the print HTML's, laid out at the same widths.
+`renderPdf(element, options)` returns `{ pdf, diagnostics, plan }`: the file's bytes, the warnings and notes, and its pages, which `render()` draws the print HTML from. Errors reject with an `ElementsError` listing them. The print HTML has the same pages when it's drawn from that plan: `render(design, { plan })`.
 
 The same design writes the same bytes. The `date` option is when the PDF says it was made: a fixed date by default, which is what keeps the bytes the same. Pass `new Date()` if you want the real one.
 
@@ -294,7 +294,7 @@ It draws the PDF to measure it, so it takes as long as `renderPdf()`.
 
 ## Limits
 
-- **Some blocks stay whole.** An image, an `Svg`, a Button, a block with a set height, a Row whose columns sit at its middle or end (or wrap), a list item, a table row and an `Html` block don't split between pages. One taller than a page is cut off where it is, and you get `document/overflow`, measured.
+- **Some blocks stay whole.** An image, an `Svg`, a Button, a block with a set height, a Row whose columns sit at its middle or end (or wrap), a list item, a table row and an `Html` block don't split between pages. One taller than a page is cut off where it is, and you get `document/overflow`, measured. A list item stays whole with the Lists in it: put a clause whose sub-clauses fill more than a page in a List of its own, after the clause's text.
 - **Text that changes direction across a line break** (Arabic quoted in an English paragraph, broken inside the quote) can sit up to a space's width from where the whole paragraph would set it, when the paragraph is split between pages.
 - **A link in a paragraph split between pages** has a link box for each word (or run of words) in the PDF, not one for each line: the spaces between its words don't click.
 - **The print HTML flows only when it's drawn from a plan.** Plain `render()` has no font files to measure with, so its pages hold what they're given and cut off the rest. It warns with `document/overflow`, an estimate, for each page that looks too long.

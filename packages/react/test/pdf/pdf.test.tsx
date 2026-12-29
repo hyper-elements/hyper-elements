@@ -746,7 +746,7 @@ describe("renderPdf", () => {
         code: "document/overflow",
         severity: "warning",
         message:
-          "Page 1's content is 140% as tall as its room, measured with its fonts, and what runs past it can't go on to the next page (an image, a block with a set height and a Row whose columns sit at its middle or end stay whole). What doesn't fit is cut off, from here on",
+          "Page 1's content is 140% as tall as its room, measured with its fonts, and what runs past it can't go on to the next page (an image, a list item with the Lists in it, a table row, a block with a set height and a Row whose columns sit at its middle or end stay whole). What doesn't fit is cut off, from here on",
         path: "root.children[0].children[0].children[42]",
       },
     ]);
