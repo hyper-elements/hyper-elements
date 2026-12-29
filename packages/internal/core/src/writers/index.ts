@@ -7,7 +7,7 @@ import { registryOf, type ComponentsOption } from "../registry";
 import type { Target } from "../define";
 import type { ElementsDocument, Json } from "../model";
 import { renderEmail, type EmailOptions } from "./email";
-import { checkAssetsOption, checkDrawer, cutOutPictures, drawingOf, frozenCopy, pictureHash, pictureName, type DrawnPicture, type EmailAssets, type EmailPicture, type Picture, type PictureDrawer, type RenderedFile } from "./email/pictures";
+import { checkAssetsOption, checkDrawer, cutOutPictures, drawingOf, frozenCopy, idAt, pictureHash, pictureName, type DrawnPicture, type EmailAssets, type EmailPicture, type Picture, type PictureDrawer, type RenderedFile } from "./email/pictures";
 import { emailSupport } from "./email/support";
 import { overflow, pagedSupport } from "./shared/paged";
 import { support } from "./shared/support";
@@ -283,17 +283,22 @@ async function drawOne(picture: EmailPicture, name: string, draw: PictureDrawer,
   // Laid out here, as its checks were (prepareTemplate): the drawer draws what's laid out.
   const document = drawingOf(picture.document);
   const prepared = prepareTemplate(document);
-  if (!prepared.resolved) throw new ElementsError(prepared.diagnostics.map((d) => ({ ...d, path: at(d.path) })));
+  // Said at its place in the template, with its node's id, which its drawing is made without.
+  const said = (d: Diagnostic): Diagnostic => {
+    const id = d.nodeId ?? idAt(picture.document, d.path);
+    return { ...d, path: at(d.path), ...(id ? { nodeId: id } : {}) };
+  };
+  if (!prepared.resolved) throw new ElementsError(prepared.diagnostics.map(said));
   let drawn: Awaited<ReturnType<typeof draw.draw>>;
   try {
     drawn = await draw.draw({ document, width: picture.width, height: picture.height, root: prepared.resolved.root, layout: LAYOUT_VERSION });
   } catch (error) {
-    const said = elementsDiagnostics(error);
-    if (said) throw new ElementsError(said.map((d) => ({ ...d, path: at(d.path) })));
+    const found = elementsDiagnostics(error);
+    if (found) throw new ElementsError(found.map(said));
     const why = error instanceof Error ? error.message : String(error);
     throw new ElementsError([{ code: "email/canvas-draw", severity: "error", message: `This picture couldn't be drawn: ${why}`, path: picture.path, ...(picture.nodeId ? { nodeId: picture.nodeId } : {}) }]);
   }
-  const diagnostics = drawn.diagnostics.map((d) => ({ ...d, path: at(d.path) }));
+  const diagnostics = drawn.diagnostics.map(said);
   return { name, hash: picture.hash, contentType: draw.contentType, bytes: drawn.bytes, width: picture.width, height: picture.height, diagnostics };
 }
 

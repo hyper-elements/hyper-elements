@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Canvas, Circle, Column, defineElement, defineTheme, Divider, drawPicture, ElementsError, Email, G, Grid, Html, Image, Rect, Row, Section, Svg, Text, Video, render, validate, type EmailPicture } from "@hyper-elements/react";
+import { Button, Canvas, Circle, Column, defineElement, defineTheme, Divider, drawPicture, ElementsError, Email, G, Grid, Html, Image, Link, Rect, Row, Section, Svg, Text, Video, render, validate, type EmailPicture } from "@hyper-elements/react";
+import { cloneElement } from "react";
 import { emailImages, renderImage, type ImageFont } from "../../src/image";
 import { pixel, pngSize } from "./png";
 
@@ -275,6 +276,41 @@ describe("an Email's pictures in an editor's preview: linked where the host says
     // What does change its pixels changes its hash.
     const turned = await drawn(pattern, { dir: "rtl" });
     expect([turned.hash === one.hash, turned.png === one.png]).toEqual([false, false]);
+  });
+
+  it("gives a picture the same hash and pixels whatever is said in it that isn't drawn: ids, alts, where links go", async () => {
+    const dot = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#be185d"/></svg>')}`;
+    const card = (word: string, id?: string) => (
+      <Email>
+        <Canvas id={id && `${id}-card`} width={240} height={160} alt={word} style={{ backgroundColor: "#ffffff", color: "#1e1b4b", fontFamily: "Liberation Sans", padding: 8, gap: 6 }}>
+          <Text id={id}>
+            Read <Link href={`https://example.com/${word}`} title={word} aria-label={word}>more</Link>
+          </Text>
+          <Image src={{ src: dot, width: 20, height: 20 }} alt={word} title={word} />
+          <Button href={`https://example.com/${word}`} title={word}>Buy</Button>
+          <Row stackOnMobile={word === "One"} style={{ gap: 6 }}>
+            <Svg width={16} height={16} title={word}>
+              <Circle cx={8} cy={8} r={8} style={{ fill: "#0f766e" }} />
+            </Svg>
+            <Video src={`https://www.youtube.com/watch?v=${word.padEnd(11, "0")}`} title="A film" />
+          </Row>
+        </Canvas>
+      </Email>
+    );
+    const draw = emailImages({ fonts });
+    const drawn = async (email: ReturnType<typeof card>) => {
+      const { pictures } = await render(email, { assets: { url: (p) => `blob:${p.hash}` } });
+      // As render() draws the whole picture to send, its ids, alts and links in it.
+      const { files } = await render(email, { assets: { baseUrl: BASE, draw } });
+      const own = await drawPicture(pictures![0]!, draw);
+      expect(Buffer.from(files![0]!.bytes).equals(Buffer.from(own.bytes))).toBe(true);
+      return { hash: own.hash, png: Buffer.from(own.bytes).toString("base64") };
+    };
+    const one = await drawn(card("One"));
+    expect(await drawn(card("Two", "headline"))).toEqual(one);
+    // As renderImage() draws the same Canvas, which is given them all (its own alt is an Email's).
+    const { image } = await renderImage(cloneElement(card("Two", "headline").props.children, { alt: undefined }), { fonts, scale: 2 });
+    expect(Buffer.from(image).toString("base64")).toBe(one.png);
   });
 
   it("says what drawing a picture finds where it is in the Email", async () => {

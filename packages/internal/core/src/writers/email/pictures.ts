@@ -55,8 +55,9 @@ export interface PictureDrawer {
   /** What it says of itself, once in each render that draws a picture (an engine whose version it can't read). */
   readonly notes?: readonly Diagnostic[];
   /**
-   * Draws a picture as a PNG. It's given what the picture's hash covers: where it has no text, not the text styles,
-   * language and fonts of where it is, so one name, and one hash, is one drawing.
+   * Draws a picture as a PNG. It's given what the picture's hash covers: no ids or alts, each link to "#",
+   * and where it has no text, not the text styles, language and fonts of where it is, so one name, and one hash, is one
+   * drawing.
    */
   draw(picture: PictureToDraw): Promise<{ bytes: Uint8Array; diagnostics: Diagnostic[] }>;
 }
@@ -68,7 +69,7 @@ export interface PictureDrawer {
 export interface EmailPicture {
   /**
    * The SHA-256 of what it draws (64 hex digits): the same picture has the same hash in every render, and another
-   * picture another. A picture with text follows the text styles, language and fonts of where it is; one with none
+   * picture another. What isn't drawn isn't in it: an id, an Image's alt, where a Link goes. A picture with text follows the text styles, language and fonts of where it is; one with none
    * doesn't, and a theme's token counts only where the picture uses it. Nothing of what draws it is in it (no scale,
    * font files or engine versions, as `draw.key` has): a file named by it alone and cached for good stays the old
    * drawing when those change.
@@ -244,14 +245,56 @@ const OF_TEXT = new Set(["lang", "fonts"]);
 
 const without = (from: Record<string, Json> | undefined, keys: ReadonlySet<string>): Record<string, Json> => Object.fromEntries(Object.entries(from ?? {}).filter(([key]) => !keys.has(key)));
 
+/** What a node carries that no picture draws: its names, and its style under a pointer. (A Canvas takes no phone styles.) */
+const UNDRAWN = new Set(["id", "field", "hover"]);
+/** A link's: where it goes is nothing drawn, but it has to go somewhere. */
+const LINK = { href: "#", title: undefined, "aria-label": undefined, attrs: undefined };
 /**
- * A picture's document as its hash covers it: without what the Email gives it that changes nothing in its drawing, so a
- * setting it doesn't use isn't another picture. Its theme, merged into its nodes already, is empty unless a token is
+ * The props no picture draws, by element, as a drawing has them: left out, or one value where it needs one. What a
+ * screen reader or a browser reads, what's for phones or print. One that isn't here counts as drawn.
+ */
+const UNDRAWN_PROPS: Record<string, Record<string, Json | undefined>> = {
+  Canvas: { title: undefined },
+  Image: { alt: undefined, title: undefined },
+  Svg: { title: undefined },
+  Link: LINK,
+  Button: LINK,
+  Row: { stackOnMobile: undefined },
+  Grid: { stackOnMobile: undefined },
+  TableRow: { footer: undefined },
+  // Its title is drawn, in place of it.
+  Video: { src: "https://www.youtube.com/watch?v=00000000000", thumbnail: undefined },
+};
+
+/** A node, and what's in it, with only what a picture can draw. */
+function drawnNode(node: Node): Node {
+  const { type, props, children } = node;
+  return {
+    ...(without(node as unknown as Record<string, Json>, UNDRAWN) as unknown as Node),
+    props: { ...props, ...UNDRAWN_PROPS[type] } as Record<string, Json>,
+    ...(children && { children: children.map((child) => (isNode(child) ? drawnNode(child) : child)) }),
+  };
+}
+
+/** The id of the node a path of a picture's document is in: its drawing is made from nodes without theirs (drawnNode()). */
+export function idAt(document: ElementsDocument, path: string): string | undefined {
+  let node: Node | undefined = document.root;
+  for (const [, index] of (/^root((?:\.children\[\d+\])*)/.exec(path)?.[1] ?? "").matchAll(/\[(\d+)\]/g)) {
+    const child: unknown = node?.children?.[Number(index)];
+    // A piece of text is its node's.
+    if (isNode(child as Node)) node = child as Node;
+  }
+  return node?.id;
+}
+
+/**
+ * A picture's document as its hash covers it: without what changes nothing in its drawing. That's what no picture draws
+ * (an id, an alt, where a link goes: drawnNode()), and what the Email gives it that it doesn't use. Its theme, merged into its nodes already, is empty unless a token is
  * left in one (empty, not left out: a document with none is read as if it were written so). One with no text is
  * without its letters' styles, language and fonts. Anything else in it stays, so a copy changed there has another hash.
  */
 export function drawingOf(document: ElementsDocument): ElementsDocument {
-  const { root } = document;
+  const root = drawnNode(document.root);
   const drawn = drawsText(root) ? root : { ...root, props: without(root.props, OF_TEXT), style: without(root.style as Record<string, Json> | undefined, LETTERS) };
   return frozenCopy({ ...document, root: drawn, theme: holdsToken(root) ? document.theme : {} }) as ElementsDocument;
 }

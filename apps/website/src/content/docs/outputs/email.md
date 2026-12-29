@@ -135,15 +135,19 @@ const key = (picture: EmailPicture) => `${draw.key}:${picture.hash}`;
 const placeholder = ({ width, height }: EmailPicture) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
 
-let latest = 0;
+let started = 0; // calls made
+let shown = 0; // the newest of them that rendered
 
 /** Call it on each change, with the design and what puts HTML in your preview. */
 async function updatePreview(design: ReactElement, show: (html: string) => void) {
-  const run = ++latest;
+  const run = ++started;
   const preview = () => render(design, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
 
-  const { html, pictures = [] } = await preview(); // a placeholder for each picture not drawn yet
-  if (run !== latest) return; // the design changed meanwhile: the newer call shows it
+  // A placeholder for each picture not drawn yet. Where render() rejects the design (a color half typed), so does this
+  // call, and the one before it goes on drawing the design that shows.
+  const { html, pictures = [] } = await preview();
+  if (run < shown) return; // a newer design shows already
+  shown = run;
   show(html);
 
   // The two WebAssembly files it draws with: loaded once, a later call waits for the first.
@@ -157,14 +161,15 @@ async function updatePreview(design: ReactElement, show: (html: string) => void)
     } catch (error) {
       console.error(error); // this picture keeps its placeholder, and the others are still drawn
     }
-    if (run !== latest) return;
+    if (run !== shown) return;
   }
   const { html: complete } = await preview(); // each picture drawn
-  if (run !== latest) return;
+  if (run !== shown) return;
   if (complete !== html) show(complete);
 
   // Let go of the drawings this HTML doesn't use: a blob: URL keeps its file in memory. Only the latest call does, as
   // an older one doesn't know what a newer one uses.
+  if (run !== started) return;
   const used = new Set(pictures.map(key));
   for (const [name, url] of drawn) {
     if (used.has(name)) continue;
@@ -175,9 +180,10 @@ async function updatePreview(design: ReactElement, show: (html: string) => void)
 ```
 
 - **`url` is called as the HTML is written**, once for each picture, with its `hash`, `width`, `height`, `path` (its place in the design), `nodeId` and `document` (what it draws). It returns a string (not a `URL` object or a promise): an http or https URL, a `blob:` URL, a path or a `data:image` URI. Anything else is a `render/assets` error at that picture, and so is an http or https address without `//` after its scheme: a browser reads `https:/cdn.example.com/a.png` as a path on the page's own host if the page is https, and on `cdn.example.com` if it's http. A template's image domains check the host of each address on one (`//cdn.example.com/a.png` too): a sending service's tag may be in its path or query (`https://cdn.example.com/{{campaign}}/a.png`), not in its host. A path, a `blob:` URL and a `data:` image are on no host, so they pass (see [Rules](/docs/templates/rules)).
-- **The `hash` is the SHA-256 of what the picture draws**, with nothing of what draws it: the same picture has the same hash in every render, on Node and in a browser, so cache drawings by it, with the drawer's `key` (its scale, fonts and engines): a picture whose content changes gets a new hash, and new fonts a new key. Of the Email's own settings, a picture with text follows the text styles, the language (`lang`) and the `fonts` of where it is, so its hash changes with them; one with no text doesn't. A theme's token counts only where the picture uses it.
+- **The `hash` is the SHA-256 of what the picture draws**, with nothing of what draws it: the same picture has the same hash in every render, on Node and in a browser, so cache drawings by it, with the drawer's `key` (its scale, fonts and engines): a picture whose content changes gets a new hash, and new fonts a new key. What isn't drawn isn't in it: an `id`, an `alt`, where a link in it goes. Of the Email's own settings, a picture with text follows the text styles, the language (`lang`) and the `fonts` of where it is, so its hash changes with them; one with no text doesn't. A theme's token counts only where the picture uses it.
+- **A design `render()` rejects leaves the preview as it is.** In an editor that's often a value half typed, as the color `#12`. `updatePreview()` rejects with it, and the last design that rendered stays, its pictures still drawn. Catch it where you call it, and show its `diagnostics`.
 - **A picture that can't be drawn keeps its placeholder.** `drawPicture()` rejects with an `ElementsError` that says why, at the picture's place in the design (no font given has a character of its text, say). Catch it for each picture, as above, so the others are still drawn, and show its `diagnostics` where your editor lists problems.
-- **A `blob:` URL loads only in the page's own origin**, and only while the page is open. In an `<iframe sandbox="">`, which has an origin of its own, the pictures are broken: write `sandbox="allow-same-origin"`, which still runs no scripts. `renderInEmailClients()`' previews show them too in an `<iframe>` of that page, with no `sandbox` or with `allow-scripts allow-same-origin` (a preview runs its own script). Where the HTML goes anywhere else (a file you save, another origin), have `url` give each drawing as a `data:` URI instead.
+- **A `blob:` URL loads only in the page's own origin**, and only while the page is open. In an `<iframe sandbox="">`, which has an origin of its own, the pictures are broken: write `sandbox="allow-same-origin"`, which still runs no scripts. `renderInEmailClients()`' previews show them too in an `<iframe>` of that page, with no `sandbox` or with `allow-scripts allow-same-origin` (a preview runs its own script). Where the HTML goes anywhere else (a file you save, another origin), have `url` give each drawing as a `data:` URI instead. So too for `toDesign()`: the Unlayer builder runs in a frame on another site, so its pictures need a `data:` URI or a hosted address.
 - **A placeholder gets an `email/image-data` warning** where you check the preview with `emailClients()`: it's a `data:` URI, which Gmail and Outlook don't show in a sent email. That's expected until the picture is drawn, and goes away once `url` gives its `blob:` URL.
 - **A file's `name` isn't made from the `hash`**: it's the SHA-256 of the picture and what draws it (`6d1228f7…-2x.png`). Match a file to its picture by its `hash`.
 - **`pictures` is plain data**, each picture once: you can post them to a Worker and draw them there. Each picture, and what `url` gets, is frozen all the way down, and `drawPicture()` refuses a copy whose document no longer matches its hash, so nothing is drawn under another picture's hash. It says what drawing found at the picture's place in the design (at its `path`, for a copy).

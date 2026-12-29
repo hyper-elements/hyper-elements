@@ -18,7 +18,8 @@ export interface ToDesignOptions {
   /**
    * For an Email with a Canvas (or an Svg): where its pictures are, as render() takes it. With `{ baseUrl, draw }`, each
    * goes to the builder as an image linking the file render() returns for it, to host there. With `{ url }`, as one
-   * linking the address `url` gives it (a `blob:` URL of a drawing, a placeholder): nothing needs to be drawn or hosted.
+   * linking the address `url` gives it: a hosted file's, or a `data:` URI (a drawing, a placeholder), which needs no
+   * hosting. Not a `blob:` URL: the builder runs in a frame of another site, where the picture would be broken.
    */
   assets?: EmailAssets;
 }

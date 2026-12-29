@@ -138,15 +138,19 @@ const key = (picture: EmailPicture) => `${draw.key}:${picture.hash}`;
 const placeholder = ({ width, height }: EmailPicture) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
 
-let latest = 0;
+let started = 0; // calls made
+let shown = 0; // the newest of them that rendered
 
 /** Call it on each change, with the design and what puts HTML in your preview. */
 async function updatePreview(design: ReactElement, show: (html: string) => void) {
-  const run = ++latest;
+  const run = ++started;
   const preview = () => render(design, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
 
-  const { html, pictures = [] } = await preview(); // a placeholder for each picture not drawn yet
-  if (run !== latest) return; // the design changed meanwhile: the newer call shows it
+  // A placeholder for each picture not drawn yet. Where render() rejects the design (a color half typed), so does this
+  // call, and the one before it goes on drawing the design that shows.
+  const { html, pictures = [] } = await preview();
+  if (run < shown) return; // a newer design shows already
+  shown = run;
   show(html);
 
   // The two WebAssembly files it draws with: loaded once, a later call waits for the first.
@@ -160,14 +164,15 @@ async function updatePreview(design: ReactElement, show: (html: string) => void)
     } catch (error) {
       console.error(error); // this picture keeps its placeholder, and the others are still drawn
     }
-    if (run !== latest) return;
+    if (run !== shown) return;
   }
   const { html: complete } = await preview(); // each picture drawn
-  if (run !== latest) return;
+  if (run !== shown) return;
   if (complete !== html) show(complete);
 
   // Let go of the drawings this HTML doesn't use: a blob: URL keeps its file in memory. Only the latest call does, as
   // an older one doesn't know what a newer one uses.
+  if (run !== started) return;
   const used = new Set(pictures.map(key));
   for (const [name, url] of drawn) {
     if (used.has(name)) continue;
@@ -185,7 +190,8 @@ async function updatePreview(design: ReactElement, show: (html: string) => void)
   it (`//cdn.example.com/a.png` too), and a sending service's tag may be in its path or query. A path, a `blob:` URL and
   a `data:` image pass.
 - `hash` is the SHA-256 of what the picture draws, with nothing of what draws it: the same picture has the same hash
-  in every render, on Node and in a browser. A picture with text follows the Email's text styles, `lang` and `fonts`;
+  in every render, on Node and in a browser. What isn't drawn (an `id`, an `alt`, where a link in it goes) isn't in
+  it. A picture with text follows the Email's text styles, `lang` and `fonts`;
   one with none doesn't, and a theme's token counts only where the picture uses it. Each file `render()` returns has
   its picture's `hash` too (its `name` isn't made from it). Cache drawings by it and the drawer's `key`.
 - `pictures` is plain data, each picture once, so it can be posted to a Worker and drawn there. Each picture, and what
@@ -198,7 +204,8 @@ async function updatePreview(design: ReactElement, show: (html: string) => void)
   `EmailAssets`.
 - **⚠️ Breaking, in types only:** `RenderOptions["assets"]` is `EmailAssets` now, so its `baseUrl` and `draw` can be
   undefined. Type what you read them from as `EmailAssetsOption` where it's always `{ baseUrl, draw }`.
-- `toDesign(element, { assets: { url } })` links each picture where `url` says.
+- `toDesign(element, { assets: { url } })` links each picture where `url` says: a hosted file's address or a `data:`
+  URI. The Unlayer builder can't load your page's `blob:` URLs, as it runs in a frame on another site.
 - Without `assets`, `email/canvas-assets` names every picture, each at its place, and says how to pass `url`.
 
 ### `/image` in a browser

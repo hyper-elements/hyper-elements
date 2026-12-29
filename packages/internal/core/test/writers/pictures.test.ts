@@ -636,6 +636,50 @@ describe("a picture linked where a host says (assets.url)", () => {
       ]) expect(hashOf(box({ children: [child] }), { style: { color: "#654321" } }), child.type).not.toBe(hashOf(box({ children: [child] })));
     });
 
+    /** A picture with everything in it no picture draws, each as `undrawn` gives it. */
+    const labelled = (undrawn: { id?: string; words?: string; href?: unknown; hover?: Record<string, unknown>; style?: Record<string, unknown> }) => {
+      const { id, words = "A", href = "https://example.com/", hover, style } = undrawn;
+      const own = { ...(id ? { id } : {}), ...(style ? { style } : {}) };
+      const named = { title: words, "aria-label": words, attrs: { "data-a": words } };
+      return box({
+        props: { width: 300, height: 100, alt: words, title: words },
+        children: [
+          { type: "Text", ...own, children: ["Go to ", { type: "Link", props: { href, ...named }, ...(hover ? { hover } : {}), children: ["the shop"] }] },
+          { type: "Image", props: { src: "https://example.com/a.png", alt: words, title: words }, style: { width: 20 } },
+          { type: "Button", props: { href, ...named }, children: ["Buy"] },
+          { ...moon, props: { ...moon.props, title: words } },
+        ],
+      });
+    };
+
+    it("not what no picture draws: an id, an alt, a title, where a link goes, a hover style", () => {
+      const one = hashOf(labelled({}));
+      for (const [name, same] of Object.entries({
+        "an id": labelled({ id: "headline" }),
+        "each alt, title, label and attribute": labelled({ words: "Another" }),
+        "where its links go": labelled({ href: "https://example.com/sale" }),
+        "a link's target": labelled({ href: { href: "https://example.com/", target: "_blank" } }),
+        "a link's style under a pointer": labelled({ hover: { color: "#123456" } }),
+      })) expect(hashOf(same), name).toBe(one);
+      expect(hashOf(labelled({ style: { fontSize: 30 } }))).not.toBe(one);
+    });
+
+    it("says what drawing finds with its node's id, which its drawing is made without", async () => {
+      const found = [
+        { code: "image/font", severity: "warning" as const, message: "At a text", path: "root.children[1].children[0].props.x" },
+        { code: "image/font", severity: "warning" as const, message: "At the picture", path: "root" },
+      ];
+      const draw = { ...drawer(), draw: async () => ({ bytes: new Uint8Array([1]), diagnostics: found }) };
+      const picture = { ...card({}, [{ type: "Text", id: "first", children: ["Hi"] }, { type: "Section", id: "second", children: [{ type: "Text", id: "third", children: ["Hi"] }] }]), id: "card" };
+      const { url } = linker();
+      const [own] = (await finishRender(renderTemplate(email([picture]), { assets: { url } }), { assets: { url } })).pictures!;
+      const says = [["root.children[0].children[1].children[0].props.x", "third"], ["root.children[0]", undefined]];
+      expect((await drawPicture(own!, draw)).diagnostics.map((d) => [d.path, d.nodeId])).toEqual(says);
+      const refuses = { ...draw, draw: async () => Promise.reject(new ElementsError(found)) };
+      const error = (await drawPicture(own!, refuses).catch((e: unknown) => e)) as ElementsError;
+      expect(error.diagnostics.map((d) => [d.path, d.nodeId])).toEqual(says);
+    });
+
     it("draws a copy, from what its hash covers, as the picture itself is drawn", async () => {
       for (const picture of [card({ style: { backgroundColor: "#1e1b4b" } }), card({ style: { backgroundColor: { $token: "colors.brand" } } })]) {
         const template = { ...email([picture], { props: { width: 600, lang: "fr" }, style: { color: "#654321" } }), theme: { ...unused, components: { Text: { fontSize: 22, color: { $token: "colors.brand" } } } } };

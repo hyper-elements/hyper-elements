@@ -149,11 +149,11 @@ describe("toDesign", () => {
         </Email>
       );
       const asked: string[] = [];
-      const url = (picture: { hash: string }) => (asked.push(picture.hash), `blob:https://editor.example.com/${picture.hash}`);
+      const url = (picture: { hash: string }) => (asked.push(picture.hash), `https://images.example.com/${picture.hash}`);
       const { pictures } = await (await import("../primitives")).render(email, { assets: { url } });
       asked.length = 0;
       const html = blocks(toDesign(email, { assets: { url } }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
-      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`blob:https://editor.example.com/${pictures![0]!.hash}`]);
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`https://images.example.com/${pictures![0]!.hash}`]);
       // Asked once, for the template's picture: the block drawn on its own asks nothing.
       expect(asked).toEqual([pictures![0]!.hash]);
     });

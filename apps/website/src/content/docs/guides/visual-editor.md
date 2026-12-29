@@ -56,7 +56,7 @@ const { files } = await render(<Launch />, { assets }); // upload these
 const { design } = toDesign(<Launch />, { assets });
 ```
 
-`toDesign()` takes `assets: { url }` too, as `render()` does in an editor's preview (see [Email](/docs/outputs/email#in-an-editors-preview)): each image links where `url` says. A design you keep needs hosted files.
+`toDesign()` takes `assets: { url }` too, as `render()` does: each image links where `url` says. Give it a hosted file's address or a `data:` URI, not the `blob:` URLs an [editor's preview](/docs/outputs/email#in-an-editors-preview) uses: the builder runs in a frame on another site, where a browser loads no `blob:` URL of your page, so every picture would be broken. A design you keep or send needs hosted files: Gmail drops `data:` images.
 
 - **HTML blocks.** What no tool shows (a `Layer`, a page's `Svg`, a box nested in a column, your own `defineElement()`) goes in as an HTML block of its rendered markup. An editor user can move it, not edit it. In a `Document`, the builder keeps an HTML block but doesn't draw or export it, so it isn't in the builder's PDF. The report names each one.
 - **Part of a text hidden on phones or desktops.** The builder's text has no hiding for part of a text, only for a whole block. A `Text`, `Heading`, `List`, `Link` or `Button` with a `Span`, a `Link` or a `ListItem` in it that has `hidden` goes in as an HTML block, so those words stay hidden where they were. The report says so. A block hidden as a whole stays the builder's own.
