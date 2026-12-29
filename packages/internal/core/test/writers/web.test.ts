@@ -11,12 +11,23 @@ describe("web HTML", () => {
     const of = (node: unknown) => web(page([node])).body.match(/<img[^>]*>/)![0];
     for (const wrap of [(x: unknown) => x, (x: unknown) => ({ type: "Text", children: [x] }), (x: unknown) => ({ type: "Text", children: [{ type: "Link", props: { href: "https://example.com" }, children: [x] }] })]) {
       expect(of(wrap(image({ width: 480, height: 240 })))).toContain("width:480px;height:auto;aspect-ratio:480/240");
-      expect(of(wrap(image({ width: 100, height: 50 })))).toMatch(/width:100px;height:50px"/);
       expect(of(wrap(image({ height: 240 })))).toContain("height:240px;object-fit:contain");
-      expect(of(wrap(image({ height: 16 })))).toMatch(/height:16px"/);
     }
-    // A phone width of its own, whatever its size.
-    expect(of(image({ width: 100, height: 50 }, { width: 60 }))).toContain("height:auto;aspect-ratio:100/50");
+    // Within a maximum in px it's that wide at most; one in % is a share of its box, in proportion.
+    expect(of(image({ width: 900, maxWidth: 400, height: 200 }))).toContain("height:auto;aspect-ratio:400/200");
+    expect(of(image({ width: 900, maxWidth: "50%", height: 450 }))).toContain("height:auto;aspect-ratio:900/450");
+    // A width in % is its box's: its height is its own.
+    expect(of(image({ width: "100%", height: 200 }))).toMatch(/height:200px"/);
+    // In a Row, no wider than it's given where that stacks on phones, unless it has a phone width.
+    const row = (child: unknown, style = {}) => of({ type: "Row", style, children: [child, { type: "Text", children: ["b"] }] });
+    expect(row(image({ width: 24, height: 24 }))).toContain("max-width:100%;height:auto;aspect-ratio:24/24");
+    const stacked = (mobile?: Record<string, unknown>, props = {}) => web(page([{ type: "Row", props, children: [image({ width: 24, height: 24 }, mobile), { type: "Text", children: ["b"] }] }])).head;
+    expect(stacked()).toContain("{max-width:min(100%,24px)!important}");
+    expect(stacked({ width: "100%" })).not.toContain("min(100%");
+    expect(stacked(undefined, { stackOnMobile: false })).not.toContain("min(100%");
+    // One its Row stretches keeps its height, unless it has its own place there.
+    expect(row(image({ width: 24, height: 24 }), { alignItems: "stretch" })).toMatch(/height:24px"/);
+    expect(row(image({ width: 24, height: 24, alignSelf: "center" }), { alignItems: "stretch" })).toContain("aspect-ratio:24/24");
   });
 
   it("goes by the phone size above it for the line height of raised text that sets one", () => {
@@ -329,7 +340,7 @@ describe("web HTML", () => {
     expect(body).toContain('alt="Url" width="300" style="');
     expect(body).toContain('alt="Wide" width="600" style="');
     expect(body).toContain('alt="Half" style="');
-    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:200px">');
+    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:auto;aspect-ratio:300/200">');
     expect(body).toContain('alt="Layered" width="300" height="150" style="');
     expect(body).toContain('alt="Rule" width="300" style="');
     expect(body).toContain('alt="Vast" width="300" style="');

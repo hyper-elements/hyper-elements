@@ -118,7 +118,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone isn't
   squashed on phones either; in an Email it's no taller than its file there. In an Email's narrow windows an image
   has its file's proportions, unless its `src` says they're others than the ones it's given: that one keeps its
-  height, as before. One that fits a 320px phone is written as before.
+  height, as before. On a Page, one directly in a Row is no wider than it's given where the Row stacks on phones.
+  Before, it was stretched across the phone.
 - A raised or lowered `Span` with a `lineHeight` of its own goes by the text's phone size on a Page, as in an Email.
   Before, it kept its desktop line, which held the lines around it apart.
 - A `List`'s markers in an Email take their item's text styles on phones. Before, they kept their desktop size and line

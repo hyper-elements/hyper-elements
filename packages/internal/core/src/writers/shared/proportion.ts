@@ -1,89 +1,75 @@
-/** An Image's proportions where it's narrowed: by a phone's window, or by a box less wide than it. */
+/** An Image's proportions, where it's narrower than the width it's given. */
 import { assetParts, type Asset, type Border, type Insets } from "../../kinds";
 import type { Json } from "../../model";
 import { toPx, type ResolvedNode } from "../../resolve";
-import { phoneWidthInRow } from "./phone-width";
+
+/** The size an Image is given: a height in px, with its width in px (within a maximum in px) where it has one. */
+export function sizeOf(node: ResolvedNode): { width?: number; height: number } | undefined {
+  const { width, height, maxWidth } = node.style;
+  // (A width in % is a share of its box: its height is meant whatever that is.)
+  if (typeof height !== "number" || !(height > 0) || typeof width === "string") return undefined;
+  if (width === undefined) return { height };
+  const own = typeof maxWidth === "number" ? Math.min(width as number, maxWidth) : (width as number);
+  return own > 0 ? { width: own, height } : undefined;
+}
 
 /** The narrowest phone, in px. */
 const PHONE = 320;
-/** An Image with a height alone, its file's size not known, may be this many times as wide as it's tall. */
+/** An Image with a height alone may be this many times as wide as it's tall. */
 const WIDE = 10;
 
-/** The width a node may take: in px on desktop, where it's known, and on phones, `share` of the window less `taken` px. */
+/** The width there is in an email's box: in px on desktop, where that's known, and in a narrower window, all of it but `taken` px; null where that's not as simple (columns, a phone width). */
 export interface Room {
   desktop: number | null;
-  share: number;
-  taken: number;
+  taken: number | null;
 }
 
-export const rootRoom = (root: ResolvedNode): Room => ({ desktop: root.width, share: 1, taken: 0 });
-
-const scaled = (room: Room, desktop: number | null, by: number): Room => ({ desktop, share: room.share * by, taken: room.taken * by });
-const borders = (border: Border | undefined) => (border?.left?.width ?? 0) + (border?.right?.width ?? 0);
+const borders = (style: Record<string, Json>) => ((style.border as Border | undefined)?.left?.width ?? 0) + ((style.border as Border | undefined)?.right?.width ?? 0);
 const sides = (padding: Json | undefined) => ((padding as Insets | undefined)?.left ?? 0) + ((padding as Insets | undefined)?.right ?? 0);
-const percent = (value: Json | undefined) => (typeof value === "string" && value.endsWith("%") ? Number.parseFloat(value) / 100 : undefined);
+/** What's as wide as its parent in any window. */
+const FILLS = new Set(["Email", "Section", "Text", "Heading", "Link", "Column"]);
 
-/** A node's room, in `room`, its parent's for what's in it. */
-export function roomOf(node: ResolvedNode, parent: ResolvedNode, room: Room): Room {
-  if (parent.type === "Row" || parent.type === "TableRow") {
-    const desktop = node.width ?? room.desktop;
-    // Stacked on phones, it has all of it there; side by side, its share.
-    if (parent.type === "Row" && parent.props.stackOnMobile !== false) return { ...room, desktop };
-    const part = node.width !== null && room.desktop ? node.width / room.desktop : 1 / parent.children.length;
-    return scaled(room, desktop, percent(phoneWidthInRow(node, parent)) ?? Math.min(1, part));
-  }
-  if (node.type === "Image") return room;
-  const own = [toPx(node.style.width, room.desktop), toPx(node.style.maxWidth, room.desktop), room.desktop].filter((width) => width !== null);
-  return scaled(room, own.length ? Math.min(...own) : null, Math.min(1, percent(node.mobile?.width ?? node.style.width) ?? 1));
-}
-
-/** The room in a node for what's in it: inside its padding, border and indent (`border` false where that's drawn around its room). */
-export function roomIn(node: ResolvedNode, room: Room, border = true): Room {
-  const line = border ? borders(node.style.border as Border | undefined) : 0;
-  const indent = node.type === "List" ? (toPx(node.style.indent, null) ?? 0) : 0;
-  const { desktop, share, taken } = room;
+/** The room in a node for what's in it, `room` its parent's. */
+export function roomIn(node: ResolvedNode, parent: ResolvedNode, room: Room): Room {
+  const { style, mobile } = node;
+  const line = borders(style);
+  const inCell = parent.type === "Row" || parent.type === "TableRow";
+  const widths = [inCell ? node.width : room.desktop, toPx(style.width, room.desktop), toPx(style.maxWidth, room.desktop)].filter((width) => width !== null);
+  // (A Section's border is around its band on desktop, not in its content's width: Section.tsx.)
+  const inside = sides(style.padding) + (node.type === "Section" ? 0 : line) + (node.type === "List" ? (toPx(style.indent, null) ?? 0) : 0);
+  const simple = FILLS.has(node.type) && !inCell && (node === parent || (style.width === undefined && style.maxWidth === undefined)) && mobile?.width === undefined && mobile?.maxWidth === undefined;
   return {
-    desktop: desktop === null ? null : Math.max(0, desktop - sides(node.style.padding) - line - indent),
-    share,
-    taken: taken + sides(node.mobile?.padding ?? node.style.padding) + line + indent,
+    desktop: widths.length ? Math.max(0, Math.min(...widths) - inside) : null,
+    taken: simple && room.taken !== null ? room.taken + Math.max(sides(style.padding), sides(mobile?.padding)) + line : null,
   };
 }
 
-/** What an Image with a height of its own needs to keep its proportions where it's narrowed. */
-export interface Proportion {
-  /** Its width and height in px as given; no width where it isn't known. */
-  width?: number;
-  height: number;
-  /** Its size in the room it has on desktop, where that's narrower. */
+/** What an email's Image needs to keep its proportions. */
+export interface Fit {
+  /** Its size on desktop, where there's less room than its width. */
   fitted?: { width: number; height: number };
-  /** The widest window that narrows it: a phone's, or one of so many px. Undefined where its file's own proportions are others than it's given. */
+  /** The windows where its height goes by its file's proportions: every phone, or those up to so many px. Undefined where it's never narrowed, or its file's proportions aren't the ones it's given. */
   below?: "phone" | number;
 }
 
-/** An Image's, where a window or its box may narrow it, its height in px; undefined where it's always shown as given. */
-export function proportionOf(node: ResolvedNode, room: Room): Proportion | undefined {
+/** An email Image's fit in `room`, what `parent` has for it. */
+export function fitOf(node: ResolvedNode, parent: ResolvedNode, room: Room): Fit {
+  const size = sizeOf(node);
+  if (!size) return {};
+  const { width, height } = size;
   const { style, mobile } = node;
-  const { height } = style;
-  if (typeof height !== "number" || !(height > 0)) return undefined;
   const { width: fileWidth, height: fileHeight } = assetParts(node.props.src as Asset);
-  // (A share of its box isn't a size of its own: its height is meant whatever that is.)
-  if (typeof style.width === "string" || (typeof style.maxWidth === "string" && toPx(style.maxWidth, node.available) === null)) return undefined;
-  const max = toPx(style.maxWidth, node.available) ?? Number.POSITIVE_INFINITY;
-  const own = (style.width as number | undefined) ?? (fileWidth !== undefined ? (node.width ?? fileWidth) : undefined);
-  const width = own === undefined ? undefined : Math.min(own, max);
-  if (width !== undefined && !(width > 0)) return undefined;
-  const line = borders(style.border as Border | undefined);
-  // The narrowest window it has its whole width in.
-  const whole = ((width ?? Math.min(height * WIDE, max)) + line + room.taken) / room.share;
-  const over = width !== undefined && room.desktop !== null && room.desktop > 0 && width > room.desktop;
-  const sized = mobile?.width !== undefined || mobile?.maxWidth !== undefined;
-  if (!over && !sized && whole <= PHONE) return undefined;
-  if (width === undefined) return { height, below: "phone" };
-  const kept = !fileWidth || !fileHeight || Math.abs((fileWidth * height) / (fileHeight * width) - 1) < 0.02;
+  const inCell = parent.type === "Row" || parent.type === "TableRow";
+  const line = borders(style);
+  const rooms = [inCell ? node.width : room.desktop, typeof style.maxWidth === "string" ? toPx(style.maxWidth, room.desktop) : null].filter((px) => px !== null && px > 0) as number[];
+  const most = Math.min(...rooms);
+  const over = width !== undefined && width > most;
+  const sized = mobile?.width !== undefined || mobile?.maxWidth !== undefined || typeof style.maxWidth === "string";
+  // The narrowest window it has its whole width in, where that can be told.
+  const whole = inCell || sized || over || room.taken === null ? undefined : (width ?? fileWidth ?? height * WIDE) + line + room.taken;
+  const kept = width === undefined || !fileWidth || !fileHeight || Math.abs((fileWidth * height) / (fileHeight * width) - 1) < 0.02;
   return {
-    width,
-    height,
-    fitted: over ? { width: Math.round(room.desktop!), height: Math.max(1, Math.round((height * room.desktop!) / width)) } : undefined,
-    below: !kept ? undefined : over || sized ? "phone" : Math.ceil(whole) - 1,
+    fitted: over ? { width: Math.round(most), height: Math.max(1, Math.round((height * most) / width)) } : undefined,
+    below: !kept || (whole !== undefined && whole <= PHONE) ? undefined : whole === undefined || width === undefined ? "phone" : Math.ceil(whole) - 1,
   };
 }

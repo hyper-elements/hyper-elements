@@ -43,8 +43,8 @@ describe("email HTML", () => {
     expect(tags(image({ width: 300, height: 50 }))[0]).not.toContain("class=");
     // The border is around the Section's band, so the Image has its whole width inside.
     expect(tags({ type: "Section", style: { border: "60px solid #cccccc" }, children: [image({ width: 560, height: 280 })] })[0]).toContain('width="560" height="280"');
-    // A maximum in % is a share of its box, and its height is meant whatever that is.
-    expect(tags(image({ width: 900, maxWidth: "50%", height: 450 }))[0]).toContain('width="300" height="450"');
+    // A maximum in % narrows it, in proportion.
+    expect(tags(image({ width: 900, maxWidth: "50%", height: 450 }))[0]).toContain('width="300" height="150"');
     // In a Row, its place there is its room.
     const row = tags({ type: "Row", children: [image({ width: 900, height: 450 }), image({ width: 300, height: 150 })] });
     expect(row[0]).toContain('width="450" height="225"');
@@ -52,6 +52,13 @@ describe("email HTML", () => {
     // Only the windows that narrow it: 40px of padding each side leave 300px in one of 380px.
     const { html } = render(email([{ type: "Section", style: { padding: 40 }, children: [image({ width: 300, height: 150 })] }]));
     expect(html).toMatch(/@media \(max-width: 379px\)\{\.\w+\{height:auto!important\}\}/);
+    // A border takes its part of a narrow window; a column or a phone width may leave less than can be told: every phone.
+    const phone = (node: unknown) => /height:auto!important\}/.test(render(email([node])).head);
+    const small = image({ width: 300, height: 150 });
+    expect(phone({ type: "Section", style: { border: "40px solid #cccccc" }, children: [small] })).toBe(true);
+    expect(phone({ type: "Column", mobile: { width: 160 }, children: [small] })).toBe(true);
+    expect(phone({ type: "Row", children: [{ type: "Column", children: [small] }, { type: "Text", children: ["b"] }] })).toBe(true);
+    expect(phone({ type: "Section", children: [small] })).toBe(false);
   });
 
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {

@@ -46,7 +46,7 @@ export interface Props {
   fill: boolean;
   /** Inside text. */
   inline: boolean;
-  /** The width it may take, on desktop and on phones. */
+  /** The width there is for it in its parent. */
   room: Room;
   /** Inside raised or lowered text with no line height, where none has been set since: its own is written, though it's its parent's. */
   flat: boolean;
