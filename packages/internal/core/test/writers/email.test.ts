@@ -49,6 +49,9 @@ describe("email HTML", () => {
     const row = tags({ type: "Row", children: [image({ width: 900, height: 450 }), image({ width: 300, height: 150 })] });
     expect(row[0]).toContain('width="450" height="225"');
     expect(row[1]).toContain('width="150" height="75"');
+    // A table's columns are as wide as it lays them out, whatever width their cells are given.
+    const cell = (child: unknown) => ({ type: "TableCell", style: { width: 100 }, children: [child] });
+    expect(tags({ type: "Table", children: [{ type: "TableRow", children: [cell(image({ width: 280, height: 140 })), cell("b")] }] })[0]).toContain('width="280" height="140"');
     // Only the windows that narrow it: 40px of padding each side leave 300px in one of 380px.
     const { html } = render(email([{ type: "Section", style: { padding: 40 }, children: [image({ width: 300, height: 150 })] }]));
     expect(html).toMatch(/@media \(max-width: 379px\)\{\.\w+\{height:auto!important\}\}/);

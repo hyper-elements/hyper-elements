@@ -23,6 +23,7 @@ describe("web HTML", () => {
     expect(row(image({ width: 24, height: 24 }))).toContain("max-width:100%;height:auto;aspect-ratio:24/24");
     const stacked = (mobile?: Record<string, unknown>, props = {}) => web(page([{ type: "Row", props, children: [image({ width: 24, height: 24 }, mobile), { type: "Text", children: ["b"] }] }])).head;
     expect(stacked()).toContain("{max-width:min(100%,24px)!important}");
+    expect(web(page([{ type: "Row", children: [image({ width: 24, height: 24, maxWidth: "50%" }), { type: "Text", children: ["b"] }] }])).head).toContain("{max-width:min(50%,24px)!important}");
     expect(stacked({ width: "100%" })).not.toContain("min(100%");
     expect(stacked(undefined, { stackOnMobile: false })).not.toContain("min(100%");
     // One its Row stretches keeps its height, unless it has its own place there.
