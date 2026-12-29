@@ -211,7 +211,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   style in a text (`filter`), or, in the element read, the node's part and name (`style.letterSpacing`,
   `props.href`). Two values of one block are two issues with the same code and path and fields of their own, and one
   value in each of two columns is at each column's path (`rows[0].columns[1]`), where a line about a column's value
-  was at its row's.
+  was at its row's. The values a text kept as an `Html` block loses (its size on phones) are a line each, where one line
+  listed them, and its background, border, padding or other box styles on phones are said too.
 - A tab is a tab character, a run in the code format is its words, and a line break last in a paragraph, heading or
   list item is an empty line, as the editor's export draws them. Before, the tab or the code run made the tool an
   `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item

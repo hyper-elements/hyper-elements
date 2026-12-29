@@ -79,8 +79,8 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
     if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out", undefined, "linkStyle");
-    const lost = [...Object.keys(phoneText(values)).map((key) => `${key} on phones`), ...Object.keys(hidden.style).filter((key) => !paints(key))];
-    if (lost.length) context.say(`its ${lost.join(", ")} aren't kept in its markup: left out`);
+    for (const key of Object.keys(mobile)) context.say(`its ${key} on phones isn't kept in its markup: left out`, undefined, `_override.mobile.${key}`);
+    for (const key of Object.keys(hidden.style)) if (!paints(key)) context.say(`its ${key} isn't kept in its markup: left out`, undefined, key);
   };
   if (left.length && !byBlock) {
     context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup", oneStyle(left));

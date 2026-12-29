@@ -1950,6 +1950,26 @@ describe("the report as data", () => {
     // Two styles in a text: one line, about the block, so of no one value.
     paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "filter: blur(1px); mix-blend-mode: multiply;" }]);
     expect(fromDesign(holding(paragraph)).issues).toEqual([expect.not.objectContaining({ field: expect.anything() })]);
+    // What the markup of a text kept as an Html block can't hold: each value on a line of its own, whether all of the
+    // text is that block or one paragraph of it is.
+    const lost = (tool: string, text: string, values: object) => {
+      const kept = toolOf(tool);
+      delete kept.values.textJson;
+      Object.assign(kept.values, { text }, values);
+      return fromDesign(holding(kept)).issues.filter(({ message }) => message.includes("kept in its markup")).map(({ code, path, field }) => [code, path, field]);
+    };
+    const phoneSize = { _override: { mobile: { fontSize: "14px" } } };
+    for (const [tool, text] of [["heading", "{% if vip %}Hi{% endif %}"], ["paragraph", "<p>{% if vip %}Hi{% endif %}</p>"], ["paragraph", '<p>One</p><p class="x">Two</p>']] as const) {
+      expect(lost(tool, text, phoneSize)).toEqual([["builder/left-out", at, "_override.mobile.fontSize"]]);
+      expect(lost(tool, text, { _override: { mobile: { fontSize: "14px", lineHeight: "150%", backgroundColor: "#ff0000" } } })).toEqual([
+        ["builder/left-out", at, "_override.mobile.fontSize"],
+        ["builder/left-out", at, "_override.mobile.lineHeight"],
+        ["builder/left-out", at, "_override.mobile.backgroundColor"],
+      ]);
+    }
+    // Not a value its markup does hold; one it can't on desktops is known by its own key.
+    expect(lost("heading", "{% if vip %}Hi{% endif %}", { backgroundColor: "#ff0000" })).toEqual([]);
+    expect(lost("paragraph", "<ul><li>{% if vip %}Hi{% endif %}</li></ul>", { indent: "30px" })).toEqual([["builder/left-out", at, "indent"]]);
     // A value read that the template doesn't take: the node's part and name.
     const report: string[] = [];
     checkTemplate({ type: "Email", children: [{ type: "Text", style: { letterSpacing: "wide" }, mobile: { letterSpacing: "wide" }, children: ["Hi"] }] }, report);
