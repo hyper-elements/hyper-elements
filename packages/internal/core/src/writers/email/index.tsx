@@ -59,7 +59,7 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { mobileTextOf, phoneText, type MobileText } from "./styles";
+import { mobileTextOf, phoneRun, phoneText, type MobileText } from "./styles";
 
 export type { EmailOptions } from "./context";
 
@@ -103,11 +103,7 @@ interface Place {
 
 /** What a node's component gets. */
 function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartOptions): Props {
-  const mobileText = mobileTextOf(node, place.mobile);
-  // Inside text, CSS carries the text's phone styles down to its runs: a run writes only its own, its line
-  // height from the text's phone line height where it has one (as on desktop, the run's size times the text's).
-  const ownText = mobileTextOf(node, {});
-  if (ownText.fontSize !== undefined && mobileText.lineHeight !== undefined) ownText.lineHeight = mobileText.lineHeight;
+  const mobileText = mobileTextOf(node, place.mobile, place.inline ? place.parent : undefined);
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
   const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl }, options);
   return {
@@ -117,7 +113,7 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     parent: place.parent,
     fill: place.fill,
     inline: place.inline,
-    phoneText: phoneText(node, place.inline ? ownText : mobileText),
+    phoneText: place.inline ? phoneRun(node, mobileTextOf(node, {}), mobileText, place.parent, place.mobile) : phoneText(node, mobileText),
     text: () => <>{node.children.map((child) => (typeof child === "string" ? child : render(child, { inline: true })))}</>,
     rtl,
     render,

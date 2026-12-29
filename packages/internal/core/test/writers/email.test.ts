@@ -418,13 +418,68 @@ describe("email HTML", () => {
     };
     expect(tall({ fontSize: 20 })).toBe("font-size:20px!important;line-height:35px!important");
     expect(tall({ lineHeight: "normal" })).toBe("line-height:normal!important");
-    // One the same as its Text's is still its own where its Text's is another on phones.
-    for (const verticalAlign of ["super", undefined]) {
-      const { body } = render(email([{ type: "Text", style: { lineHeight: "48px" }, mobile: { lineHeight: "normal" }, children: ["A", { type: "Span", style: { ...(verticalAlign ? { verticalAlign } : {}), lineHeight: "48px" }, children: ["1"] }] }]));
-      expect(body).toMatch(/A<(sup|span) style="line-height:48px;mso-line-height-rule:exactly">1</);
-    }
     const { head } = render(email([{ type: "Text", mobile: { lineHeight: "normal" }, children: ["A"] }]));
     expect(head).toContain("{line-height:normal!important}");
+  });
+  it("text inside text has its own line height, by its size, on desktops and on phones", () => {
+    type Run = { style?: Record<string, unknown>; mobile?: Record<string, unknown> };
+    type Line = { size: number; height: string | number };
+    /** What a run's text is, worked out from the styles alone: [its size, its line height], a multiple's or a percentage's by its size. */
+    const wanted = (runs: Run[], phone: boolean) => {
+      let [size, height, desktopSize]: [number, unknown, number] = [16, 1.5, 16];
+      return runs.map(({ style = {}, mobile = {} }) => {
+        const same = style.fontSize === desktopSize;
+        desktopSize = (style.fontSize as number) ?? desktopSize;
+        size = ((phone ? mobile.fontSize : undefined) ?? (phone && same ? undefined : style.fontSize) ?? size) as number;
+        height = (phone ? mobile.lineHeight : undefined) ?? style.lineHeight ?? height;
+        const value = String(height);
+        return { size, height: value === "normal" ? "normal" : value.endsWith("px") ? parseFloat(value) : Math.round((value.endsWith("%") ? parseFloat(value) / 100 : Number(value)) * size) };
+      });
+    };
+    /** What it is in the email, as a browser cascades it: a class's rule on phones, over the inline style, over its parent's. */
+    const drawn = (body: string, head: string, phone: boolean) => {
+      const out: Line[] = [];
+      let [size, height]: [number, string | number] = [16, "normal"];
+      for (const [, attributes] of body.slice(body.search(/<p[ >]/)).matchAll(/<(?:p|span|a|sup)((?: [a-z-]+="[^"]*")*)>/g)) {
+        const rules = [/ style="([^"]*)"/.exec(attributes)?.[1] ?? ""];
+        if (phone) for (const name of (/ class="([^"]*)"/.exec(attributes)?.[1] ?? "").split(" ").filter(Boolean)) rules.push(new RegExp(`\\.${name}\\{([^}]*)\\}`).exec(head)?.[1] ?? "");
+        for (const declaration of rules.join(";").split(";")) {
+          const [property, value = ""] = declaration.replace("!important", "").split(":");
+          if (property === "font-size") size = parseFloat(value);
+          if (property === "line-height") height = value === "normal" ? value : parseFloat(value);
+        }
+        out.push({ size, height });
+      }
+      return out;
+    };
+    const heights = [undefined, "150%", 1.5, "48px", "20px", "normal"];
+    const runs: Run[] = [];
+    for (const lineHeight of heights)
+      for (const fontSize of [undefined, 32, 20])
+        for (const mobile of [undefined, { fontSize: 14 }, { lineHeight: 2 }, { lineHeight: "normal" }, { fontSize: 14, lineHeight: "30px" }])
+          runs.push({ style: { ...(lineHeight === undefined ? {} : { lineHeight }), ...(fontSize === undefined ? {} : { fontSize }) }, ...(mobile ? { mobile } : {}) });
+    const wrong: string[] = [];
+    const check = (texts: Run[], inside: string) => {
+      const [text, ...nested] = texts;
+      const child = nested.reduceRight<unknown[]>((children, run) => [{ type: inside, ...(inside === "Link" ? { props: { href: "https://example.com" } } : {}), ...run, children: ["x", ...children] }], []);
+      const { body, head } = render(email([{ type: "Text", ...text, children: ["a", ...child] }]));
+      for (const phone of [false, true]) {
+        // (A font's own is "normal", or in px what it's counted as: 1.2 times its size.)
+        const lines = drawn(body, head, phone).map((line) => (Math.abs(Number(line.height) - 1.2 * line.size) < 0.1 ? { ...line, height: "normal" } : line));
+        const [is, should] = [lines, wanted(texts, phone)].map((lines) => JSON.stringify(lines));
+        if (is !== should) wrong.push(`${phone ? "phone" : "desktop"} ${inside} ${JSON.stringify(texts)}: ${is}, not ${should}`);
+      }
+    };
+    for (const text of runs) {
+      for (const run of runs) check([text, run], "Span");
+      for (const run of runs) if ("lineHeight" in run.style!) check([text, { ...run, style: { ...run.style, verticalAlign: "super" } }], "Span");
+      for (const run of runs) if (!("lineHeight" in run.style!) && !("lineHeight" in (run.mobile ?? {}))) check([text, run], "Link");
+      for (const run of [{ style: { color: "#ff0000" } }, { style: { lineHeight: "150%" } }]) for (const last of runs.filter((_, i) => i % 7 === 0)) check([text, run, last], "Span");
+    }
+    expect(wrong.slice(0, 5)).toEqual([]);
+    // One in raised text, which has none, has its own though it's the Text's.
+    const { body } = render(email([{ type: "Text", style: { lineHeight: 1.5 }, children: ["a", { type: "Span", style: { verticalAlign: "super" }, children: ["b", { type: "Span", style: { lineHeight: 1.5 }, children: ["c"] }] }] }]));
+    expect(body).toMatch(/<sup style="line-height:0">b<span style="line-height:24px/);
   });
 
   it("writes a link's, a button's and an image's title and aria-label", () => {
