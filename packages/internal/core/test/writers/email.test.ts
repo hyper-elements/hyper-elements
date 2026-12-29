@@ -477,9 +477,21 @@ describe("email HTML", () => {
       for (const run of [{ style: { color: "#ff0000" } }, { style: { lineHeight: "150%" } }]) for (const last of runs.filter((_, i) => i % 7 === 0)) check([text, run, last], "Span");
     }
     expect(wrong.slice(0, 5)).toEqual([]);
-    // One in raised text, which has none, has its own though it's the Text's.
-    const { body } = render(email([{ type: "Text", style: { lineHeight: 1.5 }, children: ["a", { type: "Span", style: { verticalAlign: "super" }, children: ["b", { type: "Span", style: { lineHeight: 1.5 }, children: ["c"] }] }] }]));
-    expect(body).toMatch(/<sup style="line-height:0">b<span style="line-height:24px/);
+    // Inside raised text, which has none, one that sets its own has it, though it's the Text's, however deep.
+    const plain: Run = { style: { color: "#ff0000" } };
+    for (const text of runs)
+      for (const run of runs.filter((run) => "lineHeight" in run.style!))
+        for (const between of [[], [plain], [plain, plain]]) {
+          const texts = [text, { style: { verticalAlign: "super" } }, ...between, run];
+          const child = texts.slice(1).reduceRight<unknown[]>((children, run) => [{ type: "Span", ...run, children: ["x", ...children] }], []);
+          const { body, head } = render(email([{ type: "Text", ...text, children: ["a", ...child] }]));
+          for (const phone of [false, true]) {
+            const line = drawn(body, head, phone).pop()!;
+            const should = wanted(texts, phone).pop()!;
+            if (line.size !== should.size || (should.height === "normal" ? line.height !== "normal" && Math.abs(Number(line.height) - 1.2 * line.size) > 0.1 : line.height !== should.height)) wrong.push(`${phone ? "phone" : "desktop"} raised ${JSON.stringify(texts)}: ${JSON.stringify(line)}, not ${JSON.stringify(should)}`);
+          }
+        }
+    expect(wrong.slice(0, 5)).toEqual([]);
   });
 
   it("writes a link's, a button's and an image's title and aria-label", () => {

@@ -59,7 +59,7 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { mobileTextOf, phoneRun, phoneText, type MobileText } from "./styles";
+import { mobileTextOf, phoneRun, phoneText, writesLine, type MobileText } from "./styles";
 
 export type { EmailOptions } from "./context";
 
@@ -97,6 +97,8 @@ interface Place {
   fill: boolean;
   mobile: MobileText;
   inline: boolean;
+  /** Inside raised or lowered text with no line height, where none has been set since. */
+  flat?: boolean;
   /** The parent's text runs right to left. */
   rtl: boolean;
 }
@@ -105,7 +107,10 @@ interface Place {
 function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartOptions): Props {
   const mobileText = mobileTextOf(node, place.mobile, place.inline ? place.parent : undefined);
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl }, options);
+  const flat = place.inline && !!place.flat;
+  const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
+  const flatInside = place.inline && (raised && node.style.lineHeight === undefined ? true : flat && !writesLine(node, place.parent, flat));
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, flat: flatInside, rtl }, options);
   return {
     node,
     style: node.style,
@@ -113,7 +118,8 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     parent: place.parent,
     fill: place.fill,
     inline: place.inline,
-    phoneText: place.inline ? phoneRun(node, mobileTextOf(node, {}), mobileText, place.parent, place.mobile) : phoneText(node, mobileText),
+    flat,
+    phoneText: place.inline ? phoneRun(node, mobileTextOf(node, {}), mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
     text: () => <>{node.children.map((child) => (typeof child === "string" ? child : render(child, { inline: true })))}</>,
     rtl,
     render,
