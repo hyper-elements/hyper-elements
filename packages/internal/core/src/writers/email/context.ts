@@ -6,7 +6,7 @@
  */
 import { shownAnywhere } from "../../conditions";
 import type { Json } from "../../model";
-import type { ResolvedNode } from "../../resolve";
+import type { ResolvedNode, ResolvedText } from "../../resolve";
 import type { Html } from "../jsx";
 import type { Declarations } from "../shared/css";
 import type { PartOptions } from "../shared/part";
@@ -39,6 +39,8 @@ export interface Props {
   /** Its own phone styles (empty where it has none). */
   mobile: Record<string, Json>;
   parent: ResolvedNode;
+  /** The text styles it inherits: its parent's, without its own that must be written (`inheritedText()`). */
+  inherited: Partial<ResolvedText>;
   /** Its cell is exactly its width (a Row's child), so it fills it rather than placing itself. */
   fill: boolean;
   /** Inside text. */

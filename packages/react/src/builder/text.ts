@@ -18,6 +18,8 @@ export interface TextPart {
   margin: { top: number; bottom: number };
   /** A paragraph's indent (its `padding-inline-start`), in px. */
   indent?: number;
+  /** On a heading in text, what of its style goes by its text's: its size (its share of it), its line height (its length). */
+  follows?: { size?: number; line?: boolean };
   /** Where the text has blocks: the block's markup, and what of it no element holds (its share of `left`), and where it starts in the text. */
   block?: { html: string; left: string[]; at: number };
 }
@@ -247,7 +249,7 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
 
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
- * one: its line height without a unit the multiple CSS makes it, and its font size (px) its own. `images` reads an image
+ * one: its font size (px) its own. `images` reads an image
  * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name.
  */
 export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels> } = {}): { parts: TextPart[]; left: string[] } {
@@ -311,6 +313,8 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
 /** A heading's size and margins in the browser's stylesheet, in ems of its parent's size and of its own, h1 to h6. */
 const HEADING_SIZES = [2, 1.5, 1.17, 1, 0.83, 0.67];
 const HEADING_MARGINS = [0.67, 0.83, 1, 1.33, 1.67, 2.33];
+/** A line height without a unit: a multiple of the text's size. */
+const MULTIPLE = /^\s*(?=.*[1-9])\d*\.?\d+\s*$/;
 const HEADING_STYLES = new Set(["font-size", "font-weight", "line-height", "text-align", "color"]);
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -331,6 +335,7 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
   if (height !== undefined) {
     const share = /^(\d*\.?\d+)%$/.exec(height);
     if (share) css.lineHeight = Number(share[1]) / 100;
+    else if (MULTIPLE.test(height)) css.lineHeight = Number(height);
     else if (px(height) !== undefined) css.lineHeight = `${px(height)}px`;
     else left.push(`a heading's line height ${height}`);
   } else css.lineHeight = typeof lineHeight === "number" ? `${round(lineHeight * fontSize)}px` : lineHeight;
@@ -344,7 +349,7 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
   if (!margin) left.push("a heading's margins");
   const dir = /\bdir\s*=\s*"?(ltr|rtl|auto)\b/i.exec(attrs)?.[1].toLowerCase();
   if (Object.keys(d).some((name) => !HEADING_STYLES.has(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "dir")) left.push("a heading with attributes of its own");
-  return { node: { type: "Heading", props: { level, ...(dir ? { dir } : {}) }, style: css, children: runs(inner, weight ?? 700) }, margin: margin ?? { top: 0, bottom: 0 } };
+  return { node: { type: "Heading", props: { level, ...(dir ? { dir } : {}) }, style: css, children: runs(inner, weight ?? 700) }, margin: margin ?? { top: 0, bottom: 0 }, follows: { size: /px\s*$/.test(d["font-size"] ?? "") ? undefined : own / fontSize, line: height === undefined } };
 }
 
 /** A `<p>` as a Text: its line height, alignment, direction, indent and background its own, its margins none but its style's. */
@@ -356,7 +361,7 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   if (d["line-height"] !== undefined) {
     const height = /^(\d*\.?\d+)%$/.exec(d["line-height"]);
     if (height) own.lineHeight = Number(height[1]) / 100;
-    else if (cell && /^\s*\d*\.?\d+\s*$/.test(d["line-height"])) own.lineHeight = Number(d["line-height"]);
+    else if (MULTIPLE.test(d["line-height"])) own.lineHeight = Number(d["line-height"]);
     else if (px(d["line-height"]) !== undefined) own.lineHeight = `${px(d["line-height"])}px`;
     else left.push(`a paragraph's line height ${d["line-height"]}`);
   }

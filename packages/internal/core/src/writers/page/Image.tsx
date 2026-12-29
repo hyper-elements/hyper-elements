@@ -1,9 +1,9 @@
-/** An Image: a block, no wider than its parent; its width attribute in px where it's known, and on a Page its height with it where its file's size is. */
+/** An Image: a block, or in its line among text (as in an email), no wider than its parent; its width attribute in px where it's known, and on a Page its height with it where its file's size is. */
 import { assetParts, type Asset } from "../../kinds";
 import { h } from "../jsx";
 import type { Component } from "./context";
 
-export const Image: Component = ({ node, style, parent, root, placement, classes }) => {
+export const Image: Component = ({ node, style, parent, inline, root, placement, classes }) => {
   const { src, width: fileWidth, height: fileHeight } = assetParts(node.props.src as Asset);
   // A percentage is a share of its parent, not a size of its own.
   const width = typeof style.width !== "string" && node.width !== null ? node.width : undefined;
@@ -24,7 +24,7 @@ export const Image: Component = ({ node, style, parent, root, placement, classes
     style={[
       placement,
       {
-        display: "block",
+        display: inline ? "inline-block" : "block",
         maxWidth: style.maxWidth ?? "100%",
         width: parent.type === "Row" ? undefined : style.width,
         height: style.height ?? "auto",

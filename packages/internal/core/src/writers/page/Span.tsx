@@ -9,11 +9,11 @@ import type { Component } from "./context";
 
 const TAGS: Record<string, string> = { super: "sup", sub: "sub" };
 
-export const Span: Component = ({ node, style, parent, classes, children }) => {
+export const Span: Component = ({ node, style, inherited, classes, children }) => {
   const Tag = TAGS[style.verticalAlign as string] ?? "span";
   const height = style.lineHeight === undefined ? "0" : style.lineHeight === "normal" ? "normal" : px(node.text.lineHeightPx);
   const raised = Tag !== "span" ? height : undefined;
-  const text = textDeclarations(node.text, parent.text);
+  const text = textDeclarations(node.text, inherited);
   return (
     <Tag
       id={node.id}

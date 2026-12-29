@@ -34,7 +34,7 @@ import { Fragment, h, raw, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeText, styleAttr } from "../shared/css";
+import { attrs, css, escapeText, inheritedText, phoneTextIn, styleAttr, type PhoneText } from "../shared/css";
 import { fontFaces } from "../shared/fonts";
 import { emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
@@ -59,7 +59,7 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { mobileTextOf, phoneRun, phoneText, writesLine, type MobileText } from "./styles";
+import { phoneRun, phoneText, writesLine } from "./styles";
 
 export type { EmailOptions } from "./context";
 
@@ -95,7 +95,7 @@ const INLINES: Record<string, Component> = {
 interface Place {
   parent: ResolvedNode;
   fill: boolean;
-  mobile: MobileText;
+  mobile: PhoneText;
   inline: boolean;
   /** Inside raised or lowered text with no line height, where none has been set since. */
   flat?: boolean;
@@ -105,7 +105,7 @@ interface Place {
 
 /** What a node's component gets. */
 function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartOptions): Props {
-  const mobileText = mobileTextOf(node, place.mobile, place.inline ? place.parent : undefined);
+  const mobileText = phoneTextIn(node, place.mobile);
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
   const flat = place.inline && !!place.flat;
   const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
@@ -116,10 +116,11 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     style: node.style,
     mobile: node.mobile ?? {},
     parent: place.parent,
+    inherited: inheritedText(node, place.parent.text, place.mobile),
     fill: place.fill,
     inline: place.inline,
     flat,
-    phoneText: place.inline ? phoneRun(node, mobileTextOf(node, {}), mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
+    phoneText: place.inline ? phoneRun(node, phoneTextIn(node, {}), mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
     text: () => <>{node.children.map((child) => (typeof child === "string" ? child : render(child, { inline: true })))}</>,
     rtl,
     render,

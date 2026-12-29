@@ -61,6 +61,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
   a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
   that padding. `report` says the body's own id is left out: a root has no id.
+- A paragraph or a heading in a text tool keeps the line height, the alignment and the size it sets itself on phones,
+  where the tool has others there, as the editor draws it. A heading that sets none has its share of the text's phone
+  size. Before, the tool's phone styles went over them. A `line-height` without a unit (`1.5`) on one is a multiple.
+  Before, it was read as px, and its lines were drawn over each other.
 - `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
   refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
   Before, a block it numbered could have the id of one further on, and a link to it went to the first.
@@ -97,6 +101,18 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `maxWidth`, a box given a `width` of 0, phone styles, a box hidden on desktop, one that fits only by a border whose
   style is `none`, and one in a Row that wraps its words. An Email's Button
   gives no warning, as it grows to its label.
+
+### Text styles on phones, and images in text on a Page
+
+- A text style set on something inside a `Text` or a box is its own on phones too, where it's the same as its parent's
+  on desktop and only the parent has a phone style. A `Span` with `lineHeight: 1.5` in a `Text` of 1.5, whose phone
+  line height is 1, stays 1.5 there. Before, a Page left the style out as already inherited, and an Email left out a
+  run's size, weight, letter spacing and color, so on phones it took the parent's. Take the style off to have the
+  parent's. A raised or lowered `Span` that sets the size its text has is drawn at that size, not smaller. Lint's
+  `text-size` reads them the same way.
+- An `Image` among text on a Page (in a `Text`, a `TableCell`, or a `Link` in one) sits in its line and goes by the
+  text's alignment, as it does in an Email. Before, it was a block at the start of a line of its own. An `Image` on its
+  own, or in a `Link` on its own, is still a block.
 
 ### The builder keeps what's hidden on phones or desktops
 

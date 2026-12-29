@@ -29,7 +29,19 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
-  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags });
+  const lineHeight = (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5;
+  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight, images: type === "Text", tags: rich.tags });
+  /** A block's phone styles: the tool's, but those the block sets itself, which it keeps on phones; a heading's size and line there go by the text's. */
+  const phoneOf = ({ node, follows }: (typeof parts)[number]): Record<string, Json> => {
+    const out = Object.fromEntries(Object.entries(mobile).filter(([key]) => node.style?.[key] === undefined));
+    const size = (mobile.fontSize as number | undefined) ?? fontSize;
+    if (follows?.size !== undefined && mobile.fontSize !== undefined) out.fontSize = Math.round(follows.size * size * 100) / 100;
+    if (follows?.line && (mobile.fontSize !== undefined || mobile.lineHeight !== undefined)) {
+      const line = (mobile.lineHeight ?? lineHeight) as Json;
+      out.lineHeight = typeof line === "number" ? `${Math.round(line * size * 100) / 100}px` : line;
+    }
+    return out;
+  };
   const boxed = boxOf(hidden);
   // What each paragraph is drawn in is the paragraphs' alone: a list, a heading or a line beside them has the tool's own.
   const drawn = (part: (typeof parts)[number]) => !each || /^<p\b/i.test(part.block?.html ?? "");
@@ -100,7 +112,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     const start = (dir ?? blockDir) === "rtl" ? "right" : "left";
     const space = { top: above, bottom: below, [start]: part.indent ?? 0 } as Partial<Sides>;
     const partProps = own === "List" ? part.node.props : defined({ ...props, ...(part.node.type === "Heading" ? { level: part.node.props!.level } : {}), dir: dir && dir !== blockDir ? dir : props.dir });
-    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
+    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile: phoneOf(part), children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
   });
   if (nodes.some((node) => node.html)) sayMarkupLoses();
   /** A block in a box of its own (its box's padding its own, an indent inside it), its spacing around it. */

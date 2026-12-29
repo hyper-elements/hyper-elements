@@ -10,11 +10,11 @@ import { hiding, runText } from "./styles";
 
 const TAGS: Record<string, string> = { super: "sup", sub: "sub" };
 
-export const Span: Component = ({ node, style, mobile, parent, flat, phoneText, text }) => {
+export const Span: Component = ({ node, style, mobile, parent, inherited, flat, phoneText, text }) => {
   const hidden = hiding(node, "inline");
   const Tag = TAGS[style.verticalAlign as string] ?? "span";
   const raised = Tag !== "span";
-  const run = runText(node, parent, flat);
+  const run = runText(node, parent, inherited, flat);
   const own = style.lineHeight !== undefined && run.some(([property]) => property === "line-height");
   return (
     <Tag
