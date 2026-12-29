@@ -17,7 +17,7 @@ import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type De
 import { fontFaces } from "../shared/fonts";
 import { isNode, type PageOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
-import { roomIn } from "../shared/proportion";
+import { roomIn, roomOf, rootRoom, type Room } from "../shared/proportion";
 import { alignSelf, layerPlacement, rowPlacement } from "./layout";
 import { classesFor } from "./styles";
 import { Button } from "./Button";
@@ -118,13 +118,13 @@ const COMPONENTS: Record<string, Component> = {
 /** An Image, or a Link around Images only. */
 const isPicture = (child: ResolvedNode | string): boolean => isNode(child) && (child.type === "Image" || (child.type === "Link" && child.children.every(isPicture)));
 
-/** What a node is in: its parent, whose text runs right to left (`rtl`), the phone text styles above it (`above`), whether that's a line of text (`inline`), and the px it has on desktop (`room`). */
+/** What a node is in: its parent, whose text runs right to left (`rtl`), the phone text styles above it (`above`), whether that's a line of text (`inline`), and the width there is in its parent (`room`). */
 interface Place {
   parent: ResolvedNode;
   rtl: boolean;
   above: PhoneText;
   inline: boolean;
-  room: number | null;
+  room: Room;
 }
 
 /** What a node's component gets. `root`: the template's. */
@@ -134,14 +134,15 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
   // A Text holds a line, and a Link in one; a TableCell, or a Link on its own, where it has more than pictures, else blocks.
   const line = !!node.definition.children.text && ((node.type !== "Link" && node.type !== "TableCell") || place.inline || !node.children.every(isPicture));
   const above = mobileTextOf(node, place.above, parent);
-  const render: Props["render"] = (child, childPlacement) => write(child, { parent: node, rtl, above, inline: line, room: roomIn(node, place.room) }, childPlacement, options, root);
+  const room = roomOf(node, parent, place.room);
+  const render: Props["render"] = (child, childPlacement) => write(child, { parent: node, rtl, above, inline: line, room: roomIn(node, room) }, childPlacement, options, root);
   return {
     node,
     style: node.style,
     parent,
     inherited: inheritedText(node, parent.text, place.above),
     inline: place.inline,
-    room: place.room,
+    room,
     root,
     placement,
     classes: (pad) => classesFor(node, parent, place.above, pad),
@@ -174,7 +175,7 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   const writer = document ? Document : root.type === "Canvas" ? Canvas : Page;
   const writeBody = (marks: BlockMarks | null) => {
     const sheet = new Stylesheet(options.classPrefix);
-    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(writer(propsOf(root, { parent: root, rtl: false, above: {}, inline: false, room: null }, [], options, root)), root))));
+    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(writer(propsOf(root, { parent: root, rtl: false, above: {}, inline: false, room: rootRoom(root) }, [], options, root)), root))));
     return { sheet, markup };
   };
   // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.

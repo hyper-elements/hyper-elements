@@ -38,7 +38,7 @@ import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type Ph
 import { fontFaces } from "../shared/fonts";
 import { displayCondition, emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
-import { roomIn } from "../shared/proportion";
+import { roomIn, roomOf, rootRoom, type Room } from "../shared/proportion";
 import { Button } from "./Button";
 import { Column } from "./Column";
 import { Divider } from "./Divider";
@@ -99,9 +99,8 @@ interface Place {
   fill: boolean;
   mobile: PhoneText;
   inline: boolean;
-  /** The room its box has on desktop, in px, where that's known, and the email's width. */
-  room: number | null;
-  rootWidth: number | null;
+  /** The width there is in its parent. */
+  room: Room;
   /** Inside raised or lowered text with no line height, where none has been set since. */
   flat?: boolean;
   /** The parent's text runs right to left. */
@@ -124,7 +123,10 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
   const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
   const flatInside = place.inline && (raised && node.style.lineHeight === undefined ? true : flat && !writesLine(node, place.parent, flat));
   const preWrap = node.style.whiteSpace === undefined ? !!place.preWrap : node.style.whiteSpace === "pre-wrap";
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, room: roomIn(node, place.room), rootWidth: place.rootWidth, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
+  const room = roomOf(node, place.parent, place.room);
+  // (A Section's border is around its band, not in its content's width: Section.tsx.)
+  const inside = roomIn(node, room, node.type !== "Section");
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, room: inside, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
   return {
     node,
     style: node.style,
@@ -133,8 +135,7 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     inherited: inheritedText(node, place.parent.text, place.mobile),
     fill: place.fill,
     inline: place.inline,
-    room: place.room,
-    rootWidth: place.rootWidth,
+    room,
     flat,
     phoneText: place.inline ? phoneRun(node, ownText, mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
     phoneTextOf: (child) => phoneText(child, mobileTextOf(child, mobileText, node)),
@@ -191,7 +192,7 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const width = emailWidth(root);
   const write = (marks: BlockMarks | null) => {
     const sheet = new Stylesheet(options.classPrefix);
-    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, room: null, rootWidth: root.width, rtl: false }, options)), root))));
+    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, room: rootRoom(root), rtl: false }, options)), root))));
     return { sheet, markup };
   };
   // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.

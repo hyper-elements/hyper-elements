@@ -9,6 +9,7 @@ import type { ResolvedNode, ResolvedText } from "../../resolve";
 import type { Html } from "../jsx";
 import type { Declarations } from "../shared/css";
 import type { PartOptions } from "../shared/part";
+import type { Room } from "../shared/proportion";
 
 export interface PageOptions {
   /** How a merge tag is written (default `{{name}}`): into the HTML as it is, the name in it escaped. */
@@ -28,8 +29,8 @@ export interface Props {
   inline: boolean;
   /** The template's root: a Page, a Document or a Canvas. */
   root: ResolvedNode;
-  /** The room its box has for it on desktop, in px, where that's known. */
-  room: number | null;
+  /** The width it may take, on desktop and on phones. */
+  room: Room;
   /** What its parent's layout adds to its style: a Row's flex, a stack's `align-self`. */
   placement: Declarations;
   /** Its classes: its phone styles, hiding, hover, a Row's stacking on phones. A List adds its indent to phone padding. */

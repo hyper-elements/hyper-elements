@@ -6,20 +6,22 @@
  * a Canvas has its background).
  */
 import { assetParts, opaqueRgb, type Asset } from "../../kinds";
-import { h, type Style } from "../jsx";
+import { h, rule, styleText, type Style } from "../jsx";
 import type { Component } from "./context";
 import { proportionOf } from "../shared/proportion";
 import { fluidImage, PLACE, toNumber } from "./layout";
 import { hiding } from "./styles";
 
-export const Image: Component = ({ node, style, mobile, parent, fill, inline, room, rootWidth }) => {
+export const Image: Component = ({ node, style, mobile, parent, fill, inline, room }) => {
   const { src, width: fileWidth, height: fileHeight } = assetParts(node.props.src as Asset);
-  // With both sizes of its own, its height goes with its width where that's narrowed: on desktop in px, for Word too, and
-  // on phones by its file's proportions (few clients read `aspect-ratio`). With a height alone, that's then its maximum.
-  const proportion = proportionOf(node, room, rootWidth);
-  const width = proportion?.fitted?.width ?? node.width ?? undefined;
-  const height = proportion?.fitted?.height ?? (style.height !== undefined ? toNumber(style.height) : undefined);
-  const narrowed: Style | undefined = proportion && { height: "auto", maxHeight: proportion.width === undefined ? proportion.height : undefined };
+  // With a height of its own, that goes with its width where it's narrowed: on desktop in px, for Word too, and in the
+  // windows that narrow it by its file's proportions (few clients read `aspect-ratio`). With a height alone, that's then
+  // its maximum.
+  const proportion = proportionOf(node, room);
+  const { fitted, below } = proportion ?? {};
+  const width = fitted?.width ?? node.width ?? undefined;
+  const height = fitted?.height ?? (style.height !== undefined ? toNumber(style.height) : undefined);
+  const narrowed: Style = { height: "auto", maxHeight: proportion?.width === undefined ? proportion?.height : undefined };
   const fluid = fluidImage(node, style, mobile, fill);
   // In a stack or a Row its cell hides it; in a link, its own style.
   const hidden: { class?: string; style: Style } = parent.type === "Link" ? hiding(node, "block") : { style: {} };
@@ -31,8 +33,8 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
   return (
     <img
       id={node.id}
-      class={hidden.class}
-      phone={[...fluid.phone, narrowed]}
+      class={[hidden.class, typeof below === "number" ? rule("all", `@media (max-width: ${below}px){&{${styleText(narrowed, true)}}}`) : undefined]}
+      phone={[...fluid.phone, below === "phone" && narrowed]}
       src={src}
       alt={(node.props.alt as string) ?? ""}
       title={node.props.title as string | undefined}
@@ -42,7 +44,7 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
       border="0"
       style={[
         // Among text it's in the line.
-        { display: inline ? "inline-block" : "block", verticalAlign: style.verticalAlign, ...fluid.style, height: height ?? "auto", border: "0" },
+        { display: inline ? "inline-block" : "block", verticalAlign: style.verticalAlign, ...fluid.style, ...(fitted && { maxWidth: fitted.width }), height: height ?? "auto", border: "0" },
         { border: style.border, borderRadius: style.borderRadius },
         placeholder,
         PLACE[style.alignSelf as string],
