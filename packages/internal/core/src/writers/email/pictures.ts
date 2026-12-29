@@ -87,7 +87,9 @@ export interface EmailPicture {
 
 /**
  * Where a picture's file is: called while the HTML is written, once for each picture (by its hash), with what it is.
- * It returns the URL its Image links to: http or https, a `blob:` URL, a path, or a `data:image/…` URI.
+ * It returns the URL its Image links to: http or https, a `blob:` URL, a path, or a `data:image/…` URI. For
+ * `toDesign()`, a hosted address or a `data:image/…` URI: the Unlayer builder runs in a frame on another site, which
+ * can't load a `blob:` URL of your page.
  */
 export type PictureUrl = (picture: EmailPicture) => string;
 
@@ -102,7 +104,11 @@ export interface EmailAssetsOption {
 
 /** `render()`'s `assets` where you link each picture yourself (an editor's preview), with `draw` or without. */
 export interface EmailAssetsUrlOption {
-  /** Each picture's address, as the host has it (a `blob:` URL of one it drew, a placeholder of its size). */
+  /**
+   * Each picture's address, as the host has it (a `blob:` URL of one it drew, a placeholder of its size). For
+   * `toDesign()`, a hosted address or a `data:` URI, not a `blob:` URL: the Unlayer builder can't load one, as it runs
+   * in a frame on another site.
+   */
   url: PictureUrl;
   /** Draws each picture: render() returns the files. Without it, render() returns every picture, for you to draw. */
   draw?: PictureDrawer;
@@ -456,7 +462,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       return { problem: `assets.url gave ${kind === "URL" ? "a URL object (return its href)" : kind === "Promise" ? "a promise (render() doesn't wait)" : JSON.stringify(given) ?? typeof given}, not a string, for this picture` };
     }
     const read = asset().parse(given);
-    if (!read.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given)} for this picture, which isn't an image URL Elements will write: an http or https URL (with // after its scheme), a blob: URL, a path, or a data:image URI` };
+    if (!read.ok || badPictureAddress(String(read.value))) return { problem: `assets.url gave ${JSON.stringify(given)} for this picture, which isn't an image URL Elements will write: an http or https URL (with // after its scheme), a blob: URL (which the Unlayer builder can't load), a path, or a data:image URI` };
     const src = String(read.value);
     addresses.set(picture.hash, src);
     return { src };
