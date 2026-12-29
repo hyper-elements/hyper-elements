@@ -897,6 +897,66 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(linked.root.children[0]).toMatchObject({ type: "Text", children: [{ type: "Link", children: [{ type: "Image", props: { src: "https://x.test/a.png" } }] }] });
   });
 
+  it("an image in a legacy text tool's line, in that line on a Page as in an Email, linked or not", async () => {
+    const img = '<img src="https://x.test/a.png" width="16" height="16">';
+    for (const image of [img, `<a href="https://x.test">${img}</a>`])
+      for (const html of [`<p>${image}</p>`, `<p>Support ${image} Call</p>`, `<p>One</p><p>${image}</p>`])
+        for (const textAlign of ["left", "center", "right"])
+          for (const displayMode of ["web", "email"] as const) {
+            const tool = toolOf("paragraph");
+            tool.type = "text";
+            delete tool.values.textJson;
+            Object.assign(tool.values, { text: html, textAlign });
+            const back = fromDesign(holding(tool), { displayMode });
+            expect(back.report).toEqual([]);
+            const drawn = new JSDOM((await render(back.element)).html).window.document.querySelector("img")!;
+            expect([html, textAlign, displayMode, drawn.style.display]).toEqual([html, textAlign, displayMode, "inline-block"]);
+          }
+  });
+
+  it("a paragraph's or heading's own line height, alignment and size on phones too, where the tool has others there", () => {
+    const parts = (html: string, mobile: Record<string, unknown>, lineHeight = "150%") => {
+      const tool = toolOf("paragraph");
+      tool.type = "text";
+      delete tool.values.textJson;
+      Object.assign(tool.values, { text: html, fontSize: "16px", lineHeight, textAlign: "left", _override: { mobile } });
+      const back = fromDesign(holding(tool));
+      expect(back.report).toEqual([]);
+      return (collectTemplate(back.element).document!.root as any).children[0].children.map((child: any) => [child.style?.lineHeight, child.mobile]);
+    };
+    const mobile = { fontSize: "14px", lineHeight: "100%", textAlign: "center" };
+    const all = { fontSize: 14, lineHeight: 1, textAlign: "center" };
+    const { lineHeight: _line, ...others } = all;
+    expect(parts('<p>a</p><p style="line-height: 150%">b</p><p style="text-align: left">c</p>', mobile)).toEqual([[undefined, all], [1.5, others], [undefined, { fontSize: 14, lineHeight: 1 }]]);
+    // Without a unit, a multiple.
+    expect(parts('<p>a</p><p style="line-height: 1.75">b</p>', {})).toEqual([[undefined, undefined], [1.75, undefined]]);
+    // A heading's size is a share of the text's, its line height the text's length: of the phone's there.
+    expect(parts("<p>a</p><h2>b</h2>", { fontSize: "20px" })[1][1]).toEqual({ fontSize: 30, lineHeight: "30px" });
+    expect(parts("<p>a</p><h2>b</h2>", { lineHeight: "200%" })[1][1]).toEqual({ lineHeight: "32px" });
+    // A multiple is the heading's own size's, where a percentage is the text's.
+    expect(parts("<p>a</p><h2>b</h2>", { lineHeight: "1.1" })[1][1]).toEqual({ lineHeight: 1.1 });
+    expect(parts("<p>a</p><h2>b</h2>", { lineHeight: 1.1 })[1][1]).toEqual({ lineHeight: 1.1 });
+    expect(parts("<p>a</p><h2>b</h2>", { lineHeight: "110%" })[1][1]).toEqual({ lineHeight: "17.6px" });
+    expect(parts("<p>a</p><h2>b</h2>", { fontSize: "20px" }, "1.1")[1]).toEqual([1.1, { fontSize: 30, lineHeight: 1.1 }]);
+    expect(parts('<p>a</p><h2 style="font-size: 20px; line-height: 1.2">b</h2>', { fontSize: "14px", lineHeight: "200%" })[1]).toEqual([1.2, undefined]);
+  });
+
+  it("a run's own line height, size and letter spacing on phones too, where the tool has others there", async () => {
+    for (const displayMode of ["web", "email"] as const)
+      for (const [style, mobile, css] of [
+        ["line-height: 150%", { lineHeight: "100%" }, displayMode === "web" ? "line-height:1.5" : ""],
+        ["font-size: 16px", { fontSize: "14px" }, "font-size:16px"],
+        ["letter-spacing: 0px", { letterSpacing: "2px" }, "letter-spacing:0"],
+      ] as const) {
+        const tool = toolOf("paragraph");
+        tool.type = "text";
+        delete tool.values.textJson;
+        Object.assign(tool.values, { text: `<p>a <span style="${style}">b</span></p>`, fontSize: "16px", lineHeight: "150%", _override: { mobile } });
+        const { html } = await render(fromDesign(holding(tool), { displayMode }).element);
+        expect(/<span([^>]*)>b</.exec(html)?.[1]).toContain(css);
+      }
+  });
+
   it("white space between a legacy text tool's paragraphs, which it doesn't draw, as nothing", () => {
     const out = legacy("<div>\n<div>inlineFontControls</div>\n</div>");
     expect(out.report).toEqual([]);

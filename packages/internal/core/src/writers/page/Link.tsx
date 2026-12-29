@@ -20,7 +20,7 @@ function kept({ node, parent, root }: Props): { desktop: boolean; phone: boolean
 }
 
 export const Link: Component = (props) => {
-  const { node, style, parent, placement, classes, children } = props;
+  const { node, style, inherited, placement, classes, children } = props;
   const { class: own, ...attributes } = link(node.props);
   const { desktop, phone } = kept(props);
   const onPhones = phone === desktop ? undefined : rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}{max-width:${phone ? "100%" : "none"}!important}`);
@@ -29,7 +29,7 @@ export const Link: Component = (props) => {
     id={node.id}
     class={[classes(), onPhones, own]}
     {...attributes}
-    style={[placement, textDeclarations(node.text, parent.text, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, maxWidth: desktop ? "100%" : undefined }]}
+    style={[placement, textDeclarations(node.text, inherited, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, maxWidth: desktop ? "100%" : undefined }]}
   >
     {children()}
   </a>

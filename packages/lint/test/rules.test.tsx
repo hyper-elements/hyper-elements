@@ -242,11 +242,11 @@ describe("text size", () => {
     expect(html).not.toMatch(/<sup style="[^"]*font-size/);
   });
 
-  it("a Span repeating its Text's desktop size takes the Text's phone size, as the HTML writes it (no size of its own)", async () => {
+  it("a Span repeating its Text's desktop size keeps it under the Text's phone size, as the HTML writes it", async () => {
     const template = email(<Text style={{ fontSize: 16, mobile: { fontSize: 12 } }}>Around <Span style={{ fontSize: 16, color: "#333333" }}>the span</Span></Text>);
     const { html, diagnostics } = await rendered(template);
     expect(diagnostics.map((d) => [d.path, d.message])).toEqual([["root.children[0]", "This text is 12px on phones, under 14px"]]);
-    expect(html).toMatch(/<span style="color:#333(333)?">the span<\/span>/);
+    expect(html).toMatch(/<span[^>]*style="[^"]*font-size:16px[^"]*">the span<\/span>/);
   });
 
   it("a Page root's phone size isn't written; a Section's is", async () => {

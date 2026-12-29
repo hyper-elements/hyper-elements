@@ -8,7 +8,7 @@ import { holdsBlocks } from "../../resolve";
 import type { Component } from "./context";
 import { stackOf } from "./layout";
 
-export const TableCell: Component = ({ node, style, parent: row, classes, children }) => {
+export const TableCell: Component = ({ node, style, parent: row, inherited, classes, children }) => {
   const Cell = row.props.header ? "th" : "td";
   const span = Number(node.props.colSpan);
   return (
@@ -21,7 +21,7 @@ export const TableCell: Component = ({ node, style, parent: row, classes, childr
       style={[
         // No padding is none: browsers give a cell 1px of their own.
         { boxSizing: "border-box", padding: style.padding ?? 0, backgroundColor: style.backgroundColor, border: style.border, verticalAlign: style.verticalAlign ?? "top" },
-        textDeclarations(node.text, row.text, Cell === "th" ? ["fontWeight", "textAlign"] : []),
+        textDeclarations(node.text, inherited, Cell === "th" ? ["fontWeight", "textAlign"] : []),
         { textDecoration: style.textDecoration },
       ]}
     >

@@ -4,8 +4,8 @@ import { textDeclarations } from "../shared/css";
 import type { Component } from "./context";
 import { box, stackOf } from "./layout";
 
-export const Column: Component = ({ node, parent, placement, classes, children }) => (
-  <div id={node.id} class={classes()} style={[placement, stackOf(node), box(node, parent.type !== "Row"), textDeclarations(node.text, parent.text)]}>
+export const Column: Component = ({ node, parent, inherited, placement, classes, children }) => (
+  <div id={node.id} class={classes()} style={[placement, stackOf(node), box(node, parent.type !== "Row"), textDeclarations(node.text, inherited)]}>
     {children()}
   </div>
 );

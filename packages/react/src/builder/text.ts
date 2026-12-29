@@ -18,6 +18,8 @@ export interface TextPart {
   margin: { top: number; bottom: number };
   /** A paragraph's indent (its `padding-inline-start`), in px. */
   indent?: number;
+  /** On a heading in text, what of its style goes by its text's: its size (its share of it), its line height (its length). */
+  follows?: { size?: number; line?: boolean };
   /** Where the text has blocks: the block's markup, and what of it no element holds (its share of `left`), and where it starts in the text. */
   block?: { html: string; left: string[]; at: number };
 }
@@ -270,13 +272,13 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
 
 /**
  * The HTML as parts, each a block, and what isn't read. `cell` reads a paragraph as a table cell's, as toDesign() writes
- * one: its line height without a unit the multiple CSS makes it, and its font size (px) and color its own. `images` reads an image
+ * one: its font size (px) and color its own. `multiple`: its line height is written as one. `images` reads an image
  * in a paragraph as an Image in its Text (a text tool's). `tags` are its merge tags' labels and samples, by name, which
  * the HTML marks where it's read from rich text.
  * `listIndent` is a list's indent where its style gives none: the browser's 40px, or a List's own 24px in a table cell
  * toDesign() wrote, whose rich text can't say it. `dir` is the direction of the text around it.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = EDITOR_INDENT, dir = "ltr" } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, multiple = false, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = EDITOR_INDENT, dir = "ltr" } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
   if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
@@ -328,7 +330,7 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
     flush();
     const markup = html.slice(match.index!, end.end);
     if (tag === "p") read(markup, match.index!, () => readParagraph(open, inner, (html) => runs(html, weight, true), fontSize, left, cell));
-    else if (tag[0] === "h") read(markup, match.index!, () => readHeading(Number(tag[1]), open, inner, runs, fontSize, lineHeight, left));
+    else if (tag[0] === "h") read(markup, match.index!, () => readHeading(Number(tag[1]), open, inner, runs, fontSize, lineHeight, multiple, left));
     else read(markup, match.index!, () => readList(tag, open, inner, runs, fontSize, left, listIndent, dir));
     at = end.end;
   }
@@ -340,6 +342,10 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
 /** A heading's size and margins in the browser's stylesheet, in ems of its parent's size and of its own, h1 to h6. */
 const HEADING_SIZES = [2, 1.5, 1.17, 1, 0.83, 0.67];
 const HEADING_MARGINS = [0.67, 0.83, 1, 1.33, 1.67, 2.33];
+/** A line height without a unit: a multiple of the text's size. */
+const MULTIPLE = /^\s*(?=.*[1-9])\d*\.?\d+\s*$/;
+/** Whether a line height is a multiple (`1.5`): what's inside goes by its own size, where a percentage's a length there. */
+export const isMultiple = (value: unknown) => typeof value === "number" || (typeof value === "string" && MULTIPLE.test(value));
 const HEADING_STYLES = new Set(["font-size", "font-weight", "line-height", "text-align", "color"]);
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -354,9 +360,9 @@ export const EDITOR_INDENT = 40;
 /**
  * An `<h1>` to `<h6>` in text (the builder's editor writes one in its own style) as a Heading of its level, drawn as the
  * browser draws it there: in bold, its size its level's share of the text's, its margins its level's, its line as tall
- * as the text's (a percentage is the text's size's, inherited as a length), but where its style says otherwise.
+ * as the text's (a percentage is the text's size's, inherited as a length; a multiple is its own size's), but where its style says otherwise.
  */
-function readHeading(level: number, attrs: string, inner: string, runs: (html: string, weight?: number) => Child[], fontSize: number, lineHeight: Json, left: string[]): TextPart {
+function readHeading(level: number, attrs: string, inner: string, runs: (html: string, weight?: number) => Child[], fontSize: number, lineHeight: Json, multiple: boolean, left: string[]): TextPart {
   const d = declarations(styleOf(attrs));
   const size = d["font-size"] === undefined ? round(HEADING_SIZES[level - 1] * fontSize) : length(d["font-size"], fontSize);
   if (size === undefined) left.push(`a heading's font size ${d["font-size"]}`);
@@ -368,9 +374,10 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
   if (height !== undefined) {
     const share = /^(\d*\.?\d+)%$/.exec(height);
     if (share) css.lineHeight = Number(share[1]) / 100;
+    else if (MULTIPLE.test(height)) css.lineHeight = Number(height);
     else if (px(height) !== undefined) css.lineHeight = `${px(height)}px`;
     else left.push(`a heading's line height ${height}`);
-  } else css.lineHeight = typeof lineHeight === "number" ? `${round(lineHeight * fontSize)}px` : lineHeight;
+  } else css.lineHeight = typeof lineHeight === "number" && !multiple ? `${round(lineHeight * fontSize)}px` : lineHeight;
   if (d["text-align"] !== undefined) css.textAlign = d["text-align"];
   if (d.color !== undefined) {
     const value = color(d.color);
@@ -381,7 +388,7 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
   if (!margin) left.push("a heading's margins");
   const dir = /\bdir\s*=\s*"?(ltr|rtl|auto)\b/i.exec(attrs)?.[1].toLowerCase();
   if (Object.keys(d).some((name) => !HEADING_STYLES.has(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "dir")) left.push("a heading with attributes of its own");
-  return { node: { type: "Heading", props: { level, ...(dir ? { dir } : {}) }, style: css, children: runs(inner, weight ?? 700) }, margin: margin ?? { top: 0, bottom: 0 } };
+  return { node: { type: "Heading", props: { level, ...(dir ? { dir } : {}) }, style: css, children: runs(inner, weight ?? 700) }, margin: margin ?? { top: 0, bottom: 0 }, follows: { size: /px\s*$/.test(d["font-size"] ?? "") ? undefined : own / fontSize, line: height === undefined } };
 }
 
 /** A `<p>` as a Text: its line height, alignment, direction, indent and background its own, its margins none but its style's. */
@@ -393,7 +400,7 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   if (d["line-height"] !== undefined) {
     const height = /^(\d*\.?\d+)%$/.exec(d["line-height"]);
     if (height) own.lineHeight = Number(height[1]) / 100;
-    else if (cell && /^\s*\d*\.?\d+\s*$/.test(d["line-height"])) own.lineHeight = Number(d["line-height"]);
+    else if (MULTIPLE.test(d["line-height"])) own.lineHeight = Number(d["line-height"]);
     else if (px(d["line-height"]) !== undefined) own.lineHeight = `${px(d["line-height"])}px`;
     else left.push(`a paragraph's line height ${d["line-height"]}`);
   }

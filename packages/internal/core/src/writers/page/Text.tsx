@@ -12,12 +12,12 @@ import { box } from "./layout";
  * A block of text as `Tag`; `always`: the text styles written even where inherited (a heading's size and weight: the
  * browser has its own).
  */
-export const textBlock = ({ node, style, parent, placement, classes, children }: Props, Tag: string, always: ReadonlyArray<keyof ResolvedText> = []): Html => (
+export const textBlock = ({ node, style, parent, inherited, placement, classes, children }: Props, Tag: string, always: ReadonlyArray<keyof ResolvedText> = []): Html => (
   <Tag
     id={node.id}
     class={classes()}
     dir={node.props.dir as string | undefined}
-    style={[placement, { margin: 0 }, textDeclarations(node.text, parent.text, always), { textDecoration: style.textDecoration }, box(node, parent.type !== "Row")]}
+    style={[placement, { margin: 0 }, textDeclarations(node.text, inherited, always), { textDecoration: style.textDecoration }, box(node, parent.type !== "Row")]}
   >
     {children()}
   </Tag>

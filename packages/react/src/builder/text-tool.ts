@@ -10,7 +10,7 @@ import { readHidden } from "./hide";
 import { intoMarkup, outOfMarkup, paragraphs, repainted } from "./paint";
 import { htmlProps } from "./plain-text";
 import { boxOf, defined, make, obj, phoneText, placed, startOf, str, textStyle, ZERO, type Context } from "./reading";
-import { readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
+import { isMultiple, readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 import { buttonLink } from "./button-link";
 
 /** A text or heading tool: a Text or Heading (a `<p>`, or a list, each a block of its own). */
@@ -32,7 +32,20 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const html = context.safe(plain);
   const weight = fontWeight(values.fontWeight) ?? (tool === "heading" ? 700 : context.inherited.fontWeight);
   const fontSize = (style.fontSize as number | undefined) ?? (taken.fontSize as number | undefined) ?? 16;
-  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight: (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5, images: type === "Text", tags: rich.tags, dir: blockDir });
+  const lineHeight = (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5;
+  const { parts, left } = readText(html, { weight, pages: context.document, fontSize, lineHeight, multiple: isMultiple(values.lineHeight), images: type === "Text", tags: rich.tags, dir: blockDir });
+  /** A block's phone styles: the tool's, but those the block sets itself, which it keeps on phones; a heading's size and line there go by the text's. */
+  const phoneOf = ({ node, follows }: (typeof parts)[number]): Record<string, Json> => {
+    const out = Object.fromEntries(Object.entries(mobile).filter(([key]) => node.style?.[key] === undefined));
+    const size = (mobile.fontSize as number | undefined) ?? fontSize;
+    if (follows?.size !== undefined && mobile.fontSize !== undefined) out.fontSize = Math.round(follows.size * size * 100) / 100;
+    if (follows?.line && (mobile.fontSize !== undefined || mobile.lineHeight !== undefined)) {
+      const line = (mobile.lineHeight ?? lineHeight) as Json;
+      const multiple = isMultiple(mobile.lineHeight === undefined ? values.lineHeight : obj(obj(values._override).mobile).lineHeight);
+      out.lineHeight = typeof line === "number" && !multiple ? `${Math.round(line * size * 100) / 100}px` : line;
+    }
+    return out;
+  };
   const boxed = boxOf(hidden);
   // What each paragraph is drawn in is the paragraphs' alone: a list, a heading or a line beside them has the tool's own.
   const drawn = (part: (typeof parts)[number]) => !each || /^<p\b/i.test(part.block?.html ?? "");
@@ -46,7 +59,6 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
   const links = linkStyleOf(values);
   // A paragraph holding only a link drawn as a button is a Button, read (button-link.ts).
-  const lineHeight = (style.lineHeight as Json | undefined) ?? (taken.lineHeight as Json | undefined) ?? 1.5;
   const buttons = parts.map((part) =>
     unread(part) && !boxed && !rich.markup
       ? buttonLink(
@@ -128,7 +140,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     // (A list with no direction of its own takes its block's.)
     const partProps = own === "List" ? defined({ ...part.node.props, dir: dir ?? (blockDir !== context.dir ? blockDir : undefined) }) : defined({ ...props, ...(part.node.type === "Heading" ? { level: part.node.props!.level } : {}), dir: dir && dir !== blockDir ? dir : props.dir });
     const children = own === "List" ? alignedIn(part.node, align) : part.node.children;
-    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile, children: children && (styled(children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
+    return { node: make(own, { id: i === 0 && !several ? id : undefined, props: partProps, style: partStyle, mobile: phoneOf(part), children: children && (styled(children as never, links.style, links.hover) as Node["children"]) }), space, html: false };
   });
   if (nodes.some((node) => node.html)) sayMarkupLoses();
   /** A block in a box of its own (its box's padding its own, an indent inside it), its spacing around it. */

@@ -8,7 +8,7 @@ import { markerOf } from "../shared/markers";
 
 const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export const List: Component = ({ node, style, parent, placement, classes, rtl, render }) => {
+export const List: Component = ({ node, style, parent, inherited, placement, classes, rtl, render }) => {
   const Tag = node.props.type === "number" ? "ol" : "ul";
   const padding = (style.padding as Insets | undefined) ?? NONE;
   const indent = toPx(style.indent, null) ?? 0;
@@ -31,7 +31,7 @@ export const List: Component = ({ node, style, parent, placement, classes, rtl, 
           backgroundColor: style.backgroundColor,
           border: style.border,
         },
-        textDeclarations(node.text, parent.text),
+        textDeclarations(node.text, inherited),
       ]}
     >
       {node.children.filter(isNode).map((item) => render(item, []))}
