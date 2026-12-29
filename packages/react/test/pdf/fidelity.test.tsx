@@ -27,6 +27,7 @@ async function read(pdf: Uint8Array) {
 
 describe("a paragraph longer than a page", () => {
   it.each([
+    ["a tab", "\t"],
     ["a line separator", "\u2028"],
     ["a paragraph separator", "\u2029"],
     ["a word joiner", "\u2060"],

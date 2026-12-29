@@ -488,12 +488,16 @@ interface FlexItem {
   unknown: boolean;
 }
 
+/**
+ * What a Row's child in a Document starts its share from: its padding and border, and a List's indent, its markers' column,
+ * which is padding too, in its print HTML and its PDF.
+ */
+export const shareFrame = ({ type, style }: ResolvedNode): number => horizontalFrame(style) + (type === "List" ? (toPx(style.indent, null) ?? 0) : 0);
+
 /** A Row's child as a flex item: its base and limits, as the Page writes it (`flex: 0 1 <width>`, `0 0 auto`, or `<flex> 1 0%`, with `min-width: 0`). */
 function flexItem(resolved: ResolvedNode, available: number, { root, sizes }: Context): FlexItem {
   const { style } = resolved;
-  // A Document's List has its markers' column as padding, so its share starts from that too, in its print HTML and its PDF.
-  const indent = root === "Document" && resolved.type === "List" ? (toPx(style.indent, null) ?? 0) : 0;
-  const frame = horizontalFrame(style) + indent;
+  const frame = root === "Document" ? shareFrame(resolved) : horizontalFrame(style);
   const width = toPx(style.width, available);
   // An Svg is the size it says in a Row too (the Page draws it `flex: none`), not a share of what's left.
   const own = style.flex === "none" || style.flex === 0 || resolved.type === "Svg";

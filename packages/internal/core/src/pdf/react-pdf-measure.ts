@@ -646,8 +646,8 @@ class Measurer {
     const widths = children.map((child) => (grows(child) ? 0 : ("style" in child ? widthOf(child.style, width) : undefined) ?? this.intrinsic(child, width)));
     const gaps = gap * Math.max(0, children.length - 1);
     const fixed = widths.reduce((sum, w) => sum + w, 0);
-    // Each that grows, by its share: from nothing but its own edges, where it has no basis but that.
-    const grown = children.map((child) => (grows(child) && "style" in child ? { by: number(child.style.flexGrow), from: child.style.flexBasis === 0 ? edges(child.style).left + edges(child.style).right : 0 } : undefined));
+    // Each that grows, by its share: from its basis, no less than its own edges.
+    const grown = children.map((child) => (grows(child) && "style" in child ? { by: number(child.style.flexGrow), from: typeof child.style.flexBasis === "number" ? Math.max(child.style.flexBasis, edges(child.style).left + edges(child.style).right) : 0 } : undefined));
     const growing = grown.reduce((sum, child) => sum + (child?.by ?? 0), 0);
     const based = grown.reduce((sum, child) => sum + (child?.from ?? 0), 0);
     // One kept to a least or a most: how the rest is shared then isn't followed.

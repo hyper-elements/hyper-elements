@@ -51,7 +51,8 @@ A Document whose pages fit has the same pages as before, with these changes:
 - A List directly in a Row has its indent on top of its share of the Row, as in a browser.
 - A raised mark (`verticalAlign: "super"`), or a letter taller than its line, is whole on a page's first line. Its top was
   cut off.
-- A line or paragraph separator (U+2028, U+2029) in a text is a space, as in a browser, and a word joiner (U+2060) isn't drawn.
+- A tab, or a line or paragraph separator (U+2028, U+2029), in a text is a space, as in a browser, and a word joiner (U+2060)
+  isn't drawn. A tab was left out, joining the words beside it.
 - An SVG image in a line of text leaves its room empty instead of showing its alt text.
 - A Row's columns are as wide with `@react-pdf/renderer` 4.9.1 and later as with 4.9.0. They could be a fraction of a
   point wider.

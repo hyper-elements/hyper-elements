@@ -74,9 +74,12 @@ function linesOf(block: TextBlock, lines: NonNullable<PlacedBlock["lines"]>, off
     const between = (laidText(text.slice(start, end.end)).trimEnd().match(/ /g) ?? []).length;
     // Squeezed where its glyphs are wider than its room; justified to fill it but at a paragraph's end.
     const last = j === ends.length - 1 || end.next > end.end;
-    const spacingFor = (natural: number) => (between && (natural > line.width + 0.01 || (justified && !last)) ? thousandth((line.width - natural) / between) : 0);
-    const spacing = spacingFor(line.natural);
-    const printed = spacingFor(line.printed ?? line.natural);
+    const spacingFor = (natural: number, spaces: number) => (between && spaces && (natural > line.width + 0.01 || (justified && !last)) ? thousandth((line.width - natural) / spaces) : 0);
+    const spacing = spacingFor(line.natural, between);
+    // A browser gives the same room to other spaces than the engine: to its no-break spaces too, to spaces in a row once
+    // (it draws one), and to no line separator.
+    const widened = (text.slice(start, end.end).replace(/[ \t]+/g, " ").replace(/^ | $/g, "").match(/[ \u00a0]/g) ?? []).length;
+    const printed = spacingFor(line.printed ?? line.natural, widened);
     const over = between ? 0 : thousandth(Math.max(0, line.natural - line.width));
     // (Taller by more than a browser's rounding, a third of a point.)
     const tall = images.some(([at, image]) => at >= start && at < end.end && shownHeight(image, line.width) > line.height + 0.375);

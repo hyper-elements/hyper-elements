@@ -126,13 +126,13 @@ describe("a block of text's runs", () => {
     ]);
   });
 
-  it("match lines with what's laid out as a space (a line or paragraph separator), or as nothing (a word joiner)", () => {
-    const text = "one\u2028two \u2060three\u2029four\u2060";
-    expect(runsLineEnds([text], {}, ["one two ", "three four"])).toEqual([
+  it("match lines with what's laid out as a space (a tab, a line or paragraph separator), or as nothing (a word joiner)", () => {
+    const text = "one\u2028two \u2060three\u2029four\tfive\u2060";
+    expect(runsLineEnds([text], {}, ["one two ", "three four five"])).toEqual([
       { end: 9, next: 9, hyphenated: false },
       { end: text.length, next: text.length, hyphenated: false },
     ]);
-    expect(drawnOffsets([text], {})!.text).toBe("one two three four");
+    expect(drawnOffsets([text], {})!.text).toBe("one two three four five");
   });
 
   it("match lines drawn without the text's soft hyphens, which the engine never draws, each offset taken back past them", () => {

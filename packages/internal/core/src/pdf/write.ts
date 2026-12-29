@@ -6,7 +6,7 @@
  * named here: an engine's adapter draws what this writes (react-pdf.tsx).
  */
 import { assetParts, documentPages, htmlText, itemParts, linkParts, pageBox, rowSplits, videoParts, type Asset, type BorderSide, type LinkValue, type ResolvedNode } from "../index";
-import { resized } from "../resolve";
+import { resized, shareFrame } from "../resolve";
 import { imageSize } from "./image-size";
 import { flowPage, linedPart } from "./flow";
 import { Painter } from "./paint";
@@ -204,10 +204,10 @@ const unsized = (node: ResolvedNode): boolean => node.width === null && takesOwn
 const sharing = (columns: ResolvedNode[]): boolean =>
   columns.some(unsized) && columns.every((child) => child.style.width === undefined && child.style.minWidth === undefined && child.style.maxWidth === undefined && follows(child));
 
-/** A Row's child that shares what's left of it (sharing()), growing to its share from its edges. */
+/** A Row's child that shares what's left of it (sharing()), growing to its share from its edges, and a List's indent (in its items, so the engine doesn't count it itself). */
 function shared(block: Block | undefined, node: ResolvedNode): Block | undefined {
   if (!block || !("style" in block) || takesOwnSize(node)) return block;
-  Object.assign(block.style, { width: undefined, flexGrow: typeof node.style.flex === "number" ? node.style.flex : 1, flexBasis: 0 });
+  Object.assign(block.style, { width: undefined, flexGrow: typeof node.style.flex === "number" ? node.style.flex : 1, flexBasis: pt(shareFrame(node)) });
   return block;
 }
 

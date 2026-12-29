@@ -18,11 +18,12 @@ const SOFT_HYPHEN = "\u00ad";
 const WORD_JOINER = "\u2060";
 
 /**
- * A run's text as the engine is handed it: a line or paragraph separator (U+2028, U+2029: what some apps write for a line
- * break where they copy text) as the space a browser draws for one, and no word joiners. react-pdf would leave out the
- * first of them in each run, joining the words beside it, and draw a box for the others, in a font without them.
+ * A run's text as the engine is handed it: a tab (between cells copied from a spreadsheet), or a line or paragraph separator
+ * (U+2028, U+2029: what some apps write for a line break where they copy text), as the space a browser draws for one, and no
+ * word joiners. react-pdf would leave out a tab, and the first separator in each run, joining the words beside it, and draw a
+ * box for the other separators, in a font without them.
  */
-export const laidText = (text: string): string => text.replace(/[\u2028\u2029]/g, " ").replace(/\u2060/g, "");
+export const laidText = (text: string): string => text.replace(/[\t\u2028\u2029]/g, " ").replace(/\u2060/g, "");
 
 /** A letter of a script written right to left: Hebrew, Arabic, Syriac, Thaana, N'Ko and the rest to U+08FF, their presentation forms, and those past U+FFFF. */
 export const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;

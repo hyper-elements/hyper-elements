@@ -276,14 +276,20 @@ export function naturalWidth(line: { runs?: LaidOutRun[]; string?: string; box?:
   const plain = advances(line.runs ?? []);
   const { string, box } = line;
   if (string === undefined || !box || RIGHT_TO_LEFT.test(string) || (plain <= box.width + 0.01 && !line.runs?.some((run) => run.attributes?.align === "justify"))) return plain;
+  // A browser draws spaces in a row as one. (Those a line starts or ends in hang past its box, and are in its width here.)
+  const first = string.search(/[^ ]/);
+  const last = string.trimEnd().length;
   return (line.runs ?? []).reduce((sum, run) => {
     const { start, end, attributes } = run;
     const font = Array.isArray(attributes?.font) ? attributes!.font[0] : attributes?.font;
     if (start === undefined || end === undefined || attributes?.attachment || typeof font?.layout !== "function") return sum + advances([run]);
     const scale = (attributes?.fontSize ?? 0) / (font.unitsPerEm ?? 1000);
     // Each word and each space on its own, as a line is drawn with its spaces' room (paint.ts).
+    let next = start;
     for (const piece of string.slice(start, end).split(/( )/)) {
-      if (!piece) continue;
+      const at = next;
+      next += piece.length;
+      if (!piece || (browser && piece === " " && at > first && at < last && string[at - 1] === " ")) continue;
       const { glyphs, positions } = font.layout(piece, undefined, browser && !LETTER.test(piece) ? scriptOf(font, string) : undefined, undefined, "ltr");
       sum += positions.reduce((width, { xAdvance }) => width + xAdvance * scale, 0) + glyphs.length * (attributes?.characterSpacing ?? 0);
     }

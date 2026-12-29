@@ -908,8 +908,48 @@ describe("a Document's print HTML and its PDF, side by side", () => {
     }
   });
 
+  it('share what a flex: "none" label leaves of a Row as a browser does, each from its own edges and a List from its indent', async () => {
+    const items = [<ListItem key="1">Installation on site</ListItem>, <ListItem key="2">Support by phone on working days, and in the evening</ListItem>];
+    const inset = { padding: [4, 14, 4, 6] as [number, number, number, number], border: "3px solid #cccccc" };
+    const shares: Record<string, ReactElement> = {
+      "a List": <List id="next">{items}</List>,
+      "a numbered List": <List id="next" type="number" style={{ indent: 60 }}>{items}</List>,
+      "a List with no indent": <List id="next" style={{ indent: 0 }}>{items}</List>,
+      "a List with edges": <List id="next" style={inset}>{items}</List>,
+      "a List of two shares": <List id="next" style={{ flex: 2 }}>{items}</List>,
+      "a List of less than a share": <List id="next" style={{ flex: 0.4 }}>{items}</List>,
+      "a Text with edges": <Text id="next" style={inset}>{paragraph(30)}</Text>,
+      "a List in a Column with edges": <Column id="next" style={inset}><List>{items}</List></Column>,
+      "a Row with a List": <Column id="next"><Row style={{ gap: 8, alignItems: "start" }}><Text style={{ flex: "none" }}>EUR</Text><Text id="a">{paragraph(12)}</Text><List id="b">{items}</List></Row></Column>,
+    };
+    const paginator = await createPaginator(filed);
+    const page = await browser.newPage();
+    for (const dir of ["ltr", "rtl"] as const) {
+      for (const [name, share] of Object.entries(shares)) {
+        const design = <Document {...liberated} dir={dir}><Row style={{ gap: 16, alignItems: "start" }}><Text id="label" style={{ flex: "none" }}>12 May 2026</Text><Text id="text">{paragraph(30)}</Text>{share}</Row></Document>;
+        const paginated = paginator.paginate(design, { layout: true });
+        await page.setContent((await render(design, { plan: paginated.plan })).html);
+        await page.evaluate(() => document.fonts.ready);
+        // As the engine lays it out (its PDF), and as the paginator measures it.
+        for (const layout of [await layoutDocument(design, filed), paginated.layout!]) {
+          const named = layout.nodes.filter(({ id }) => id);
+          expect(named.length).toBeGreaterThan(2);
+          for (const node of named) {
+            const box = (await page.locator(`#${node.id}`).boundingBox())!;
+            expect(Math.abs(node.width - box.width), `${dir}, ${name}: #${node.id}'s width`).toBeLessThan(1.5);
+            expect(Math.abs(node.height - box.height), `${dir}, ${name}: #${node.id}'s height`).toBeLessThan(2);
+          }
+        }
+      }
+    }
+    await page.close();
+  });
+
   it('take as many sheets as pages with a flex: "none" label beside each of those, or a List beside a text', async () => {
+    const terms = (i: number) => <List><ListItem>{paragraph(6)}</ListItem><ListItem>{paragraph(9 + (i % 4))}</ListItem></List>;
     const rows: Record<string, (i: number) => ReactElement> = {
+      "a List beside a text and a label": (i) => <Row style={{ gap: 16 }}><Text style={{ flex: "none" }}>{`${1 + (i % 28)} May 2026`}</Text><Text>{prose(12, 50 + i)[i % 12]}</Text>{terms(i)}</Row>,
+      "a List between a text and a price": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text>{terms(i)}<Text style={{ flex: "none" }}>{`$${i},250.00`}</Text></Row>,
       "a List beside a text": (i) => <Row style={{ gap: 16 }}><Text>{prose(12, 50 + i)[i % 12]}</Text><List type="number"><ListItem>{paragraph(12)}</ListItem><ListItem>{paragraph(14)}</ListItem></List></Row>,
       ...Object.fromEntries(Object.entries(beside).map(([name, second]) => [name, () => <Row style={{ gap: 16 }}><Column style={{ flex: "none" }}><Text>Payment terms</Text></Column>{second}</Row>])),
     };
@@ -997,6 +1037,45 @@ describe("a Document's print HTML and its PDF, side by side", () => {
         }
       }
     }
+  });
+
+  it("fill a justified text's lines up to its margin, each on one line, whatever spaces are in it", async () => {
+    const inter = new Uint8Array(readFileSync(new URL("../../../../../templates/_assets/fonts/Inter-400.ttf", import.meta.url)));
+    const face = { family: "Inter", src: `data:font/ttf;base64,${Buffer.from(inter).toString("base64")}` };
+    // A browser widens a no-break space too, draws a tab as a space and spaces in a row as one, and widens no narrow one.
+    const spaces = { "a space": " ", "a no-break space": "\u00a0", "a narrow no-break space": "\u202f", "a tab": "\t", "two spaces": "  ", "a line separator": "\u2028" };
+    const paginator = await createPaginator({ fonts: [{ family: "Inter", src: inter }] });
+    const page = await browser.newPage();
+    for (const [name, space] of Object.entries(spaces)) {
+      const text = `Le prix total s’élève à 12_450,00_€ hors taxes_; il est payable sous 30 jours à compter de la réception de la facture. Le client peut résilier le contrat «_de plein droit_» en cas de manquement grave du prestataire, au § 4_bis. `.replace(/_/g, space).repeat(2);
+      for (const columns of [2, 3, 4]) {
+        const design = (
+          <Document size="A4" margin={48} fonts={[face]} style={{ fontFamily: "Inter", fontSize: 13, textAlign: "justify" }}>
+            <Row style={{ gap: 24 }}>{Array.from({ length: columns }, (_, i) => <Column key={i}><Text>{text}</Text></Column>)}</Row>
+          </Document>
+        );
+        const { plan } = paginator.paginate(design);
+        await page.setContent((await render(design, { plan })).html);
+        await page.evaluate(() => document.fonts.ready);
+        const lines = await page.evaluate(() =>
+          [...document.querySelectorAll("p > span")].map((line) => {
+            // Its last word's end (a line separator it ends in hangs past it).
+            const words = [...line.textContent!.matchAll(/\S+/g)];
+            const last = words[words.length - 1];
+            const range = document.createRange();
+            range.setStart(line.firstChild!, last.index!);
+            range.setEnd(line.firstChild!, last.index! + last[0].length);
+            return { height: line.getBoundingClientRect().height, short: line.parentElement!.getBoundingClientRect().right - range.getBoundingClientRect().right, last: !line.nextElementSibling };
+          })
+        );
+        expect(lines.length).toBeGreaterThan(8 * columns);
+        for (const line of lines) {
+          expect(line.height, `${name}, ${columns}: on one line`).toBeLessThan(25);
+          if (!line.last) expect(Math.abs(line.short), `${name}, ${columns}: line end`).toBeLessThan(1);
+        }
+      }
+    }
+    await page.close();
   });
 
   it("draw a justified paragraph's lines up to the margin in a font with kerning, split over pages or not", async () => {
