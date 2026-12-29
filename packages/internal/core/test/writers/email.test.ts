@@ -53,6 +53,9 @@ describe("email HTML", () => {
     // A table's columns are as wide as it lays them out, whatever width their cells are given.
     const cell = (child: unknown) => ({ type: "TableCell", style: { width: 100 }, children: [child] });
     expect(tags({ type: "Table", children: [{ type: "TableRow", children: [cell(image({ width: 280, height: 140 })), cell("b")] }] })[0]).toContain('width="280" height="140"');
+    // A column whose width isn't known still has its maximum.
+    const column = { type: "Column", style: { flex: "none", maxWidth: 200 }, children: [image({ width: 280, height: 140 })] };
+    expect(tags({ type: "Row", children: [column, { type: "Text", children: ["b"] }] })[0]).toContain('width="200" height="100"');
     // Only the windows that narrow it: 40px of padding each side leave 300px in one of 380px.
     const { html } = render(email([{ type: "Section", style: { padding: 40 }, children: [image({ width: 300, height: 150 })] }]));
     expect(html).toMatch(/@media \(max-width: 379px\)\{\.\w+\{height:auto!important\}\}/);

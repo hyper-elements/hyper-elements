@@ -23,7 +23,7 @@ export const Image: Component = ({ node, style, parent, inline, root, placement,
   return (
   <img
     id={node.id}
-    class={[classes(), stacks ? rule("phone", `&{max-width:min(${typeof style.maxWidth === "string" ? style.maxWidth : "100%"},${size!.width}px)!important}`) : undefined]}
+    class={[classes(), stacks ? rule("phone", `&{max-width:min(100%,${typeof style.maxWidth === "string" ? `${style.maxWidth},` : ""}${size!.width}px)!important}`) : undefined]}
     src={src}
     alt={(node.props.alt as string) ?? ""}
     title={node.props.title as string | undefined}
