@@ -107,6 +107,9 @@ describe("email HTML", () => {
     // One of 250px fits in the narrowest phone, stacked too. A border of style none draws nothing.
     expect(render(email([beside(image({ height: 240, maxWidth: 250 }))])).head).not.toContain("{img.");
     expect(tag(image({ height: 100, border: { bottom: { width: 40, style: "none", color: "#000000" } } }, file))).toContain("max-width:200px;height:100px");
+    // A border the box around it has only on phones takes its part of the room there.
+    const bordered = { type: "Section", mobile: { border: "40px solid #cccccc" }, children: [{ ...image({ height: 240 }), mobile: { maxWidth: 350 } }] };
+    expect(render(email([bordered])).head).toMatch(/@media \(max-width: 429px\)\{img\.\w+\{max-width:100%!important\}\}/);
   });
 
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {

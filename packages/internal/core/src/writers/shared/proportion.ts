@@ -48,7 +48,7 @@ export function roomIn(node: ResolvedNode, parent: ResolvedNode, room: Room): Ro
   const inside = sides(style.padding) + (node.type === "Section" ? 0 : line) + (node.type === "List" ? (toPx(style.indent, null) ?? 0) : 0);
   const stacks = node.type === "Row" && node.props.stackOnMobile !== false;
   const simple = (FILLS.has(node.type) || stacks) && !inCell && (node === parent || (style.width === undefined && style.maxWidth === undefined)) && mobile?.width === undefined && mobile?.maxWidth === undefined;
-  const taken = simple && room.taken !== null ? room.taken + Math.max(sides(style.padding), sides(mobile?.padding)) + line : null;
+  const taken = simple && room.taken !== null ? room.taken + Math.max(sides(style.padding), sides(mobile?.padding)) + Math.max(line, borders(mobile ?? {})) : null;
   return { desktop: widths.length ? Math.max(0, Math.min(...widths) - inside) : null, taken: stacks ? null : taken, stacked: stacks ? taken : undefined };
 }
 
@@ -77,7 +77,7 @@ export function fitOf(node: ResolvedNode, parent: ResolvedNode, room: Room): Fit
   const alone = size.width === undefined;
   const width = size.width ?? (fileWidth && fileHeight ? (height * fileWidth) / fileHeight : undefined);
   const inCell = parent.type === "Row" || parent.type === "TableRow";
-  const [line] = drawn(style);
+  const line = alone ? drawn(style)[0] : borders(style);
   const given = inCell ? node.width : room.desktop;
   // (Its border is outside its width.)
   const rooms = [given !== null && alone ? given - line : given, alone || typeof style.maxWidth === "string" ? toPx(style.maxWidth, room.desktop) : null].filter((px) => px !== null && px > 0) as number[];
