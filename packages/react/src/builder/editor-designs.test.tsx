@@ -1671,6 +1671,27 @@ describe("a design's ids, where the editor writes them", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("a link goes past an id a browser makes no element of, or that isn't written, to the one that has it", () => {
+    const anchored = { type: "text", values: { text: "<p>Prices</p>", anchor: "pricing", _meta: { htmlID: "details" } } };
+    const start = '<a href="#pricing">Prices</a>';
+    const to = (...contents: object[]) => {
+      const design = written();
+      design.body.rows[0].columns[0].contents = [{ type: "html", values: { html: start } }, ...contents] as Tool[];
+      return [...JSON.stringify(read(design).root).matchAll(/href=\\"(#[^"\\]*)/g)].map((match) => match[1]);
+    };
+    const html = (markup: string) => ({ type: "html", values: { html: markup } });
+    for (const markup of ['<!-- <div id="pricing">Old</div> -->', '<!--[if mso]><div id="pricing">x</div><![endif]-->', '<script>"<b id=pricing>"</script>', '<style>/* <b id="pricing"> */</style>', '<template><b id="pricing">x</b></template>', '<textarea><b id="pricing">x</b></textarea>', '<p>x</p><!-- <b id="pricing">'])
+      expect([markup, to(html(markup), anchored)]).toEqual([markup, ["#details"]]);
+    for (const markup of ['<div id="pricing">New</div>', '<!--[if !mso]><!--><div id="pricing">x</div><!--<![endif]-->', '<!-- a --><b id="pricing">x</b><!-- b -->', '<style id="pricing"></style>', "<!--><b id=pricing>x</b>"])
+      expect([markup, to(html(markup), anchored)]).toEqual([markup, ["#pricing"]]);
+    // An empty paragraph's anchor is written on nothing: the next that has it.
+    expect(to({ type: "paragraph", values: { text: "<p></p>", anchor: "pricing", _meta: { htmlID: "gone" } } }, anchored)).toEqual(["#details"]);
+    // A text with an id in its markup is an Html block with it.
+    const worded = { type: "text", values: { text: '<p><span id="pricing">Words</span></p>' } };
+    expect(JSON.stringify(read({ body: { values: {}, rows: [{ cells: [1], values: {}, columns: [{ values: {}, contents: [worded] }] }] } }).root)).toContain('id=\\"pricing\\"');
+    expect(to(worded, anchored)).toEqual(["#pricing"]);
+  });
+
   it("an id or an anchor with spaces around it, which links to it may have too, is found by them once it has none", () => {
     for (const [anchor, id] of [[" my intro ", "my-intro"], [" 9intro", "id-9intro"], ["intro ", "intro"]]) {
       const design = written();

@@ -59,7 +59,7 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { asWritten, mobileTextOf, phoneRun, phoneText, type MobileText } from "./styles";
+import { asWritten, mobileTextOf, phoneRun, phoneText, writesLine, type MobileText } from "./styles";
 import { relativeSize } from "../../kinds";
 
 export type { EmailOptions } from "./context";
@@ -98,6 +98,8 @@ interface Place {
   fill: boolean;
   mobile: MobileText;
   inline: boolean;
+  /** Inside raised or lowered text with no line height, where none has been set since. */
+  flat?: boolean;
   /** The parent's text runs right to left. */
   rtl: boolean;
   /** `false`: the parent writes its display condition. */
@@ -114,8 +116,11 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
   const ownText = mobileTextOf(node, {});
   if (mobileText.fontSize !== undefined && (relativeSize(node.style.fontSize) !== undefined || relativeSize(node.mobile?.fontSize) !== undefined)) ownText.fontSize = mobileText.fontSize;
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
+  const flat = place.inline && !!place.flat;
+  const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
+  const flatInside = place.inline && (raised && node.style.lineHeight === undefined ? true : flat && !writesLine(node, place.parent, flat));
   const preWrap = node.style.whiteSpace === undefined ? !!place.preWrap : node.style.whiteSpace === "pre-wrap";
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, rtl, condition: how.condition, preWrap }, options);
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
   return {
     node,
     style: node.style,
@@ -123,7 +128,8 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     parent: place.parent,
     fill: place.fill,
     inline: place.inline,
-    phoneText: place.inline ? phoneRun(node, ownText, mobileText, place.parent, place.mobile) : phoneText(node, mobileText),
+    flat,
+    phoneText: place.inline ? phoneRun(node, ownText, mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
     text: () => <>{node.children.map((child) => (typeof child !== "string" ? render(child, { inline: true }) : preWrap ? asWritten(child) : child))}</>,
     rtl,
     render,

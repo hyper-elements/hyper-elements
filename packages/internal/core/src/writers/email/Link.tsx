@@ -8,13 +8,13 @@ import { link } from "../shared/link";
 import type { Component } from "./context";
 import { fullText, hiding, runText } from "./styles";
 
-export const Link: Component = ({ node, style, parent, fill, inline, phoneText, text, render }) => {
+export const Link: Component = ({ node, style, parent, flat, fill, inline, phoneText, text, render }) => {
   // A class of its own (in its attrs) beside its hover, phone and hiding classes.
   const { class: own, ...attributes } = link(node.props);
   if (inline) {
     const hidden = hiding(node, "inline");
     return (
-      <a id={node.id} class={[hidden.class, own]} phone={phoneText} hover={node.hover} {...attributes} style={[runText(node, parent, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }, hidden.style]}>
+      <a id={node.id} class={[hidden.class, own]} phone={phoneText} hover={node.hover} {...attributes} style={[runText(node, parent, flat, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }, hidden.style]}>
         {text()}
       </a>
     );

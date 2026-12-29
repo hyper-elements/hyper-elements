@@ -87,13 +87,18 @@ export function markupIds(html: string): string[] {
   return ids;
 }
 
+/** What a browser makes no elements of: a comment, and what's in a script, a style and the like (their own tags aside). */
+const NO_ELEMENTS = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|(<(script|style|textarea|title|template|iframe|xmp|noembed)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>)[\s\S]*?(?:<\/\2\s*>|$)/gi;
+/** The ids of the elements a browser makes of markup, which a link can go to. */
+const elementIds = (html: string): string[] => markupIds(html.replace(NO_ELEMENTS, (_, open?: string) => open ?? ""));
+
 /** The ids in the markup of an item's own values. */
 function idsIn(values: Values): string[] {
   const ids: string[] = [];
   const stack: unknown[] = Object.entries(values).flatMap(([key, held]) => (key === "_meta" ? [] : [held])).reverse();
   while (stack.length) {
     const held = stack.pop();
-    if (typeof held === "string") ids.push(...markupIds(held));
+    if (typeof held === "string") ids.push(...elementIds(held));
     else if (held && typeof held === "object") stack.push(...Object.values(held).reverse());
   }
   return ids;
@@ -106,8 +111,8 @@ export const tableItem = (part: Values): Values => (typeof part.id === "string" 
 export interface DesignIds {
   /** An item's id in the template, from its values: its own, else its anchor. */
   of(values: Values): string | undefined;
-  /** A link's target where the id it points to is another in the template (`9intro` is `id-9intro`). */
-  renamed: Map<string, string>;
+  /** Where the design's links go in the template read, by the name they have: none where each goes where it did. */
+  links(root: Node): Map<string, string>;
   /** Says each item's id that nothing in the template read holds (an empty paragraph's anchor): links to it go nowhere. */
   unheld(root: Node): void;
 }
@@ -159,10 +164,8 @@ export function designIds(design: Values, report: string[]): DesignIds {
       if (key === "id" || key === "htmlID" || key === "anchor") reserved.add(value.trim());
       if (meta) continue;
       for (const text of new Set([value, unescaped(value)])) for (const match of text.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
-      for (const id of markupIds(value)) {
-        reserved.add(id.trim());
-        inMarkup.add(id);
-      }
+      for (const id of markupIds(value)) reserved.add(id.trim());
+      for (const id of elementIds(value)) inMarkup.add(id);
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta"]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
@@ -187,7 +190,6 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const taken = new Set([...reserved].filter((id) => VALID.test(id)));
   /** Each id a template doesn't take, by the one it does: what it takes of it, or `id` where that's nothing (`登録`). */
   const changed = new Map<string, string>();
-  const renamed = new Map<string, string>();
   const valid = (id: string) => {
     if (VALID.test(id)) return id;
     let made = changed.get(id);
@@ -223,21 +225,6 @@ export function designIds(design: Values, report: string[]): DesignIds {
       note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise");
     }
   }
-  // Where a link to each name goes, as in a browser: to the first thing in the design that has the very name, an id in
-  // markup too.
-  const names = new Set(written.map((name) => name.trim()));
-  const inMarkupToo = [...inMarkup].some((id) => names.has(id.trim()));
-  const claim = (name: unknown, id: string) => {
-    if (typeof name === "string" && names.has(name.trim()) && !renamed.has(name)) renamed.set(name, id);
-  };
-  for (const [, values] of items) {
-    const id = of(values);
-    if (id !== undefined) for (const name of [values.anchor, obj(values._meta).htmlID]) claim(name, id);
-    if (inMarkupToo) for (const id of idsIn(values)) claim(id, id);
-  }
-  // A link without the spaces an id has goes to it still, where nothing has the name without them.
-  for (const [name, id] of [...renamed]) if (!renamed.has(name.trim())) renamed.set(name.trim(), id);
-  if ([...renamed].every(([name, id]) => name === id)) renamed.clear();
   const bodyId = text(obj(obj(body.values)._meta).htmlID);
   if (bodyId && (!NUMBERED.test(bodyId) || referred.has(bodyId))) report.push(`body: its id ${JSON.stringify(bodyId)} isn't written: a root has no id in Elements: left out`);
   const unheld = (root: Node) => {
@@ -249,7 +236,41 @@ export function designIds(design: Values, report: string[]): DesignIds {
     collect(root);
     for (const [where, what, id] of given) if (!held.has(id)) report.push(`${where}: ${what} ${JSON.stringify(id)} is on nothing that's written: left out, and links to it go nowhere`);
   };
-  return { of, renamed, unheld };
+  /**
+   * Where a link to each name goes in the template read, as a browser takes it in the design: to the first thing with
+   * the very name, an element in an Html block's markup too, of those that are written.
+   */
+  const links = (root: Node) => {
+    const held = new Set<string>();
+    const inHtml = new Set<string>();
+    const collect = (node: Node) => {
+      if (node.id !== undefined) held.add(node.id);
+      if (node.type === "Html" && typeof node.props?.html === "string") for (const id of elementIds(node.props.html)) inHtml.add(id);
+      for (const child of node.children ?? []) if (typeof child !== "string") collect(child);
+    };
+    collect(root);
+    const names = new Set(written.map((name) => name.trim()));
+    const markup = [...inHtml].some((id) => names.has(id.trim()));
+    const to = new Map<string, string>();
+    const claim = (name: unknown, id: string) => {
+      if (typeof name === "string" && names.has(name.trim()) && !to.has(name)) to.set(name, id);
+    };
+    const claims = (written: (id: string) => boolean) => {
+      for (const [, values] of items) {
+        const id = of(values);
+        if (id !== undefined && written(id)) for (const name of [values.anchor, obj(values._meta).htmlID]) claim(name, id);
+        if (markup) for (const id of idsIn(values)) if (inHtml.has(id)) claim(id, id);
+      }
+    };
+    claims((id) => held.has(id));
+    // What's on nothing written still has its links changed with it, though they go nowhere (`report` says so).
+    claims(() => true);
+    // A link without the spaces an id has goes to it still, where nothing has the name without them.
+    for (const [name, id] of [...to]) if (!to.has(name.trim())) to.set(name.trim(), id);
+    if ([...to].every(([name, id]) => name === id)) to.clear();
+    return to;
+  };
+  return { of, links, unheld };
 }
 
 /** The template with its links to a renamed id (a link's `#9intro`, an Html block's `href="#9intro"`) going to its new one. */

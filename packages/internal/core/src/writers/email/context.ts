@@ -43,6 +43,8 @@ export interface Props {
   fill: boolean;
   /** Inside text. */
   inline: boolean;
+  /** Inside raised or lowered text with no line height, where none has been set since: its own is written, though it's its parent's. */
+  flat: boolean;
   /** The phone text styles of its text: its own, and its parents' where it doesn't set them itself (a run inside text: its own only, as CSS carries the text's to it). */
   phoneText: Declarations;
   /** Its text, and the runs in it. */
