@@ -151,7 +151,9 @@ jobs:
       # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
       # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
-      # 473,700 bytes (88,877 more than 384,800: 473,177 measured) for a Page's styles: Box, the CSS value kinds that
+      # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
+      # 388,300 bytes (1,188 more: 388,275 measured) for a Page image's height attribute, and its Link kept in its parent.
+      # 477,200 bytes (88,592 more than 388,300: 476,892 measured) for a Page's styles: Box, the CSS value kinds that
       # check each page style (calc() typed as CSS types it; quotes, nesting, grid lines and tracks bounded), their
       # serializer, and the flex and grid layout model (CSS grid's placement and track sizing, border overrides).
       - name: Check main entry bundle size
@@ -160,7 +162,7 @@ jobs:
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=473700
+          MAX_SIZE=477200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -226,7 +228,11 @@ jobs:
       # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
       # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
-      # 683,800 bytes (91,568 more than 591,700: 683,268 measured) for a Page's styles in the core and writers it shares
+      # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
+      # builder's copy of core has too.
+      # 595,250 bytes (1,214 more: 595,062 measured) for a Page image's height attribute, and its Link kept in its parent,
+      # which the builder's copy of core has too.
+      # 687,350 bytes (91,919 more than 595,250: 687,169 measured) for a Page's styles in the core and writers it shares
       # (Box, their CSS value kinds and serializer, the flex and grid layout model), and a Page's values given to the
       # builder as the px they come to, or left out and said.
       - name: Check /builder bundle size
@@ -234,7 +240,7 @@ jobs:
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=683800
+          MAX_SIZE=687350
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
