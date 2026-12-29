@@ -175,7 +175,8 @@ const CLUSTER = /[^]\p{M}*/uy;
 /**
  * How many of the text's characters from `at` a line is, as it's written: the line itself, or the line with characters
  * taken apart, as the engine lays out an Indic script's (NFD: a Bengali "\u09cb" is two characters to it, a Hindi "\u0958"
- * a letter and its dot). Undefined where they aren't the line's.
+ * a letter and its dot), and a Thai or Lao "am" (from textkit 7.1.0: "\u0e33" as "\u0e4d\u0e32", which NFD leaves as it
+ * is). Undefined where they aren't the line's.
  * `starts`, where it's given, is filled with where each of those characters starts in the line.
  */
 function lengthAt(text: string, at: number, line: string, starts?: number[]): number | undefined {
@@ -190,7 +191,7 @@ function lengthAt(text: string, at: number, line: string, starts?: number[]): nu
     }
     CLUSTER.lastIndex = from;
     const cluster = CLUSTER.exec(text)?.[0];
-    const apart = cluster?.normalize("NFD");
+    const apart = cluster?.normalize("NFD").replace(/[\u0e33\u0eb3]/g, (am) => am.normalize("NFKD"));
     if (!cluster || apart === cluster || !line.startsWith(apart!, i)) return undefined;
     for (let k = 0; k < cluster.length; k++) starts?.push(i + Math.min(k, apart!.length - 1));
     from += cluster.length;
@@ -217,11 +218,12 @@ const startsWithHyphen = (text: string, at: number, line: string | undefined): b
 /**
  * Each line's end in `text`, from the lines' characters as laid out; undefined where they don't match it. `rtl`: its text
  * runs right to left, so a line of it is reordered as drawn with no right-to-left letter in it too ("Acme Inc." has its
- * full stop on its left).
+ * full stop on its left). So is any line of a text with such a letter: one with only "2024 - 2025." goes the way of its
+ * paragraph, not of its own letters.
  */
 export function lineEnds(text: string, lines: readonly string[], rtl = false): LineEnd[] | undefined {
   const ends: LineEnd[] = [];
-  const reordered = (slice: string) => rtl || RIGHT_TO_LEFT.test(slice);
+  const reordered = rtl || RIGHT_TO_LEFT.test(text);
   let at = 0;
   for (const [i, line] of lines.entries()) {
     let hyphenated = false;
@@ -234,8 +236,8 @@ export function lineEnds(text: string, lines: readonly string[], rtl = false): L
       length = broken;
     } else if (length === undefined) {
       // Its words reordered, as drawn.
-      if (reordered(text.slice(at, at + line.length)) && sameCharacters(line, text.slice(at, at + line.length))) length = line.length;
-      else if (line.includes("-") && reordered(text.slice(at, at + line.length - 1)) && sameCharacters(line.replace("-", ""), text.slice(at, at + line.length - 1))) {
+      if (reordered && sameCharacters(line, text.slice(at, at + line.length))) length = line.length;
+      else if (line.includes("-") && reordered && sameCharacters(line.replace("-", ""), text.slice(at, at + line.length - 1))) {
         hyphenated = true;
         length = line.length - 1;
       } else return undefined;

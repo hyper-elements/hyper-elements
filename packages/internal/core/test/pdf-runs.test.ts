@@ -54,6 +54,22 @@ describe("a block of text's lines, matched to its text", () => {
     expect(lineEnds("\u0915\u094d\u093c x", ["\u0915\u093c\u094d ", "x"])!.map((line) => line.end)).toEqual([4, 5]);
   });
 
+  it("knows a Thai or Lao line whose sara am the engine took apart (textkit 7.1.0), or didn't", () => {
+    for (const [am, apart] of [["\u0e33", "\u0e4d\u0e32"], ["\u0eb3", "\u0ecd\u0eb2"]]) {
+      const text = `\u0e19${am} \u0e19\u0e49${am} \u0e19${am}`;
+      const ends = [{ end: 3, next: 3, hyphenated: false }, { end: 9, next: 9, hyphenated: false }];
+      expect(lineEnds(text, [`\u0e19${apart} `, `\u0e19\u0e49${apart} \u0e19${apart}`])).toEqual(ends);
+      expect(lineEnds(text, [`\u0e19${am} `, `\u0e19\u0e49${am} \u0e19${am}`])).toEqual(ends);
+    }
+  });
+
+  it("knows a line of numbers and signs only, reordered as its right-to-left paragraph is", () => {
+    const text = "\u05e9\u05dc\u05d5\u05dd 2024 - 2025.";
+    expect(lineEnds(text, [" \u05dd\u05d5\u05dc\u05e9", ".2025 - 2024"])!.map((line) => line.end)).toEqual([5, text.length]);
+    // Not in a text with no such letter: it isn't reordered.
+    expect(lineEnds("Year 2024 - 2025.", ["Year ", ".2025 - 2024"])).toBeUndefined();
+  });
+
   it("matches nothing where the lines aren't the text, or don't reach its end", () => {
     expect(lineEnds("One two", ["One ", "three"])).toBeUndefined();
     expect(lineEnds("One two three", ["One ", "two "])).toBeUndefined();
