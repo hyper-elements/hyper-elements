@@ -172,14 +172,14 @@ jobs:
       # 420,000 bytes (419,938 measured) with the latest fixes of the branch it builds on.
       # 421,100 bytes (421,036 measured) with main's Page image's height.
       # 422,400 bytes (422,337 measured) for a run's own line height on phones and inside raised text, in an Email.
-      # 423,300 bytes (423,219 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
+      # 426,200 bytes (426,149 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=423300
+          MAX_SIZE=426200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -286,13 +286,13 @@ jobs:
       # 698,100 bytes (698,068 measured) with main's Page image's height.
       # 701,300 bytes (701,228 measured) for links that go where a browser takes them, past ids in comments, and a MergeTag's tag that's a name's, said.
       # 701,400 bytes (701,341 measured) with main's plugin diagnostics for an Email's pictures.
-      # 703,700 bytes (703,663 measured) for the same, and a paragraph's or heading's own styles on phones.
+      # 706,600 bytes (706,558 measured) for the same, and a paragraph's or heading's own styles on phones.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=703700
+          MAX_SIZE=706600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

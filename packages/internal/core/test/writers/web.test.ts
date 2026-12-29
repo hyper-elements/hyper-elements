@@ -6,6 +6,39 @@ const page = (children: unknown[], extra: Record<string, unknown> = {}) => ({ ro
 const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
 
 describe("web HTML", () => {
+  it("keeps an Image's proportions where it's narrowed", () => {
+    const image = (style: Record<string, unknown>, mobile?: Record<string, unknown>) => ({ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style, ...(mobile ? { mobile } : {}) });
+    const of = (node: unknown) => web(page([node])).body.match(/<img[^>]*>/)![0];
+    for (const wrap of [(x: unknown) => x, (x: unknown) => ({ type: "Text", children: [x] }), (x: unknown) => ({ type: "Text", children: [{ type: "Link", props: { href: "https://example.com" }, children: [x] }] })]) {
+      expect(of(wrap(image({ width: 480, height: 240 })))).toContain("width:480px;height:auto;aspect-ratio:480/240");
+      expect(of(wrap(image({ width: 100, height: 50 })))).toMatch(/width:100px;height:50px"/);
+      expect(of(wrap(image({ height: 240 })))).toContain("height:240px;object-fit:contain");
+      expect(of(wrap(image({ height: 16 })))).toMatch(/height:16px"/);
+    }
+    // A phone width of its own, whatever its size.
+    expect(of(image({ width: 100, height: 50 }, { width: 60 }))).toContain("height:auto;aspect-ratio:100/50");
+  });
+
+  it("goes by the phone size above it for the line height of raised text that sets one", () => {
+    const sup = (style: Record<string, unknown>, mobile?: Record<string, unknown>, children: unknown[] = ["1"]) => ({ type: "Span", style: { verticalAlign: "super", ...style }, ...(mobile ? { mobile } : {}), children });
+    const line = (child: unknown, mobile: Record<string, unknown> = { fontSize: 16 }) => {
+      const { head, body } = web(page([{ type: "Text", style: { fontSize: 32, lineHeight: 1.5 }, mobile, children: ["Coffee", child] }]));
+      const name = body.match(/<su[pb][^>]*class="([^" ]*)/)?.[1];
+      return name && head.match(new RegExp(`\\.${name}\\{([^}]*)\\}`))?.[1];
+    };
+    expect(line(sup({ lineHeight: "150%" }))).toBe("line-height:24px!important");
+    expect(line(sup({ lineHeight: "150%", verticalAlign: "sub" }))).toBe("line-height:24px!important");
+    expect(line({ type: "Span", style: { color: "#cc0000" }, children: [sup({ lineHeight: 1.5 })] })).toBe("line-height:24px!important");
+    // Its own phone line height, by the size above it there.
+    expect(line(sup({ lineHeight: 1.5 }, { lineHeight: 2 }))).toBe("line-height:32px!important");
+    // None of its own, px, a font's own, a size of its own, and no phone size above: as on desktop.
+    for (const style of [{}, { lineHeight: "48px" }, { lineHeight: "normal" }, { lineHeight: 1.5, fontSize: 12 }]) expect(line(sup(style))).toBeUndefined();
+    expect(line(sup({ lineHeight: 1.5 }), { lineHeight: 1.2 })).toBeUndefined();
+    // Of a size relative to its text's, it follows that as written; in a run of one, by that run's size on phones.
+    expect(line(sup({ lineHeight: 1.5, fontSize: "0.5em" }))).toBeUndefined();
+    expect(line({ type: "Span", style: { fontSize: "0.5em" }, children: [sup({ lineHeight: 1.5 })] })).toBe("line-height:12px!important");
+  });
+
   it("writes a whole document: shell, title, language, the window's background", () => {
     const { html, head, body, bodyStyle } = web(page([{ type: "Text", children: ["Hi"] }], { props: { width: 600, title: "A & B", lang: "ar", dir: "rtl", description: 'Say "hi"' }, style: { backgroundColor: "#eee" } }));
     expect(html.startsWith('<!DOCTYPE html><html lang="ar" dir="rtl"><head>')).toBe(true);
@@ -299,7 +332,7 @@ describe("web HTML", () => {
     expect(body).toContain('alt="Url" width="300" style="');
     expect(body).toContain('alt="Wide" width="600" style="');
     expect(body).toContain('alt="Half" style="');
-    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:200px">');
+    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:auto;aspect-ratio:300/200">');
     expect(body).toContain('alt="Layered" width="300" height="150" style="');
     expect(body).toContain('alt="Rule" width="300" style="');
     expect(body).toContain('alt="Vast" width="300" style="');

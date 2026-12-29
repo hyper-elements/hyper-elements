@@ -14,6 +14,36 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const notOutlook = (html: string) => html.replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, "");
 
 describe("email HTML", () => {
+  it("keeps an Image's proportions where it's narrowed: on phones, and in px on desktop, for Outlook too", () => {
+    const image = (style: Record<string, unknown>) => ({ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style });
+    const of = (node: unknown) => {
+      const { head, body } = render(email([node]));
+      const tag = body.match(/<img[^>]*>/)![0];
+      const name = tag.match(/class="([^"]*)"/)?.[1];
+      return { tag, phone: name && head.match(new RegExp(`\\.${name}\\{([^}]*)\\}`))?.[1] };
+    };
+    const inText = (child: unknown) => ({ type: "Text", children: [child] });
+    const linked = (child: unknown) => ({ type: "Link", props: { href: "https://example.com" }, children: [child] });
+    for (const wrap of [(x: unknown) => x, inText, linked, (x: unknown) => inText(linked(x))]) {
+      const both = of(wrap(image({ width: 480, height: 240 })));
+      expect(both.tag).toMatch(/ width="480" height="240".*max-width:480px;height:240px/);
+      expect(both.phone).toBe("height:auto!important");
+      const wide = of(wrap(image({ width: 900, height: 450 })));
+      expect(wide.tag).toMatch(/ width="600" height="300".*height:300px/);
+      expect(wide.phone).toBe("height:auto!important");
+      expect(of(wrap(image({ width: 100, height: 50 }))).phone).toBeUndefined();
+      expect(of(wrap(image({ height: 240 }))).phone).toBe("height:auto!important;max-height:240px!important");
+      expect(of(wrap(image({ height: 16 }))).phone).toBeUndefined();
+    }
+  });
+
+  it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {
+    const list = { type: "List", style: { fontSize: 32, lineHeight: 1.5 }, mobile: { fontSize: 16, textAlign: "center" }, children: [{ type: "ListItem", children: ["a"] }, { type: "ListItem", style: { fontSize: 20 }, children: ["b"] }] };
+    const { head, body } = render(email([list]));
+    const markers = [...body.matchAll(/<td aria-hidden="true"[^>]*>/g)].map(([tag]) => tag.match(/class="([^" ]*)/)?.[1]).map((name) => name && head.match(new RegExp(`\\.${name}\\{([^}]*)\\}`))?.[1]);
+    expect(markers).toEqual(["font-size:16px!important;line-height:24px!important", undefined]);
+  });
+
   it("writes the shell: Outlook's settings, the preview text, the language and background kept where Gmail drops them", () => {
     const { html, head, body, bodyStyle } = render(
       email([{ type: "Text", children: ["Hi"] }], { props: { width: 600, title: "A & B", lang: "ar", dir: "rtl", previewText: "Your <order>" }, style: { backgroundColor: "#eeeeee" } })

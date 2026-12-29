@@ -8,13 +8,18 @@
 import { assetParts, opaqueRgb, type Asset } from "../../kinds";
 import { h, type Style } from "../jsx";
 import type { Component } from "./context";
+import { proportionOf } from "../shared/proportion";
 import { fluidImage, PLACE, toNumber } from "./layout";
 import { hiding } from "./styles";
 
-export const Image: Component = ({ node, style, mobile, parent, fill, inline }) => {
+export const Image: Component = ({ node, style, mobile, parent, fill, inline, room, rootWidth }) => {
   const { src, width: fileWidth, height: fileHeight } = assetParts(node.props.src as Asset);
-  const width = node.width ?? undefined;
-  const height = style.height !== undefined ? toNumber(style.height) : undefined;
+  // With both sizes of its own, its height goes with its width where that's narrowed: on desktop in px, for Word too, and
+  // on phones by its file's proportions (few clients read `aspect-ratio`). With a height alone, that's then its maximum.
+  const proportion = proportionOf(node, room, rootWidth);
+  const width = proportion?.fitted?.width ?? node.width ?? undefined;
+  const height = proportion?.fitted?.height ?? (style.height !== undefined ? toNumber(style.height) : undefined);
+  const narrowed: Style | undefined = proportion && { height: "auto", maxHeight: proportion.width === undefined ? proportion.height : undefined };
   const fluid = fluidImage(node, style, mobile, fill);
   // In a stack or a Row its cell hides it; in a link, its own style.
   const hidden: { class?: string; style: Style } = parent.type === "Link" ? hiding(node, "block") : { style: {} };
@@ -27,7 +32,7 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline }) 
     <img
       id={node.id}
       class={hidden.class}
-      phone={fluid.phone}
+      phone={[...fluid.phone, narrowed]}
       src={src}
       alt={(node.props.alt as string) ?? ""}
       title={node.props.title as string | undefined}

@@ -34,10 +34,11 @@ import { Fragment, h, raw, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeText, inheritedText, styleAttr, type PhoneText } from "../shared/css";
+import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type PhoneText } from "../shared/css";
 import { fontFaces } from "../shared/fonts";
 import { displayCondition, emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
+import { roomIn } from "../shared/proportion";
 import { Button } from "./Button";
 import { Column } from "./Column";
 import { Divider } from "./Divider";
@@ -59,7 +60,7 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { asWritten, mobileTextOf, phoneRun, phoneText, writesLine } from "./styles";
+import { asWritten, phoneRun, phoneText, writesLine } from "./styles";
 import { relativeSize } from "../../kinds";
 
 export type { EmailOptions } from "./context";
@@ -98,6 +99,9 @@ interface Place {
   fill: boolean;
   mobile: PhoneText;
   inline: boolean;
+  /** The room its box has on desktop, in px, where that's known, and the email's width. */
+  room: number | null;
+  rootWidth: number | null;
   /** Inside raised or lowered text with no line height, where none has been set since. */
   flat?: boolean;
   /** The parent's text runs right to left. */
@@ -120,7 +124,7 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
   const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
   const flatInside = place.inline && (raised && node.style.lineHeight === undefined ? true : flat && !writesLine(node, place.parent, flat));
   const preWrap = node.style.whiteSpace === undefined ? !!place.preWrap : node.style.whiteSpace === "pre-wrap";
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, room: roomIn(node, place.room), rootWidth: place.rootWidth, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
   return {
     node,
     style: node.style,
@@ -129,8 +133,11 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     inherited: inheritedText(node, place.parent.text, place.mobile),
     fill: place.fill,
     inline: place.inline,
+    room: place.room,
+    rootWidth: place.rootWidth,
     flat,
     phoneText: place.inline ? phoneRun(node, ownText, mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
+    phoneTextOf: (child) => phoneText(child, mobileTextOf(child, mobileText, node)),
     text: () => <>{node.children.map((child) => (typeof child !== "string" ? render(child, { inline: true }) : preWrap ? asWritten(child) : child))}</>,
     rtl,
     render,
@@ -184,7 +191,7 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const width = emailWidth(root);
   const write = (marks: BlockMarks | null) => {
     const sheet = new Stylesheet(options.classPrefix);
-    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, rtl: false }, options)), root))));
+    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, room: null, rootWidth: root.width, rtl: false }, options)), root))));
     return { sheet, markup };
   };
   // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.
