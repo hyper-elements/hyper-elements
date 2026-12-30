@@ -9,7 +9,7 @@ import { color, fontWeight, font, hidden as hiddenOn, linkStyleOf, serviceTag, s
 import { readHidden } from "./hide";
 import { intoMarkup, outOfMarkup, paragraphs, repainted } from "./paint";
 import { boxOf, defined, make, obj, phoneText, placed, str, textStyle, ZERO, type Context } from "./reading";
-import { isMultiple, readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
+import { commentedOut, isMultiple, readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 
 /** The text styles a block in a text tool sets itself; the rest of its style (a list's gap) is its box's, whose phone value is the tool's. */
 const TEXT_STYLES = new Set(["color", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "textAlign"]);
@@ -54,9 +54,9 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const bareStyle = each ? { ...textStyle(fields, taken, quiet), ...bare.style } : style;
   // Text of several blocks, some of them read and the others each holding what it doesn't read: each such block is an
   // Html block of its own markup, the others are read. (Not where what isn't read is the text's as a whole: rich text
-  // nodes it doesn't read, an email service's tag, a tag that isn't closed. Where no block is read, the text is one Html block, as it was.)
+  // nodes it doesn't read, an email service's tag, a tag that isn't closed, a comment with tags in it. Where no block is read, the text is one Html block, as it was.)
   const unread = (part: (typeof parts)[number]) => (part.block?.left.length ?? 0) > 0;
-  const byBlock = parts.length > 1 && parts.some((part) => !unread(part)) && !rich.markup && !serviceTag(html) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
+  const byBlock = parts.length > 1 && parts.some((part) => !unread(part)) && !rich.markup && !serviceTag(html) && !commentedOut(html) && parts.reduce((n, part) => n + (part.block?.left.length ?? 0), 0) === left.length;
   if (rich.markup) left.push(rich.markup);
   // An email service's tag ({% if %}, <%name%>) is written as it is for the service to fill in, as today's writers do.
   if (serviceTag(html)) left.push("an email service's tag, kept as written");

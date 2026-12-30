@@ -6,7 +6,7 @@
  * comment, an entity it doesn't know, a `<p>` with the browser's margins, white space between paragraphs, a link's
  * target or an attribute a run doesn't take) is said in `left`, and the block keeps its legacy HTML.
  */
-import type { Json } from "@hyper-elements/core";
+import { definitionOf, type Json } from "@hyper-elements/core";
 import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
 
 /** A run that isn't words: a Span, a Link or a LineBreak, as the new engine's node. */
@@ -19,6 +19,9 @@ export interface RunNode {
 }
 
 export type Run = RunNode | string;
+
+/** Whether a Link's `href` is one Elements writes (not a script's or a file's): one that isn't is left out of its words. */
+const written = (href: unknown) => (definitionOf("Link")!.props as Record<string, { kind: { parse(value: unknown): { ok: boolean } } }>).href.kind.parse(href).ok;
 
 /** A tag as the browser reads one: `<` straight before its name or its `/`. (Before anything else `<` is text: `a < b`.) */
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*?)\/?\s*>/g;
@@ -265,6 +268,9 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       if (!attrs.src || own) left.push("an image with attributes an Image doesn't take");
       // In a styled run: a Span holds no Image (a Link does, and the paragraph).
       if ([...stack].reverse().find((frame) => frame.node)?.node?.type === "Span") left.push("an image in a styled run");
+      // In a link left out, its words are a Span, which holds no Image.
+      const link = stack.find((frame) => frame.node?.type === "Link");
+      if (link && !written(link.node!.props!.href)) left.push("an image in a link Elements doesn't write");
       const props = Object.fromEntries((["src", "alt", "title"] as const).filter((name) => attrs[name] !== undefined).map((name) => [name, attrs[name]]));
       const style = { ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}) };
       top().children.push({ type: "Image", props, ...(Object.keys(style).length ? { style } : {}) });

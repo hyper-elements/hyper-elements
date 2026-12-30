@@ -243,6 +243,11 @@ export function tooDeep(html: string): boolean {
   return false;
 }
 
+/** What a browser reads as a comment: `<!-- -->`, and a tag that starts with a `!`, a `?` or an end tag's `/` with no name. */
+const COMMENTS = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<(?:[!?]|\/(?![a-zA-Z]))[^>]*(?:>|$)/g;
+/** Whether a comment in the HTML has a tag in it: the blocks can't be told apart by their tags, some of which are none. */
+export const commentedOut = (html: string) => (html.match(COMMENTS) ?? []).some((comment) => /<[a-zA-Z/!?]/.test(comment.slice(1)));
+
 /** Whether the HTML has blocks of its own (a `<p>`, a list) rather than lines. */
 const blocky = (html: string) => /<\s*(p|ul|ol|h[1-6])\b/i.test(html);
 const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "background-color"]);
