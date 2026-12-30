@@ -8,6 +8,7 @@
  */
 import { definitionOf, type Json } from "@hyper-elements/core";
 import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
+import { tokens, VOID, withoutHidden } from "./tokens";
 
 /** A run that isn't words: a Span, a Link or a LineBreak, as the new engine's node. */
 export interface RunNode {
@@ -23,8 +24,6 @@ export type Run = RunNode | string;
 /** Whether a Link's `href` is one Elements writes (not a script's or a file's): one that isn't is left out of its words. */
 const written = (href: unknown) => (definitionOf("Link")!.props as Record<string, { kind: { parse(value: unknown): { ok: boolean } } }>).href.kind.parse(href).ok;
 
-/** A tag as the browser reads one: `<` straight before its name or its `/`. (Before anything else `<` is text: `a < b`.) */
-const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*?)\/?\s*>/g;
 const ATTRIBUTE = /([a-zA-Z][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 /**
  * The named entities read (as HTML names them: case matters), each the character the browser draws. Another is said in
@@ -166,18 +165,29 @@ type Frame = { tag: string; node: RunNode | null; children: Run[]; weight: numbe
  * an image), which legacy draws as the browser does, and leaves out white space between its paragraphs, which it
  * doesn't draw.
  */
-export function parseRuns(html: string, { weight = 400, links = true, builder = false, images = false }: { weight?: number; links?: boolean; builder?: boolean; images?: boolean } = {}): { children: Run[]; left: string[] } {
+export function parseRuns(given: string, { weight = 400, links = true, builder = false, images = false }: { weight?: number; links?: boolean; builder?: boolean; images?: boolean } = {}): { children: Run[]; left: string[] } {
   const left: string[] = [];
+  const html = withoutHidden(given, left);
   // A comment, a processing instruction or a declaration (`<!-- -->`, `<?php ?>`, `<![CDATA[`, and to the browser `</ b>`
-  // too): the browser doesn't show it, or shows it otherwise; it's not read.
-  if (/<[!?]|<\/(?![a-zA-Z])/.test(html)) left.push("a comment or a processing instruction");
+  // too): the browser doesn't show it, nor is it read, with what's in it.
+  const read = [...tokens(html)];
+  if (read.some(({ kind }) => kind === "comment")) left.push("a comment or a processing instruction");
   const lines: Run[][] = [];
   let current: Frame = { tag: "", node: null, children: [], weight };
   const stack: Frame[] = [current];
   const top = () => stack[stack.length - 1];
+  /** The runs open past `depth` end: each is its node, or what's in it. */
+  const closeTo = (depth: number) => {
+    while (stack.length > depth) {
+      const frame = stack.pop()!;
+      if (frame.node) top().children.push({ ...frame.node, children: frame.children });
+      else top().children.push(...frame.children);
+    }
+  };
   /** A paragraph ends: its runs are a line (or none, where it's empty). */
   const endParagraph = (last = false) => {
     if (stack.length > 1) left.push("a paragraph inside text that's styled");
+    closeTo(1);
     const runs = tidy(current.children);
     // A line break that ends a paragraph doesn't start another line (unless it's all the paragraph has). Read for the
     // builder, the last paragraph's is kept: the runs end a block, which drops it again where they're written.
@@ -186,7 +196,8 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
     current = { tag: "", node: null, children: [], weight };
     stack.splice(0, stack.length, current);
   };
-  let last = 0;
+  /** Text not yet read: what's between two tags, a comment in it left out. */
+  let words = "";
   /** Whether the last tag read was a paragraph's (opening or closing). */
   let afterParagraph = false;
   const text = (raw: string, beforeParagraph: boolean) => {
@@ -196,18 +207,20 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       if (builder) return;
       left.push("white space between paragraphs");
     }
-    // A tag that never ends (`a <b c`): the browser takes what's left for it.
-    if (/<\/?[a-zA-Z]/.test(raw)) left.push("a tag that never ends");
     // White space as written: the browser shows it as it shows legacy's, and its plain text keeps its line breaks.
     const value = decode(raw, left);
     if (value) top().children.push(value);
   };
-  for (const match of html.matchAll(TAG)) {
-    const tag = match[2].toLowerCase();
-    text(html.slice(last, match.index), tag === "p" || tag === "div");
-    last = match.index! + match[0].length;
-    const closing = match[1] === "/";
-    const attrs = attributes(match[3], left);
+  for (const token of read) {
+    if (token.kind === "text") words += html.slice(token.start, token.end);
+    // A tag that never ends (`a <b c`): the browser takes what's left for it. Nor is what's in a `<style>` text.
+    if (token.odd && token.kind !== "comment") left.push(token.odd);
+    if (token.odd || token.kind === "text" || token.kind === "comment") continue;
+    const tag = token.name;
+    text(words, tag === "p" || tag === "div");
+    words = "";
+    const closing = token.kind === "close";
+    const attrs = attributes(token.attrs, left);
     afterParagraph = tag === "p" || tag === "div";
     if (tag === "br") {
       top().children.push({ type: "LineBreak" });
@@ -225,15 +238,11 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       if (!closing && tag === "p" && !both) left.push("a <p> with the browser's margins");
       continue;
     }
-    if (closing) {
+    if (closing || tag === "a") {
+      // A link in a link ends the one it's in, as in the browser.
       const at = stack.map((frame) => frame.tag).lastIndexOf(tag);
-      if (at <= 0) continue;
-      while (stack.length > at) {
-        const frame = stack.pop()!;
-        if (frame.node) top().children.push({ ...frame.node, children: frame.children });
-        else top().children.push(...frame.children);
-      }
-      continue;
+      if (at > 0) closeTo(at);
+      if (closing) continue;
     }
     const weightHere = top().weight;
     if (tag === "a" && links) {
@@ -269,8 +278,7 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       // In a styled run: a Span holds no Image (a Link does, and the paragraph).
       if ([...stack].reverse().find((frame) => frame.node)?.node?.type === "Span") left.push("an image in a styled run");
       // In a link left out, its words are a Span, which holds no Image.
-      const link = stack.find((frame) => frame.node?.type === "Link");
-      if (link && !written(link.node!.props!.href)) left.push("an image in a link Elements doesn't write");
+      if (stack.some((frame) => frame.node?.type === "Link" && !written(frame.node.props!.href))) left.push("an image in a link Elements doesn't write");
       const props = Object.fromEntries((["src", "alt", "title"] as const).filter((name) => attrs[name] !== undefined).map((name) => [name, attrs[name]]));
       const style = { ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}) };
       top().children.push({ type: "Image", props, ...(Object.keys(style).length ? { style } : {}) });
@@ -279,18 +287,14 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
     const own = tagStyle(tag, weightHere, builder);
     if (!own || Object.keys(attrs).some((name) => name !== "style")) {
       left.push(`<${tag}>`);
-      stack.push({ tag, node: null, children: [], weight: weightHere });
+      if (!VOID.has(tag)) stack.push({ tag, node: null, children: [], weight: weightHere });
       continue;
     }
     const style = { ...own, ...runStyle(attrs.style, left, builder, builder) };
     stack.push(...opened({ tag, node: Object.keys(style).length ? { type: "Span", style } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
   }
-  text(html.slice(last), false);
-  while (stack.length > 1) {
-    const frame = stack.pop()!;
-    if (frame.node) top().children.push({ ...frame.node, children: frame.children });
-    else top().children.push(...frame.children);
-  }
+  text(words, false);
+  closeTo(1);
   endParagraph(true);
   const children: Run[] = [];
   lines.forEach((line, index) => {

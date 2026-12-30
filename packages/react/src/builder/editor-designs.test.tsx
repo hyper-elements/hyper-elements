@@ -911,6 +911,80 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
   });
 });
 
+describe("a tool's text, its blocks and words found as a browser finds them", () => {
+  /** A text tool, a button or a table's cell holding `text`. */
+  const holdingText = (type: string, text: string) => {
+    if (type === "text") return { type, values: { text, containerPadding: "10px" } };
+    const tool = toolOf(type);
+    const values = type === "table" ? tool.values.table.rows[0].cells[0] : tool.values;
+    values.text = text;
+    delete values.textJson;
+    return tool;
+  };
+  const shown = async (type: string, text: string) => {
+    const back = fromDesign(holding(holdingText(type, text)));
+    const out = await render(back.element);
+    const { body } = new JSDOM(out.html.replace(/<!--[\s\S]*?-->/g, "")).window.document;
+    // What a browser doesn't draw: hidden elements, and what isn't text. (And a list's markers.)
+    for (const el of [...body.querySelectorAll('style, script, [aria-hidden], [hidden], [style*="display:none"], [style*="display: none"]')]) el.remove();
+    return { html: out.html, text: out.text, words: body.textContent!.replace(/[\s\u00a0\u200b-\u200f\u034f\ufeff]+/g, " ").trim(), links: [...body.querySelectorAll("a")].map((a) => a.getAttribute("href")), images: body.querySelectorAll("img").length, report: back.report };
+  };
+
+  it("shows no words of a comment, or of what's hidden, wherever it is", async () => {
+    const none = [
+      "<p>Shown</p><!-- < p>Draft< /p> -->",
+      "<p>Shown</p><!-- <p>Draft</p> -->",
+      "<p>Shown <!-- <b>Draft</b> --></p>",
+      "<p>Shown</p><div hidden/><p>Draft</p></div>",
+      '<p>Shown</p><div style="display:none"/><p>Draft</p></div>',
+      '<p>Shown</p><div style="display:none"><style>/* </div> */</style><p>Draft</p></div>',
+      '<p>Shown</p><div style="display:none" title="></div>"><p>Draft</p></div>',
+      "<p>Shown</p><p hidden>Draft</p>",
+      "<p>Shown</p><h2 hidden>Draft</h2>",
+      "<p>Shown</p><ul hidden><li>Draft</li></ul>",
+      "<ul><li>Shown</li><!-- <li>Draft</li> --></ul>",
+      "<ul><li>Shown</li><li hidden>Draft</li></ul>",
+    ];
+    for (const type of ["text", "button", "table"]) for (const text of none) expect([type, text, (await shown(type, text)).words]).toEqual([type, text, "Shown"]);
+  });
+
+  it("reads a list with a comment between its items as a List, beside an image too", async () => {
+    const out = await shown("text", '<p><img src="https://i.test/a.png"></p><ul><li>One</li><!-- <li>Old offer</li> --><li>Two</li></ul>');
+    expect(out).toMatchObject({ words: "OneTwo", images: 1 });
+    expect(out.html).not.toContain("Old offer");
+  });
+
+  it("fills in a list's merge tag, and writes its link in the plain text, where a comment or an !important one is near", async () => {
+    const text = '<p style="text-align:left!important">News</p><ul><!-- <br> --><li>Hi {{first_name}} <a href="https://example.com/out">Unsubscribe</a></li></ul>';
+    const back = fromDesign(holding(holdingText("text", text)));
+    const out = await render(back.element, { mergeTag: () => "Ana" });
+    expect(out.html).toContain("Ana");
+    expect(out.html).not.toContain("{{first_name}}");
+    expect(out.text).toContain("Hi Ana Unsubscribe (https://example.com/out)");
+  });
+
+  it("keeps words, links and images between a list's items, a line of a table's cell too", async () => {
+    for (const type of ["text", "table"]) {
+      expect((await shown(type, "<ul><li>One</li><p>Terms apply</p><li>Two</li></ul>")).words.replace(/ /g, "")).toBe("OneTermsapplyTwo");
+      expect(await shown(type, '<ul><li>One</li><a href="https://example.com/more">More</a></ul>')).toMatchObject({ links: ["https://example.com/more"] });
+    }
+  });
+
+  it("reads a list straight in a list, in a table's cell as lines", async () => {
+    for (const type of ["text", "table"]) expect((await shown(type, "<ul><li>One</li><ul><li>Two</li></ul><li>Three</li></ul>")).words.replace(/ /g, "")).toBe("OneTwoThree");
+  });
+
+  it("draws an image in a link in a link Elements doesn't write", async () => {
+    expect(await shown("text", '<p><a href="https://example.com"><a href="file:///old.pdf"><img src="https://i.test/a.png"></a></a></p>')).toMatchObject({ images: 1 });
+    expect(await shown("text", '<p><a href="file:///old.pdf"><a href="https://example.com"><img src="https://i.test/a.png"></a></a></p>')).toMatchObject({ images: 1, links: expect.arrayContaining(["https://example.com"]) });
+  });
+
+  it("keeps a `>` in a quoted value in its tag, and a `<` that starts no tag as text", async () => {
+    expect((await shown("text", '<p>Shown <a href="https://example.com" title="a>b">here</a></p>')).words).toBe("Shown here");
+    expect((await shown("text", "<p>1 < 2</p><p>Next</p>")).words.replace(/ /g, "")).toBe("1<2Next");
+  });
+});
+
 describe("a design's ids, where the editor writes them", () => {
   /** Each id in a template read, with its node's type, in order. */
   const idsIn = (node: any): string[][] => [...(node.id ? [[node.type, node.id]] : []), ...(node.children ?? []).flatMap((child: any) => (typeof child === "string" ? [] : idsIn(child)))];

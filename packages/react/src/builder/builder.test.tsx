@@ -2819,7 +2819,7 @@ describe("an Html block", () => {
     const blocks: [Record<string, unknown>, string][] = [
       [{ type: "html", values: { html: `${trap}<p>a</p>` } }, "<p style=margin:0>a</p>"],
       [{ type: "text", values: { text: `<p class="c">b${trap}</p><p class="c">a</p>` } }, '<p style=margin:0 class="c">a</p>'],
-      [{ type: "text", values: { text: `<p>read</p><p class="c">a${trap}</p>` } }, '<p style=margin:0 class="c">a<img'],
+      [{ type: "text", values: { text: `<p>read</p><p class="c">a${trap}</p>` } }, '<p style="margin:0" class="c">a<img'],
     ];
     for (const [block, margined] of blocks) {
       const given: string[] = [];

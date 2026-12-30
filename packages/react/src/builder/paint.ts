@@ -5,7 +5,8 @@
  * can't be in markup: those stay hidden properties. Styles a block's paragraphs don't share aren't read here: they're
  * left to read as its markup.
  */
-import { closing, declarations, IMPORTANT, styleOf } from "./text";
+import { declarations, IMPORTANT, styleOf } from "./text";
+import { closing } from "./tokens";
 import type { Values } from "./values";
 
 const CSS: Record<string, string> = {

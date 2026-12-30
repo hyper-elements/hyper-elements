@@ -73,6 +73,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
   in a `Column`, and at the top a row of its own.
+- A tool's `text` is split into its paragraphs, headings and lists as a browser reads its markup: a comment, an element
+  with `hidden` or `display:none`, a `>` in a quoted value and a `<style>`'s content are never taken for its blocks.
+  Before, a button's label or a table cell showed the words of a comment, and what was hidden could show. A comment
+  between a list's items no longer keeps the list from being a `List`, and what's straight between two items is kept.
 
 ### More of what the builder's editor holds
 

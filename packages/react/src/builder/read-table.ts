@@ -339,6 +339,7 @@ function largest(children: Node["children"], size: number): number {
 
 /** A part of a cell's text as its words: a Text's runs, a List's items each a line, a Heading's runs. */
 function words(node: Node): NonNullable<Node["children"]> {
-  if (node.type !== "List") return node.children ?? [];
+  // (A list in an item is lines after its words.)
+  if (node.type !== "List") return (node.children ?? []).flatMap((child, i) => (typeof child !== "string" && child.type === "List" ? [...(i ? [{ type: "LineBreak" }] : []), ...words(child)] : [child]));
   return (node.children ?? []).flatMap((item, i) => [...(i ? [{ type: "LineBreak" }] : []), ...(typeof item === "string" ? [item] : words(item))]);
 }
