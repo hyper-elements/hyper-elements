@@ -52,6 +52,16 @@ const lexical = (...paragraphs: unknown[][]) =>
 const words = (text: string) => ({ type: "text", version: 1, detail: 0, format: 0, mode: "normal", style: "", text });
 
 describe("links the editor fills in from their values", () => {
+  it("keeps a link whose URL is #, and takes an anchor's with nothing after its # for none", async () => {
+    const image = (action: unknown) => fromDesign(holding({ type: "image", values: { src: { url: "https://example.com/a.png", width: 90, height: 24 }, action } }));
+    const web = { name: "web", attrs: { href: "{{href}}", target: "_self" }, values: { href: "#", target: "_self" } };
+    expect((await render(image(web).element)).html).toContain('<a href="#"');
+    expect((await render(image({ name: "anchor", attrs: { href: "#{{href}}" }, values: { href: "" } }).element)).html).not.toContain("<a ");
+    const tool = toolOf("button");
+    tool.values.href = web;
+    expect(fromDesign(holding(tool)).report).toEqual([]);
+  });
+
   const button = (href: unknown) => {
     const tool = toolOf("button");
     tool.values.href = href;
@@ -713,6 +723,39 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
       ["paragraph", "u_content_paragraph_3", "0px 20px 12px", true],
     ]);
     expect(tools(toDesign(fromDesign(back.design).element).design)).toEqual(tools(back.design));
+  });
+
+  it("keeps text with a comment that has tags in it as one Html block, so what's commented out stays so", async () => {
+    for (const markup of ["<p>Shown</p><!-- <p>Draft</p> -->", "<!-- <p>Draft</p> --><p>Shown</p>", "<p>Shown</p><!--[if mso]><p>Draft</p><![endif]-->", "<p>Shown <!-- </p><p>Draft --></p>", "<p>Shown</p><!-- <p>Draft"]) {
+      const { document } = new JSDOM((await render(fromDesign(holding(text(markup))).element)).html).window;
+      expect([markup, document.body.textContent!.trim()]).toEqual([markup, "Shown"]);
+    }
+    // One with none is in a block of its own, and the others are read.
+    const [tool] = (collectTemplate(fromDesign(holding(text("<p>One</p><!-- note --><p>Two</p>"))).element).document!.root as any).children;
+    expect(tool.children.map((child: any) => child.type)).toEqual(["Text", "Html", "Text"]);
+  });
+
+  it("keeps an image in a link Elements doesn't write, in a text's markup", async () => {
+    for (const href of ["file:///old.pdf", "javascript:alert(1)"]) {
+      const back = fromDesign(holding(text(`<p><a href="${href}">See <img src="https://example.com/a.png"></a></p>`)));
+      expect(back.report).toEqual([expect.stringContaining("an image in a link Elements doesn't write")]);
+      expect((await render(back.element)).html).toContain("https://example.com/a.png");
+    }
+    // In one it writes, it's an Image; words alone in one it doesn't are words.
+    const types = (markup: string) => JSON.stringify(collectTemplate(fromDesign(holding(text(markup))).element).document!.root);
+    expect(types('<p><a href="https://example.com"><img src="https://example.com/a.png"></a></p>')).toContain('"type":"Image"');
+    expect(types('<p><a href="file:///old.pdf">Words</a></p>')).toMatch(/"type":"Span".*Words/);
+  });
+
+  it("writes an underline and a strike on one run, both, and reads them back", () => {
+    const both = (element: ReactElement) => {
+      const design = toDesign(element).design;
+      expect(JSON.stringify(design)).toContain("text-decoration:underline line-through");
+      return fromDesign(design).element;
+    };
+    const back = both(fromDesign(holding(text('<p>a <span style="text-decoration: underline line-through">both</span></p>'))).element);
+    both(back);
+    both(<Email><Text><Span style={{ textDecoration: "line-through" }}><Span style={{ textDecoration: "underline" }}>both</Span></Span></Text></Email>);
   });
 
   it("keeps a paragraph it can't read as an Html block of its own markup, and reads the others", async () => {

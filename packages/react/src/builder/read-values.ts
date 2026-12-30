@@ -177,7 +177,8 @@ function filledLink(template: string, values: Record<string, any>, own = ""): st
   if (url.startsWith("mailto:")) url = url.replace(/([?&]?)(\w+)=(&|$)/g, "$1");
   url = url.replace(/[?&]$/, "");
   // A link that's only a URL field with no value is none; one whose value is a merge tag (`{{url}}`) is that tag.
-  return url === "#" || (own && /^(mailto|tel|sms):$/.test(url.trim())) || (unset && /^#?\{\{\w+\}\}$/.test(url)) ? "" : url;
+  // (An anchor's `#` with nothing after it is none; a URL that's `#` is one, as written.)
+  return (url === "#" && template.startsWith("#")) || (own && /^(mailto|tel|sms):$/.test(url.trim())) || (unset && /^#?\{\{\w+\}\}$/.test(url)) ? "" : url;
 }
 
 /**

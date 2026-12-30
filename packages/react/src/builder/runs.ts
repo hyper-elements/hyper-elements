@@ -93,9 +93,14 @@ type Item = Record<string, Json | undefined>;
 const RAISED: Record<string, number> = { sub: 32, super: 64 };
 const RAISED_FORMATS = 32 | 64;
 const unescaped = (value: string) => value;
-/** Two styles as one: where both set something, the second's, as an inner style's is over an outer's. */
+/** Two styles as one: where both set something, the second's, as an inner style's is over an outer's; an underline and a strike, both, as a browser draws both. */
 const within = (outer: string, inner: string) => {
-  const declared = new Map(`${outer};${inner}`.split(";").filter(Boolean).map((declaration) => [declaration.slice(0, declaration.indexOf(":")), declaration.slice(declaration.indexOf(":") + 1)]));
+  const declared = new Map<string, string>();
+  for (const declaration of `${outer};${inner}`.split(";").filter(Boolean)) {
+    const [name, value] = [declaration.slice(0, declaration.indexOf(":")), declaration.slice(declaration.indexOf(":") + 1)];
+    const lines = name === "text-decoration" ? `${declared.get(name)} ${value}` : "";
+    declared.set(name, /underline/.test(lines) && /line-through/.test(lines) && value !== "none" ? "underline line-through" : value);
+  }
   return [...declared].map(([name, value]) => `${name}:${value}`).join(";");
 };
 const textItem = (text: string, style: string, format: number): Item => ({ type: "extended-text", version: 1, detail: 0, format, mode: "normal", style, text });
