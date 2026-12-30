@@ -206,6 +206,19 @@ The lines describe editor 1.521.0 and later; earlier editors draw a `Document`'s
 
 The builder design `toDesign()` writes is the same as before; only `report` has the new lines.
 
+### Merge tags and line breaks respect `hidden`
+
+In an `Email` or a `Page`, `MergeTag` and `LineBreak` now hide on phones or desktop as requested. Previously,
+a personalized greeting and its fallback could appear together unless you wrapped the tag in a `Span`.
+
+In an `Email`, a `Link` with a class of its own (`attrs={{ class: "promo" }}`) keeps it beside the class that hides it.
+Before, its class replaced that one: a link hidden on desktop never showed on phones, and one hidden on phones showed
+there.
+
+What a `Page` hides on desktop is hidden from just past its phone width. Before, that started a whole pixel wider, so in
+a window between the two (480.5px, on a scaled screen) what's hidden on phones and what's hidden on desktop both showed.
+The page's stylesheet now says `@media (min-width: 480.02px)` for desktops, where it said `@media (min-width: 481px)`.
+
 ### A block map for every root
 
 `render(design, { blockMap: true })` now returns `blocks` for a Page, a Document (its print HTML) and a Canvas (as HTML),
@@ -379,8 +392,6 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 - **A shape or a group in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
   and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
-- **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone
-  values and where it's hidden, so those weren't drawn. Both are now written, as for a `Button`.
 - **A fragment `readFragment()` read, given to `snapshot()`.** `snapshot()` checked it again, as it checks one from
   anywhere else (about 0.7 ms of a 12 ms frame in an editor). It now takes it as read, as it takes one
   `captureFragment()` made.

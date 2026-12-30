@@ -9,12 +9,10 @@ import type { Component } from "./context";
 import { fullText, hiding, runText } from "./styles";
 
 export const Link: Component = ({ node, style, parent, inherited, flat, fill, inline, phoneText, text, render }) => {
-  // A class of its own (in its attrs) beside its hover, phone and hiding classes.
-  const { class: own, ...attributes } = link(node.props);
   if (inline) {
     const hidden = hiding(node, "inline");
     return (
-      <a id={node.id} class={[hidden.class, own]} phone={phoneText} hover={node.hover} {...attributes} style={[runText(node, parent, inherited, flat, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }, hidden.style]}>
+      <a id={node.id} phone={phoneText} hover={node.hover} {...link(node.props, hidden.class)} style={[runText(node, parent, inherited, flat, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }, hidden.style]}>
         {text()}
       </a>
     );
@@ -25,9 +23,8 @@ export const Link: Component = ({ node, style, parent, inherited, flat, fill, in
     <a
       id={node.id}
       phone={onlyImage ? undefined : phoneText}
-      class={own}
       hover={node.hover}
-      {...attributes}
+      {...link(node.props)}
       style={onlyImage ? { textDecoration: "none" } : [fullText(node, { align: false }), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }]}
     >
       {onlyImage ? <>{node.children.map((child) => typeof child !== "string" && render(child, { fill }))}</> : text()}

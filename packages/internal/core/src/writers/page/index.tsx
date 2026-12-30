@@ -181,7 +181,8 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   // A Canvas and a Document are of a fixed size, whatever the window: no phone layout.
   const fixed = !root.definition.responsive;
   const phoneWidth = options.phoneBelow ?? pagePhoneWidth(root);
-  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth + 1}px)`), document ? documentCss(root) : ""].join("");
+  // A desktop starts just past a phone, not a whole px wider: a window 480.5px wide (a scaled screen's) would be neither.
+  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth}.02px)`), document ? documentCss(root) : ""].join("");
   const head = [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',

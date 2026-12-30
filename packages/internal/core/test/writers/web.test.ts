@@ -206,7 +206,7 @@ describe("web HTML", () => {
     // The same rule is one class, written once.
     expect(hidePhoneAgain).toBe(hidePhone);
     expect(head).toContain(`.${hover}:hover,.${hover}:focus-visible{background-color:#000!important;color:#fff!important}`);
-    expect(head).toContain(`@media (min-width: 481px){.${hideDesktop}{display:none!important}}`);
+    expect(head).toContain(`@media (min-width: 480.02px){.${hideDesktop}{display:none!important}}`);
     expect(head).toContain(`@media (max-width: 480px){.${phone}{font-size:14px!important;padding:4px!important}.${hidePhone}{display:none!important}}`);
     expect(head.match(/display:none/g)).toHaveLength(2);
     expect(body).toContain('<p style="margin:0">plain</p>');
@@ -229,9 +229,17 @@ describe("web HTML", () => {
     const { head, body } = web(page([{ type: "Svg", props: { width: 40, height: 10 }, children: [shape(), shape({ mobile: true }), shape({ desktop: true }), shape({ mobile: true, desktop: true })] }]));
     const rects = [...body.matchAll(/<rect [^>]*>/g)].map((m) => /class="([^"]+)"/.exec(m[0])?.[1].split(" ") ?? []);
     const onPhones = (name: string) => new RegExp(`@media \\(max-width: 480px\\)\\{[^@]*\\.${name}\\{display:none!important\\}`).test(head);
-    const onDesktop = (name: string) => head.includes(`@media (min-width: 481px){.${name}{display:none!important}}`);
+    const onDesktop = (name: string) => head.includes(`@media (min-width: 480.02px){.${name}{display:none!important}}`);
     const hidden = (names: string[]) => [names.some(onPhones) && "phones", names.some(onDesktop) && "desktop"].filter(Boolean).join(" ");
     expect(rects.map(hidden)).toEqual(["", "phones", "desktop", "phones desktop"]);
+  });
+
+  it("keeps a Link's own class beside the classes for its phone styles, hiding and hover", () => {
+    const link = { type: "Link", props: { href: "#", attrs: { class: "promo", "data-x": "1" } }, children: ["Go"] };
+    const anchor = (more: object) => /<a [^>]*>/.exec(web(page([{ type: "Text", children: [{ ...link, ...more }] }])).body)![0];
+    expect(anchor({})).toContain('class="promo"');
+    expect(anchor({ hidden: { desktop: true } })).toMatch(/class="e[0-9a-z]{5} promo"/);
+    expect(anchor({ hidden: { mobile: true }, mobile: { fontSize: 12 }, hover: { color: "#f00" } })).toMatch(/class="(e[0-9a-z]{5} ){3}promo" [^>]*data-x="1"/);
   });
 
   it("is on a phone where a wider page is when it's drawn as part of one (phoneBelow), and fills the window there past its width", () => {
@@ -499,7 +507,7 @@ describe("web HTML", () => {
     const { head, body } = web(page([{ type: "Text", children: ["A"] }, section, { type: "Text", hidden: { desktop: true }, children: ["phones only"] }, section], { style: { gap: 16 }, mobile: { gap: 4 } }));
     const run = /<div class="(e[0-9a-z]{5}) (e[0-9a-z]{5})" style="width:100%;[^"]*"><p class="e[0-9a-z]{5}"[^>]*>phones only/.exec(body)!;
     // Desktop doesn't show the run: it's hidden there, and the flex gap beside it with it.
-    expect(head).toMatch(new RegExp(`@media \\(min-width: 481px\\)\\{[^}]*\\.${run[1]}\\{display:none!important\\}`));
+    expect(head).toMatch(new RegExp(`@media \\(min-width: 480\\.02px\\)\\{[^}]*\\.${run[1]}\\{display:none!important\\}`));
     expect(head).toContain(`.${run[2]}{gap:4px!important}`);
     expect(body).toMatch(/<main class="(e[0-9a-z]{5})"/);
   });
