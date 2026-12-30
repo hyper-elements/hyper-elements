@@ -41,7 +41,7 @@ function hidesOn(html: string, words: string, device: "mobile" | "desktop", phon
     for (const name of element.classList) {
       const rules = mediaDisplays(html, name);
       if (device === "mobile" && !hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] === "none")) return true;
-      if (device === "desktop" && ((hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] !== "none")) || rules.some((rule) => rule[0] === `min-width: ${phone + 1}px` && rule[1] === "none"))) return true;
+      if (device === "desktop" && ((hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] !== "none")) || rules.some((rule) => rule[0] === `min-width: ${phone}.02px` && rule[1] === "none"))) return true;
     }
   }
   return false;
