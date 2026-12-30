@@ -497,6 +497,17 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(["class", "data-id", "download", "rel", "target"].map((name) => a.getAttribute(name))).toEqual(["cta", "7", "f.pdf", "nofollow", "_blank"]);
   });
 
+  it("a link's data- attributes whose names have a digit, an underscore or a dot", async () => {
+    const customAttrs = { "data-id_1": "123", "data-step1": "2", "data-a.b": "c" };
+    const link = { type: "extended-link", version: 1, url: "https://x.test/", customAttrs, format: "", indent: 0, direction: null, children: [words("Get it")] };
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([link]));
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    const a = new JSDOM((await render(back.element)).html).window.document.querySelector("a")!;
+    expect(Object.keys(customAttrs).map((name) => a.getAttribute(name))).toEqual(["123", "2", "c"]);
+  });
+
   it("a link's noreferrer where it opens in its own window, in text, rich text and a table's cell: kept, and said where it's written back", async () => {
     const paragraph = toolOf("paragraph");
     paragraph.values.textJson = rich(block([{ type: "extended-link", version: 1, url: "https://x.test/", target: "_self", rel: "noreferrer", format: "", indent: 0, direction: null, children: [words("Go")] }]));

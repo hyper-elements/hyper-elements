@@ -22,7 +22,7 @@ export type Run = RunNode | string;
 
 /** A tag as the browser reads one: `<` straight before its name or its `/`. (Before anything else `<` is text: `a < b`.) */
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*?)\/?\s*>/g;
-const ATTRIBUTE = /([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const ATTRIBUTE = /([a-zA-Z][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 /**
  * The named entities read (as HTML names them: case matters), each the character the browser draws. Another is said in
  * `left`, as is one without its semicolon (which the browser may read as an entity, or not).
@@ -75,7 +75,7 @@ function attributes(text: string, left: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const match of text.matchAll(ATTRIBUTE)) out[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? "", left);
   // An attribute with no value (`hidden`), or one written without quotes, is one too.
-  for (const name of text.replace(ATTRIBUTE, " ").match(/[a-zA-Z][\w:-]*/g) ?? []) out[name.toLowerCase()] ??= "";
+  for (const name of text.replace(ATTRIBUTE, " ").match(/[a-zA-Z][\w.:-]*/g) ?? []) out[name.toLowerCase()] ??= "";
   return out;
 }
 
