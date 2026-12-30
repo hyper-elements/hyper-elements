@@ -100,10 +100,10 @@ export function fitOf(node: ResolvedNode, parent: ResolvedNode, room: Room): Fit
     const grows = wider !== null && wider > cap! ? wider : undefined;
     const max = mobile?.maxWidth !== undefined ? toPx(mobile.maxWidth, null) : (grows ?? cap ?? null);
     const around = room.taken ?? room.stacked ?? null;
-    // Where the room on phones isn't known, a maximum of up to half of its room on desktop is taken to fit there.
-    const fits = around === null && share === undefined && max !== null && given !== null && max + line <= Math.min(PHONE - 40, given / 2);
+    // (Where its room on phones isn't known, it's its maximum or all of its cell, whichever is less, where a client reads
+    // `min()`; elsewhere, all of its cell.)
     const below: "phone" | number = share !== undefined || max === null || around === null ? "phone" : Math.ceil(max + line + around) - 1;
-    const gives = mobile?.width !== undefined || (max === null && share === undefined) || fits || (below !== "phone" && below < PHONE) ? undefined : { below, maxWidth: share ?? "100%" };
+    const gives = mobile?.width !== undefined || (max === null && share === undefined) || (below !== "phone" && below < PHONE) ? undefined : { below, maxWidth: share ?? (around === null ? `100%!important;max-width:min(${(toPx(mobile?.maxWidth ?? style.maxWidth, null) ?? max!) + line}px,100%)` : "100%") };
     if (loose) return { loose, cap, grows, gives };
     return { gives, below: "phone" };
   }
