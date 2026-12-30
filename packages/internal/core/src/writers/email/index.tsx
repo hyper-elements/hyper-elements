@@ -176,9 +176,10 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const d = new Diagnostics();
   const fonts = fontFaces(root, { swap: false });
   const width = emailWidth(root);
+  const phone = emailPhoneWidth(width, options);
   const write = (marks: BlockMarks | null) => {
     const sheet = new Stylesheet(options.classPrefix);
-    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, room: { desktop: root.width, taken: 0 }, rtl: false }, options)), root))));
+    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, room: { desktop: root.width, taken: 0, phones: phone >= width ? phone : undefined }, rtl: false }, options)), root))));
     return { sheet, markup };
   };
   // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.
@@ -193,7 +194,6 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
 
   const resets =
     "table,td{mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse}img{-ms-interpolation-mode:bicubic}a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}";
-  const phone = emailPhoneWidth(width, options);
   const phoneQuery = `@media (max-width: ${phone}px)`;
   const stylesheet = resets + sheet.css(phoneQuery, `@media (min-width: ${phone + 1}px)`, options.hideBelow ? `@media (max-width: ${options.hideBelow}px)` : phoneQuery);
   const head = [

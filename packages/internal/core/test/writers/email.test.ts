@@ -112,6 +112,14 @@ describe("email HTML", () => {
     expect(render(email([bordered])).head).toMatch(/@media \(max-width: 429px\)\{img\.\w+\{max-width:100%!important\}\}/);
   });
 
+  it("draws an Image with a height alone at its desktop maximum in every window wider than a phone, whatever its maximum on phones", () => {
+    const image = { type: "Image", props: { src: "https://x.test/a.png" }, style: { height: 240, maxWidth: 100 }, mobile: { maxWidth: 600 } };
+    const cell = (children: unknown[]) => ({ type: "Column", style: { width: "50%" }, mobile: { padding: 40 }, children });
+    const { head } = render(email([{ type: "Row", children: [cell([image]), cell([{ type: "Text", children: ["b"] }])] } as never]));
+    expect(head).toContain("{max-width:600px!important;max-width:100%!important}");
+    expect([...head.matchAll(/@media \(max-width: (\d+)px\)/g)].map((match) => match[1])).toEqual(["620"]);
+  });
+
   it("keeps an Image with a height alone within its maximum in a stacked Row's column on phones", () => {
     const image = (style: Record<string, unknown>, mobile?: Record<string, unknown>) => ({ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style: { height: 240, ...style }, mobile });
     const column = (child: unknown, style: Record<string, unknown> = {}) => render(email([{ type: "Row", children: [{ type: "Column", style, children: [child] }, { type: "Text", children: ["b"] }] }])).head;

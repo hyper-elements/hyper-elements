@@ -24,6 +24,8 @@ export interface Room {
   taken: number | null;
   /** In a Row that stacks on phones, and in its columns: what's taken around a child there. */
   stacked?: number | null;
+  /** The widest window that's a phone, where every wider one has all of the desktop's room. */
+  phones?: number;
 }
 
 const borders = (style: Record<string, Json>) => ((style.border as Border | undefined)?.left?.width ?? 0) + ((style.border as Border | undefined)?.right?.width ?? 0);
@@ -53,7 +55,7 @@ export function roomIn(node: ResolvedNode, parent: ResolvedNode, room: Room): Ro
   // A stacked Row's column has all of its width there, and so does what fills that column.
   const column = parent.type === "Row" && FILLS.has(node.type) && style.maxWidth === undefined && mobile?.width === undefined && mobile?.maxWidth === undefined;
   const stacked = taken ?? ((simple || column) && typeof room.stacked === "number" ? room.stacked + own : null);
-  return { desktop: widths.length ? Math.max(0, Math.min(...widths) - inside) : null, taken: stacks ? null : taken, stacked };
+  return { desktop: widths.length ? Math.max(0, Math.min(...widths) - inside) : null, taken: stacks ? null : taken, stacked, phones: room.phones };
 }
 
 /** What an email's Image needs to keep its proportions. */
@@ -102,7 +104,9 @@ export function fitOf(node: ResolvedNode, parent: ResolvedNode, room: Room): Fit
     const around = room.taken ?? room.stacked ?? null;
     // (Where its room on phones isn't known, it's its maximum or all of its cell, whichever is less, where a client reads
     // `min()`; elsewhere, all of its cell.)
-    const below: "phone" | number = share !== undefined || max === null || around === null ? "phone" : Math.ceil(max + line + around) - 1;
+    const fits = share !== undefined || max === null || around === null ? undefined : Math.ceil(max + line + around) - 1;
+    // (A maximum that's its phones' alone is none in a wider window, whose own it's drawn at.)
+    const below: "phone" | number = fits === undefined || ((mobile?.maxWidth !== undefined || grows !== undefined) && fits >= (room.phones ?? Infinity)) ? "phone" : fits;
     const gives = mobile?.width !== undefined || (max === null && share === undefined) || (below !== "phone" && below < PHONE) ? undefined : { below, maxWidth: share ?? (around === null ? `100%!important;max-width:min(${(toPx(mobile?.maxWidth ?? style.maxWidth, null) ?? max!) + line}px,100%)` : "100%") };
     if (loose) return { loose, cap, grows, gives };
     return { gives, below: "phone" };

@@ -70,7 +70,7 @@ const WORD = "(?!(?:else(?:if)?|elif|elsif|end(?:if|for|each|unless)?|if(?:not)?
 /** A value an email service fills in: `{{name}}`, `{{ user.name | upcase }}`, `<%= name %>`, `*|NAME|*`, `*|DATE:Y|*`, `%NAME%`. */
 const VALUE = new RegExp(`\\{\\{\\{?\\s*${WORD}[\\w.$@-]+\\s*(?:\\|[^{}<>]*)?\\}\\}\\}?|<%=?\\s*${WORD}[\\w.$]+\\s*%>|\\*\\|${WORD}\\w+(?::[\\w ]+)?\\|\\*|%${WORD}[a-z]\\w*%`, "gi");
 /** What may be a service's logic, in text or a tag: a sign its tags start or end with (or a mark Elements 0.2 kept one as), or a word of its after a sign. */
-const LOGIC = /::\/?(?:if|else)\b|[{}\uFDD0]|\[[[#%/@$!=?*|]|\[\s*(?:if|else)\b|\*\||%%|%(?![\da-f]{2})[a-z_]|[$#@](?:[a-z]+\(|(?:for\w*|while|switch|each)\s+\()|<\/?[^\sa-z\d/!<>]|[#$%&*+<@[\\\]^`{|}~«]\/?(?:if|else\w*|elif|elsif|end(?:if|for|each)?|unless)\b/i;
+const LOGIC = /::\/?(?:if|else)\b|[{}\uFDD0]|\[[[#%/@$!=?*|]|\[\s*(?:if|else)\b|\*\||%%|(?:^|[^\d%])%(?![\da-f]{2})[a-z_]|[$#@](?:[a-z]+\(|(?:for\w*|while|switch|each)\s+\()|<\/?[^\sa-z\d/!<>]|[#$%&*+<@[\\\]^`{|}~«]\/?(?:if|else\w*|elif|elsif|end(?:if|for|each)?|unless)\b/i;
 /** The same in a comment, which can hold Outlook's own markup and styles (`<!--[if mso]>`) and any words. */
 const COMMENT_LOGIC = /\{[{%#/]|\{\s*(?:if|else)\b|\*\||%%|<[%?#]|^\s*\/?(?:if|else\w*|elif|elsif|end\s?if|unless)\b|[%#$@]\/?(?:if|else|end)/i;
 /** The name of a tag of a service's: `if`, `cfelse`, `c:if`, `tmpl_if`, `xsl:when`. */
