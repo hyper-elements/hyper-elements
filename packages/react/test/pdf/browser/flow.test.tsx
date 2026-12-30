@@ -858,6 +858,41 @@ describe("a Document's print HTML and its PDF, side by side", () => {
     }
   });
 
+  const nth = (i: number, by: number, to: number) => ((i * by) % to) + 3;
+  const measures: Record<string, (i: number) => string> = {
+    sizes: (i) => `${nth(i, 37, 190)} x ${nth(i, 23, 120)} x ${nth(i, 11, 60)} cm`,
+    quantities: (i) => `${nth(i, 3, 14)} x ${nth(i, 17, 80)}.${10 + nth(i, 7, 80)}`,
+    products: (i) => `${nth(i, 3, 14)} * ${nth(i, 17, 80)} = ${nth(i, 3, 14) * nth(i, 17, 80)}`,
+    "sizes with their letters apart": (i) => `${nth(i, 37, 190)} x ${nth(i, 23, 120)}`,
+  };
+  it.each(Object.keys(measures))("keep each line of %s on one line, in a font that draws an x between numbers as a wider ×: as many sheets as pages", async (name) => {
+    const inter = new Uint8Array(readFileSync(new URL("../../../../../templates/_assets/fonts/Inter-400.ttf", import.meta.url)));
+    const face = { family: "Inter", src: `data:font/ttf;base64,${Buffer.from(inter).toString("base64")}` };
+    const page = await browser.newPage();
+    for (const textAlign of ["left", "justify"] as const) {
+      const design = (
+        <Document size="A4" margin={48} fonts={[face]} style={{ fontFamily: "Inter", fontSize: 9, lineHeight: 1.5, letterSpacing: name.includes("apart") ? 0.5 : undefined }}>
+          {Array.from({ length: 18 }, (_, p) => <Text key={p} style={{ textAlign }}>{Array.from({ length: 70 }, (_, i) => measures[name](i + p * 9)).join(", ")}</Text>)}
+        </Document>
+      );
+      const { hidden, pdf, printed, html } = await compared(design, { fonts: [{ family: "Inter", src: inter }] });
+      expect(printed.length, textAlign).toBe(pdf.length);
+      expect(hidden, textAlign).toEqual([]);
+      await page.setContent(html.replace("</head>", "<style>main{text-rendering:geometricPrecision}</style></head>"));
+      await page.evaluate(() => document.fonts.ready);
+      const lines = await page.evaluate(() => [...document.querySelectorAll("p > span")].map((line) => {
+        const range = document.createRange();
+        range.selectNodeContents(line);
+        return { height: line.getBoundingClientRect().height, past: range.getBoundingClientRect().right - line.parentElement!.getBoundingClientRect().right, last: line === line.parentElement!.lastElementChild };
+      }));
+      // Each on one line, none past the margin, and where justified each up to it.
+      expect(Math.max(...lines.map(({ height }) => height)), textAlign).toBeLessThan(20);
+      expect(Math.max(...lines.map(({ past }) => past)), textAlign).toBeLessThan(0.5);
+      if (textAlign === "justify") expect(Math.min(...lines.filter(({ last }) => !last).map(({ past }) => past))).toBeGreaterThan(-0.5);
+    }
+    await page.close();
+  });
+
   /** Beside a `flex: "none"` child of a Row: what has widths worked out from the room it leaves, or a List, with its indent. */
   const beside: Record<string, ReactElement> = {
     "a line across a Column": <Column id="next"><Text id="in">{paragraph(30)}</Text><Divider id="line" style={{ borderTop: "2px solid #dc2626" }} /></Column>,

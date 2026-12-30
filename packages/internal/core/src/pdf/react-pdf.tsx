@@ -270,11 +270,13 @@ const OBJECT = 0xfffc;
  * justified, or looks wider than its box), its words as wide as they're drawn, their letters kerned: shaped again, since
  * the engine keeps only what justifying them made of it. (Not one with text that runs right to left: it's reported in the
  * order it's drawn, not as it's shaped.) `browser`: as wide as a browser draws it instead, which kerns a word with no letter in
- * it ("1,171.10") as its line's letters are written, where the engine takes the font's own default.
+ * it ("1,171.10") as its line's letters are written, where the engine takes the font's own default, and draws an "x" between
+ * numbers as the font's "×" (crossed()).
  */
 export function naturalWidth(line: { runs?: LaidOutRun[]; string?: string; box?: { width: number } }, browser = false): number {
-  const plain = advances(line.runs ?? []);
   const { string, box } = line;
+  const wider = browser && string ? crossed(line.runs ?? [], string) : 0;
+  const plain = advances(line.runs ?? []) + wider;
   if (string === undefined || !box || RIGHT_TO_LEFT.test(string) || (plain <= box.width + 0.01 && !line.runs?.some((run) => run.attributes?.align === "justify"))) return plain;
   // A browser draws spaces in a row as one. (Those a line starts or ends in hang past its box, and are in its width here.)
   const first = string.search(/[^ ]/);
@@ -294,7 +296,33 @@ export function naturalWidth(line: { runs?: LaidOutRun[]; string?: string; box?:
       sum += positions.reduce((width, { xAdvance }) => width + xAdvance * scale, 0) + glyphs.length * (attributes?.characterSpacing ?? 0);
     }
     return sum;
-  }, 0);
+  }, wider);
+}
+
+/** An "x" between numbers with a space beside it, and a "*" with one on each side between numbers or capitals. */
+const CROSSED = /\d(?:\s+x\s*|x\s+)(?=\d)|[\dA-Z]\s+\*\s+(?=[\dA-Z])/g;
+
+/**
+ * How much wider a browser draws a line's sizes ("120 x 80 cm") and quantities ("3 x 19.99"), in points: a font as Inter has
+ * an "x" between numbers drawn as its "×", a wider one, and a "*" as a raised one. The engine does it only with no space
+ * beside them (fontkit reads a rule on two characters before one in the wrong order), so that's where the font says by how much.
+ * Not where letters are spaced: a browser draws none of these there. The three are in one font and size, though maybe not in
+ * one run: the engine starts another at a line's first letter.
+ */
+function crossed(runs: LaidOutRun[], line: string): number {
+  const at = (index: number) => {
+    const { font, fontSize = 0, characterSpacing } = runs.find(({ start = 0, end = 0 }) => start <= index && index < end)?.attributes ?? {};
+    return { font: Array.isArray(font) ? font[0] : font, fontSize, characterSpacing };
+  };
+  let sum = 0;
+  for (const { 0: text, index = 0 } of line.matchAll(CROSSED)) {
+    const sign = text.includes("*") ? "*" : "x";
+    const { font, fontSize, characterSpacing } = at(index + text.indexOf(sign));
+    if (characterSpacing || typeof font?.layout !== "function" || [index, index + text.length].some((side) => at(side).font !== font || at(side).fontSize !== fontSize)) continue;
+    const wide = (drawn: string) => font.layout!(drawn, undefined, "latn", undefined, "ltr").positions.reduce((width, { xAdvance }) => width + xAdvance, 0);
+    sum += (Math.max(0, wide(`2${sign}2`) - wide("2") * 2 - wide(sign)) * fontSize) / (font.unitsPerEm ?? 1000);
+  }
+  return sum;
 }
 
 const LETTER = /\p{L}/u;
