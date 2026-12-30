@@ -27,7 +27,7 @@ export interface TextPart {
 
 export const styleOf = (attrs: string) => /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs)?.slice(1).find((v) => v !== undefined) ?? "";
 /** Whether a declaration's value is `!important`. */
-export const IMPORTANT = /\s*!\s*important\s*$/i;
+export const IMPORTANT = /!\s*important\s*$/i;
 /** A style's declarations, each name's value the one that wins: the last, or the last `!important` one (without saying so). */
 export const declarations = (css: string) => {
   const out: Record<string, string> = {};
@@ -38,7 +38,7 @@ export const declarations = (css: string) => {
     const important = IMPORTANT.test(value);
     if (!rest.length || !name || (strong.has(name) && !important)) continue;
     if (important) strong.add(name);
-    out[name] = value.replace(IMPORTANT, "");
+    out[name] = value.replace(IMPORTANT, "").trimEnd();
   }
   return out;
 };
@@ -332,13 +332,13 @@ export function readText(given: string, { weight = 400, pages = false, links = t
     const markup = html.slice(start, end.end);
     if (tag === "p") read(markup, start, () => readParagraph(attrs, inner, (html) => runs(html, weight, true), fontSize, left, cell));
     else if (tag[0] === "h") read(markup, start, () => readHeading(Number(tag[1]), attrs, inner, runs, fontSize, lineHeight, multiple, left));
-    else read(markup, start, () => readList(tag, attrs, inner, runs, fontSize, left));
+    else read(markup, start, () => readList(tag, attrs, cell ? inner : outlookItems(inner), runs, fontSize, left));
     at = end.end;
   }
   inline += html.slice(at);
   flush();
   // (A comment for Outlook in a list is nothing, but where some of the text is its markup, it's in it.)
-  if (whole === OUTLOOK && left.length) left.push(whole);
+  if (whole === OUTLOOK && left.length && !left.includes(OUTLOOK)) left.push(whole);
   return { parts, left };
 }
 
@@ -422,6 +422,12 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   const node: Node = { type: "Text", ...(dir ? { props: { dir } } : {}), ...(Object.keys(own).length ? { style: own } : {}), children: children.length ? children : ["\u200b"] };
   return { node, margin: margin ?? { top: 0, bottom: 0 }, ...(indent ? { indent } : {}) };
 }
+
+/**
+ * A list's markup with its items for Outlook alone as everyone's, where it has a merge tag or a link: an Html block
+ * of it would leave the tag unfilled, and the link's address out of the plain text.
+ */
+const outlookItems = (inner: string) => (/\{\{|<a\s/i.test(inner) ? inner.replace(/<!--\[if[^\]<>]*\]>(\s*<li[\s>](?:(?!<!--)[\s\S])*?)<!\[endif\]-->/gi, "$1") : inner);
 
 /**
  * A `<ul>` or `<ol>` as a List: its padding its indent (the browser's 40px), its items' margin above its gap, its

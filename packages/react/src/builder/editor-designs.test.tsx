@@ -1000,6 +1000,36 @@ describe("a tool's text, its blocks and words found as a browser finds them", ()
     }
   });
 
+  it("fills a merge tag and keeps a link's address in text with an item for Outlook alone", async () => {
+    const link = '<a href="https://example.com/out">Unsubscribe</a>';
+    const item = "<!--[if mso]><li>Outlook only</li><![endif]-->";
+    const rendered = async (text: string) => {
+      const { element, report } = fromDesign(holding(holdingText("text", text)));
+      const out = await render(element, { mergeTag: () => "Ana" });
+      // What Outlook reads of a conditional comment, and what every other client does.
+      const outlook = out.html.replace(/<!--\[if mso\]>([\s\S]*?)<!\[endif\]-->/g, "$1");
+      const others = out.html.replace(/<!--[\s\S]*?-->/g, "");
+      return { ...out, outlook, others, report };
+    };
+    // Beside the list: only the list is its markup, and only Outlook shows the item.
+    const beside = await rendered(`<p>Hi {{first_name}} ${link}</p><ul><li>News</li>${item}</ul><p>Bye {{first_name}}</p>`);
+    expect(beside.html).toContain("Hi Ana");
+    expect(beside.html).toContain("Bye Ana");
+    expect(beside.html).not.toContain("{{");
+    expect(beside.text).toContain("https://example.com/out");
+    expect(beside.outlook).toContain("Outlook only");
+    expect(beside.others).not.toContain("Outlook only");
+    expect(beside.others).toContain("News");
+    expect(beside.report).toHaveLength(1);
+    // In the list: everyone shows the item, rather than an unfilled tag.
+    const within = await rendered(`<ul><li>Hi {{first_name}} ${link}</li>${item}</ul>`);
+    expect(within.html).toContain("Hi Ana");
+    expect(within.html).not.toContain("{{");
+    expect(within.text).toContain("https://example.com/out");
+    expect(within.outlook).toContain("Outlook only");
+    expect(within.others).toContain("Outlook only");
+  });
+
   it("keeps the words after a self-closed svg", async () => {
     for (const type of ["text", "button", "table"]) for (const svg of ['<svg width="16" height="16" />', "<svg/>", "<svg></svg>", "<svg></svg>".repeat(80)]) expect([type, (await shown(type, `${svg} Download`)).words]).toEqual([type, "Download"]);
   });
@@ -1014,6 +1044,7 @@ describe("a tool's text, its blocks and words found as a browser finds them", ()
     const texts = [
       ...["<ul><li></x></x>", "<ul></x><li>x</li>", "<ul><li>a</li></x>", "<div></x>", "<div><ul></div>", "<b></i>", "<b><i></b></x>", "<p><b></p></i>"].map((unit) => repeated(unit)),
       `<p style="${repeated("margin:0!important;", 1_000_000)}">Done</p>`,
+      `<p style="color:red${" ".repeat(100_000)}x">Done</p>`,
       `<ul><li>One</li>${repeated("<br>", 1_000_000)}<li>Two</li></ul>`,
       `<p>${repeated("a<br>", 1_000_000)}</p>`,
     ];

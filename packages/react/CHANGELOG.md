@@ -77,8 +77,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   with `hidden` or `display:none`, a `>` in a quoted value and a `<style>`'s content are never taken for its blocks.
   Before, a button's label or a table cell showed the words of a comment, and what was hidden could show. A comment
   between a list's items no longer keeps the list from being a `List`, and what's straight between two items is kept. A
-  list with an item for Outlook alone (`<!--[if mso]><li>`) is an `Html` block of its markup. Before, everyone saw the
-  item where it had no attributes. Text of 100,000 lines no longer runs out of stack.
+  list with an item for Outlook alone (`<!--[if mso]><li>`) is an `Html` block of its markup, and the rest of the text is
+  read. Before, everyone saw the item where it had no attributes, as they still do where the list has a merge tag or a
+  link. `fromDesign()` no longer runs out of stack on text of 100,000 lines.
 
 ### More of what the builder's editor holds
 
