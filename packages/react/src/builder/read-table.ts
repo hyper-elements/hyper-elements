@@ -11,6 +11,7 @@
 import type { Json, Node } from "@hyper-elements/core";
 import { readHidden } from "./hide";
 import { tableItem } from "./ids";
+import { append } from "./read-runs";
 import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, px, sides, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque } from "./table";
@@ -180,7 +181,7 @@ export function readTable(values: Values, context: Context): Node[] {
     shown.forEach((piece, i) => {
       if (i) children.push({ type: "LineBreak" });
       if (piece.node.type !== "Text") context.say(`a ${piece.node.type === "List" ? "list" : "heading"} in a table cell, which a TableCell doesn't hold: its words are lines of the cell`, "builder/written-otherwise");
-      children.push(...words(piece.node));
+      append(children, words(piece.node));
     });
     const line = first.lineHeight;
     // Words with no line height of their own in a header or a footer: at the page's (the row's or the cell's, as its row says).
@@ -334,7 +335,7 @@ export function readTable(values: Values, context: Context): Node[] {
 
 /** The largest font size of these runs and what's in them, `size` where none has its own. */
 function largest(children: Node["children"], size: number): number {
-  return Math.max(size, ...(children ?? []).flatMap((child) => (typeof child === "string" ? [] : [largest(child.children, typeof child.style?.fontSize === "number" ? child.style.fontSize : size)])));
+  return (children ?? []).reduce<number>((most, child) => (typeof child === "string" ? most : Math.max(most, largest(child.children, typeof child.style?.fontSize === "number" ? child.style.fontSize : size))), size);
 }
 
 /** A part of a cell's text as its words: a Text's runs, a List's items each a line, a Heading's runs. */

@@ -181,7 +181,7 @@ export function parseRuns(given: string, { weight = 400, links = true, builder =
     while (stack.length > depth) {
       const frame = stack.pop()!;
       if (frame.node) top().children.push({ ...frame.node, children: frame.children });
-      else top().children.push(...frame.children);
+      else append(top().children, frame.children);
     }
   };
   /** A paragraph ends: its runs are a line (or none, where it's empty). */
@@ -299,11 +299,16 @@ export function parseRuns(given: string, { weight = 400, links = true, builder =
   const children: Run[] = [];
   lines.forEach((line, index) => {
     if (index) children.push({ type: "LineBreak" });
-    children.push(...line);
+    append(children, line);
   });
   // An empty line last: a line break there would end the line before it, so it's one more.
   if (lines.length > 1 && !lines[lines.length - 1].length) children.push({ type: "LineBreak" });
   return { children, left };
+}
+
+/** `list` with `more` at its end, however many (`push(...more)` runs out of stack). */
+export function append<T>(list: T[], more: readonly T[]): void {
+  for (const item of more) list.push(item);
 }
 
 const isBreak = (run: Run | undefined) => typeof run === "object" && run.type === "LineBreak";

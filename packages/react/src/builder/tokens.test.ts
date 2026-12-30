@@ -11,6 +11,11 @@ describe("tokens()", () => {
     expect(kinds("<style>/* </div> */</style><DIV/>")).toEqual(["open style: <style>/* </div> */</style>", "open div: <DIV/>"]);
   });
 
+  it("closes an svg or math by a `/` of its tag's own, and no other element", () => {
+    for (const svg of ["<svg/>", '<svg a="b"/>', "<svg a=b />", "<math a/>"]) expect(kinds(`${svg}<b>c</b>`)[0]).toBe(`open ${svg.slice(1, svg[1] === "s" ? 4 : 5)}: ${svg}`);
+    for (const open of ["<svg a=b/>", "<style/>"]) expect(kinds(`${open}<b>c</b>`)).toHaveLength(1);
+  });
+
   it("covers all of the markup, each part once, whatever it is", () => {
     for (const html of ["", "<", "<p", '<p title="a', "<!-- a", "</", "<style>a", "a<b/c=d>e</b", "<a href=x/>y"]) expect([...tokens(html)].map(({ start, end }) => html.slice(start, end)).join("")).toBe(html);
   });

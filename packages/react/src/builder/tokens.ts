@@ -23,17 +23,19 @@ const NEXT = /<(?:!--(?:-?>|[\s\S]*?(?:--!?>|$))|(?:[!?]|\/(?![a-zA-Z]))[^>]*(?:
 /** One attribute, its value in double quotes, single quotes (each with its end, or none) or none, and what's before it. */
 const ATTRIBUTE = /[\s/]*(?:([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)("|$)|'([^']*)('|$)|([^\s>"'][^\s>]*))?)?)?/y;
 
-/** The attributes from `at` in a tag, each its name and value as written, and where they end (at the tag's `>`, or past the markup). */
-function attributesAt(html: string, at: number, whole = false): { list: Array<[string, string]>; end: number } {
+/** The attributes from `at` in a tag, each its name and value as written, where they end (at the tag's `>`, or past the markup), and whether a `/` of the tag's own is last. */
+function attributesAt(html: string, at: number, whole = false): { list: Array<[string, string]>; end: number; slash: boolean } {
   const list: Array<[string, string]> = [];
+  let slash = false;
   while (at < html.length && (whole || html[at] !== ">")) {
     ATTRIBUTE.lastIndex = at;
     const [all, name, double, , single, , bare] = ATTRIBUTE.exec(html)!;
+    slash = name === undefined && all.endsWith("/");
     if (name !== undefined) list.push([name.toLowerCase(), double ?? single ?? bare ?? ""]);
     // (Where all of it is attributes, a `>` that's in none is nothing.)
     at += all.length || 1;
   }
-  return { list, end: at };
+  return { list, end: at, slash };
 }
 /** A tag's attributes, each by its name, as written: the first of a name is the one the browser takes. */
 export const attributesOf = (attrs: string): Map<string, string> => new Map(attributesAt(attrs, 0, true).list.reverse());
@@ -57,14 +59,17 @@ export function* tokens(html: string, from = 0): Generator<Token> {
       continue;
     }
     const name = match[2].toLowerCase();
-    const { end } = attributesAt(html, at);
+    const { end, slash } = attributesAt(html, at);
     const token: Token = { kind: match[1] ? "close" : "open", name, attrs: html.slice(at, end), start, end: Math.min(end + 1, html.length) };
     if (end >= html.length) token.odd = "a tag that never ends";
     else if (!match[1] && RAW.test(name)) {
       token.odd = `<${name}>`;
-      const close = new RegExp(`</${name}(?=[\\s/>])[^>]*(?:>|$)`, "gi");
-      close.lastIndex = token.end;
-      token.end = close.exec(html) ? close.lastIndex : html.length;
+      // (`<svg/>` is all of it: only there does a `/` close.)
+      if (!slash || !/^(svg|math)$/.test(name)) {
+        const close = new RegExp(`</${name}(?=[\\s/>])[^>]*(?:>|$)`, "gi");
+        close.lastIndex = token.end;
+        token.end = close.exec(html) ? close.lastIndex : html.length;
+      }
     }
     at = token.end;
     yield token;
@@ -121,7 +126,22 @@ export function tangled(html: string): string | undefined {
 
 /** What a paragraph ends before, where its own end isn't written. */
 const ENDS_PARAGRAPH = /^(p|div|ul|ol|h[1-6]|table|blockquote|section|article|header|footer|hr|pre|form|center|dl)$/;
-const unseen = (attrs: Map<string, string>) => attrs.has("hidden") || /(?:^|;)\s*display\s*:\s*none\s*(?:!\s*important\s*)?(?:;|$)/i.test(attrs.get("style") ?? "");
+/** What a list item, a cell or a row ends before, where its own end isn't written, and what it's looked for in. */
+const ENDS: Record<string, [ended: RegExp, within: RegExp]> = { li: [/^li$/, /^[uo]l$/], td: [/^t[dh]$/, /^table$/], th: [/^t[dh]$/, /^table$/], tr: [/^tr$/, /^table$/] };
+/** One declaration of `display`, with a value a browser takes. */
+const DISPLAY = /^\s*display\s*:\s*(none|contents|(?:inline-)?(?:block|flex|grid|table)|inline|flow-root|list-item|table-(?:row|cell|column|caption|(?:row|column|header|footer)-group)|-webkit-(?:inline-)?(?:box|flex)|(?:inline|block)\s+(?:flow|flow-root|flex|grid|table)|initial|inherit|unset|revert)\s*(!\s*important\s*)?$/i;
+/** Whether a browser hides an element with these attributes: its style's `display` that wins (the last, or the last `!important` one), over `hidden`. */
+function unseen(attrs: Map<string, string>): boolean {
+  let display: string | undefined;
+  let strong = false;
+  for (const declaration of (attrs.get("style") ?? "").replace(/\/\*[\s\S]*?(?:\*\/|$)/g, " ").split(";")) {
+    const [, value, important] = DISPLAY.exec(declaration) ?? [];
+    if (!value || (strong && !important)) continue;
+    display = value.toLowerCase();
+    strong ||= !!important;
+  }
+  return display === undefined ? attrs.has("hidden") : display === "none";
+}
 
 /** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). */
 export function withoutHidden(html: string, left: string[]): string {
@@ -138,6 +158,12 @@ export function withoutHidden(html: string, left: string[]): string {
     if (kind === "open" && !odd) {
       const paragraph = open.lastIndexOf("p");
       if (ENDS_PARAGRAPH.test(name) && paragraph >= 0 && open.slice(paragraph + 1).every((inner) => INLINE.has(inner))) end(paragraph);
+      const [ended, within] = (Object.hasOwn(ENDS, name) && ENDS[name]) || [];
+      for (let i = open.length - 1; ended && i >= 0 && !within!.test(open[i]); i--) {
+        if (!ended.test(open[i])) continue;
+        end(i);
+        break;
+      }
       const hides = hidden < 0 && unseen(attributesOf(attrs));
       if (hides && name !== "br") left.push(`<${name}>`);
       if (!VOID.has(name)) open.push(name);

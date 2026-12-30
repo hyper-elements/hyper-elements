@@ -979,6 +979,53 @@ describe("a tool's text, its blocks and words found as a browser finds them", ()
     expect(await shown("text", '<p><a href="file:///old.pdf"><a href="https://example.com"><img src="https://i.test/a.png"></a></a></p>')).toMatchObject({ images: 1, links: expect.arrayContaining(["https://example.com"]) });
   });
 
+  it("shows a button's or a cell's words where the display that wins shows them, and none where it hides them", async () => {
+    const styled = (style: string) => `<span style="${style}">Shop</span>now`;
+    const shows = ["display:none;display:inline!important", "display:none; display:block", "display:none!important; display:block !important", "x-display:none", "display:none;display:inline flow-root /* phones */"];
+    const hides = ["display:none", "display:block;DISPLAY : NONE", "display:none!important;display:block", "display:none;display:", "display:none;display:bogus", "display:/* a */none"];
+    for (const type of ["button", "table"]) {
+      for (const style of shows) expect([type, style, (await shown(type, styled(style))).words]).toEqual([type, style, "Shopnow"]);
+      for (const style of hides) expect([type, style, (await shown(type, styled(style))).words]).toEqual([type, style, "now"]);
+      // A style's display wins over `hidden`, as in a browser.
+      expect((await shown(type, '<b hidden style="display:inline">Shop</b>now')).words).toBe("Shopnow");
+    }
+  });
+
+  it("keeps a list with an item for Outlook alone as its markup", async () => {
+    for (const item of ['<li class="mso">Outlook only</li>', "<li>Outlook only</li>"]) {
+      const out = await shown("text", `<ul><li>News</li><!--[if mso]>${item}<![endif]--></ul>`);
+      expect(out.html).toContain(`<!--[if mso]>${item}<![endif]-->`);
+      expect(out.words).toBe("News");
+      expect(out.report).toHaveLength(1);
+    }
+  });
+
+  it("keeps the words after a self-closed svg", async () => {
+    for (const type of ["text", "button", "table"]) for (const svg of ['<svg width="16" height="16" />', "<svg/>", "<svg></svg>", "<svg></svg>".repeat(80)]) expect([type, (await shown(type, `${svg} Download`)).words]).toEqual([type, "Download"]);
+  });
+
+  it("ends a hidden item, cell or row with no end tag of its own where the next one starts", async () => {
+    const none = ["<ul><li hidden>Draft<li>Shown</li></ul>", "<ul><li hidden>Draft<ul><li>Draft</ul><li>Shown</li></ul>", "<table><tr hidden><td>Draft<tr><td>Shown</table>", '<table><tr style="display:none"><td>Draft</td><tr><td>Shown</td></tr></table>', "<table><tr><td hidden>Draft<td>Shown</table>", "<table><tr><th hidden>Draft<table><tr><td>Draft</table><td>Shown</table>"];
+    for (const type of ["button", "table"]) for (const text of none) expect([type, text, (await shown(type, text)).words]).toEqual([type, text, "Shown"]);
+  });
+
+  it("reads huge or badly nested text in a moment, and never runs out of stack", () => {
+    const repeated = (unit: string, size = 200_000) => unit.repeat(size / unit.length);
+    const texts = [
+      ...["<ul><li></x></x>", "<ul></x><li>x</li>", "<ul><li>a</li></x>", "<div></x>", "<div><ul></div>", "<b></i>", "<b><i></b></x>", "<p><b></p></i>"].map((unit) => repeated(unit)),
+      `<p style="${repeated("margin:0!important;", 1_000_000)}">Done</p>`,
+      `<ul><li>One</li>${repeated("<br>", 1_000_000)}<li>Two</li></ul>`,
+      `<p>${repeated("a<br>", 1_000_000)}</p>`,
+    ];
+    for (const type of ["text", "button", "table"]) {
+      for (const text of texts) {
+        const start = Date.now();
+        fromDesign(holding(holdingText(type, text)));
+        expect([type, text.slice(0, 40), Date.now() - start < 5_000]).toEqual([type, text.slice(0, 40), true]);
+      }
+    }
+  }, 60_000);
+
   it("keeps a `>` in a quoted value in its tag, and a `<` that starts no tag as text", async () => {
     expect((await shown("text", '<p>Shown <a href="https://example.com" title="a>b">here</a></p>')).words).toBe("Shown here");
     expect((await shown("text", "<p>1 < 2</p><p>Next</p>")).words.replace(/ /g, "")).toBe("1<2Next");

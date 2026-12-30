@@ -7,7 +7,7 @@
  */
 import type { Child, Json, Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
-import { decode, parseRuns, type Run } from "./read-runs";
+import { append, decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
 import { textJsonHtml, type TagLabels } from "./text-json";
 import { attributesOf, closing, OUTLOOK, tangled, tokens, VOID, withoutHidden } from "./tokens";
@@ -44,8 +44,22 @@ export const declarations = (css: string) => {
 };
 /** Whether an `!important` declaration has a later one of its name, or of its shorthand or a side of it, that it wins over. */
 const contested = (css: string) => {
-  const all = css.split(";").map((d) => ({ name: d.split(":")[0].trim().toLowerCase(), important: IMPORTANT.test(d) }));
-  return all.some(({ name, important }, i) => important && all.slice(i + 1).some((later) => !later.important && (later.name === name || later.name.startsWith(`${name}-`) || (later.name && name.startsWith(`${later.name}-`)))));
+  /** The names after a declaration, from the last back, that aren't `!important`, and the shorthands each may be a side of. */
+  const later = new Set<string>();
+  const shorthands = new Set<string>();
+  for (const declaration of css.split(";").reverse()) {
+    const name = declaration.split(":", 1)[0].trim().toLowerCase();
+    // (No property's name is longer.)
+    if (!name || name.length > 64) continue;
+    const wider = [...name.matchAll(/-/g)].map(({ index }) => name.slice(0, index)).filter(Boolean);
+    if (IMPORTANT.test(declaration)) {
+      if (later.has(name) || shorthands.has(name) || wider.some((shorthand) => later.has(shorthand))) return true;
+      continue;
+    }
+    later.add(name);
+    for (const shorthand of wider) shorthands.add(shorthand);
+  }
+  return false;
 };
 /** A tag's attributes, its quoted values whole. */
 const ATTRIBUTES = `(?:[^>"']|"[^"]*"|'[^']*')*`;
@@ -239,10 +253,18 @@ export const DEEPEST = 64;
 
 /** Whether markup nests deeper than DEEPEST (reading it as runs, and drawing them, would run out of stack). */
 export function tooDeep(html: string): boolean {
+  // By name: an element is open to its reader until an end of its own, whatever else ends around it.
+  const open = new Map<string, number>();
   let depth = 0;
-  for (const { kind, name } of tokens(html)) {
-    if (kind === "close") depth = Math.max(0, depth - 1);
-    else if (kind === "open" && !VOID.has(name) && ++depth > DEEPEST) return true;
+  for (const { kind, name, odd } of tokens(html)) {
+    const count = open.get(name) ?? 0;
+    if (kind === "close" && count) {
+      open.set(name, count - 1);
+      depth--;
+    } else if (kind === "open" && !odd && !VOID.has(name)) {
+      open.set(name, count + 1);
+      if (++depth > DEEPEST) return true;
+    }
   }
   return false;
 }
@@ -265,7 +287,7 @@ export function readText(given: string, { weight = 400, pages = false, links = t
   if (deep) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
     const read = parseRuns(inner, { weight: bold, links, builder: true, images: images && image });
-    left.push(...read.left);
+    append(left, read.left);
     return mergeTags(read.children, pages, tags);
   };
   // Said of the text, not of a block of it: all of it is then its markup.
@@ -420,20 +442,28 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
   let at = 0;
   /** What's between items, not yet read: a line of its own, as the browser draws it. (A comment there is nothing.) */
   let between = "";
+  /** Whether it has more than white space. */
+  let some = false;
   const line = () => {
-    if (between.trim()) {
+    if (some) {
       left.push("what's between a list's items");
       items.push({ type: "ListItem", children: runs(between) });
     }
     between = "";
+    some = false;
   };
-  for (const { kind, name, attrs: itemAttrs, start: opens, end: opened } of tokens(inner)) {
+  for (const { kind, name, attrs: itemAttrs, start: opens, end: opened, odd } of tokens(inner)) {
     if (opens < at) continue;
+    // Items for Outlook alone.
+    if (odd === OUTLOOK && /<li[\s/>]/i.test(inner.slice(opens, opened))) left.push(OUTLOOK);
     if (kind === "open" && /^(li|ul|ol)$/.test(name)) line();
     const before = items[items.length - 1];
     const nests = kind === "open" && (name === "ul" || name === "ol") && before;
     if (kind !== "open" || (name !== "li" && !nests)) {
-      if (kind !== "comment" && (kind !== "close" || between.trim())) between += inner.slice(opens, opened);
+      if (kind === "comment" || (kind === "close" && !some)) continue;
+      const piece = inner.slice(opens, opened);
+      between += piece;
+      some ||= !!piece.trim();
       continue;
     }
     const closed = closing(inner, name, opened);
@@ -442,7 +472,7 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
     at = end.end;
     const body = inner.slice(opened, end.start);
     if (nests) {
-      before.children = [...(before.children ?? []), readList(name, itemAttrs, body, runs, fontSize, left).node];
+      (before.children as Child[]).push(readList(name, itemAttrs, body, runs, fontSize, left).node);
       continue;
     }
     const li = declarations(styleOf(itemAttrs));
@@ -463,18 +493,18 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
       }
       if (within) left.push("a list inside text that's styled");
       const words = body.slice(from, nested.start);
-      if (words) children.push(...runs(words));
+      if (words) append(children, runs(words));
       const close = closing(body, nested.name, nested.end);
       from = close?.end ?? body.length;
       children.push(readList(nested.name, nested.attrs, body.slice(nested.end, close?.start), runs, fontSize, left).node);
       if (!close) left.push("a list that isn't closed");
     }
-    if (from < body.length) children.push(...runs(body.slice(from)));
+    if (from < body.length) append(children, runs(body.slice(from)));
     if (li["list-style-type"] !== undefined) {
       // An item with no marker holding only a list: that list, nested in the item before it.
       const only = children.filter((child) => typeof child !== "string" || child.trim());
       if (li["list-style-type"] === "none" && only.length === 1 && typeof only[0] !== "string" && only[0].type === "List" && before) {
-        before.children = [...(before.children ?? []), only[0]];
+        (before.children as Child[]).push(only[0]);
         continue;
       }
       left.push(`a list item's marker ${li["list-style-type"]}`);

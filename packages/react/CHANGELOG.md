@@ -76,7 +76,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - A tool's `text` is split into its paragraphs, headings and lists as a browser reads its markup: a comment, an element
   with `hidden` or `display:none`, a `>` in a quoted value and a `<style>`'s content are never taken for its blocks.
   Before, a button's label or a table cell showed the words of a comment, and what was hidden could show. A comment
-  between a list's items no longer keeps the list from being a `List`, and what's straight between two items is kept.
+  between a list's items no longer keeps the list from being a `List`, and what's straight between two items is kept. A
+  list with an item for Outlook alone (`<!--[if mso]><li>`) is an `Html` block of its markup. Before, everyone saw the
+  item where it had no attributes. Text of 100,000 lines no longer runs out of stack.
 
 ### More of what the builder's editor holds
 
