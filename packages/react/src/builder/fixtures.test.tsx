@@ -258,10 +258,17 @@ describe("what the builder draws around a design's rows", () => {
     expect(fromDesign({ body: { rows: [{ cells: [1], columns: [], values: { hideMobile: true } }], values: {} } }).report).toContainEqual(said);
   });
 
-  it("says a web font the builder loads from a stylesheet is left out", () => {
+  it("keeps https stylesheet web fonts on the root and renders them in <head>", async () => {
     const font = (label: string) => ({ label, value: `'${label}',sans-serif`, url: `https://fonts.googleapis.com/css?family=${label}:400,700` });
-    const { report } = fromDesign({ body: { rows: [{ cells: [1], columns: [{ contents: [{ type: "heading", values: { text: "x", fontFamily: font("Montserrat") } }, { type: "text", values: { text: "<p>y</p>", fontFamily: { label: "Arial", value: "arial,helvetica,sans-serif" } } }], values: {} }], values: {} }], values: { fontFamily: font("Rubik") } } });
-    expect(report).toEqual(["body: Rubik, Montserrat: web fonts the builder loads from a stylesheet, which a root doesn't take (its fonts are font files): left out, so text shows in the next font of its stack"]);
+    const { element, report } = fromDesign({ body: { rows: [{ cells: [1], columns: [{ contents: [{ type: "heading", values: { text: "x", fontFamily: font("Montserrat") } }, { type: "text", values: { text: "<p>y</p>", fontFamily: { label: "Arial", value: "arial,helvetica,sans-serif" } } }], values: {} }], values: {} }], values: { fontFamily: font("Rubik") } } });
+    expect(report).toEqual([]);
+    const { html } = await render(element);
+    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Rubik:400,700">');
+    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Montserrat:400,700">');
+    expect(tree(element).props?.fonts).toEqual([
+      { family: "Rubik", stylesheet: "https://fonts.googleapis.com/css?family=Rubik:400,700" },
+      { family: "Montserrat", stylesheet: "https://fonts.googleapis.com/css?family=Montserrat:400,700" },
+    ]);
   });
 
   it("reads a table made in the builder as a Table: its header, its words, its grey lines around every cell and its rows' height", async () => {

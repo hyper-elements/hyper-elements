@@ -88,8 +88,9 @@ describe("GUIDE.md, REFERENCE.md and the skill", () => {
     // pointing to templates: 23,400 and 26,100 before. Then by what a Canvas and an Svg are in an email (a linked
     // PNG, render()'s assets: a Canvas's alt, a Link around one, an Image's background where it doesn't load): 23,520
     // before. Then by an Svg's groups and transforms (G, and each shape's transform): 23,640 and 26,220 before.
+    // Then by stylesheet entries in fontFaces: 26,600 before for SKILL.md.
     expect(read("GUIDE.md").length).toBeLessThan(24_000);
-    expect(read(SKILL).length).toBeLessThan(26_600);
+    expect(read(SKILL).length).toBeLessThan(26_650);
   });
 });
 

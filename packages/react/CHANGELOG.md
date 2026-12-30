@@ -4,6 +4,16 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 
 ## Unreleased
 
+### Stylesheet web fonts in `fonts`
+
+- A root's `fonts` prop now also accepts `{ family, stylesheet }` entries with an `https:` stylesheet URL, written as a
+  deduplicated `<link rel="stylesheet">` in `<head>` for Email (outside classic Outlook) and Page/Document/Canvas HTML.
+- `fromDesign()` keeps valid `https:` stylesheet web fonts across body, block, and table font slots without fetching
+  them, skips duplicates and families already declared as font files, and still reports unrepresentable stylesheet URLs
+  or family names. `toDesign()` writes the stylesheet URL back with the family's weights.
+- `templateAssets()` keeps returning only binary font-file (`src`) entries in `fonts`. `renderPdf()` and
+  `renderImage()` still require font files and name the stylesheet URL in their diagnostic when a file isn't supplied.
+
 ### Padding that leaves no room is reported
 
 - Where a box's padding and border take all of its width on desktop, `render()` and `validate()` give a

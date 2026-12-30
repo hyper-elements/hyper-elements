@@ -106,11 +106,39 @@ describe("fonts", () => {
   it("takes a variable font's weight range as two weights, as its type and its JSON schema say", () => {
     const face = { family: "Inter Variable", src: "https://fonts.example.com/inter.woff2", weight: [100, 900] as const };
     expect(value(fontFaces(), [face])).toEqual([{ ...face, weight: [100, 900] }]);
-    const weight = (fontFaces().jsonSchema() as { items: { properties: { weight: { anyOf: Array<Record<string, unknown>> } } } }).items.properties.weight;
+    const weight = (fontFaces().jsonSchema() as { items: { anyOf: Array<{ properties: { weight?: { anyOf: Array<Record<string, unknown>> } } }> } }).items.anyOf[0].properties.weight!;
     expect(weight.anyOf).toContainEqual({ type: "array", items: { type: "integer", minimum: 1, maximum: 1000 }, minItems: 2, maxItems: 2 });
     for (const range of [[100], [100, 400, 900], [100.5, 900], [0, 900]]) rejects(fontFaces(), [{ ...face, weight: range }]);
   });
 
+  it("takes stylesheet web fonts with https URLs only, and rejects invalid entries", () => {
+    expect(
+      value(fontFaces(), [
+        { family: " Sample ", stylesheet: " https://fonts.googleapis.com/css2?family=Sample:wght@400;700&display=swap " },
+        { family: "Inter", src: "https://fonts.example.com/inter.woff2" },
+      ])
+    ).toEqual([
+      { family: "Sample", stylesheet: "https://fonts.googleapis.com/css2?family=Sample:wght@400;700&display=swap" },
+      { family: "Inter", src: "https://fonts.example.com/inter.woff2" },
+    ]);
+    for (const url of [
+      "http://example.com/sample.css",
+      "javascript:alert(1)",
+      "data:text/css,@font-face{}",
+      "//example.com/sample.css",
+      "/sample.css",
+      "https:example.com/sample.css",
+      "https://",
+      "https://example.com/a\n.css",
+      "",
+    ]) {
+      rejects(fontFaces(), [{ family: "Sample", stylesheet: url }]);
+    }
+    rejects(fontFaces(), [{ family: "Sample, Arial", stylesheet: "https://example.com/sample.css" }]);
+    rejects(fontFaces(), [{ family: "In</style>", stylesheet: "https://example.com/sample.css" }]);
+    rejects(fontFaces(), [{ family: "Sample", stylesheet: "https://example.com/sample.css", src: "https://example.com/sample.woff2" }]);
+    rejects(fontFaces(), [{ family: "Sample", stylesheet: "https://example.com/sample.css", weight: 400 }]);
+  });
   it("rejects what would break out of CSS", () => {
     rejects(fontFamily(), "Arial; } body { color: red");
     rejects(fontFaces(), [{ family: "Inter", src: "javascript:alert(1)" }]);

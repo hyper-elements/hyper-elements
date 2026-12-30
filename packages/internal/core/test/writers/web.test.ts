@@ -287,6 +287,33 @@ describe("web HTML", () => {
     expect(body).toContain("font-family:&#39;Brand Sans&#39;, Arial, sans-serif");
   });
 
+  it("writes stylesheet web fonts as deduplicated links in <head>, escaping attributes", () => {
+    const shared = "https://fonts.googleapis.com/css2?family=Sample:wght@400;700&display=swap";
+    const { head } = web(
+      page([{ type: "Text", style: { fontFamily: "Sample, Arial, sans-serif" }, children: ["x"] }], {
+        props: {
+          width: 600,
+          fonts: [
+            { family: "Sample", stylesheet: shared },
+            { family: "Other", stylesheet: shared },
+            { family: "Local", src: "https://fonts.example.com/local.woff2", weight: 400 },
+          ],
+        },
+      })
+    );
+    expect(head).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sample:wght@400;700&amp;display=swap">');
+    expect(head.match(/rel="stylesheet"/g)).toHaveLength(1);
+    expect(head).toContain('@font-face{font-family:"Local"');
+    const evil = web(
+      page([{ type: "Text", style: { fontFamily: "Sample, Arial, sans-serif" }, children: ["x"] }], {
+        props: { width: 600, fonts: [{ family: "Sample", stylesheet: 'https://example.com/a.css?x="><script>alert(1)</script>' }] },
+      })
+    );
+    const dom = new JSDOM(evil.html).window.document;
+    expect(dom.querySelectorAll("script")).toHaveLength(0);
+    expect(dom.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
+  });
+
   it("takes a web font in the root's fonts, not in fontFamily", () => {
     expect(() => web(page([{ type: "Text", style: { fontFamily: { name: "Brand", src: "https://fonts.example.com/b.woff2" } }, children: ["x"] }]))).toThrow(/declared once, in the root's fonts/);
     expect(() => web(page([], { props: { width: 600, fonts: [{ family: "A, B", src: "https://x.test/a.woff2" }] } }))).toThrow(/family is one font's name/);

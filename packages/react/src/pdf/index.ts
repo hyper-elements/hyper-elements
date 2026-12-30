@@ -10,8 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, LAYOUT_VERSION, pdfFamily, reactPdf, thumbnailOf, writeDocument, type Asset, type Font } from "@hyper-elements/core/pdf";
-import type { FontFace } from "@hyper-elements/core";
+import { assetParts, isFontStylesheet, LAYOUT_VERSION, pdfFamily, reactPdf, thumbnailOf, writeDocument, type Asset, type Font, type FontEntry, type FontFace } from "@hyper-elements/core/pdf";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
 
@@ -110,8 +109,11 @@ function base64(bytes: Uint8Array | ArrayBuffer): string {
 /** A WOFF2 file, by its first bytes: a PDF draws TTF, OTF and WOFF files, not these. */
 const woff2 = (bytes: Uint8Array) => String.fromCharCode(...bytes.subarray(0, 4)) === "wOF2";
 
-/** The Document's own font faces (its `fonts` prop): the files renderPdf's fonts option gives. */
-const facesOf = (root: ResolvedNode): FontFace[] => (root.props.fonts as FontFace[] | undefined) ?? [];
+/** The Document's own font entries (its `fonts` prop): binary faces and stylesheet URLs. */
+const fontEntriesOf = (root: ResolvedNode): FontEntry[] => (root.props.fonts as FontEntry[] | undefined) ?? [];
+
+/** The Document's own binary font faces (its `fonts` prop): the files renderPdf's fonts option gives. */
+const facesOf = (root: ResolvedNode): FontFace[] => fontEntriesOf(root).filter((entry): entry is FontFace => !isFontStylesheet(entry));
 
 /** The font files given, by the family the template names (lowercased); a file a PDF can't draw, or a web font not given, noted. */
 function fontFiles(root: ResolvedNode, given: PdfFont[], found: Diagnostic[]): Font[] {
@@ -127,12 +129,25 @@ function fontFiles(root: ResolvedNode, given: PdfFont[], found: Diagnostic[]): F
   }
   // A family given only as WOFF2 is said above, not as one not given.
   const named = new Set(given.map((font) => font.family.toLowerCase()));
-  for (const face of facesOf(root)) {
-    if (named.has(face.family.toLowerCase())) continue;
+  const reportedStylesheets = new Set<string>();
+  for (const entry of fontEntriesOf(root)) {
+    if (named.has(entry.family.toLowerCase())) continue;
+    if (isFontStylesheet(entry)) {
+      const key = `${entry.family.toLowerCase()}\0${entry.stylesheet}`;
+      if (reportedStylesheets.has(key)) continue;
+      reportedStylesheets.add(key);
+      found.push({
+        code: "pdf/font",
+        severity: "warning",
+        message: `PDF output loads no font stylesheets (${entry.stylesheet}): give ${entry.family}'s file in renderPdf's fonts option. Its text is drawn in a standard PDF font meanwhile`,
+        path: "root.props.fonts",
+      });
+      continue;
+    }
     found.push({
       code: "pdf/font",
       severity: "warning",
-      message: `PDF output loads no fonts: give ${face.family}'s file in renderPdf's fonts option. Its text is drawn in a standard PDF font meanwhile`,
+      message: `PDF output loads no fonts: give ${entry.family}'s file in renderPdf's fonts option. Its text is drawn in a standard PDF font meanwhile`,
       path: "root.props.fonts",
     });
   }

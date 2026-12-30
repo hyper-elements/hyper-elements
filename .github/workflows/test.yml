@@ -151,13 +151,14 @@ jobs:
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
       # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
       # 388,300 bytes (1,188 more: 388,275 measured) for a Page image's height attribute, and its Link kept in its parent.
+      # 390,600 bytes (2,201 more: 390,476 measured) for https stylesheet web fonts in a root's `fonts` and `<link>` output.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=388300
+          MAX_SIZE=390600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -227,12 +228,14 @@ jobs:
       # builder's copy of core has too.
       # 595,250 bytes (1,214 more: 595,062 measured) for a Page image's height attribute, and its Link kept in its parent,
       # which the builder's copy of core has too.
+      # 598,900 bytes (3,660 more: 598,722 measured) for https stylesheet web fonts kept by fromDesign() and written back
+      # by toDesign(), plus the builder's copy of core.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=595250
+          MAX_SIZE=598900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

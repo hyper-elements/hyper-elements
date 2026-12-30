@@ -5,7 +5,7 @@
  */
 export * from "./model";
 // What the entry's reader (src/pdf in @hyper-elements/react) takes from the core too, so its bundle holds one copy of it.
-export { assetParts, LAYOUT_VERSION, type Asset, type FontFace } from "../index";
+export { assetParts, isFontStylesheet, LAYOUT_VERSION, type Asset, type FontEntry, type FontFace } from "../index";
 export { pdfFamily } from "./styles";
 export { reactPdf } from "./react-pdf";
 export { thumbnailOf, writeDocument, type WriteContext } from "./write";

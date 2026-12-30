@@ -768,6 +768,26 @@ describe("templateAssets", () => {
     expect(fnArray.filter((fn) => fn === OPS.paintImageXObject), `pdf.js drew these of the ${written} images written`).toHaveLength(6);
   });
 
+  it("excludes stylesheet fonts from templateAssets() and names the stylesheet when renderPdf() lacks its file", async () => {
+    const stylesheet = "https://fonts.acme.test/sample.css";
+    const doc = (
+      <Document fonts={[{ family: "Sample", stylesheet }]} style={{ fontFamily: "Sample, sans-serif" }}>
+        <Text>Hello</Text>
+      </Document>
+    );
+    expect(templateAssets(doc)).toEqual({ fonts: [], images: [] });
+    const missing = await renderPdf(doc);
+    expect(missing.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "pdf/font",
+        severity: "warning",
+        message: expect.stringContaining(stylesheet),
+      })
+    );
+    const supplied = await renderPdf(doc, { fonts: [{ family: "Sample", src: liberation("LiberationSans-Regular.ttf") }] });
+    expect(supplied.diagnostics.filter((d) => d.code === "pdf/font")).toEqual([]);
+  });
+
   it("rejects a template as renderPdf() does", () => {
     const email = (
       <Email>

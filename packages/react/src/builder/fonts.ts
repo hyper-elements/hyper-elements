@@ -13,6 +13,9 @@ import type { Design } from "./design";
 /** A face of a root's `fonts`, as the body's hidden property holds it. */
 export type Face = { family: string; src: string; format?: string; weight?: number | string | number[]; style?: string };
 
+/** A font entry of a root's `fonts`: either a font file face or a stylesheet URL. */
+export type FontDeclaration = Face | { family: string; stylesheet: string };
+
 /** The keys of the fonts a design names: a text tool's, and a table's header, content and footer fonts. */
 const FONT_KEY = /^(fontFamily|(header|content|footer)FontFamily)$/;
 
@@ -101,14 +104,17 @@ function tableFont(values: Record<string, unknown>): { url: string; weights: num
  * fonts comes back as it was.
  */
 export function withWebFonts(design: Design): Design {
-  const faces = (design.body.values as { fonts?: Face[] }).fonts;
-  if (!faces?.length) return design;
-  const families = new Set(faces.map(({ family }) => familyKey(family)));
+  const entries = (design.body.values as { fonts?: FontDeclaration[] }).fonts;
+  if (!entries?.length) return design;
+  const families = new Set(entries.map(({ family }) => familyKey(family)));
   const used = weightsUsed(design, families);
   const fonts = new Map(
     [...families].map((name) => {
-      const own = faces.filter((face) => familyKey(face.family) === name);
-      return [name, { url: fontStylesheet(own[0].family, own), weights: fontWeights(own, used.get(name)) }];
+      const own = entries.filter((entry) => familyKey(entry.family) === name);
+      const files = own.filter((entry): entry is Face => !("stylesheet" in entry));
+      if (files.length) return [name, { url: fontStylesheet(files[0].family, files), weights: fontWeights(files, used.get(name)) }];
+      const stylesheet = own.find((entry): entry is { family: string; stylesheet: string } => "stylesheet" in entry)!;
+      return [name, { url: stylesheet.stylesheet, weights: fontWeights([], used.get(name)) }];
     })
   );
   const walk = (value: unknown, key?: string): unknown => {
