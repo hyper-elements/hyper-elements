@@ -118,7 +118,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone
   keeps them too: in an Email it's as wide as its file's proportions make it where its `src` says its size, within its
   `maxWidth`. Where the file's size isn't known and the image may be wider than its room, it's no taller than its file.
-  Before, a column, a cell or the file's own width stretched it, on desktop too. In an Email's narrow windows an image
+  Before, a column, a cell or the file's own width stretched it, on desktop too. Its `maxWidth` holds on phones too, in
+  a `Row`'s column that stacks there. In an Email's narrow windows an image
   has its file's proportions, unless its `src` says they're others than the ones it's given: that one keeps its
   height, as before. On a Page, one directly in a Row is no wider than it's given where the Row stacks on phones.
   Before, it was stretched across the phone.
@@ -404,7 +405,8 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   out, as a browser reads it on its own. What a browser closes itself (a paragraph, a list item, a cell, a button in a
   button, an HTML tag in an SVG) isn't closed again. A link or bold closed with what holds it, which a browser opens
   again around what follows (`<p><a href="…">Offer</p>`), is closed too. Markup with nothing left open is written as
-  it is, and so is markup with a stray end tag that closes what holds the block.
+  it is, and so is markup with a stray end tag that closes what holds the block, or with an email service's logic in it
+  (`{% if vip %}<table>{% else %}…`), where what's left open depends on the parts the service keeps.
 - **Editing an item schema.** Changing the `required` fields in a `Menu` or `Social` schema from `describeElement()`
   no longer changes which fields later calls to `inspect()` accept or what the next description lists.
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
