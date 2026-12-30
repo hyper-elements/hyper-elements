@@ -112,6 +112,33 @@ describe("email HTML", () => {
     expect(render(email([bordered])).head).toMatch(/@media \(max-width: 429px\)\{img\.\w+\{max-width:100%!important\}\}/);
   });
 
+  it("keeps an Image with a height alone within its maximum in a stacked Row's column on phones", () => {
+    const image = (style: Record<string, unknown>, mobile?: Record<string, unknown>) => ({ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style: { height: 240, ...style }, mobile });
+    const column = (child: unknown, style: Record<string, unknown> = {}) => render(email([{ type: "Row", children: [{ type: "Column", style, children: [child] }, { type: "Text", children: ["b"] }] }])).head;
+    // Its own maximum fits in every phone, so none is told to let it fill its cell.
+    for (const child of [image({ maxWidth: 150 }), image({}, { maxWidth: 150 })]) expect(column(child)).not.toContain("{img.");
+    // One that doesn't fit is all of its cell from where it doesn't: 300px, and 40px of padding around it.
+    expect(column(image({}, { maxWidth: 300 }), { padding: 20 })).toMatch(/@media \(max-width: 339px\)\{img\.\w+\{max-width:100%!important\}\}/);
+    // Wider than its column on desktop (300px), it's all of its maximum where the column is as wide as the phone.
+    expect(column(image({ maxWidth: 400 }))).toContain("max-width:400px!important");
+  });
+
+  it("holds an Image with a height alone to its phone width and its phone maximum, whichever is less", () => {
+    const phone = (mobile: Record<string, unknown>) => render(email([{ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style: { height: 240 }, mobile }])).head;
+    expect(phone({ width: 120, maxWidth: 200 })).toContain("width:100%!important;max-width:120px!important");
+    expect(phone({ width: 400, maxWidth: 200 })).toContain("width:100%!important;max-width:200px!important");
+    // A share of its cell stays its width, under the maximum.
+    const share = phone({ width: "50%", maxWidth: 200 });
+    expect(share).toContain("width:50%!important");
+    expect(share).not.toContain("width:100%!important");
+  });
+
+  it("takes nothing from an Image's room for a border of style none on what it's in", () => {
+    const inside = (style: string) => render(email([{ type: "Column", style: { border: `20px ${style} #cccccc` }, children: [{ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style: { width: 600, height: 300 } }] }])).body;
+    expect(inside("none")).toContain('width="600" height="300"');
+    expect(inside("solid")).toContain('width="560" height="280"');
+  });
+
   it("gives a List's markers their item's phone size and line, so they don't keep its rows as tall as on desktop", () => {
     const list = { type: "List", style: { fontSize: 32, lineHeight: 1.5 }, mobile: { fontSize: 16, textAlign: "center" }, children: [{ type: "ListItem", children: ["a"] }, { type: "ListItem", style: { fontSize: 20 }, children: ["b"] }] };
     const { head, body } = render(email([list]));
