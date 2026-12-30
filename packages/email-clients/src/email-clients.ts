@@ -63,12 +63,15 @@ const captured = (against: string, wordsWithin4px: number, lineBreaks: number): 
 const tables = (name: string): EmailClientInfo => ({ name, widths: {}, dark: false, approximate: true, measured: null });
 
 export const EMAIL_CLIENTS: Readonly<Record<EmailClient, EmailClientInfo>> = {
-  outlook: { name: "Classic Outlook", widths: { desktop: 820 }, dark: false, approximate: true, measured: captured("Outlook 16.0.20527 for Windows, 96 DPI", 0.85, 0.983) },
+  // Classic Outlook's dark mode and the Gmail app's, on Android and an iPhone, are in the models (1.12): Word's grey
+  // ramp with each colour's hue kept, and the app's colour sheets. The Gmail app with another account, Outlook.com and
+  // Gmail on the web have none yet: a dark preview would be their light one.
+  outlook: { name: "Classic Outlook", widths: { desktop: 820 }, dark: true, approximate: true, measured: captured("Outlook 16.0.20527 for Windows, 96 DPI", 0.85, 0.983) },
   "outlook-com": { name: "Outlook.com and new Outlook", widths: { desktop: 820 }, dark: false, approximate: false, measured: captured("Outlook on the web", 1, 1) },
   "outlook-mac": { name: "Outlook for Mac", widths: { desktop: 820 }, dark: true, approximate: true, measured: null },
   "outlook-app": tables("Outlook app (iOS and Android)"),
   gmail: { name: "Gmail", widths: { desktop: 820 }, dark: false, approximate: false, measured: captured("Gmail on the web", 1, 1) },
-  "gmail-app": { name: "Gmail app", widths: { phone: 380 }, dark: false, approximate: true, measured: null },
+  "gmail-app": { name: "Gmail app", widths: { phone: 380 }, dark: true, approximate: true, measured: null },
   "gmail-app-other": { name: "Gmail app, another account", widths: { phone: 380 }, dark: false, approximate: true, measured: null },
   "apple-mail": { name: "Apple Mail", widths: { desktop: 820, phone: 393 }, dark: true, approximate: false, measured: captured("Mail 16 on macOS 26", 0.999, 0.999) },
   // Yahoo Mail and AOL Mail on the web (models 1.11.0): their message panes, 758px and 869px, in a 1440px window. AOL's
@@ -101,12 +104,12 @@ export const DEFAULT_EMAIL_CLIENTS: readonly EmailClient[] = ["outlook", "outloo
 
 /**
  * The previews (by id) that are approximate for HTML not built with Hyper Elements: those under 95% on such emails in
- * the latest benchmark (classic Outlook, the Gmail app, Apple Mail's dark mode), and those not measured on them (the
+ * the latest benchmark (classic Outlook and the Gmail app, light and dark, Apple Mail's dark mode), and those not measured on them (the
  * Gmail app with another account, Gmail and Outlook.com read on a Mac, Apple Mail and the Gmail app on an iPhone, and
  * Yahoo Mail, AOL Mail and Outlook for Mac, each measured on two).
  * A release that moves one over the line changes this list and the docs' numbers together.
  */
-export const APPROXIMATE_FOR_HTML: readonly string[] = ["outlook", "gmail-app", "apple-mail.dark", "gmail-app-other", "gmail.mac", "outlook-com.mac", "apple-mail.iphone", "apple-mail.iphone.dark", "gmail-app.iphone", "yahoo", "yahoo.mac", "yahoo.dark", "yahoo.mac.dark", "aol", "aol.mac", "aol.dark", "aol.mac.dark", "outlook-mac", "outlook-mac.dark"];
+export const APPROXIMATE_FOR_HTML: readonly string[] = ["outlook", "outlook.dark", "gmail-app", "gmail-app.dark", "apple-mail.dark", "gmail-app-other", "gmail.mac", "outlook-com.mac", "apple-mail.iphone", "apple-mail.iphone.dark", "gmail-app.iphone", "gmail-app.iphone.dark", "yahoo", "yahoo.mac", "yahoo.dark", "yahoo.mac.dark", "aol", "aol.mac", "aol.dark", "aol.mac.dark", "outlook-mac", "outlook-mac.dark"];
 
 /** caniemail's page about a feature (its slug, as in the page's address). */
 export const caniemail = (feature: string): string => `https://www.caniemail.com/features/${feature}/`;

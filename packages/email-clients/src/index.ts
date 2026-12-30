@@ -35,7 +35,7 @@ export type { EmailHtmlDiagnostic } from "./html";
 export interface EmailClientsOptions extends Omit<RenderOptions, "pretty" | "blockMap"> {
   /** The email clients to preview (default: the four captured: classic Outlook, Outlook.com, Gmail and Apple Mail). */
   emailClients?: readonly EmailClient[];
-  /** Also a dark preview, for the clients whose dark mode was measured (Apple Mail). */
+  /** Also a dark preview, for the clients whose dark mode was measured (Apple Mail, classic Outlook, the Gmail app, Outlook for Mac, Yahoo Mail and AOL Mail). */
   dark?: boolean;
   /** Where the preview's stand-in fonts come from: a URL (default), or inlined in each file, to draw offline. */
   fonts?: "url" | "inline";

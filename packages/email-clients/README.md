@@ -111,7 +111,7 @@ import { renderInEmailClients } from "@hyper-elements/email-clients";
 
 const { previews, skipped, diagnostics } = await renderInEmailClients(<Welcome />, {
   emailClients: ["outlook", "gmail", "apple-mail"], // default: classic Outlook, Outlook.com, Gmail and Apple Mail
-  dark: true, // also a dark preview where the client's dark mode was measured (Apple Mail, Outlook for Mac, Yahoo Mail and AOL Mail)
+  dark: true, // also a dark preview where the client's dark mode was measured (Apple Mail, classic Outlook, Outlook for Mac, the Gmail app, Yahoo Mail and AOL Mail)
   widths: { "outlook-com": 540 }, // optional: Outlook.com's reading pane beside its message list
   computers: ["windows", "mac"], // the default: Outlook.com, Gmail, Yahoo Mail and AOL Mail on the web as read on each
 });
@@ -133,7 +133,9 @@ what the client changed. To show a preview, write the files and open them in you
   against Windows' fonts, as Chrome there does, so `Didot, Georgia` draws Georgia even on a Mac) and on a Mac
   (`outlook-com.mac` and so on: the fonts of the Mac the preview is opened on), and Yahoo Mail's and AOL Mail's dark
   previews on each too (`yahoo.dark`, `yahoo.mac.dark`). `computers: ["windows"]` keeps one. AOL Mail's dark mode
-  leaves the email as it is, so its dark preview matches its light one.
+  leaves the email as it is, so its dark preview matches its light one. The Gmail app's dark previews are
+  `gmail-app.dark` and `gmail-app.iphone.dark`; Outlook.com's, Gmail on the web's and the Gmail app's with another
+  account aren't measured yet, and come back in `skipped`.
 - `previews`: `{ id, client, model, computer, variant, dark, width, filename, html, approximate }` for each client and
   variant, in the order asked for, light before dark; `model` is the models' client it's drawn with (`apple-mail-ios`
   for Apple Mail on an iPhone, `gmail-app-ios` for the Gmail app on one).

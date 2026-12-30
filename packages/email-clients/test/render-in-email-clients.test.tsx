@@ -58,10 +58,12 @@ describe("renderInEmailClients()", () => {
   });
 
   it("keeps the order asked for, each client once, light before dark; skips what can't be previewed, saying why", async () => {
-    const { previews, skipped } = await renderInEmailClients(welcome, { emailClients: ["gmail-app", "apple-mail", "yahoo", "samsung-email", "outlook", "apple-mail"], dark: true });
+    const { previews, skipped } = await renderInEmailClients(welcome, { emailClients: ["gmail-app", "apple-mail", "yahoo", "samsung-email", "outlook", "apple-mail", "gmail-app-other"], dark: true });
     expect(previews.map((p) => [p.id, p.filename, p.variant, p.width])).toEqual([
       ["gmail-app", "gmail-app.html", "phone", 380],
       ["gmail-app.iphone", "gmail-app.iphone.html", "phone", 345],
+      ["gmail-app.dark", "gmail-app.dark.html", "phone", 380],
+      ["gmail-app.iphone.dark", "gmail-app.iphone.dark.html", "phone", 345],
       ["apple-mail", "apple-mail.html", "desktop", 820],
       ["apple-mail.iphone", "apple-mail.iphone.html", "phone", 393],
       ["apple-mail.dark", "apple-mail.dark.html", "desktop", 820],
@@ -71,12 +73,15 @@ describe("renderInEmailClients()", () => {
       ["yahoo.dark", "yahoo.dark.html", "desktop", 758],
       ["yahoo.mac.dark", "yahoo.mac.dark.html", "desktop", 758],
       ["outlook", "outlook.html", "desktop", 820],
+      ["outlook.dark", "outlook.dark.html", "desktop", 820],
+      ["gmail-app-other", "gmail-app-other.html", "phone", 380],
     ]);
     expect(previews.find((p) => p.id === "yahoo.mac.dark")).toMatchObject({ model: "yahoo", computer: "mac", dark: true });
+    // The Gmail app on an iPhone is drawn dark with its own model's dark mode (models 1.12.0).
+    expect(previews.find((p) => p.id === "gmail-app.iphone.dark")).toMatchObject({ client: "gmail-app", model: "gmail-app-ios", dark: true });
     expect(skipped).toEqual([
-      { client: "gmail-app", dark: true, reason: "Gmail app's dark mode isn't measured" },
       { client: "samsung-email", dark: false, reason: "Samsung Email has no model to draw with: what's known of it is caniemail's tables" },
-      { client: "outlook", dark: true, reason: "Classic Outlook's dark mode isn't measured" },
+      { client: "gmail-app-other", dark: true, reason: "Gmail app, another account's dark mode isn't measured" },
     ]);
     // Every client with a model is one the plugin knows.
     for (const client of PREVIEW_CLIENTS) expect(EMAIL_CLIENTS[client]).toBeDefined();

@@ -4,6 +4,12 @@ Each release records the models package it was tested with.
 
 ## Unreleased
 
+- **Dark previews of classic Outlook and the Gmail app** (#461): with `dark: true`, `outlook.dark`, `gmail-app.dark`
+  and `gmail-app.iphone.dark`, drawn with the dark modes the models already have (1.12: Word's grey ramp for classic
+  Outlook, the app's colour sheets on Android and an iPhone). Before, they came back in `skipped` as not measured. All
+  three are approximate for HTML not built with Hyper Elements (`APPROXIMATE_FOR_HTML`), as their light previews are.
+  Outlook.com, Gmail on the web and the Gmail app with another account are still skipped: the models have no dark
+  mode for them yet, so a dark preview would only repeat the light one.
 - **`renderInEmailClients()` returns an Email's picture files**: given `assets`, its result has `render()`'s `files`,
   the PNG of each Canvas and Svg the email links to. Before, it drew them and kept them, so an app called `render()`
   again for them.
