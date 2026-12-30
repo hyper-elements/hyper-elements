@@ -1120,6 +1120,71 @@ describe("a design's ids, where the editor writes them", () => {
     expect(contents(toDesign(fromDesign(design).element).design).map((tool) => [tool.type, tool.values._meta.htmlID, tool.values.containerPadding])).toEqual([["image", "hero", "20px"]]);
   });
 
+  it.each([["plan-2"], ["annual"]])("a link to the anchor %s of a copied block goes to the copy, not to the block whose id it copied", async (anchor) => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    heading.values._meta.htmlID = "plan";
+    paragraph.values._meta.htmlID = "plan";
+    paragraph.values.anchor = anchor;
+    button.values.href = { name: "web", values: { href: `#${anchor}` } };
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#plan">The first</a></p>' } });
+    const out = read(design);
+    expect(idsIn(out.root)).toEqual([
+      ["Heading", "plan"],
+      ["Button", "bt"],
+      ["Text", anchor],
+      ["Table", "tb"],
+    ]);
+    const { html } = await render(fromDesign(design).element);
+    expect(html).toContain(`href="#${anchor}"`);
+    expect(html).toContain('href="#plan"');
+    expect(out.report).toEqual([]);
+  });
+
+  it.each([
+    ["an Html block after it with its id leaves a block its id", [["Annual", "plan", "annual"], ["html"]], [["Text", "plan"]], "#plan"],
+    ["an Html block before it with its id leaves a block its anchor", [["html"], ["Annual", "plan", "annual"]], [["Text", "annual"]], "#annual"],
+    ["the first copy written has the id, where the block it copied is empty", [["", "plan"], ["Annual", "plan", "annual"], ["Monthly", "plan"]], [["Text", "plan"], ["Text", "plan-2"]], "#plan"],
+    ["the only copy written has the id, where the block it copied is empty", [["", "plan"], ["Annual", "plan", "annual"]], [["Text", "plan"]], "#plan"],
+    ["a copy that's empty takes no id of a block after it", [["", "plan"], ["", "plan", "annual"], ["Annual", "annual"], ["Plan", "plan"]], [["Text", "annual"], ["Text", "plan"]], "#annual"],
+    ["a copy of a copy has its own anchor", [["Monthly", "plan"], ["Annual", "plan", "annual"], ["Team", "annual", "team"]], [["Text", "plan"], ["Text", "annual"], ["Text", "team"]], "#annual"],
+  ])("%s", (_, blocks, ids, annual) => {
+    const design = written();
+    design.body.rows[0].columns[0].contents = [
+      ...blocks.map(([words, htmlID, anchor]) => (words === "html" ? { type: "html", values: { html: '<div id="plan">Table</div>' } } : { type: "text", values: { text: `<p>${words}</p>`, _meta: { htmlID }, ...(anchor ? { anchor } : {}) } })),
+      { type: "text", values: { text: '<p><a href="#plan">Plan</a> <a href="#annual">Annual</a></p>' } },
+    ];
+    const out = read(design);
+    expect(idsIn(out.root)).toEqual(ids);
+    expect([...JSON.stringify(out.root).matchAll(/"href":"([^"]*)"/g)].map((link) => link[1])).toEqual(["#plan", annual]);
+    expect(out.report.join()).not.toContain("go nowhere");
+  });
+
+  it.each(["htmlID", "anchor"])("an %s that's no text, however deep, is none", (key) => {
+    const deep = JSON.parse("[".repeat(20_000) + "]".repeat(20_000));
+    const design = written();
+    const [heading] = contents(design);
+    heading.values = { ...heading.values, _meta: {}, ...(key === "anchor" ? { anchor: deep } : { _meta: { htmlID: deep } }) };
+    expect(idsIn(read(design).root)[0]).not.toEqual(["Heading", expect.anything()]);
+  });
+
+  it("a copy with the same anchor too keeps links to it on the first block", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    for (const tool of [heading, paragraph]) {
+      tool.values._meta.htmlID = "plan";
+      tool.values.anchor = "annual";
+    }
+    button.values.href = { name: "web", values: { href: "#annual" } };
+    const out = read(design);
+    expect(idsIn(out.root).slice(0, 3)).toEqual([
+      ["Heading", "plan"],
+      ["Button", "bt"],
+      ["Text", "plan-2"],
+    ]);
+    expect(JSON.stringify(out.root)).toContain('"#plan"');
+  });
+
   it("a row's or a tool's anchor is its id where it has none of its own; beside one, the design's links to it go to that id", () => {
     const design = written();
     const [heading, button, paragraph] = contents(design);

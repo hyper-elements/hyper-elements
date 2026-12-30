@@ -51,8 +51,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves
   out the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to
   one went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or a tool's
-  anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id. Before,
-  an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
+  anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id. A copy
+  of a block that kept its id, with an anchor of its own, has the anchor as its id, so links to it go to the copy (where
+  the blocks before it with that id are empty, it has the id, and links to both go to it). Before, an anchor was left
+  out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
   `my-intro`) that the design doesn't have already, on a table's rows and cells too, and the design's links to it
   change with it, in an `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro`
   became `myintro`, its links unchanged. One with nothing a template takes (`登録`) is `id`, and those that differ only
@@ -72,7 +74,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
   Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
-  in a `Column`, and at the top a row of its own.
+  in a `Column`, and at the top a row of its own, as one still is whose first block can't take the `id` (it has one of its
+  own, shows on no device the `Column` does, or isn't one block, as a custom element), so links to its `id` go where they did.
 - A tool's `text` is split into its paragraphs, headings and lists as a browser reads its markup: a comment, an element
   with `hidden` or `display:none`, a `>` in a quoted value and a `<style>`'s content are never taken for its blocks.
   Before, a button's label or a table cell showed the words of a comment, and what was hidden could show. A comment
