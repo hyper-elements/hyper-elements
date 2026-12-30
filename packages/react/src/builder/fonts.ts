@@ -8,13 +8,14 @@
  * tool has no field for, so a table gets one too (see tableFont). A block names a root's font in any case, as CSS
  * matches family names. Reading a design, a root's fonts come back from its hidden property, not from these.
  */
+import type { FontStylesheet } from "@hyper-elements/core";
 import type { Design } from "./design";
 
 /** A face of a root's `fonts`, as the body's hidden property holds it. */
 export type Face = { family: string; src: string; format?: string; weight?: number | string | number[]; style?: string };
 
 /** A font entry of a root's `fonts`: either a font file face or a stylesheet URL. */
-export type FontDeclaration = Face | { family: string; stylesheet: string };
+export type FontDeclaration = Face | FontStylesheet;
 
 /** The keys of the fonts a design names: a text tool's, and a table's header, content and footer fonts. */
 const FONT_KEY = /^(fontFamily|(header|content|footer)FontFamily)$/;
@@ -113,8 +114,8 @@ export function withWebFonts(design: Design): Design {
       const own = entries.filter((entry) => familyKey(entry.family) === name);
       const files = own.filter((entry): entry is Face => !("stylesheet" in entry));
       if (files.length) return [name, { url: fontStylesheet(files[0].family, files), weights: fontWeights(files, used.get(name)) }];
-      const stylesheet = own.find((entry): entry is { family: string; stylesheet: string } => "stylesheet" in entry)!;
-      return [name, { url: stylesheet.stylesheet, weights: fontWeights([], used.get(name)) }];
+      const stylesheet = own.find((entry): entry is FontStylesheet => "stylesheet" in entry)!;
+      return [name, { url: stylesheet.stylesheet, weights: fontWeights([], [...(stylesheet.weights ?? []), ...(used.get(name) ?? [])]) }];
     })
   );
   const walk = (value: unknown, key?: string): unknown => {

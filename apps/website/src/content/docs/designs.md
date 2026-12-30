@@ -54,7 +54,7 @@ A design has exactly one root, with nothing around it. A `<div>` around the root
 | `title` | all | The document's `<title>`, shown in a browser tab and by some email clients |
 | `lang` | all | The language, as a BCP 47 tag (`"en"`, `"ar"`) |
 | `dir` | all | `"ltr"`, `"rtl"` or `"auto"`. Text starts on that side unless you align it |
-| `fonts` | all | The font files the design loads. See [Styles](/docs/styles#fonts) |
+| `fonts` | all | The font files and HTTPS font stylesheets the design loads. See [Styles](/docs/styles#fonts) |
 | `theme` | all | The brand's colors, fonts and defaults. See [Themes](/docs/themes) |
 | `size` | Document | `"A3"`, `"A4"`, `"A5"`, `"Letter"`, `"Legal"` or `"Tabloid"`, `"A4"` by default |
 | `orientation` | Document | `"portrait"` or `"landscape"`, `"portrait"` by default |

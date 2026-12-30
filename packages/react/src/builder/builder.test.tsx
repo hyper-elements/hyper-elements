@@ -646,7 +646,7 @@ describe("toDesign", () => {
 
   it("keeps an https stylesheet web font across fromDesign, render, toDesign, and reopen without duplicates", async () => {
     const shared = "https://example.com/sample.css";
-    const fontFamily = { label: "Sample", value: "Sample, Arial, sans-serif", url: shared };
+    const fontFamily = { label: "Brand, Font", value: "'Sample Sans', Arial, sans-serif", url: shared, weights: [300, 400, 700, 900] };
     const imported = fromDesign({
       body: {
         values: { fontFamily },
@@ -656,7 +656,7 @@ describe("toDesign", () => {
             columns: [
               {
                 contents: [
-                  { type: "text", values: { text: "<p>Words</p>", fontFamily, fontWeight: 600 } },
+                  { type: "text", values: { text: "<p>Words</p>", fontFamily: { ...fontFamily, weights: [200, 400, 700] }, fontWeight: 600 } },
                 ],
                 values: {},
               },
@@ -671,21 +671,26 @@ describe("toDesign", () => {
     expect(html).toContain(`<link rel="stylesheet" href="${shared}">`);
     expect(html.match(/rel="stylesheet"/g)).toHaveLength(1);
     const saved = toDesign(imported.element).design;
-    expect(saved.body.values.fonts).toEqual([{ family: "Sample", stylesheet: shared }]);
-    expect(saved.body.values.fontFamily).toMatchObject({ label: "Sample", value: "Sample, Arial, sans-serif", url: shared, weights: [400, 600, 700] });
-    expect(blocks(saved)[0].values.fontFamily).toMatchObject({ label: "Sample", url: shared, weights: [400, 600, 700] });
+    expect(saved.body.values.fonts).toEqual([{ family: "Sample Sans", stylesheet: shared, weights: [200, 300, 400, 700, 900] }]);
+    expect(saved.body.values.fontFamily).toMatchObject({ label: "Sample Sans", url: shared, weights: [200, 300, 400, 600, 700, 900] });
+    expect(blocks(saved)[0].values.fontFamily).toMatchObject({ label: "Sample Sans", url: shared, weights: [200, 300, 400, 600, 700, 900] });
     const reopened = fromDesign(JSON.parse(JSON.stringify(saved)));
     expect(reopened.report).toEqual([]);
-    expect(collectTemplate(reopened.element).document!.root.props?.fonts).toEqual([{ family: "Sample", stylesheet: shared }]);
+    expect(collectTemplate(reopened.element).document!.root.props?.fonts).toEqual([{ family: "Sample Sans", stylesheet: shared, weights: [200, 300, 400, 600, 700, 900] }]);
     // Invalid stylesheet entries are reported without dropping valid ones.
     const mixed = JSON.parse(JSON.stringify(saved));
     mixed.body.rows[0].columns[0].contents.push(
       { type: "text", values: { text: "<p>Bad</p>", fontFamily: { label: "HttpFont", value: "HttpFont, Arial", url: "http://example.com/bad.css" } } },
-      { type: "text", values: { text: "<p>Bad2</p>", fontFamily: { label: "Bad, Name", value: "Bad, Arial", url: "https://example.com/bad2.css" } } }
+      { type: "text", values: { text: "<p>Bad2</p>", fontFamily: { label: "Bad, Name", value: "Another, Arial", url: "https://example.com/another.css" } } },
+      { type: "text", values: { text: "<p>Fallback</p>", fontFamily: { label: "Fallback", url: "https://example.com/fallback.css" } } }
     );
     const mixedBack = fromDesign(mixed);
-    expect(collectTemplate(mixedBack.element).document!.root.props?.fonts).toEqual([{ family: "Sample", stylesheet: shared }]);
-    expect(mixedBack.report.join("\n")).toContain("HttpFont, Bad, Name: web fonts with a stylesheet URL Elements can't keep");
+    expect(collectTemplate(mixedBack.element).document!.root.props?.fonts).toEqual([
+      { family: "Sample Sans", stylesheet: shared, weights: [200, 300, 400, 600, 700, 900] },
+      { family: "Another", stylesheet: "https://example.com/another.css" },
+      { family: "Fallback", stylesheet: "https://example.com/fallback.css" },
+    ]);
+    expect(mixedBack.report.join("\n")).toContain("HttpFont: web fonts with a stylesheet URL Elements can't keep");
   });
 
   it("matches a root's font in a stack in any case, and keeps an apostrophe in its name, as CSS does", () => {

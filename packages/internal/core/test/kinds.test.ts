@@ -114,11 +114,11 @@ describe("fonts", () => {
   it("takes stylesheet web fonts with https URLs only, and rejects invalid entries", () => {
     expect(
       value(fontFaces(), [
-        { family: " Sample ", stylesheet: " https://fonts.googleapis.com/css2?family=Sample:wght@400;700&display=swap " },
+        { family: " Sample ", stylesheet: " https://fonts.googleapis.com/css2?family=Sample:wght@300;400;700&display=swap ", weights: [700, 300, 400, 300] },
         { family: "Inter", src: "https://fonts.example.com/inter.woff2" },
       ])
     ).toEqual([
-      { family: "Sample", stylesheet: "https://fonts.googleapis.com/css2?family=Sample:wght@400;700&display=swap" },
+      { family: "Sample", stylesheet: "https://fonts.googleapis.com/css2?family=Sample:wght@300;400;700&display=swap", weights: [300, 400, 700] },
       { family: "Inter", src: "https://fonts.example.com/inter.woff2" },
     ]);
     for (const url of [
@@ -138,6 +138,9 @@ describe("fonts", () => {
     rejects(fontFaces(), [{ family: "In</style>", stylesheet: "https://example.com/sample.css" }]);
     rejects(fontFaces(), [{ family: "Sample", stylesheet: "https://example.com/sample.css", src: "https://example.com/sample.woff2" }]);
     rejects(fontFaces(), [{ family: "Sample", stylesheet: "https://example.com/sample.css", weight: 400 }]);
+    for (const weights of [400, ["400"], [0], [400.5], [1001]]) {
+      rejects(fontFaces(), [{ family: "Sample", stylesheet: "https://example.com/sample.css", weights }]);
+    }
   });
   it("rejects what would break out of CSS", () => {
     rejects(fontFamily(), "Arial; } body { color: red");

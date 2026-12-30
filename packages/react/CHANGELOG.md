@@ -10,7 +10,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   deduplicated `<link rel="stylesheet">` in `<head>` for Email (outside classic Outlook) and Page/Document/Canvas HTML.
 - `fromDesign()` keeps valid `https:` stylesheet web fonts across body, block, and table font slots without fetching
   them, skips duplicates and families already declared as font files, and still reports unrepresentable stylesheet URLs
-  or family names. `toDesign()` writes the stylesheet URL back with the family's weights.
+  or family names. The first family in the font stack is used when the display label differs. `toDesign()` writes
+  the stylesheet URL back and keeps the weights offered by the imported design.
 - `templateAssets()` keeps returning only binary font-file (`src`) entries in `fonts`. `renderPdf()` and
   `renderImage()` still require font files and name the stylesheet URL in their diagnostic when a file isn't supplied.
 

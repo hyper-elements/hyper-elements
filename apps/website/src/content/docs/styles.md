@@ -189,13 +189,14 @@ In an email, `validate()` notes that hover doesn't show everywhere: classic Outl
 
 ## Fonts
 
-The root's `fonts` lists the font files the design loads, one face each:
+The root's `fonts` lists font-file faces and HTTPS font stylesheets.
 
 ```tsx
 const fonts = [
   { family: "Inter", src: "https://example.com/400.woff2", weight: 400 },
   { family: "Inter", src: "https://example.com/700.woff2", weight: "bold" },
   { family: "Inter", src: "https://example.com/400i.woff2", style: "italic" },
+  { family: "Lora", stylesheet: "https://example.com/lora.css", weights: [400, 500, 700] },
 ];
 
 <Email fonts={fonts} style={{ fontFamily: "Inter, Arial, sans-serif" }}>
@@ -203,7 +204,9 @@ const fonts = [
 
 A face is `{ family, src, format, weight, style }`. The format comes from the file's extension where you don't give it, and a variable font's weight is a range (`"100 900"`). Name the family in a `fontFamily` stack, before the fonts to show where it can't load. The browser picks the face for each weight and style.
 
-- **On a page**, each face is an `@font-face` rule with `font-display: swap`.
+A stylesheet entry has a family and an HTTPS URL. HTML outputs link each stylesheet once in the head. The optional `weights` list tells the builder which weights to offer.
+
+- **On a page**, each font-file face is an `@font-face` rule with `font-display: swap`.
 - **In an email**, Apple Mail and iOS Mail load web fonts. Gmail and classic Outlook don't, and show the next font in the stack, so end each stack on a font every client has. `@hyper-elements/email-clients`' checks name the clients that don't load web fonts, and warn when a stack ends on one.
 - **In a PDF or an image**, you pass the font files as bytes. See [PDF](/docs/outputs/pdf#fonts-and-images) and [Image](/docs/outputs/image#fonts-and-images).
 

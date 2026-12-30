@@ -3,7 +3,7 @@
  * builder's display mode), with its rows (rows.ts) in it, a Document's header and footer around them. Malformed JSON
  * never throws: what can't be read is left out and said.
  */
-import { fontFaces, isFontStylesheet, isHttpsUrl, type Child, type FontEntry, type Json, type Node } from "@hyper-elements/core";
+import { fontFaces, isFontStylesheet, isFontWeightNumber, type Child, type FontEntry, type Json, type Node } from "@hyper-elements/core";
 import { BodyDefaults, PageMargins } from "./tool-defaults";
 import { bodyFont, color, fontWeight, px, serviceTag, type Sides, type Values } from "./read-values";
 import type { Context } from "./blocks";
@@ -69,12 +69,12 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   if (items.some((held) => held.hideMobile === true || held.hideDesktop === true)) report.push("body: what it hides on phones or on desktop is written as an older design's, which the builder moves when it opens one: left out, so it shows. Open it in the builder and save it first");
   // A web font the builder loads from a stylesheet (a Google Fonts URL): keep https: URLs on the root's `fonts` without
   // fetching them, and skip families the root already declares (as font files, or the same family + URL pair).
-  const rootFonts = arr(root.props?.fonts).slice() as Json[];
+  const rootFonts = arr(root.props?.fonts) as FontEntry[];
   const ownFileFamilies = new Set<string>();
-  const seenStylesheets = new Set<string>();
-  for (const entry of rootFonts as FontEntry[]) {
-    const key = familyKey(obj(entry).family);
-    if (isFontStylesheet(entry)) seenStylesheets.add(`${key}\0${entry.stylesheet}`);
+  const seenStylesheets = new Map<string, number>();
+  for (const [index, entry] of rootFonts.entries()) {
+    const key = familyKey(entry.family);
+    if (isFontStylesheet(entry)) seenStylesheets.set(`${key}\0${entry.stylesheet}`, index);
     else ownFileFamilies.add(key);
   }
   const fontList = fontFaces();
@@ -85,15 +85,24 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   const leftOutFonts: string[] = [];
   for (const font of [values, ...items].flatMap(fontsOf)) {
     if (typeof font.url !== "string" || !font.url || !named(font)) continue;
-    const rawLabel = typeof font.label === "string" && font.label.trim() ? font.label.trim() : typeof font.value === "string" ? firstFamily(font.value).trim() : "";
-    const key = familyKey(rawLabel);
-    if (key && ownFileFamilies.has(key)) continue;
+    const family = font.value === undefined && typeof font.label === "string" ? font.label.trim() : firstFamily(bodyFont(font) ?? "").trim();
+    const key = familyKey(family);
+    if (ownFileFamilies.has(key)) continue;
     const url = font.url.trim();
-    if (key && seenStylesheets.has(`${key}\0${url}`)) continue;
-    const parsed = rawLabel && isHttpsUrl(url) ? fontList.parse([{ family: rawLabel, stylesheet: url }]) : undefined;
-    if (parsed?.ok) {
+    const stylesheetKey = `${key}\0${url}`;
+    const weights = arr(font.weights).filter(isFontWeightNumber);
+    const index = seenStylesheets.get(stylesheetKey);
+    if (index !== undefined) {
+      const entry = rootFonts[index];
+      if (weights.length && isFontStylesheet(entry)) {
+        rootFonts[index] = { ...entry, weights: [...new Set([...(entry.weights ?? []), ...weights])].sort((a, b) => a - b) };
+      }
+      continue;
+    }
+    const parsed = fontList.parse([{ family, stylesheet: url, weights: weights.length ? weights : undefined }]);
+    if (parsed.ok) {
+      seenStylesheets.set(stylesheetKey, rootFonts.length);
       rootFonts.push(parsed.value[0]);
-      seenStylesheets.add(`${key}\0${url}`);
       continue;
     }
     const shown = String(font.label ?? font.value);

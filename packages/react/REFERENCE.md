@@ -16,7 +16,7 @@ Every element also takes:
 
 What a property takes, where it says *kind*:
 
-- *fontFaces*: a list of { family, src, format, weight, style } or { family, stylesheet }
+- *fontFaces*: a list of { family, src, format, weight, style } or { family, stylesheet, weights }
 - *color*: a color ("#0879a1", "rgb(…)", "rgba(…)" or a CSS name)
 - *fontFamily*: a font stack, as CSS writes it ("Inter, Arial, sans-serif")
 - *fontWeight*: 100 to 900 in hundreds, "normal" or "bold"

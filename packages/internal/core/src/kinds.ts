@@ -599,12 +599,17 @@ export type FontStylesheet = {
   family: string;
   /** The stylesheet's https URL (e.g. a Google Fonts CSS URL). */
   stylesheet: string;
+  /** The weights the builder offers for this font. */
+  weights?: number[];
 };
-export type FontEntryInput = FontFaceInput | FontStylesheet;
+type FontStylesheetInput = Omit<FontStylesheet, "weights"> & { weights?: readonly number[] };
+export type FontEntryInput = FontFaceInput | FontStylesheetInput;
 export type FontEntry = FontFace | FontStylesheet;
 
 /** Whether a root `fonts` entry is a stylesheet URL rather than a font file. */
-export function isFontStylesheet(entry: FontEntryInput): entry is FontStylesheet {
+export function isFontStylesheet(entry: FontEntry): entry is FontStylesheet;
+export function isFontStylesheet(entry: FontEntryInput): entry is FontStylesheetInput;
+export function isFontStylesheet(entry: FontEntryInput): boolean {
   return "stylesheet" in entry;
 }
 
@@ -863,21 +868,33 @@ export function date(): Kind<string, string> {
   });
 }
 
+/** Whether this is an integer CSS font weight. */
+export function isFontWeightNumber(weight: unknown): weight is number {
+  return typeof weight === "number" && Number.isInteger(weight) && weight >= 1 && weight <= 1000;
+}
+
 export function fontFaces(): Kind<FontEntryInput[], FontEntry[]> {
-  const accepts = "a list of { family, src, format, weight, style } or { family, stylesheet }";
+  const accepts = "a list of { family, src, format, weight, style } or { family, stylesheet, weights }";
   const face = (input: unknown, index: number): Parsed<FontEntry> => {
     const at = `font ${index + 1}`;
-    if (!isObject(input)) return fail(`${at}: expected { family, src, format, weight, style } or { family, stylesheet }, not ${show(input)}`);
+    if (!isObject(input)) return fail(`${at}: expected { family, src, format, weight, style } or { family, stylesheet, weights }, not ${show(input)}`);
     if ("stylesheet" in input) {
-      const extra = Object.keys(input).find((key) => !["family", "stylesheet"].includes(key));
-      if (extra) return fail(`${at}: "${extra}" isn't part of a stylesheet font; expected family or stylesheet`);
+      const extra = Object.keys(input).find((key) => !["family", "stylesheet", "weights"].includes(key));
+      if (extra) return fail(`${at}: "${extra}" isn't part of a stylesheet font; expected family, stylesheet or weights`);
       if (typeof input.family !== "string" || !input.family.trim() || FONT_UNSAFE.test(input.family) || input.family.includes(",")) {
         return fail(`${at}: family is one font's name ("Inter"), not ${show(input.family)}`);
       }
       if (typeof input.stylesheet !== "string" || !isHttpsUrl(input.stylesheet.trim())) {
         return fail(`${at}: stylesheet is an https URL, not ${show(input.stylesheet)}`);
       }
-      return ok({ family: input.family.trim(), stylesheet: input.stylesheet.trim() });
+      const out: FontStylesheet = { family: input.family.trim(), stylesheet: input.stylesheet.trim() };
+      if (input.weights !== undefined) {
+        if (!Array.isArray(input.weights) || !Array.from(input.weights).every(isFontWeightNumber)) {
+          return fail(`${at}: weights must be a list of integers from 1 to 1000`);
+        }
+        out.weights = [...new Set(input.weights)].sort((a, b) => a - b);
+      }
+      return ok(out);
     }
     const extra = Object.keys(input).find((key) => !["family", "src", "format", "weight", "style"].includes(key));
     if (extra) return fail(`${at}: "${extra}" isn't part of a font; expected family, src, format, weight or style`);
@@ -897,7 +914,7 @@ export function fontFaces(): Kind<FontEntryInput[], FontEntry[]> {
       const range = typeof input.weight === "string" ? /^\s*(\d+)\s+(\d+)\s*$/.exec(input.weight) : Array.isArray(input.weight) && input.weight.length === 2 && input.weight.every(Number.isInteger) ? [null, ...input.weight] : null;
       const weight = input.weight === "normal" ? 400 : input.weight === "bold" ? 700 : input.weight;
       if (range && Number(range[1]) >= 1 && Number(range[2]) <= 1000 && Number(range[1]) <= Number(range[2])) out.weight = [Number(range[1]), Number(range[2])];
-      else if (typeof weight === "number" && Number.isInteger(weight) && weight >= 1 && weight <= 1000) out.weight = weight;
+      else if (isFontWeightNumber(weight)) out.weight = weight;
       else return fail(`${at}: weight is 1 to 1000, "normal", "bold", or a range ("100 900"), not ${show(input.weight)}`);
     }
     if (input.style !== undefined) {
@@ -942,6 +959,7 @@ export function fontFaces(): Kind<FontEntryInput[], FontEntry[]> {
             properties: {
               family: { type: "string", minLength: 1 },
               stylesheet: { type: "string", minLength: 1, pattern: "^https://" },
+              weights: { type: "array", items: { type: "integer", minimum: 1, maximum: 1000 } },
             },
             additionalProperties: false,
           },

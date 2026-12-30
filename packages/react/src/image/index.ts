@@ -10,7 +10,8 @@
  * by URL, or data: URIs). An image needs at least one font: its text is drawn with the fonts it's given.
  * templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, drawnText, fontStack, isFontStylesheet, LAYOUT_VERSION, RIGHT_TO_LEFT, satoriResvg, sha256Hex, utf8Encode, writeCanvas, type Asset, type Font, type FontEntry, type FontFace } from "@hyper-elements/core/image";
+import { assetParts, drawnText, fontStack, isFontStylesheet, LAYOUT_VERSION, RIGHT_TO_LEFT, satoriResvg, sha256Hex, utf8Encode, writeCanvas, type Asset, type Font, type FontEntry } from "@hyper-elements/core/image";
+import type { FontFace } from "@hyper-elements/core";
 import { installedVersion } from "./engines";
 import { measure, type ImageLayout } from "./layout";
 
