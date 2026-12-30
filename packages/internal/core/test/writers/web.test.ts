@@ -861,6 +861,41 @@ describe("web HTML", () => {
     }
   });
 
+  it("writes an Html block's markup as it is where a service's logic chooses what's kept of it", () => {
+    const at = (markup: string) => web(page([{ type: "Html", id: "raw", props: { html: markup } }])).body;
+    const logic = [
+      '{% if vip %}<table class="gold">{% else %}<table>{% endif %}<tr><td>Hi</td></tr></table>',
+      '{{#if vip}}<div class="gold">{{else}}<div>{{/if}}Hi</div>',
+      '<% if (vip) { %><div class="gold"><% } else { %><div><% } %>Hi</div>',
+      '*|IF:VIP|*<div class="gold">*|ELSE:|*<div>*|END:IF|*Hi</div>',
+      '%%[ IF @vip THEN ]%%<div class="gold">%%[ ELSE ]%%<div>%%[ ENDIF ]%%Hi</div>',
+      '#if($vip)<div class="gold">#else<div>#end Hi</div>',
+      // A `<` in a condition starts no tag, and a tag's name can be a value.
+      "{% if spent <limit %}You have credit left{% endif %}",
+      "<h{{level}}>Hi</h{{level}}>",
+    ];
+    for (const markup of logic) expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
+    // A value it fills in is text: what's open around it is closed.
+    for (const value of ["{{name}}", '{{ user.name | default: "you" }}', "{{{body}}}", "<%= name %>", "*|FNAME|*"]) {
+      expect(at(`<b title="${value.replace(/"/g, "'")}">Hi ${value}`)).toContain(`Hi ${value}</b></div>`);
+    }
+  });
+
+  it("writes an end tag's start at the end of an Html block's markup as text, so what's open is closed", () => {
+    const body = web(page([{ type: "Html", id: "raw", props: { html: "<b>hi</" } }])).body;
+    expect(body).toContain('<div id="raw"><b>hi&lt;/</b></div>');
+  });
+
+  it("closes deeply nested Html markup in a time that goes by its length", () => {
+    // Each took seconds when every tag was looked for in all that's open. (The limit is far above what they take.)
+    const time = (markup: string) => {
+      const start = performance.now();
+      web(page([{ type: "Html", props: { html: markup } }]));
+      return performance.now() - start;
+    };
+    for (const nested of ["<table><tr><td>", "<div>", "<b>", "<ul><li>"]) expect([nested, time(nested.repeat(10000)) < 1000]).toEqual([nested, true]);
+  });
+
   it("writes a Row's direction and a line height of the font's own", () => {
     const { body } = web(page([
       { type: "Row", props: { dir: "ltr" }, children: [{ type: "Text", children: ["A"] }] },

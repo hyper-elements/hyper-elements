@@ -14,6 +14,9 @@
  * open. What a browser keeps open that this doesn't take as open is left open, as before: a closing tag is written
  * only for what's surely open, since one for an element already closed would close what holds the block. Markup
  * with nothing left open is returned as it is.
+ *
+ * So is markup with an email service's logic in it (`{% if vip %}<table>{% else %}<table class="p">{% endif %}`): what's
+ * open at its end depends on the parts its service keeps. A value its service fills in (`{{name}}`) is read as text.
  */
 /** A set of the names in a list, a space between each. */
 const names = (list: string) => new Set(list.split(" "));
@@ -59,6 +62,10 @@ const TABLE_TAGS = names("caption table tbody tfoot thead tr td th");
  */
 const FORMATTING = names("a b big code em font i nobr s small strike strong tt u");
 const MARKERS = names("applet object marquee template td th caption");
+/** A value an email service fills in: `{{name}}`, `{{ user.name | upcase }}`, `<%name%>`, `<%= name %>`; not `{{else}}` or `{{end}}`. */
+const VALUE = /\{\{\{?\s*(?!else|end)[\w.$@-]+\s*(?:\|[^{}<>]*)?\}\}\}?|<%=?\s*(?!else|end)[\w.$]+\s*%>/gi;
+/** Any other tag of a service's (a mark Elements 0.2 kept one as, too), which may choose what's kept of the markup. */
+const LOGIC = /\{\{|\{%|<%|%%\[|\*\|[a-z]+:|\[if:|#(?:if|foreach)\s*\(|\uFDD0/i;
 /** A tag's start: `/` for an end tag, and its name. */
 const START = /<(\/?)([a-zA-Z][^\t\n\f\r />]*)/y;
 
@@ -96,8 +103,8 @@ function tagEnd(html: string, from: number): { end: number; selfClosed: boolean 
   }
 }
 
-/** An open element: its name, whether it's an SVG's or a MathML's, and whether it holds HTML again. */
-type Open = { name: string; foreign?: "svg" | "math"; island?: boolean };
+/** An open element: its name, whether it's an SVG's or a MathML's, whether it holds HTML again, and its place among the open ones. */
+type Open = { name: string; foreign?: "svg" | "math"; island?: boolean; at?: number };
 
 /** An SVG's or MathML's element, holding HTML again or not. */
 function foreignElement(name: string, foreign: "svg" | "math", attributes: string): Open {
@@ -112,15 +119,41 @@ const closers = (open: Open[]) =>
     .reverse()
     .join("");
 
-export function closedMarkup(html: string): string {
+export function closedMarkup(written: string): string {
+  // Each value as long as it's written, in characters that start no tag and end no attribute.
+  const html = written.replace(VALUE, (value) => "-".repeat(value.length));
+  if (LOGIC.test(html)) return written;
   const open: Open[] = [];
+  /** The names of the elements opened so far: one that hasn't been isn't looked for, however deep the markup. */
+  const opened = new Set<string>();
+  const wasOpened = (names: Set<string>) => {
+    for (const name of names) if (opened.has(name)) return true;
+    return false;
+  };
+  const push = (element: Open) => {
+    opened.add(element.name);
+    element.at = open.length;
+    open.push(element);
+  };
+  const isOpen = (element: Open) => open[element.at!] === element;
+  /** The latest open element of these names: its index, or -1. */
+  const last = (...names: string[]) => {
+    let index = names.some((name) => opened.has(name)) ? open.length - 1 : -1;
+    while (index >= 0 && !names.includes(open[index].name)) index--;
+    return index;
+  };
   const top = () => open[open.length - 1];
   /** The browser's list of formatting elements and markers, each the element that opened it. */
   const formatting: Open[] = [];
   /** The list as it is now: a marker whose element has closed takes what was opened in it with it. */
   const listed = () => {
-    const closed = formatting.findIndex((entry) => MARKERS.has(entry.name) && !open.includes(entry));
-    if (closed >= 0) formatting.length = closed;
+    if (!wasOpened(MARKERS)) return;
+    // (One that's open is in elements that are, so every marker before it is open too.)
+    for (let index = formatting.length - 1; index >= 0; index--) {
+      if (!MARKERS.has(formatting[index].name)) continue;
+      if (isOpen(formatting[index])) return;
+      formatting.length = index;
+    }
   };
   /**
    * End tags for what's open, then for each formatting element that's listed and closed, which the browser would open
@@ -129,7 +162,7 @@ export function closedMarkup(html: string): string {
   const closing = () => {
     listed();
     const marker = formatting.findIndex((entry) => MARKERS.has(entry.name));
-    const again = formatting.slice(0, marker < 0 ? formatting.length : marker).filter((entry) => !open.includes(entry));
+    const again = formatting.slice(0, marker < 0 ? formatting.length : marker).filter((entry) => !isOpen(entry));
     return closers(open) + again.reverse().map(({ name }) => `</${name}>`).join("");
   };
   /**
@@ -137,6 +170,7 @@ export function closedMarkup(html: string): string {
    * HTML again (as HTML's scopes don't): its index, or -1.
    */
   const latest = (names: Set<string>, until: Set<string>) => {
+    if (!wasOpened(names)) return -1;
     for (let index = open.length - 1; index >= 0; index--) {
       const element = open[index];
       if (element.foreign) {
@@ -150,6 +184,7 @@ export function closedMarkup(html: string): string {
   };
   /** The open select a browser reads tags in as a select's (most it leaves out): its index, and whether a table holds it. */
   const selecting = () => {
+    if (!opened.has("select")) return undefined;
     for (let index = open.length - 1; index >= 0; index--) if (open[index].name === "select" && !open[index].foreign) return { index, table: open.slice(0, index).some((element) => element.name === "table" && !element.foreign) };
     return undefined;
   };
@@ -171,21 +206,23 @@ export function closedMarkup(html: string): string {
       const end = /--!?>/g;
       end.lastIndex = lt + 4;
       const found = end.exec(html);
-      if (!found) return html + "-->" + closing();
+      if (!found) return written + "-->" + closing();
       at = found.index + found[0].length;
       continue;
     }
     if (html.startsWith("<![CDATA[", lt) && top()?.foreign) {
       const end = html.indexOf("]]>", lt + 9);
-      if (end < 0) return html + "]]>" + closing();
+      if (end < 0) return written + "]]>" + closing();
       at = end + 3;
       continue;
     }
+    // An end tag's `</` at the end is text, which the end tag after it would be part of.
+    if (html[lt + 1] === "/" && lt + 2 === html.length) return `${written.slice(0, lt)}&lt;/${closing()}`;
     // A doctype, a processing instruction, a bogus comment (an end tag's `</` with no name after it): to the next
     // `>`. Unfinished, the browser keeps it out of sight. (`</>` is nothing.)
-    if (html[lt + 1] === "!" || html[lt + 1] === "?" || (html[lt + 1] === "/" && lt + 2 < html.length && !/[a-zA-Z]/.test(html[lt + 2]))) {
+    if (html[lt + 1] === "!" || html[lt + 1] === "?" || (html[lt + 1] === "/" && !/[a-zA-Z]/.test(html[lt + 2]))) {
       const end = html.indexOf(">", lt + 2);
-      if (end < 0) return html.slice(0, lt) + closing();
+      if (end < 0) return written.slice(0, lt) + closing();
       at = end + 1;
       continue;
     }
@@ -198,8 +235,10 @@ export function closedMarkup(html: string): string {
     }
     const ended = tagEnd(html, START.lastIndex);
     // A tag left unfinished at its end: the browser drops it.
-    if (!ended) return html.slice(0, lt) + closing();
+    if (!ended) return written.slice(0, lt) + closing();
     at = ended.end;
+    // Its name is a service's to fill in, in part (`<h{{level}}>`).
+    if (!written.startsWith(tag[0], lt)) return written;
     const name = tag[2].toLowerCase();
     const select = selecting();
     const attributes = html.slice(START.lastIndex, at);
@@ -210,7 +249,7 @@ export function closedMarkup(html: string): string {
     if (foreign && (tag[1] ? (name === "p" || name === "br") && !current!.island : BREAKOUT.has(name) || (name === "font" && /[\t\n\f\r /](color|face|size)[\t\n\f\r />=]/i.test(attributes)))) {
       while (top()?.foreign && !top().island) open.pop();
     } else if (foreign && !tag[1]) {
-      if (!ended.selfClosed) open.push(foreignElement(name, current!.foreign!, attributes));
+      if (!ended.selfClosed) push(foreignElement(name, current!.foreign!, attributes));
       continue;
     }
     if (tag[1]) {
@@ -221,7 +260,7 @@ export function closedMarkup(html: string): string {
           continue;
         }
         if (name === "option" || name === "optgroup") {
-          const index = open.map((element) => element.name).lastIndexOf(name);
+          const index = last(name);
           if (index > select.index) open.length = index;
           continue;
         }
@@ -229,9 +268,9 @@ export function closedMarkup(html: string): string {
         if (name !== "template") open.length = select.index;
       }
       // A heading's end tag closes any heading; a form's, the form only.
-      const index = HEADINGS.has(name) ? latest(HEADINGS, new Set()) : open.map((element) => element.name).lastIndexOf(name);
+      const index = HEADINGS.has(name) ? latest(HEADINGS, new Set()) : last(name);
       // None of its name open: it may close what holds the block, which a closing tag after it would close again.
-      if (index < 0 && HOLDERS.has(name)) return html;
+      if (index < 0 && HOLDERS.has(name)) return written;
       // A formatting element's end tag (not an SVG's `</a>`): the browser forgets the latest one past the last marker.
       if (FORMATTING.has(name) && !(index >= 0 && open[index].foreign)) {
         listed();
@@ -242,8 +281,10 @@ export function closedMarkup(html: string): string {
           }
         }
       }
-      if (index >= 0 && name === "form" && !open[index].foreign) open.splice(index, 1);
-      else if (index >= 0) open.length = index;
+      if (index >= 0 && name === "form" && !open[index].foreign) {
+        open.splice(index, 1);
+        for (let after = index; after < open.length; after++) open[after].at = after;
+      } else if (index >= 0) open.length = index;
       continue;
     }
     if (select) {
@@ -252,7 +293,7 @@ export function closedMarkup(html: string): string {
       // out every other tag.
       if (name === "option" || name === "optgroup" || name === "hr") {
         while (top().name === "option" || (name !== "option" && top().name === "optgroup")) open.pop();
-        if (name !== "hr") open.push({ name });
+        if (name !== "hr") push({ name });
         continue;
       }
       if (name === "select" || name === "input" || name === "keygen" || name === "textarea" || (select.table && TABLE_TAGS.has(name))) open.length = select.index;
@@ -260,12 +301,12 @@ export function closedMarkup(html: string): string {
       else if (open.length > select.index && name !== "script" && name !== "template") continue;
     }
     if (name === "svg" || name === "math") {
-      if (!ended.selfClosed) open.push({ name, foreign: name });
+      if (!ended.selfClosed) push({ name, foreign: name });
       continue;
     }
     if (IGNORED.has(name)) continue;
     // What follows a plaintext is all its text: nothing closes it.
-    if (name === "plaintext") return html;
+    if (name === "plaintext") return written;
     // In a table's own parts (not in a cell or a caption): a cell or a row starts after closing what's open in the
     // last row, a table's section or a table after closing what's open in the table, and a table after closing it.
     const part = latest(TABLE_OR_CELL, TEMPLATE);
@@ -273,16 +314,12 @@ export function closedMarkup(html: string): string {
       // Outside a table of its markup, the browser leaves it out (or, in an Email's cell, ends the cell: as the markup says).
       if (part < 0) continue;
       if (CELLS.has(open[part].name)) open.length = part;
-      const names = open.map((element) => element.name);
-      const row = names.lastIndexOf("tr");
-      const section = Math.max(names.lastIndexOf("tbody"), names.lastIndexOf("thead"), names.lastIndexOf("tfoot"));
-      const table = names.lastIndexOf("table");
-      if (table < 0) continue;
-      if (name === "td" || name === "th") open.length = Math.max(row, section, table) + 1;
-      else if (name === "tr") open.length = Math.max(section, table) + 1;
-      else open.length = table + 1;
+      if (last("table") < 0) continue;
+      if (name === "td" || name === "th") open.length = last("tr", "tbody", "thead", "tfoot", "table") + 1;
+      else if (name === "tr") open.length = last("tbody", "thead", "tfoot", "table") + 1;
+      else open.length = last("table") + 1;
     } else if (name === "table" && part >= 0 && TABLE_PARTS.has(open[part].name)) {
-      open.length = open.map((element) => element.name).lastIndexOf("table");
+      open.length = last("table");
     } else if (name === "li" || name === "dd" || name === "dt") {
       const items = name === "li" ? new Set(["li"]) : new Set(["dd", "dt"]);
       const unless = new Set([...SPECIAL].filter((special) => !items.has(special)));
@@ -302,10 +339,10 @@ export function closedMarkup(html: string): string {
       const ends = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "ig");
       ends.lastIndex = at;
       const found = ends.exec(html);
-      if (!found) return html + `</${name}>` + closing();
+      if (!found) return written + `</${name}>` + closing();
       const done = tagEnd(html, found.index + 2 + name.length);
       // Its end tag unfinished at the end: finished.
-      if (!done) return html.slice(0, found.index) + `</${name}>` + closing();
+      if (!done) return written.slice(0, found.index) + `</${name}>` + closing();
       at = done.end;
       continue;
     }
@@ -314,8 +351,8 @@ export function closedMarkup(html: string): string {
       listed();
       formatting.push(element);
     }
-    open.push(element);
+    push(element);
   }
   const closed = closing();
-  return closed ? html + closed : html;
+  return closed ? written + closed : written;
 }
