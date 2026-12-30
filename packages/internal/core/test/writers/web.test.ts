@@ -885,12 +885,17 @@ describe("web HTML", () => {
       "{% if spent <limit %}You have credit left{% endif %}",
       "<h{{level}}>Hi</h{{level}}>",
       "<div>Hi</{{tag}}>",
+      "«IF vip»<table>",
+      "#foreach ($a in $b)<table>",
+      "<svg><style>.a{fill:red}</style>{% if vip %}<g>",
     ];
     for (const markup of logic) expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
     // A value it fills in is text: what's open around it is closed.
     for (const value of ["{{name}}", "{{end_date}}", "{{endpoint}}", "<%= else_text %>", "*|DATE:Y|*", "%FIRSTNAME%", '{{ user.name | default: "you" }}', "{{{body}}}", "<%= name %>", "*|FNAME|*"]) {
       expect(at(`<b title="${value.replace(/"/g, "'")}">Hi ${value}`)).toContain(`Hi ${value}</b></div>`);
     }
+    // So are typographic quotes and dashes, letters and emoji before such a word, a handle before a parenthesis, and an SVG's styles.
+    for (const text of ["“If you want”", "Act now—if you want", "anschließend", "🎉End of season", "Follow @acme (official)", "<svg><style>.a{fill:red}</style><rect/></svg>"]) expect(at(`<b>${text}`)).toContain(`<b>${text}</b>`);
     // One in a comment doesn't end it, whatever follows it.
     expect(at("<!--[if mso]><div style=width:{{w}}><table><tr><td><![endif]-->Hi")).toContain("<![endif]-->Hi</div>");
     expect(at("<!-- <{{email}}> <div>foo")).toContain("<!-- <{{email}}> <div>foo--></div>");

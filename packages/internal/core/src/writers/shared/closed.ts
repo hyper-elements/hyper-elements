@@ -70,7 +70,7 @@ const WORD = "(?!(?:else(?:if)?|elif|elsif|end(?:if|for|each|unless)?|if(?:not)?
 /** A value an email service fills in: `{{name}}`, `{{ user.name | upcase }}`, `<%= name %>`, `*|NAME|*`, `*|DATE:Y|*`, `%NAME%`. */
 const VALUE = new RegExp(`\\{\\{\\{?\\s*${WORD}[\\w.$@-]+\\s*(?:\\|[^{}<>]*)?\\}\\}\\}?|<%=?\\s*${WORD}[\\w.$]+\\s*%>|\\*\\|${WORD}\\w+(?::[\\w ]+)?\\|\\*|%${WORD}[a-z]\\w*%`, "gi");
 /** What may be a service's logic, in text or a tag: a sign its tags start or end with (or a mark Elements 0.2 kept one as), or a word of its after a sign. */
-const LOGIC = /::\/?(?:if|else)\b|[{}\uFDD0]|\[[[#%/@$!=?*|]|\[\s*(?:if|else)\b|\*\||%%|%(?![\da-f]{2})[a-z_]|[$#@][a-z]+\s*\(|<\/?[^\sa-z\d/!<>]|[^\w\s.,:;=!?'"/()>-]\/?(?:if|else\w*|elif|elsif|end(?:if|for|each)?|unless)\b/i;
+const LOGIC = /::\/?(?:if|else)\b|[{}\uFDD0]|\[[[#%/@$!=?*|]|\[\s*(?:if|else)\b|\*\||%%|%(?![\da-f]{2})[a-z_]|[$#@](?:[a-z]+\(|(?:for\w*|while|switch|each)\s+\()|<\/?[^\sa-z\d/!<>]|[#$%&*+<@[\\\]^`{|}~«]\/?(?:if|else\w*|elif|elsif|end(?:if|for|each)?|unless)\b/i;
 /** The same in a comment, which can hold Outlook's own markup and styles (`<!--[if mso]>`) and any words. */
 const COMMENT_LOGIC = /\{[{%#/]|\{\s*(?:if|else)\b|\*\||%%|<[%?#]|^\s*\/?(?:if|else\w*|elif|elsif|end\s?if|unless)\b|[%#$@]\/?(?:if|else|end)/i;
 /** The name of a tag of a service's: `if`, `cfelse`, `c:if`, `tmpl_if`, `xsl:when`. */
@@ -230,7 +230,9 @@ export function closedMarkup(written: string): string {
   for (;;) {
     const lt = html.indexOf("<", at);
     // (With the character after a `<` or `</`, which tells whose tag it starts.)
-    if (LOGIC.test(html.slice(at, lt < 0 ? undefined : lt + (html[lt + 1] === "/" ? 3 : 2)))) return written;
+    // (An SVG's style has braces of its own, as an HTML one, skipped below, has.)
+    const from = lt >= 0 && open.top?.foreign && open.top.name === "style" ? lt : at;
+    if (LOGIC.test(html.slice(from, lt < 0 ? undefined : lt + (html[lt + 1] === "/" ? 3 : 2)))) return written;
     if (lt < 0) break;
     if (html.startsWith("<!--", lt)) {
       // (`<!-->` and `<!--->` are empty comments; `--!>` ends one too.)

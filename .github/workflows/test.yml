@@ -165,14 +165,14 @@ jobs:
       # 401,800 bytes (401,759 measured) for the two together, a Page image's height among them.
       # 403,100 bytes (403,051 measured) for a run's own line height on phones and inside raised text, in an Email.
       # 410,800 bytes (410,716 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
-      # 413,900 bytes (413,832 measured) for an Html block's markup left as it is where a service's logic is in it, and an Email image's own maximum on phones in a Row's column.
+      # 414,000 bytes (413,959 measured) for an Html block's markup left as it is where a service's logic is in it, and an Email image's own maximum on phones in a Row's column.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=413900
+          MAX_SIZE=414000
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -266,13 +266,13 @@ jobs:
       # 640,300 bytes (640,238 measured) for links that go where a browser takes them, past ids in comments.
       # 640,400 bytes (640,351 measured) with main's plugin diagnostics for an Email's pictures.
       # 649,600 bytes (649,510 measured) for the same, and a paragraph's or heading's own styles on phones.
-      # 652,700 bytes (652,583 measured) for the same, and a link's data- attributes with a digit or an underscore in their names.
+      # 652,800 bytes (652,710 measured) for the same, and a link's data- attributes with a digit or an underscore in their names.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=652700
+          MAX_SIZE=652800
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
