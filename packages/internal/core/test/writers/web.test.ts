@@ -870,14 +870,33 @@ describe("web HTML", () => {
       '*|IF:VIP|*<div class="gold">*|ELSE:|*<div>*|END:IF|*Hi</div>',
       '%%[ IF @vip THEN ]%%<div class="gold">%%[ ELSE ]%%<div>%%[ ENDIF ]%%Hi</div>',
       '#if($vip)<div class="gold">#else<div>#end Hi</div>',
+      // No list could name them all: a sign of a service's, or a tag HTML doesn't have, is enough.
+      '{if $vip}<div class="gold">{else}<div>{/if}Hi</div>',
+      '<#if vip><div class="gold"><#else><div></#if>Hi</div>',
+      '%IF $VIP=1%<div class="gold">%ELSE%<div>%/IF%Hi</div>',
+      '<?php if ($vip): ?><div class="gold"><?php else: ?><div><?php endif; ?>Hi</div>',
+      '<cfif vip><div class="gold"><cfelse><div></cfif>Hi</div>',
+      '[vip]<div class="gold">[/vip][new]<div>[/new]Hi</div>',
+      '@if (vip)<div class="gold">@else<div>@endif Hi</div>',
+      '<!-- IF vip --><div class="gold"><!-- ELSE --><div><!-- ENDIF -->Hi</div>',
+      // Outlook's own comment, which ends in another block.
+      "<!--[if mso]><table><tr><td>",
       // A `<` in a condition starts no tag, and a tag's name can be a value.
       "{% if spent <limit %}You have credit left{% endif %}",
       "<h{{level}}>Hi</h{{level}}>",
+      "<div>Hi</{{tag}}>",
     ];
     for (const markup of logic) expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
     // A value it fills in is text: what's open around it is closed.
-    for (const value of ["{{name}}", '{{ user.name | default: "you" }}', "{{{body}}}", "<%= name %>", "*|FNAME|*"]) {
+    for (const value of ["{{name}}", "{{end_date}}", "{{endpoint}}", "<%= else_text %>", "*|DATE:Y|*", "%FIRSTNAME%", '{{ user.name | default: "you" }}', "{{{body}}}", "<%= name %>", "*|FNAME|*"]) {
       expect(at(`<b title="${value.replace(/"/g, "'")}">Hi ${value}`)).toContain(`Hi ${value}</b></div>`);
+    }
+    // One in a comment doesn't end it, whatever follows it.
+    expect(at("<!--[if mso]><div style=width:{{w}}><table><tr><td><![endif]-->Hi")).toContain("<![endif]-->Hi</div>");
+    expect(at("<!-- <{{email}}> <div>foo")).toContain("<!-- <{{email}}> <div>foo--></div>");
+    // So are the signs and words of plain text, a style sheet's braces and Outlook's own comment.
+    for (const plain of ["50% off, or 20% if you order", "$5, #1 [Sale] a@b.co (me) &nbsp;if", '<a href="/a%20b%2Fc?a=1#top" style="color:#fff;text-align:end">x</a>', "<style>.a{color:red}@media (max-width:9px){.b{color:red}}</style>", "<!--[if mso]><style>td{color:red}</style><![endif]-->", "<!-- end header -->"]) {
+      expect(at(`<b>${plain}`)).toContain(`${plain}</b></div>`);
     }
   });
 
@@ -894,6 +913,9 @@ describe("web HTML", () => {
       return performance.now() - start;
     };
     for (const nested of ["<table><tr><td>", "<div>", "<b>", "<ul><li>"]) expect([nested, time(nested.repeat(10000)) < 1000]).toEqual([nested, true]);
+    // An element that opened and closed before it, or that isn't there to close, makes it no slower.
+    for (const before of ["<p></p>", "<table><td></td></table>", "<select></select>"]) expect([before, time(before + "<div>".repeat(40000)) < 1000]).toEqual([before, true]);
+    expect(time("<a>".repeat(40000) + "</b>".repeat(40000))).toBeLessThan(1000);
   });
 
   it("writes a Row's direction and a line height of the font's own", () => {
