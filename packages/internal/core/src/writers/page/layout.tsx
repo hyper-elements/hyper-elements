@@ -82,3 +82,9 @@ export function stackOf(node: ResolvedNode): Style {
     justifyContent: node.style.justifyContent ? JUSTIFY[node.style.justifyContent as string] : undefined,
   };
 }
+
+/**
+ * The margins of a text a page ends in, with the room under its last letters that's past the foot taking none (resolve.ts:
+ * `ends`, and how much of it `lifts` the text). `top`: its margin above it.
+ */
+export const endMargins = ({ ends = 0, lifts = 0 }: ResolvedNode, top = 0): Style => ({ ...(lifts ? { marginTop: top - lifts } : {}), ...(ends > lifts ? { marginBottom: lifts - ends } : {}) });

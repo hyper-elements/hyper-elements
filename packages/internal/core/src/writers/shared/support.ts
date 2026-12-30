@@ -14,10 +14,9 @@ import { Diagnostics, type Diagnostic } from "../../diagnostics";
 import type { Json } from "../../model";
 import type { ResolvedNode } from "../../resolve";
 import type { Target } from "../../define";
-import { reportDeclared } from "../../declared";
+import { reportDeclared, same } from "../../declared";
 
 const isNode = (child: ResolvedNode | string): child is ResolvedNode => typeof child !== "string";
-const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) === JSON.stringify(b);
 
 export function support(root: ResolvedNode, target: Target): Diagnostic[] {
   const d = new Diagnostics();

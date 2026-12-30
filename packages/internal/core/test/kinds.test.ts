@@ -153,6 +153,14 @@ describe("links and images", () => {
     expect(value(asset(), "data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
   });
   it("rejects scripts, data and files, however they're written", () => {
+    // However long: what's in the way of its scheme too, a tag that starts anywhere in it, or over where its start is read to.
+    const long = "a".repeat(5000);
+    for (const url of [`javascript:${long}`, `${" ".repeat(3000)}javascript:${long}`, `java${"\n".repeat(1500)}script:${long}`, `{{${long}}}javascript:alert(1)`, `<%${long}%>data:text/html,x`, `data:text/html,${long}`, `${" ".repeat(1023)}{{${long}}}javascript:alert(1)`, `\uFDD0${"1".repeat(5000)}\uFDD1javascript:alert(1)`]) {
+      rejects(link(), url);
+      rejects(asset(), url);
+    }
+    expect(link().parse(`https://example.com/?q=${long}`).ok).toBe(true);
+    expect(asset().parse(`data:image/png;base64,${long}`).ok).toBe(true);
     for (const input of ["javascript:alert(1)", " JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "data:text/html,<b>", "vbscript:x", "file:///etc/passwd"]) rejects(link(), input);
     rejects(asset(), "data:text/html;base64,AAAA");
     rejects(asset(), "javascript:alert(1)");

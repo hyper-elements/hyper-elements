@@ -14,6 +14,101 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   style is `none`, and one in a Row that wraps its words. An Email's Button
   gives no warning, as it grows to its label.
 
+### A Document's PDF goes on to the next page
+
+`renderPdf()` no longer cuts off what doesn't fit a page: it goes on to the next, with the `PageHeader` and
+`PageFooter` on each page and each `PageNumber` numbered for the pages there are.
+- Text splits between its lines, two at least on each side, right to left too.
+- A Section and a Column split between and inside what they hold, a List between its items (each whole, with the Lists in it), keeping their top
+  padding and border on their first part and their bottom ones on the page they end on. A list item, a table row and
+  an `Html` block stay whole (see Known limits in `docs/render-pdf.md`).
+- A Table splits between its rows, its header rows again on top of each page and its footer rows at the foot of each.
+- A Row taller than a page goes on by its columns, whatever they are: Columns, Texts, a Table, a Row in a Row. One whose
+  columns sit at its middle or end, or that wraps, stays whole and is cut off, with a `document/overflow` warning.
+- A `Link` of words goes on between its lines, a link on each page.
+- A Heading goes on with what follows it, and a Section or a Column it opens goes on with it. Headings one after
+  another fill their pages.
+- Only what's seen past a page's foot makes another page: not an empty block, or the space under the last line.
+
+A Document whose pages fit has the same pages as before, with these changes:
+- A list item's text stays inside the right margin (it ran up to 17 points into it), so a list's text aligned right
+  or centered sits up to 17 points further left.
+- In a List as wide as what it holds (over a Layer with `justifyItems`, or in a Column with `flex: "none"`), an item's
+  text stays inside the Layer too, and items aligned right or centered line up with the longest one. They were drawn
+  from the left.
+- In a list written right to left (`dir="rtl"`), each item's marker is on its right, beside its text, as the HTML
+  draws it, its number read "1.". It was on its left.
+- Text written right to left is laid out right to left: a paragraph's closing full stop is on its left, where it was
+  on its right.
+- An Image with no width given, and no size in its `src`, is drawn as wide as its file, no wider than its `maxWidth` or
+  its parent, as the print HTML draws it. It drew nothing. One taller than its page keeps its shape and is cut off, with a
+  `document/overflow` warning.
+- A see-through or interlaced PNG whose file is damaged shows its alt text, with a `pdf/image` warning. It ended the
+  Node process, past any `try`/`catch`.
+- In a Row, a `flex: "none"` column is as wide as what it holds, whatever is beside it (an Image, a Divider, a Table, a
+  Row), and the others share what's left, as in a browser. It was squeezed, and its text could run into the column beside
+  it.
+- A List directly in a Row has its indent on top of its share of the Row, as in a browser.
+- A raised mark (`verticalAlign: "super"`), or a letter taller than its line, is whole on a page's first line. Its top was
+  cut off.
+- A tab, or a line or paragraph separator (U+2028, U+2029), in a text is a space, as in a browser, and a word joiner (U+2060)
+  isn't drawn. A tab was left out, joining the words beside it.
+- An SVG image in a line of text leaves its room empty instead of showing its alt text.
+- A Row's columns are as wide with `@react-pdf/renderer` 4.9.1 and later as with 4.9.0. They could be a fraction of a
+  point wider.
+
+See "Pages that flow" in `docs/render-pdf.md`.
+
+- **The same pages everywhere:** `renderPdf()` returns its `plan`, and `render(design, { plan })` draws the print
+  HTML with the PDF's pages, each line of text broken where the PDF breaks it, the `PageHeader`'s and the
+  `PageFooter`'s too, in the font the PDF measured it with. What still doesn't fit (a merge tag's long value) makes its
+  page taller; it isn't hidden. A picture taller than its line of text has
+  its own room, which can make its page taller too: the PDF draws it over the lines around it. Print HTML drawn without a
+  plan is as it was.
+- **A plan without drawing:** `paginate(design)` makes the plan without drawing the PDF. Its text is measured with
+  react-pdf's own layout (`@react-pdf/textkit`, a new optional peer).
+- **Where everything landed:** `layoutDocument(design)` gives each page and each block where its PDF lays it out.
+- **For a page view as a Document is edited:**
+  - `createPaginator({ fonts, images })` answers `paginate()` at once (in Node, a browser or a Worker), laying out
+    again only the text that changed, and reading each image and font in the design once, however large.
+  - It can give each page as an SVG drawn where the PDF draws it (`svg`), and each line's box and its carets
+    (`layout`).
+  - `caretAt()`, `caretBox()`, `selectionBoxes()` and `fontFaces()` read and draw them.
+  - In a classic script or Worker, or a Worker made from a blob, it takes one bundler setting: see "Pages as a Document
+    is edited" in `docs/render-pdf.md`.
+- **`document/overflow` names only what's cut off.** `validate()`, a template's `check()` and the CLI's `check` no longer
+  report a long Document whose PDF goes on to the next page (a template that requires `document/overflow` refused it):
+  they report a block that stays whole and looks taller than a page, and a page whose header and footer leave its content
+  no room. `render()` without a plan still reports each page that looks too long, which its print HTML cuts off.
+- **New warnings:**
+  - `pdf/measure`: a paginator guessed a block it can't measure exactly.
+  - `pdf/image`: a paginator was given an image file that isn't a PNG or JPEG. `renderPdf()` still refuses it.
+  - `pdf/layer`: text over a Layer is taller than the Layer, so the PDF cuts it off or doesn't draw it.
+  - `pdf/layout`: the installed react-pdf doesn't say where it laid the PDF out.
+  - `render/plan`: a plan made from another version of the Document, or without its `design`, is drawn as written.
+- **New errors:**
+  - `render/plan`: what's given as `plan` isn't one.
+  - `pdf/page`: the Document's margins leave no room on its page. `renderPdf()` never returned for one.
+  - `pdf/textkit`: `createPaginator()` can't load `@react-pdf/textkit`, or not the version react-pdf lays text out with.
+
+### A builder design's pages
+
+- **`fromDesign()` returns `parts`:** the part of the builder design each node of its `element` stands for, by its
+  path: where it is in the design's body (`rows[2].columns[0].contents[1]`, a table's `….values.table.rows[3]`) and
+  its id there (`values._meta.htmlID`).
+- **`designPages(plan, parts)`** in `/pdf` turns a plan of that `element` into each page's parts of the design, in the
+  order they're drawn, each with whether it starts and ends on the page. An editor can show a Document's pages as its
+  PDF has them. See "A builder design's pages" in `docs/render-pdf.md`.
+
+### The builder's Page Number block
+
+- **Read back.** `fromDesign()` reads the builder's Page Number block, which only documents have, as a `Text` in the
+  block's styles, its `{{page_number}}` and `{{page_count}}` tokens as `<PageNumber />` and `<PageNumber total />`.
+  Before, it left the block out. With no display mode given, a design whose body has one is read as a Document, as
+  one with a header, a footer or a page break is.
+- **Written as before.** `toDesign()` still writes a `PageNumber` as the token in its text, which a document's PDF
+  prints as the page's number and the page count. Its report no longer says the builder prints the token as it is.
+
 ### Lists on a Page keep their indent on phones
 
 Setting `mobile.padding` on a `List` now leaves room for its numbers or bullets. Previously, setting it to zero

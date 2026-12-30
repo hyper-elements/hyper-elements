@@ -71,14 +71,16 @@ passed.
 |------|---------------|---------|
 | `layout/overflow` | Content wider than the space it has, or padding that leaves it none | Every root |
 | `layout/shrunk` | A Row's children narrowed, because their widths add up to more than it has | Every root |
-| `document/overflow` | A page's content that looks taller than the page (an estimate) | Document |
+| `document/overflow` | A block that stays whole (an image, a table row, a list item) and looks taller than a page, or a page whose header and footer leave its content no room, so its PDF cuts it off (an estimate). Content that goes on to the next page isn't a finding | Document |
 | `canvas/overflow` | A Canvas's content that looks taller than the Canvas (an estimate, made before it's measured) | Canvas |
 | `image/overflow` | Content that runs past the Canvas, measured | Canvas |
 | `image/glyph` | A character no font given has | Canvas |
 | `image/fit` | [Fitted text](/docs/templates/fields#fitted-text) that fits at none of its sizes | Canvas |
 
 Requiring a check does two things. A finding of it is an error, with "(required by …)", where on a design of its own
-most of these are warnings. And the check has to have run: `check()` reports it `not-run` until it has, and a design
+most of these are warnings. (One exception: `render()` of a Document without a plan reports `document/overflow` as a
+warning and goes on, with one sheet for each page as written: content that doesn't fit is cut off there. Give it the
+[plan](/docs/outputs/pdf) to print every page.) And the check has to have run: `check()` reports it `not-run` until it has, and a design
 with a required rule that hasn't run can't be rendered. That's what stops a Canvas passing on its values alone, before
 anything measured it.
 

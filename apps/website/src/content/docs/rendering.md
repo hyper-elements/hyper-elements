@@ -456,6 +456,6 @@ A design renders the same every time. Rules that inline styles can't express (ph
 
 `render()` runs on your server, with no network calls. It works in plain Node.js, and in Next.js route handlers, Server Components and Client Components' server render. Elements keeps none of its own state in React context, which Server Components don't have, so it renders there too.
 
-`@hyper-elements/react/pdf` and `@hyper-elements/react/image` run in Node.js only.
+`renderPdf()` and `@hyper-elements/react/image` run in Node.js only. The paginator (`createPaginator()`, from `@hyper-elements/react/pdf`) runs in a browser and a Worker too.
 
 Fetch your data before you render, and pass it in as props: `render()` doesn't wait for a component that's async or suspends (`jsx/async`).

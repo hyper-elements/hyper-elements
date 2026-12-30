@@ -25,6 +25,7 @@ import { Divider } from "./Divider";
 import { Heading } from "./Heading";
 import { HtmlBlock } from "./Html";
 import { Image } from "./Image";
+import { inMeasuredFonts } from "./measured";
 import { LineBreak } from "./LineBreak";
 import { Link } from "./Link";
 import { List } from "./List";
@@ -143,12 +144,16 @@ const UNMAPPED = new Set(["LineBreak", "MergeTag", "PageNumber"]);
 function write(node: ResolvedNode, parent: ResolvedNode, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode, inRtl: boolean): Html {
   const component = COMPONENTS[node.type];
   if (!component) throw new Error(`[Elements] The page exporter can't render a ${node.type}`);
-  const html = component(propsOf(node, parent, placement, options, root, inRtl));
+  // A part of a Document's block that goes on to the next page fills the rest of it (writers/page/flowed.ts).
+  const placed: Declarations = node.fills ? [...placement, parent.type === "Row" ? ["align-self", "stretch"] : ["flex-grow", "1"]] : placement;
+  const html = component(propsOf(node, parent, placed, options, root, inRtl));
   return UNMAPPED.has(node.type) ? html : markBlock(html, node);
 }
 
 export function renderPage(resolved: ResolvedDocument, options: PageOptions & PartOptions & { blockMap?: boolean } = {}): PageHtml {
-  const root = resolved.root;
+  // Only a Document has a plan. Drawn from it, its text is in the fonts it was measured in.
+  if (options.plan && resolved.root.type !== "Document") options = { ...options, plan: undefined };
+  const root = options.plan ? inMeasuredFonts(resolved.root, options.plan) : resolved.root;
   const fonts = fontFaces(root, { swap: true });
   const document = root.type === "Document";
   const writer = document ? Document : root.type === "Canvas" ? Canvas : Page;
@@ -165,7 +170,7 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   const fixed = !root.definition.responsive;
   const phoneWidth = options.phoneBelow ?? pagePhoneWidth(root);
   // A desktop starts just past a phone, not a whole px wider: a window 480.5px wide (a scaled screen's) would be neither.
-  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth}.02px)`), document ? documentCss(root) : ""].join("");
+  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth}.02px)`), document ? documentCss(root, options.plan !== undefined) : ""].join("");
   const head = [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',

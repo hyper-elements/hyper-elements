@@ -151,13 +151,42 @@ jobs:
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
       # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
       # 388,300 bytes (1,188 more: 388,275 measured) for a Page image's height attribute, and its Link kept in its parent.
+      # Then, for a Document's pages, raised from 350,800 bytes before that: 355,500 bytes for a Document's print HTML
+      # drawn from its plan, with the PDF's pages (the planned pages' nodes, writers/page/flowed.ts, and a block of text
+      # cut between pages drawn line by line: 4,519 bytes more, 354,900 measured); 356,200 bytes for its parts that go
+      # on filling their page, and a Row's column with nothing on a page kept as its room (690 bytes more, 355,590
+      # measured); 357,700 bytes for a plan's page numbers measured as the widest they get (Plan's `numbers`, cut by in
+      # writers/page/flowed.ts) and a plan drawn only for the Document it was made from (designPrint() and the
+      # render/plan warning: 1,568 bytes more, 357,158 measured); 360,000 bytes for the two together (359,554 measured);
+      # 362,200 bytes for every paragraph on a planned page drawn at its PDF's line breaks (a merge tag the PDF breaks
+      # between lines drawn once), a table's footer rows at the foot of each page, and a plan checked before it's drawn
+      # (render/plan's error: 1,895 bytes more, 361,728 measured).
+      # 394,700 bytes for the two together, the pictures and a Document's pages (394,220 measured).
+      # 398,000 bytes (3,304 more: 397,524 measured) for the lines of every text in a planned page's print HTML: in a
+      # block that stays whole (a Row, a Link, a Button, a Layer, a list item) and in the headers and footers, and a
+      # Link's or a Span's id on the first line with something of it.
+      # 405,500 bytes (7,422 more: 404,946 measured) for nothing hidden in a planned page's print HTML: its text in the
+      # font its PDF measured it with, or one as wide (writers/page/measured.ts), a merge tag's text broken by the
+      # browser, lines with room to spare and lines with images as tall as the PDF's; and for document/overflow naming
+      # what a PDF cuts off only, the blocks that stay whole, apart from what plain print HTML cuts off.
+      # 407,400 bytes (1,901 more: 406,847 measured) for document/overflow where a page's margins, header and footer leave
+      # its content no room.
+      # 409,200 bytes (1,715 more: 408,562 measured) for lines with text of other sizes, and words wider than their
+      # cells, as tall and as whole in a planned page's print HTML as in its PDF, and a tall picture not clipped.
+      # 410,400 bytes (1,201 more: 409,763 measured) for a picture taller than its line given its own room, a Row's parts
+      # as wide on every page (its Texts and Rows too), a Link's in its lines, and a long image URL hashed on its own.
+      # 412,700 bytes (2,655 more: 412,418 measured) for a sheet that ends where its PDF's page does, and a typed merge tag kept whole.
+      # 415,400 bytes for the two together, that warning and a Document's pages (414,862 measured).
+      # 416,600 bytes for the two together, a Page's images and Links and a Document's pages (416,057 measured).
+      # 419,100 bytes (2,524 more: 418,928 measured) for a List or a Table that ends a page leaving out just the room past
+      # its foot, a line's own word spacing where a browser kerns it, and a Row's widths worked out from measured ones.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=388300
+          MAX_SIZE=419100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -227,12 +256,36 @@ jobs:
       # builder's copy of core has too.
       # 595,250 bytes (1,214 more: 595,062 measured) for a Page image's height attribute, and its Link kept in its parent,
       # which the builder's copy of core has too.
+      # Then, for a Document's pages, raised from 522,500 bytes before them: 527,200 bytes for a Document's print HTML
+      # drawn from its plan, in the writers it shares (4,575 bytes more, 526,690 measured); 527,900 bytes for its parts
+      # that go on filling their page, and a Row's column with nothing on a page kept as its room (692 bytes more,
+      # 527,382 measured); 529,500 bytes for a plan's page numbers measured as the widest they get and a plan drawn only
+      # for the Document it was made from, in the writers it shares (1,571 bytes more, 528,953 measured); 531,500 bytes
+      # for fromDesign()'s parts, the part of the design each node of the template it reads stands for (1,845 bytes
+      # more, 531,175 measured); 564,700 bytes for all of them together (564,234 measured); 566,900 bytes for every
+      # paragraph on a planned page drawn at its PDF's line breaks (a merge tag the PDF breaks between lines drawn once),
+      # a table's footer rows at the foot of each page, and a plan checked before it's drawn, in the writers it shares
+      # (1,909 bytes more, 566,422 measured).
+      # 569,900 bytes for the two together, the web fonts' weights and a Document's pages (569,452 measured).
+      # 603,700 bytes for all of them together: the pictures, the web fonts' weights and a Document's pages (603,177
+      # measured).
+      # 607,000 bytes (3,286 more: 606,463 measured) for the lines of every text in a planned page's print HTML, in the
+      # writers it shares.
+      # 614,300 bytes (7,259 more: 613,722 measured) for nothing hidden in a planned page's print HTML, and
+      # document/overflow naming what a PDF cuts off only, in the writers and the checks it shares.
+      # 616,200 bytes (1,897 more: 615,619 measured) for document/overflow where a page has no room, in the same checks.
+      # 618,000 bytes (1,737 more: 617,356 measured) for the same lines, words and pictures, in the writers it shares.
+      # 619,200 bytes (1,216 more: 618,572 measured) for the same pictures, Rows, Links and image URLs.
+      # 621,600 bytes (2,758 more: 621,330 measured) for the same, in the writers it shares.
+      # 624,300 bytes for the two together, that warning and a Document's pages (623,787 measured).
+      # 625,700 bytes for the two together, a Page's images and Links and a Document's pages (625,150 measured).
+      # 628,200 bytes (2,535 more: 628,032 measured) for the same, in the writers it shares.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=595250
+          MAX_SIZE=628200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

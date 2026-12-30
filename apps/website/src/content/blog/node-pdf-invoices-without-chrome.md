@@ -9,7 +9,7 @@ heroAlt: "Conceptual diagram connecting a React invoice and local font and logo 
 
 Use a React `Document` template and `renderPdf()` to write an invoice PDF directly in Node.js. Supply fonts and images as bytes, define each page explicitly, and inspect the result before sending it.
 
-This tutorial uses Hyper Elements for the template and its `@hyper-elements/react/pdf` entry for PDF output. You do not launch a browser or fetch assets during rendering. You also do not get a browser’s full CSS model or automatic pagination. The example deliberately separates the invoice and payment terms into two pages.
+This tutorial uses Hyper Elements for the template and its `@hyper-elements/react/pdf` entry for PDF output. You do not launch a browser or fetch assets during rendering. You also do not get a browser’s full CSS model. Content that does not fit a page goes on to the next one; the example also deliberately separates the invoice and payment terms into two pages.
 
 ## How do I create the first invoice PDF?
 
@@ -81,7 +81,7 @@ const totalCents = order.items.reduce(
 
 // This is an application limit, not a renderer fit guarantee.
 if (order.items.length > 6) {
-  throw new Error("Review and split this invoice into explicit pages.");
+  throw new Error("Review an invoice this long before sending it.");
 }
 
 const logo = "https://assets.example.com/invoice-logo.png";
@@ -205,7 +205,7 @@ The template should describe the document, not fetch the order or decide which p
 
 Prices are stored as integer cents and line amounts are calculated before currency formatting. Do not add formatted currency strings. This deliberately narrow example assumes USD, whole item quantities and no discounts or taxes; it is not a general accounting library. Keep your existing tax, rounding and invoice-number rules in the business layer.
 
-Likewise, the six-item guard is an editorially chosen input bound, not a measurement of A4 capacity. Even one very long description can wrap into too much space. Validate incoming field lengths and quantities for your application, then review the longest real data you permit. Do not silently truncate a description or discard a line to make the page fit.
+Likewise, the six-item guard is an editorially chosen input bound, not a measurement of A4 capacity: more items go on to another page. It keeps this example to invoices you have looked at. Raise it once you have reviewed longer ones. Validate incoming field lengths and quantities for your application, then review the longest real data you permit. Do not silently truncate a description or discard a line to make the page fit.
 
 ## How do local fonts and images work?
 
@@ -217,11 +217,11 @@ For text outside Western European characters, provide a font with the necessary 
 
 ## Will a long invoice create more pages automatically?
 
-No. [`Document.Page`](/docs/elements/document-page) defines a page; it does not spill its children onto another one. Alternatively, `PageBreak` splits a run of content into explicit pages. A header and footer repeat on each page inside the document’s margins.
+Yes. What does not fit a page goes on to the next. A table splits between its rows, with its header rows repeated at the top of each page, and text splits between its lines. The `PageHeader` and `PageFooter` are on every page, and each `PageNumber` counts the pages there are.
 
-Choose page boundaries in your application. For larger invoices, prepare page-sized groups, repeat the table heading in each page’s table and put the grand total where you intend it. A fixed number of rows is only a starting policy: variable descriptions, font sizes and header heights change the space required.
+You can still choose where a page starts. [`Document.Page`](/docs/elements/document-page) starts its content on a page of its own, as the terms do here, and `PageBreak` ends a page where you put it. Both go on to more pages when their content is longer than one.
 
-The `document/overflow` diagnostic is an estimate, not a text measurement or a promise that every row is visible. The absence of that warning must not be your acceptance criterion. If automatic flow for arbitrary documents is a requirement, this explicit-page approach is not the right fit without additional pagination work.
+Some blocks stay whole: an image, a button, a table row, a list item and a block with a set height. One that does not fit moves to the next page, and one taller than a page is cut off there. `renderPdf()` measures that with your fonts and reports it as `document/overflow`, naming the block. [Pages that flow](/docs/outputs/pdf#pages-that-flow) has the full list.
 
 ## When is a browser-based PDF still the better choice?
 
@@ -237,7 +237,7 @@ The script checks the template first, then checks PDF-specific diagnostics after
 
 This example treats every warning as a reason to stop before saving. That is an application policy, stricter than the renderer’s default. Keep stable diagnostic codes in automated checks and show the message to the developer. Catch ordinary application and file errors too; they are not all template diagnostics.
 
-<table><thead><tr><th>Diagnostic</th><th>What to review</th></tr></thead><tbody><tr><td><code>pdf/root</code></td><td>Use a Document root, not an Email or Canvas.</td></tr><tr><td><code>pdf/image</code></td><td>Supply the matching image bytes and a supported format.</td></tr><tr><td><code>pdf/font</code> / <code>pdf/font-weight</code></td><td>Provide the requested family, file format and weight.</td></tr><tr><td><code>document/overflow</code></td><td>Shorten or split the content explicitly, then inspect every page.</td></tr></tbody></table>
+<table><thead><tr><th>Diagnostic</th><th>What to review</th></tr></thead><tbody><tr><td><code>pdf/root</code></td><td>Use a Document root, not an Email or Canvas.</td></tr><tr><td><code>pdf/image</code></td><td>Supply the matching image bytes and a supported format.</td></tr><tr><td><code>pdf/font</code> / <code>pdf/font-weight</code></td><td>Provide the requested family, file format and weight.</td></tr><tr><td><code>document/overflow</code></td><td>A block that stays whole is taller than its page: shorten or split it, then inspect every page.</td></tr></tbody></table>
 
 The [diagnostics reference](/docs/diagnostics) explains severities and paths. PDF errors reject with `ElementsError`; warnings and notes accompany the rendered bytes. Do not hide those messages simply because a file exists.
 
@@ -265,4 +265,4 @@ No. It transforms and runs TypeScript. Add a separate TypeScript check to your p
 
 ### What should I try next?
 
-Replace the fictional order and local assets, generate one bounded invoice and inspect both pages. Then add your longest permitted data and review the current PDF release notes before connecting it to a billing workflow. Start with the complete example, not an unbounded table and an assumption that pagination will handle it.
+Replace the fictional order and local assets, generate one bounded invoice and inspect both pages. Then add your longest permitted data and review the current PDF release notes before connecting it to a billing workflow. Start with the complete example, then check where your longest invoice’s pages break.

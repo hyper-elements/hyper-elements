@@ -4,6 +4,7 @@
  * every box's width on desktop in px, from the root's width down. Targets
  * only turn this into markup; none of them decides layout on its own.
  */
+import type { PlannedLine } from "./plan";
 import type { ComponentDefinition, Target } from "./define";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { assetParts, readLength, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
@@ -64,6 +65,24 @@ export interface ResolvedNode {
   columns?: number[] | null;
   /** On a Table and its rows, where a column of its own px sits beside one with no width: how each column is written. "px" stays that wide in a narrower window, "share" stays its share of the table, "free" takes what they leave (otherwise, none: every column is a share of the table). */
   columnSizes?: Array<"px" | "share" | "free"> | null;
+  /**
+   * In a Document's print HTML drawn from a Plan: the lines of its text (a block of text's, a TableCell's, a Button's, a
+   * Link's, a ListItem's) its part shows, as measured and drawn line by line, and the page numbers its characters were
+   * counted with (writers/page/flowed.ts). `tagged`: its text has a merge tag in it, whose value is as long as it is, so
+   * the browser breaks its lines; `tight`: it's in a box as wide as its text.
+   */
+  flowed?: { lines: PlannedLine[]; page: { number: number; total: number }; tagged?: true; tight?: true };
+  /** In a line of text drawn from a Plan: an Image drawn in the line, as its PDF draws it, not on a line of its own. */
+  inLine?: true;
+  /**
+   * In a Document's print HTML drawn from a Plan: a part of a block that goes on to the next page, which fills the rest
+   * of its page, as a box broken between pages does in a browser (grown down its stack, stretched across its Row).
+   */
+  fills?: true;
+  /** In the same print HTML: how much of the room under its last letters is past the page's foot, in px, in the text a page ends in (0: none), or a blank block's place there, which takes no gap. */
+  ends?: number;
+  /** How much of that would cross the paper's edge, in px: the text sits that much higher, as Chromium takes a line whose box crosses it to another sheet. */
+  lifts?: number;
 }
 
 export interface ResolvedDocument {
@@ -154,7 +173,7 @@ function undrawnBorder(style: Record<string, Json>): number {
 }
 
 /** Whether a child has anything to show on desktop: a box of spaces (zero-width ones too) is a rule or a swatch, and loses nothing. */
-function showsOnDesktop(child: Child, registry: Registry): boolean {
+function showsOnDesktop(child: Child, registry: Pick<Registry, "get">): boolean {
   if (!isNode(child)) return /[^\s\u200b-\u200d\u2060]/.test(child);
   if (child.hidden?.desktop || child.type === "LineBreak" || (child.type === "Html" && child.props?.html === "")) return false;
   const background = child.style?.backgroundColor;
@@ -182,7 +201,9 @@ function takenByFrame(source: Node, { type, style, width }: ResolvedNode, spare:
 
 interface Context {
   d: Diagnostics;
-  registry: Registry;
+  registry: Pick<Registry, "get">;
+  /** Laid out again (resized()): the widths of the Rows' children that take their own size, by their paths. Its nodes are resolved already. */
+  sizes?: ReadonlyMap<string, number>;
   /** The root's type: Rows stack on phones by default in a responsive one. */
   responsive: boolean;
   /** The root's type: a Row wraps on a Page, and in an Email where it stays side by side on phones. A PDF and an image draw one line. */
@@ -226,6 +247,22 @@ export function resolveExpanded(document: ElementsDocument, options?: Components
   return { root, diagnostics: d.list.map((diagnostic) => ({ ...diagnostic, path: templatePath(diagnostic.path) })), templatePath };
 }
 
+/**
+ * A resolved tree laid out again, now that how wide a Row's child as wide as what it holds is (`flex: "none"`) is known:
+ * `sizes`, in px, by path (a PDF's writer measures them). Every width around it is worked out from it, as a browser does.
+ * What it warns of was said the first time.
+ */
+export function resized(root: ResolvedNode, sizes: ReadonlyMap<string, number>): ResolvedNode {
+  const definitions = new Map<string, ComponentDefinition>();
+  const visit = (node: ResolvedNode) => {
+    definitions.set(node.type, node.definition);
+    for (const child of node.children) if (typeof child !== "string") visit(child);
+  };
+  visit(root);
+  const context: Context = { d: new Diagnostics(), registry: definitions, responsive: !!root.definition.responsive, root: root.type, sizes };
+  return { ...root, children: resolveChildren(root as unknown as Node, root.path, root, root.contentWidth, "stack", context) };
+}
+
 function styleOf(node: Node, definition: ComponentDefinition, props: Record<string, Json>): Record<string, Json> {
   const style: Record<string, Json> = { ...((definition.defaultStyle ?? {}) as Record<string, Json>) };
   const by = definition.defaultStyleBy;
@@ -251,6 +288,10 @@ export function directed(text: ResolvedText, dir: Json | undefined, ownAlign: Js
 
 /** A node with its own values worked out; its width and children are set by its parent's layout. */
 function resolveNode(node: Node, path: string, parentText: ResolvedText, available: number | null, context: Context): ResolvedNode {
+  if (context.sizes) {
+    const resolved = node as unknown as ResolvedNode;
+    return { ...resolved, style: { ...resolved.style }, available, width: null, contentWidth: null, children: [] };
+  }
   const definition = context.registry.get(node.type)!;
   const props = propsWithDefaults(definition, node.props);
   const style = styleOf(node, definition, props);
@@ -396,7 +437,7 @@ function layOutRow(row: ResolvedNode, nodes: Array<{ source: Node; resolved: Res
   const desktop = nodes.filter(({ resolved }) => !resolved.hidden?.desktop);
   for (const { resolved } of nodes) if (resolved.hidden?.desktop) setWidth(resolved, available);
   const gap = toPx(row.style.gap, null) ?? 0;
-  const items = desktop.map(({ resolved }) => flexItem(resolved, available));
+  const items = desktop.map(({ resolved }) => flexItem(resolved, available, context));
   // A Row that wraps breaks where its children no longer fit, and each line is laid out on its own.
   const wraps = row.style.flexWrap === "wrap" && (context.root === "Page" || (context.root === "Email" && row.props.stackOnMobile === false));
   for (const line of wraps ? wrappedLines(items, gap, available) : [items.map((_, index) => index)]) {
@@ -447,14 +488,17 @@ interface FlexItem {
   unknown: boolean;
 }
 
+/** A Document's List's indent: its markers' column, padding in its print HTML and its PDF, so its share of a Row starts from it too. */
+export const listIndent = ({ type, style }: ResolvedNode): number => (type === "List" ? (toPx(style.indent, null) ?? 0) : 0);
+
 /** A Row's child as a flex item: its base and limits, as the Page writes it (`flex: 0 1 <width>`, `0 0 auto`, or `<flex> 1 0%`, with `min-width: 0`). */
-function flexItem(resolved: ResolvedNode, available: number): FlexItem {
+function flexItem(resolved: ResolvedNode, available: number, { root, sizes }: Context): FlexItem {
   const { style } = resolved;
-  const frame = horizontalFrame(style);
+  const frame = horizontalFrame(style) + (root === "Document" ? listIndent(resolved) : 0);
   const width = toPx(style.width, available);
   // An Svg is the size it says in a Row too (the Page draws it `flex: none`), not a share of what's left.
   const own = style.flex === "none" || style.flex === 0 || resolved.type === "Svg";
-  const intrinsic = own && width === null ? intrinsicWidth(resolved, available) : null;
+  const intrinsic = own && width === null ? (sizes?.get(resolved.path) ?? intrinsicWidth(resolved, available)) : null;
   const base = width !== null ? width : own ? (intrinsic ?? 0) : frame;
   // Its content can't be narrower than nothing: at least its padding and border.
   const min = Math.max(frame, toPx(style.minWidth, available) ?? 0);

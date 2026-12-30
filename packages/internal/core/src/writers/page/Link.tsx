@@ -6,6 +6,7 @@ import { h, rule } from "../jsx";
 import { textDeclarations } from "../shared/css";
 import { link } from "../shared/link";
 import { isNode, type Component, type Props } from "./context";
+import { flowedLines } from "./Text";
 
 /**
  * Where a Page's Link around an Image is kept no wider than what it's in: on desktop, and on phones. As wide as its content,
@@ -20,16 +21,16 @@ function kept({ node, parent, root }: Props): { desktop: boolean; phone: boolean
 }
 
 export const Link: Component = (props) => {
-  const { node, style, parent, placement, classes, children } = props;
+  const { node, style, parent, placement, classes, children, render, rtl } = props;
   const { desktop, phone } = kept(props);
   const onPhones = phone === desktop ? undefined : rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}{max-width:${phone ? "100%" : "none"}!important}`);
   return (
-  <a
-    id={node.id}
-    {...link(node.props, classes(), onPhones)}
-    style={[placement, textDeclarations(node.text, parent.text, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, maxWidth: desktop ? "100%" : undefined }]}
-  >
-    {children()}
-  </a>
+    <a
+      id={node.id}
+      {...link(node.props, classes(), onPhones)}
+      style={[placement, textDeclarations(node.text, parent.text, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, width: node.flowed && parent.type !== "Row" ? style.width : undefined, maxWidth: desktop ? "100%" : undefined }]}
+    >
+      {node.flowed ? flowedLines({ node, render, rtl }) : children()}
+    </a>
   );
 };

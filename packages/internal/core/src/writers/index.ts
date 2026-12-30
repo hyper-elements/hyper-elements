@@ -8,13 +8,14 @@ import type { Target } from "../define";
 import { renderEmail, type EmailOptions } from "./email";
 import { checkAssetsOption, cutOutPictures, type EmailAssetsOption, type Picture, type RenderedFile } from "./email/pictures";
 import { emailSupport } from "./email/support";
-import { overflow, pagedSupport } from "./shared/paged";
+import { overflow, pagedSupport, printOverflow } from "./shared/paged";
 import { support } from "./shared/support";
 import { pageBreakpoints, pagePhoneWidth, renderPage, type PageOptions } from "./page";
 import { emailPhoneWidth, emailWidth } from "./email/context";
 import { renderText } from "./plain-text";
 import { prettyHtml } from "./shared/pretty";
 import type { BlockMap } from "./shared/block-map";
+import { designPrint, isPlan } from "../plan";
 import { drawnInCell, type PartOptions } from "./shared/part";
 
 export { renderEmail, EMAIL_PHONE_MARGIN, type EmailHtml, type EmailOptions } from "./email";
@@ -151,7 +152,7 @@ export function prepareTemplate(input: unknown, options: ComponentsOption & Plug
   const picturePaths = new Set(pictures.map((picture) => picture.path));
   diagnostics.push(...resolved.diagnostics.filter((d) => !(d.code === "layout/overflow" && picturePaths.has(d.path))));
   const found = output.target === "email" ? emailSupport(resolved.root) : support(resolved.root, output.target);
-  // A Document's page and a Canvas are a fixed size: content that can't fit is cut off.
+  // A Canvas is a fixed size, and a Document's block that can't go on to the next page is on one: what can't fit is cut off.
   if (root === "Document" || root === "Canvas") found.push(...overflow(resolved.root));
   found.push(...pageBreakpoints(resolved.root));
   diagnostics.push(...inTemplate(resolved, found));
@@ -215,12 +216,13 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
   if (options.blockMap && options.pretty) throw new ElementsError([{ code: "render/block-map-pretty", severity: "error", message: "blockMap gives offsets in the compact HTML; leave pretty off", path: "root" }]);
   const badAssets = checkAssetsOption(options.assets);
   if (badAssets.length) throw new ElementsError(badAssets);
-  const { resolved, target, diagnostics, plugins, pictures } = prepareTemplate(input, options);
-  if (!resolved) throw new ElementsError(diagnostics);
+  const prepared = prepareTemplate(input, options);
+  const { resolved, target, plugins, pictures } = prepared;
+  if (!resolved) throw new ElementsError(prepared.diagnostics);
   const first = pictures?.[0];
   if (first && !options.assets) {
     throw new ElementsError([
-      ...diagnostics,
+      ...prepared.diagnostics,
       {
         code: "email/canvas-assets",
         severity: "error",
@@ -231,6 +233,30 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
       },
     ]);
   }
+  const planned: Diagnostic[] = [];
+  if (options.plan !== undefined && resolved.root.type === "Document") {
+    if (!isPlan(options.plan)) throw new ElementsError([{ code: "render/plan", severity: "error", message: "plan is what paginate() or renderPdf() from @hyper-elements/react/pdf returns ({ pages, design }): give it as it is", path: "root" }]);
+    // A plan made from another version of the Document (a page view's, a keystroke old), or that doesn't say which it was
+    // made from: its pages as written instead.
+    const { design } = options.plan;
+    if (design !== designPrint(resolved.root)) {
+      options = { ...options, plan: undefined };
+      planned.push({
+        code: "render/plan",
+        severity: "warning",
+        message:
+          design === undefined
+            ? "This plan doesn't say which version of the Document it was made from (its design), so its pages are drawn as written: give render() the plan paginate() or renderPdf() returns, as it is"
+            : "This plan was made from another version of the Document (it's changed since), so its pages are drawn as written: paginate it again for the PDF's pages",
+        path: "root",
+      });
+    }
+  }
+  // A Document drawn from its plan has its pages planned: what doesn't fit one goes on to the next, and what can't is said
+  // by the plan's maker, measured (paginate(), renderPdf()), not estimated here. Without one, nothing goes on to the next
+  // page: what each page's content can't fit, all of it.
+  const diagnostics =
+    resolved.root.type === "Document" ? [...prepared.diagnostics.filter((d) => d.code !== "document/overflow"), ...(options.plan ? [] : inTemplate(resolved, printOverflow(resolved.root)))] : prepared.diagnostics;
   const text = renderText(resolved, options);
   const written = target === "email" ? renderEmail(resolved, options) : { ...renderPage(resolved, options), stylesheet: "", diagnostics: [] };
   // The plugins' checks on the written output, compact (what `pretty` would change isn't what an email client receives).
@@ -243,7 +269,7 @@ export function renderTemplate(input: unknown, options: RenderOptions & Componen
     body: shown(written.body),
     bodyStyle: written.bodyStyle,
     text,
-    diagnostics: [...diagnostics, ...inTemplate(resolved, written.diagnostics), ...outputChecks],
+    diagnostics: [...diagnostics, ...planned, ...inTemplate(resolved, written.diagnostics), ...outputChecks],
     ...(blocks ? { blocks } : {}),
     ...(pictures?.length ? { pictures } : {}),
   };
