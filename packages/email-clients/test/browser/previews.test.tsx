@@ -210,6 +210,8 @@ describe("what a preview lists, and when it's incomplete", () => {
     ["inline space", "", 'A<span style="font-family:MissingGeometryFont"> </span>B'],
     ["preformatted spaces", "", '<pre style="font-family:MissingGeometryFont">   </pre>'],
     ["list marker", "", '<ol><li style="font-family:MissingGeometryFont"><span style="font-family:Arial">Item</span></li></ol>'],
+    ["option group's label", "", '<select multiple><optgroup label="Group" style="font-family:MissingGeometryFont"><option style="font-family:Arial">One</option></optgroup></select>'],
+    ["empty lines", "", '<div style="font-family:MissingGeometryFont;line-height:normal"><br><br></div>'],
     ["alternate text", "", '<img alt="Logo" style="font-family:MissingGeometryFont">'],
   ])("keeps a missing Yahoo font used by the %s", async (_label, head, content) => {
     const html = `<!doctype html><html><head>${head}</head><body style="font-family:Arial"><div style="display:none;font-family:MissingGeometryFont">Hidden</div>${content}</body></html>`;

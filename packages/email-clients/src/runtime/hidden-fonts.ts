@@ -38,7 +38,9 @@ export function hiddenOnlyFonts(doc: Document): Set<string> {
     if (isHidden) displayNone.add(el);
     // Native controls, alternative text, quotes and list markers can draw glyphs without a child text node.
     const drawsOwnText = !isHidden && (
-      Element.prototype.matches.call(el, "input,textarea,select,button,img[alt],meter,progress,q,details") ||
+      Element.prototype.matches.call(el, "input,textarea,select,option,optgroup,button,img[alt],meter,progress,q,details") ||
+      // An empty line is as tall as its font where no line height is set.
+      (style.lineHeight === "normal" && Element.prototype.matches.call(el, "br")) ||
       style.display.includes("list-item") || (style.content !== "none" && style.content !== "normal")
     );
     if (drawsOwnText || [...own(Node, el, "childNodes")].some((node) => {
