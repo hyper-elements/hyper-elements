@@ -6,6 +6,7 @@
  * its own words and links again, not the old ones (blocks.ts reads it).
  */
 import { DROPPED, escapeQuoted, fnv1a, markupText, type Json } from "@hyper-elements/core";
+import { withoutHidden } from "./tokens";
 import type { Values } from "./values";
 
 const TAG = /<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi;
@@ -15,9 +16,9 @@ const attribute = (tag: string, name: string) => {
   return (found?.[1] ?? found?.[2] ?? found?.[3] ?? "").trim();
 };
 
-/** Markup's words, each link's with its URL ("words (url)") and each image's alternate text ("[alt]"), as an element's are. */
+/** Markup's words, each link's with its URL ("words (url)") and each image's alternate text ("[alt]"), as an element's are. What a browser doesn't show (`display:none`) isn't in it. */
 export function linkedText(html: string): string {
-  const markup = escapeQuoted(html.replace(DROPPED, ""));
+  const markup = escapeQuoted(withoutHidden(html, []).replace(DROPPED, ""));
   let out = "";
   let at = 0;
   let link: { href: string; from: number } | undefined;

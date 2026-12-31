@@ -480,7 +480,10 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
   const direction = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(attrs)?.[1].toLowerCase();
   if (/\bdir\s*=/i.test(attrs) && !direction) left.push("a list's direction");
   if (Object.keys(d).some((name) => !["padding-left", "padding", "list-style-type"].includes(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "dir" && (name !== "start" || tag !== "ol"))) left.push("a list with attributes of its own");
-  const start = /\bstart\s*=\s*"?(\d+)/.exec(attrs)?.[1];
+  const written = tag === "ol" ? attributesOf(attrs).get("start") : undefined;
+  const start = /^\s*\+?(\d+)/.exec(written ?? "")?.[1];
+  // (One that's no number is none, as in the browser.)
+  if (/^\s*-\d/.test(written ?? "")) left.push(`a list that starts at ${written!.trim()}`);
   const items: Node[] = [];
   let gap: number | undefined;
   let at = 0;

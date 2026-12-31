@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Canvas, Column, Document, Email, Grid, Heading, Html, Image, Layer, List, ListItem, MergeTag, Page, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
+import { Button, Canvas, Column, Document, Email, Grid, Heading, Html, Image, Layer, Link, List, ListItem, MergeTag, Page, Rect, render, Row, Section, Span, Svg, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 
@@ -294,4 +294,44 @@ it("a Document's saved Layer says its conditions once, for all of them", () => {
     </Document>
   );
   expect(report.filter((line) => line.includes("condition"))).toHaveLength(1);
+});
+
+describe("what isn't shown stays that way, and a list its number", () => {
+  const text = (html: string): unknown => {
+    const { design } = toDesign(<Email><Text>x</Text></Email>);
+    const tool = (design as unknown as { body: { rows: Array<{ columns: Array<{ contents: Array<{ values: Record<string, unknown> }> }> }> } }).body.rows[0]!.columns[0]!.contents[0]!;
+    delete tool.values.textJson;
+    tool.values.text = html;
+    return design;
+  };
+
+  it("a link drawn as a box that isn't visible isn't a Button", async () => {
+    const link = (style: string) => `<p><a href="https://shop.test/sale" style="display:inline-block;padding:8px;${style}">Draft sale</a></p>`;
+    for (const style of ["visibility:hidden", "visibility:collapse", "opacity:0"]) {
+      expect((await render(fromDesign(text(link(style)), { displayMode: "web" }).element)).html, style).toContain(style);
+    }
+    for (const style of ["visibility:visible", "opacity:0.9", ""]) expect(JSON.stringify(collectTemplate(fromDesign(text(link(style)), { displayMode: "web" }).element).document!.root), style).toContain('"Button"');
+  });
+
+  it("a hidden link or image kept in markup isn't in the plain text", async () => {
+    const hidden = '<a style="display:none" href="https://shop.test/old"><img alt="Expired offer" src="https://shop.test/sale.png"></a>';
+    expect((await render(fromDesign(text(`<p>Receipt${hidden}</p>`), { displayMode: "email" }).element)).text.trim()).toBe("Receipt");
+  });
+
+  it("HTML that toSafeHtml replaces has the new words, not the ones saved with it", async () => {
+    const { design } = toDesign(<Email><Text><Span hidden={{ mobile: true }}>Notice </Span><Link href="https://old.test/u">Unsubscribe</Link></Text></Email>);
+    expect((await render(fromDesign(design, { displayMode: "email", toSafeHtml: () => "<p>Withdrawn</p>" }).element)).text.trim()).toBe("Withdrawn");
+  });
+
+  it("a Span with attributes and no words saves", () => {
+    expect(toDesign(<Email><Text>Hello<Span attrs={{ class: "optional" }} /></Text></Email>).report).toEqual([]);
+  });
+
+  it("an ordered list starts where it says, however it's quoted", async () => {
+    for (const start of ["start='4'", 'start="4"', "start=4", 'START = " 4"']) {
+      expect((await render(fromDesign(text(`<ol ${start} style="list-style-type:lower-alpha"><li>Payment</li><li>Delivery</li></ol>`), { displayMode: "email" }).element)).text.trim(), start).toBe("d. Payment\ne. Delivery");
+    }
+    // One below 0, which a List doesn't take, stays markup.
+    expect((await render(fromDesign(text('<ol start="-1"><li>Payment</li></ol>'), { displayMode: "web" }).element)).html).toContain('start="-1"');
+  });
 });

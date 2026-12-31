@@ -251,7 +251,10 @@ function html({ textOf: kept, ...values }: Values, context: Context): Node[] {
   if (kept === textOf(given)) {
     // `toSafeHtml` may have changed its words or where a link goes: its plain text is the HTML's it's written with.
     if (markup === written || linkedText(markup) === linkedText(written)) props.text = String(values.text ?? "");
-    else props = { ...props, ...htmlProps(markup, context.document) };
+    else {
+      const { text: _old, ...own } = props;
+      props = { ...own, ...htmlProps(markup, context.document) };
+    }
   }
   else if (kept !== undefined) {
     props = htmlProps(markup, context.document);
