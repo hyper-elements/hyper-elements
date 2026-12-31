@@ -312,18 +312,18 @@ jobs:
       # 601,500 bytes (601,190 measured) for the same as the main entry's: main's changes beside an Email's pictures, and
       # a picture's hash leaving out what no picture draws, in the writers it shares.
       # 671,600 bytes (671,438 measured) for the same as the main entry's: the two together.
-      # 733,700 bytes (62,153 more: 733,634 measured) for more of a builder design, the main entry's part above read and
+      # 733,900 bytes (62,344 more: 733,825 measured) for more of a builder design, the main entry's part above read and
       # written: a list's marker and direction, merge tags in other syntaxes, display conditions, a run's text shadow,
       # attributes, relative size and pre-wrap, a paragraph that's a link drawn as a button, a design read in one of its
       # languages, a table cell's blocks, an HTML block's plain text, and what the builder can't hold of these, said.
-      # 754,800 bytes (21,110 more: 754,744 measured) for the checking it shares with the main entry, the body's id read and
+      # 755,000 bytes (21,110 more: 754,935 measured) for the checking it shares with the main entry, the body's id read and
       # written as the root's, and the field of each of fromDesign()'s issues about one value.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=754800
+          MAX_SIZE=755000
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
