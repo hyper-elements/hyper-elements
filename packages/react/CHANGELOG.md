@@ -163,8 +163,10 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves
   out the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to
   one went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or a tool's
-  anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id. Before,
-  an anchor was left out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
+  anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id. A copy
+  of a block that kept its id, with an anchor of its own, has the anchor as its id, so links to it go to the copy (where
+  the blocks before it with that id are empty, it has the id, and links to both go to it). Before, an anchor was left
+  out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
   `my-intro`) that the design doesn't have already, on a table's rows and cells too, and the design's links to it
   change with it, in an `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro`
   became `myintro`, its links unchanged. One with nothing a template takes (`登録`) is `id`, and those that differ only
@@ -184,7 +186,15 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
   Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
   of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
-  in a `Column`, and at the top a row of its own.
+  in a `Column`, and at the top a row of its own, as one still is whose first block can't take the `id` (it has one of its
+  own, shows on no device the `Column` does, or isn't one block, as a custom element), so links to its `id` go where they did.
+- A tool's `text` is split into its paragraphs, headings and lists as a browser reads its markup: a comment, an element
+  with `hidden` or `display:none`, a `>` in a quoted value and a `<style>`'s content are never taken for its blocks.
+  Before, a button's label or a table cell showed the words of a comment, and what was hidden could show. A comment
+  between a list's items no longer keeps the list from being a `List`, and what's straight between two items is kept. A
+  list with an item for Outlook alone (`<!--[if mso]><li>`) is an `Html` block of its markup, and the rest of the text is
+  read. Before, everyone saw the item where it had no attributes, as they still do where the list has a merge tag or a
+  link. `fromDesign()` no longer runs out of stack on text of 100,000 lines.
 
 ### More of what the builder's editor holds
 
@@ -227,13 +237,14 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   text's alignment, as it does in an Email. Before, it was a block at the start of a line of its own. An `Image` on its
   own, or alone in a `TableCell` or a `Link` (or both), is still a block.
 - An `Image` with both a width and a height in px keeps its proportions where a phone, or what it's in, is narrower
-  than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone
-  keeps them too: in an Email it's as wide as its file's proportions make it where its `src` says its size, within its
-  `maxWidth`. Where the file's size isn't known and the image may be wider than its room, it's no taller than its file.
-  Before, a column, a cell or the file's own width stretched it, on desktop too. In an Email's narrow windows an image
-  has its file's proportions, unless its `src` says they're others than the ones it's given: that one keeps its
-  height, as before. On a Page, one directly in a Row is no wider than it's given where the Row stacks on phones.
-  Before, it was stretched across the phone.
+  than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone keeps
+  them too: in an Email it's as wide as its file's proportions make it where its `src` says its size, within its
+  `maxWidth`. Where the file's size isn't known and the image may be wider than its room, it's no taller than its
+  file. Before, a column, a cell or the file's own width stretched it, on desktop too. Its `maxWidth` holds on phones
+  too, in a `Row`'s column that stacks there, and in a table's cell where the client reads CSS `min()` (elsewhere it
+  fills it). In an Email's narrow windows an image has its file's proportions, unless its `src` says they're others
+  than the ones it's given: that one keeps its height, as before. On a Page, one directly in a Row is no wider than
+  it's given where the Row stacks on phones. Before, it was stretched across the phone.
 - A raised or lowered `Span` with a `lineHeight` of its own goes by the text's phone size on a Page, as in an Email.
   Before, it kept its desktop line, which held the lines around it apart.
 - A `List`'s markers in an Email take their item's text styles on phones. Before, they kept their desktop size and line
@@ -317,6 +328,19 @@ The lines describe editor 1.521.0 and later; earlier editors draw a `Document`'s
   headers and footers.
 
 The builder design `toDesign()` writes is the same as before; only `report` has the new lines.
+
+### Merge tags and line breaks respect `hidden`
+
+In an `Email` or a `Page`, `MergeTag` and `LineBreak` now hide on phones or desktop as requested. Previously,
+a personalized greeting and its fallback could appear together unless you wrapped the tag in a `Span`.
+
+In an `Email`, a `Link` with a class of its own (`attrs={{ class: "promo" }}`) keeps it beside the class that hides it.
+Before, its class replaced that one: a link hidden on desktop never showed on phones, and one hidden on phones showed
+there.
+
+What a `Page` hides on desktop is hidden from just past its phone width. Before, that started a whole pixel wider, so in
+a window between the two (480.5px, on a scaled screen) what's hidden on phones and what's hidden on desktop both showed.
+The page's stylesheet now says `@media (min-width: 480.02px)` for desktops, where it said `@media (min-width: 481px)`.
 
 ### A block map for every root
 
@@ -498,8 +522,6 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   Where a quote never closes, the tag still ends at its first `>`, so the words after it are kept.
 - **A shape or a group in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
   and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
-- **A `Link` with a class in its `attrs`.** Its class replaced the one Elements gives it for its `hover`, its phone
-  values and where it's hidden, so those weren't drawn. Both are now written, as for a `Button`.
 - **A fragment `readFragment()` read, given to `snapshot()`.** `snapshot()` checked it again, as it checks one from
   anywhere else (about 0.7 ms of a 12 ms frame in an editor). It now takes it as read, as it takes one
   `captureFragment()` made.
@@ -512,7 +534,9 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
   out, as a browser reads it on its own. What a browser closes itself (a paragraph, a list item, a cell, a button in a
   button, an HTML tag in an SVG) isn't closed again. A link or bold closed with what holds it, which a browser opens
   again around what follows (`<p><a href="…">Offer</p>`), is closed too. Markup with nothing left open is written as
-  it is, and so is markup with a stray end tag that closes what holds the block.
+  it is, and so is markup with a stray end tag that closes what holds the block, or with what may be an email
+  service's logic in it (`{% if vip %}<table>{% else %}…`), where what's left open depends on the parts the service
+  keeps: a brace, a tag HTML doesn't have, or a word such as `if` right after a sign.
 - **Editing an item schema.** Changing the `required` fields in a `Menu` or `Social` schema from `describeElement()`
   no longer changes which fields later calls to `inspect()` accept or what the next description lists.
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as

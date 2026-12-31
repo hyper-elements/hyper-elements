@@ -6,8 +6,9 @@
  * comment, an entity it doesn't know, a `<p>` with the browser's margins, white space between paragraphs, a link's
  * target or an attribute a run doesn't take) is said in `left`, and the block keeps its legacy HTML.
  */
-import { escapeQuoted, relativeSize, runFontSize, textShadow, type Json } from "@hyper-elements/core";
+import { definitionOf, relativeSize, runFontSize, textShadow, type Json } from "@hyper-elements/core";
 import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
+import { tokens, VOID, withoutHidden } from "./tokens";
 
 const SHADOW = textShadow();
 const RUN_SIZE = runFontSize();
@@ -23,8 +24,9 @@ export interface RunNode {
 
 export type Run = RunNode | string;
 
-/** A tag as the browser reads one: `<` straight before its name or its `/`. (Before anything else `<` is text: `a < b`.) */
-const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*?)\/?\s*>/g;
+/** Whether a Link's `href` is one Elements writes (not a script's or a file's): one that isn't is left out of its words. */
+const written = (href: unknown) => (definitionOf("Link")!.props as Record<string, { kind: { parse(value: unknown): { ok: boolean } } }>).href.kind.parse(href).ok;
+
 const ATTRIBUTE = /([a-zA-Z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 /**
  * The named entities read (as HTML names them: case matters), each the character the browser draws. Another is said in
@@ -78,7 +80,7 @@ function attributes(text: string, left: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const match of text.matchAll(ATTRIBUTE)) out[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? "", left);
   // An attribute with no value (`hidden`), or one written without quotes, is one too.
-  for (const name of text.replace(ATTRIBUTE, " ").match(/[a-zA-Z][\w:-]*/g) ?? []) out[name.toLowerCase()] ??= "";
+  for (const name of text.replace(ATTRIBUTE, " ").match(/[a-zA-Z][\w.:-]*/g) ?? []) out[name.toLowerCase()] ??= "";
   return out;
 }
 
@@ -171,19 +173,29 @@ type Frame = { tag: string; node: RunNode | null; children: Run[]; weight: numbe
  * an image), which legacy draws as the browser does, and leaves out white space between its paragraphs, which it
  * doesn't draw.
  */
-export function parseRuns(markup: string, { weight = 400, links = true, builder = false, images = false }: { weight?: number; links?: boolean; builder?: boolean; images?: boolean } = {}): { children: Run[]; left: string[] } {
+export function parseRuns(given: string, { weight = 400, links = true, builder = false, images = false }: { weight?: number; links?: boolean; builder?: boolean; images?: boolean } = {}): { children: Run[]; left: string[] } {
   const left: string[] = [];
-  const html = escapeQuoted(markup);
+  const html = withoutHidden(given, left);
   // A comment, a processing instruction or a declaration (`<!-- -->`, `<?php ?>`, `<![CDATA[`, and to the browser `</ b>`
-  // too): the browser doesn't show it, or shows it otherwise; it's not read.
-  if (/<[!?]|<\/(?![a-zA-Z])/.test(markup)) left.push("a comment or a processing instruction");
+  // too): the browser doesn't show it, nor is it read, with what's in it.
+  const read = [...tokens(html)];
+  if (read.some(({ kind }) => kind === "comment")) left.push("a comment or a processing instruction");
   const lines: Run[][] = [];
   let current: Frame = { tag: "", node: null, children: [], weight };
   const stack: Frame[] = [current];
   const top = () => stack[stack.length - 1];
+  /** The runs open past `depth` end: each is its node, or what's in it. */
+  const closeTo = (depth: number) => {
+    while (stack.length > depth) {
+      const frame = stack.pop()!;
+      if (frame.node) top().children.push({ ...frame.node, children: frame.children });
+      else append(top().children, frame.children);
+    }
+  };
   /** A paragraph ends: its runs are a line (or none, where it's empty). */
   const endParagraph = (last = false) => {
     if (stack.length > 1) left.push("a paragraph inside text that's styled");
+    closeTo(1);
     const runs = tidy(current.children);
     // A line break that ends a paragraph doesn't start another line (unless it's all the paragraph has). Read for the
     // builder, the last paragraph's is kept: the runs end a block, which drops it again where they're written.
@@ -192,7 +204,8 @@ export function parseRuns(markup: string, { weight = 400, links = true, builder 
     current = { tag: "", node: null, children: [], weight };
     stack.splice(0, stack.length, current);
   };
-  let last = 0;
+  /** Text not yet read: what's between two tags, a comment in it left out. */
+  let words = "";
   /** Whether the last tag read was a paragraph's (opening or closing). */
   let afterParagraph = false;
   const text = (raw: string, beforeParagraph: boolean) => {
@@ -206,12 +219,16 @@ export function parseRuns(markup: string, { weight = 400, links = true, builder 
     const value = decode(raw, left);
     if (value) top().children.push(value);
   };
-  for (const match of html.matchAll(TAG)) {
-    const tag = match[2].toLowerCase();
-    text(html.slice(last, match.index), tag === "p" || tag === "div");
-    last = match.index! + match[0].length;
-    const closing = match[1] === "/";
-    const attrs = attributes(match[3], left);
+  for (const token of read) {
+    if (token.kind === "text") words += html.slice(token.start, token.end);
+    // A tag that never ends (`a <b c`): the browser takes what's left for it. Nor is what's in a `<style>` text.
+    if (token.odd && token.kind !== "comment") left.push(token.odd);
+    if (token.odd || token.kind === "text" || token.kind === "comment") continue;
+    const tag = token.name;
+    text(words, tag === "p" || tag === "div");
+    words = "";
+    const closing = token.kind === "close";
+    const attrs = attributes(token.attrs, left);
     afterParagraph = tag === "p" || tag === "div";
     if (tag === "br") {
       top().children.push({ type: "LineBreak" });
@@ -229,15 +246,11 @@ export function parseRuns(markup: string, { weight = 400, links = true, builder 
       if (!closing && tag === "p" && !both) left.push("a <p> with the browser's margins");
       continue;
     }
-    if (closing) {
+    if (closing || tag === "a") {
+      // A link in a link ends the one it's in, as in the browser.
       const at = stack.map((frame) => frame.tag).lastIndexOf(tag);
-      if (at <= 0) continue;
-      while (stack.length > at) {
-        const frame = stack.pop()!;
-        if (frame.node) top().children.push({ ...frame.node, children: frame.children });
-        else top().children.push(...frame.children);
-      }
-      continue;
+      if (at > 0) closeTo(at);
+      if (closing) continue;
     }
     const weightHere = top().weight;
     if (tag === "a" && links) {
@@ -272,6 +285,8 @@ export function parseRuns(markup: string, { weight = 400, links = true, builder 
       if (!attrs.src || own) left.push("an image with attributes an Image doesn't take");
       // In a styled run: a Span holds no Image (a Link does, and the paragraph).
       if ([...stack].reverse().find((frame) => frame.node)?.node?.type === "Span") left.push("an image in a styled run");
+      // In a link left out, its words are a Span, which holds no Image.
+      if (stack.some((frame) => frame.node?.type === "Link" && !written(frame.node.props!.href))) left.push("an image in a link Elements doesn't write");
       const props = Object.fromEntries((["src", "alt", "title"] as const).filter((name) => attrs[name] !== undefined).map((name) => [name, attrs[name]]));
       const style = { ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}) };
       top().children.push({ type: "Image", props, ...(Object.keys(style).length ? { style } : {}) });
@@ -283,30 +298,29 @@ export function parseRuns(markup: string, { weight = 400, links = true, builder 
     const more = builder ? Object.fromEntries(Object.entries(attrs).filter(([name]) => name === "class" || /^data-[\w.:-]+$/.test(name))) : {};
     if (!own || Object.keys(attrs).some((name) => name !== "style" && !(name in more))) {
       left.push(`<${tag}>`);
-      stack.push({ tag, node: null, children: [], weight: weightHere });
+      if (!VOID.has(tag)) stack.push({ tag, node: null, children: [], weight: weightHere });
       continue;
     }
     const style = { ...own, ...runStyle(attrs.style, left, builder, builder) };
     const props = Object.keys(more).length ? { props: { attrs: more } } : {};
     stack.push(...opened({ tag, node: Object.keys(style).length || props.props ? { type: "Span", ...props, ...(Object.keys(style).length ? { style } : {}) } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
   }
-  // A tag that never ends (`a <b c`): the browser takes what's left for it.
-  if (/<\/?[a-zA-Z]/.test(markup.slice(markup.lastIndexOf(">") + 1))) left.push("a tag that never ends");
-  text(html.slice(last), false);
-  while (stack.length > 1) {
-    const frame = stack.pop()!;
-    if (frame.node) top().children.push({ ...frame.node, children: frame.children });
-    else top().children.push(...frame.children);
-  }
+  text(words, false);
+  closeTo(1);
   endParagraph(true);
   const children: Run[] = [];
   lines.forEach((line, index) => {
     if (index) children.push({ type: "LineBreak" });
-    children.push(...line);
+    append(children, line);
   });
   // An empty line last: a line break there would end the line before it, so it's one more.
   if (lines.length > 1 && !lines[lines.length - 1].length) children.push({ type: "LineBreak" });
   return { children, left };
+}
+
+/** `list` with `more` at its end, however many (`push(...more)` runs out of stack). */
+export function append<T>(list: T[], more: readonly T[]): void {
+  for (const item of more) list.push(item);
 }
 
 const isBreak = (run: Run | undefined) => typeof run === "object" && run.type === "LineBreak";

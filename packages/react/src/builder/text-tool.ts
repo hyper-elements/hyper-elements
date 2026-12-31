@@ -57,7 +57,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const bareStyle = each ? { ...textStyle(fields, taken, quiet), ...bare.style } : style;
   // Text of several blocks, some of them read and the others each holding what it doesn't read: each such block is an
   // Html block of its own markup, the others are read. (Not where what isn't read is the text's as a whole: rich text
-  // nodes it doesn't read, an email service's tag, a tag that isn't closed. Where no block is read, the text is one Html block, as it was.)
+  // nodes it doesn't read, an email service's tag, tags the browser puts elsewhere (tokens.ts's tangled()). Where no block is read, the text is one Html block, as it was.)
   const unread = (part: (typeof parts)[number]) => (part.block?.left.length ?? 0) > 0;
   // Its links' style where it's its own (the builder's link style), and their hover, as Elements 0.2's components read it.
   const links = linkStyleOf(values);

@@ -7,9 +7,10 @@
  */
 import { escapeQuoted, LIST_MARKERS, withoutTags, type Child, type Json, type Node } from "@hyper-elements/core";
 import type { Context } from "./reading";
-import { decode, parseRuns, type Run } from "./read-runs";
+import { append, decode, parseRuns, type Run } from "./read-runs";
 import { color, fontWeight, px } from "./read-values";
 import { mergeTagOf, TAG_END, TAG_START, textJsonHtml, TYPED_TAG, unmarked, type TagLabels } from "./text-json";
+import { attributesOf, closing, OUTLOOK, tangled, tokens, VOID, withoutHidden } from "./tokens";
 
 export interface TextPart {
   /** A Text's runs, or a List. */
@@ -24,10 +25,9 @@ export interface TextPart {
   block?: { html: string; left: string[]; at: number };
 }
 
-const TAG = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*?)(\/?)\s*>/g;
 export const styleOf = (attrs: string) => /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs)?.slice(1).find((v) => v !== undefined) ?? "";
 /** Whether a declaration's value is `!important`. */
-export const IMPORTANT = /\s*!\s*important\s*$/i;
+export const IMPORTANT = /!\s*important\s*$/i;
 /** A style's declarations, each name's value the one that wins: the last, or the last `!important` one (without saying so). */
 export const declarations = (css: string) => {
   const out: Record<string, string> = {};
@@ -38,15 +38,29 @@ export const declarations = (css: string) => {
     const important = IMPORTANT.test(value);
     if (!rest.length || !name || (strong.has(name) && !important)) continue;
     if (important) strong.add(name);
-    out[name] = value.replace(IMPORTANT, "");
+    out[name] = value.replace(IMPORTANT, "").trimEnd();
   }
   return out;
 };
-/**
- * Markup to find its tags in, with TAG or closing(): no `<` or `>` in an attribute's value, every position its own. What's
- * read or kept is cut from the markup itself.
- */
-export const tagsIn = (html: string) => escapeQuoted(html, " ", " ");
+/** Whether an `!important` declaration has a later one of its name, or of its shorthand or a side of it, that it wins over. */
+const contested = (css: string) => {
+  /** The names after a declaration, from the last back, that aren't `!important`, and the shorthands each may be a side of. */
+  const later = new Set<string>();
+  const shorthands = new Set<string>();
+  for (const declaration of css.split(";").reverse()) {
+    const name = declaration.split(":", 1)[0].trim().toLowerCase();
+    // (No property's name is longer.)
+    if (!name || name.length > 64) continue;
+    const wider = [...name.matchAll(/-/g)].map(({ index }) => name.slice(0, index)).filter(Boolean);
+    if (IMPORTANT.test(declaration)) {
+      if (later.has(name) || shorthands.has(name) || wider.some((shorthand) => later.has(shorthand))) return true;
+      continue;
+    }
+    later.add(name);
+    for (const shorthand of wider) shorthands.add(shorthand);
+  }
+  return false;
+};
 /** A tag's attributes, its quoted values whole. */
 const ATTRIBUTES = `(?:[^>"']|"[^"]*"|'[^']*')*`;
 /**
@@ -91,8 +105,8 @@ export function withoutOwnMargin(html: string): string {
   });
 }
 
-/** The attributes of a tag (their names), but its style. */
-const attributeNames = (attrs: string) => [...attrs.matchAll(/([a-zA-Z][\w-]*)\s*=/g)].map((m) => m[1].toLowerCase()).filter((name) => name !== "style");
+/** The attributes of a tag (their names, with or without a value), but its style, where that's what styleOf() reads. */
+const attributeNames = (attrs: string) => [...attributesOf(attrs)].filter(([name, value]) => name !== "style" || value !== styleOf(attrs)).map(([name]) => name);
 
 /** A margin's length in px (0, px, or ems of the text's size); undefined for anything else. */
 const length = (value: string, fontSize: number): number | undefined => {
@@ -238,13 +252,12 @@ export function sayRichText(rich: RichText, say: Context["say"]): void {
 function unwrapLines(html: string, dir: string): string {
   let out = "";
   let at = 0;
-  const tags = tagsIn(html);
   const OPEN = /<span dir="(ltr|rtl|auto)"(?: style="text-align: (?:left|center|right|justify|start|end);")?>/y;
   while (at < html.length) {
     OPEN.lastIndex = at;
     const open = OPEN.exec(html);
     if (!open || open[1] !== dir) return html;
-    const end = closing(tags, "span", OPEN.lastIndex);
+    const end = closing(html, "span", OPEN.lastIndex);
     if (!end) return html;
     out += html.slice(OPEN.lastIndex, end.start);
     at = end.end;
@@ -254,20 +267,28 @@ function unwrapLines(html: string, dir: string): string {
 
 /** How deep markup may nest to be read as runs: deeper than any text's, shallow enough to read and draw. */
 export const DEEPEST = 64;
-const VOID = new Set(["br", "img", "hr", "input", "meta", "link", "wbr", "source", "area", "col", "embed", "param", "track"]);
 
 /** Whether markup nests deeper than DEEPEST (reading it as runs, and drawing them, would run out of stack). */
 export function tooDeep(html: string): boolean {
+  // By name: an element is open to its reader until an end of its own, whatever else ends around it.
+  const open = new Map<string, number>();
   let depth = 0;
-  for (const match of tagsIn(html).matchAll(TAG)) {
-    if (match[1]) depth = Math.max(0, depth - 1);
-    else if (!match[4] && !VOID.has(match[2].toLowerCase()) && ++depth > DEEPEST) return true;
+  for (const { kind, name, odd } of tokens(html)) {
+    const count = open.get(name) ?? 0;
+    if (kind === "close" && count) {
+      open.set(name, count - 1);
+      depth--;
+    } else if (kind === "open" && !odd && !VOID.has(name)) {
+      open.set(name, count + 1);
+      if (++depth > DEEPEST) return true;
+    }
   }
   return false;
 }
 
 /** Whether the HTML has blocks of its own (a `<p>`, a list) rather than lines. */
-const blocky = (html: string) => /<\s*(p|ul|ol|h[1-6])\b/i.test(html);
+const BLOCK = /^(p|ul|ol|h[1-6])$/;
+const blocky = (html: string) => [...tokens(html)].some(({ kind, name }) => kind === "open" && BLOCK.test(name));
 const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "background-color"]);
 
 /**
@@ -278,17 +299,22 @@ const P_STYLES = new Set(["line-height", "text-align", "padding-inline-start", "
  * `listIndent` is a list's indent where its style gives none: the browser's 40px, or a List's own 24px in a table cell
  * toDesign() wrote, whose rich text can't say it. `dir` is the direction of the text around it.
  */
-export function readText(html: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, multiple = false, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = EDITOR_INDENT, dir = "ltr" } = {}): { parts: TextPart[]; left: string[] } {
+export function readText(given: string, { weight = 400, pages = false, links = true, fontSize = 16, lineHeight = 1.5 as Json, multiple = false, cell = false, images = false, tags = {} as Record<string, TagLabels>, listIndent = EDITOR_INDENT, dir = "ltr" } = {}): { parts: TextPart[]; left: string[] } {
   const left: string[] = [];
-  if (tooDeep(html)) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
+  // (A cell has no markup of its own to keep what's hidden in.)
+  const deep = tooDeep(given);
+  const html = cell && !deep ? withoutHidden(given, left) : given;
+  if (deep) return { parts: [], left: [`markup nested more than ${DEEPEST} deep`] };
   const runs = (inner: string, bold = weight, image = false): Child[] => {
     const read = parseRuns(inner, { weight: bold, links, builder: true, images: images && image });
-    left.push(...read.left);
+    append(left, read.left);
     return mergeTags(read.children, pages, tags, html.includes(TAG_START));
   };
+  // Said of the text, not of a block of it: all of it is then its markup.
+  const whole = tangled(html);
+  if (whole && whole !== OUTLOOK) left.push(whole);
   const NONE = { top: 0, bottom: 0 };
-  const found = tagsIn(html);
-  if (!blocky(found)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
+  if (!blocky(html)) return { parts: [{ node: { type: "Text", children: runs(html, weight, true) }, margin: NONE }], left };
   const parts: TextPart[] = [];
   let inline = "";
   /**
@@ -310,32 +336,29 @@ export function readText(html: string, { weight = 400, pages = false, links = tr
   // (a paragraph in a table's cell) is that element's, whole; only a bare `<div>` or `<span>` is nothing of its own.
   let at = 0;
   let inside = 0;
-  for (const match of [...found.matchAll(TAG)]) {
-    if (match.index! < Math.max(at, inside)) continue;
-    const tag = match[2].toLowerCase();
-    if (match[1]) continue;
-    if (!/^(p|ul|ol|h[1-6])$/.test(tag)) {
-      if (!match[4] && !VOID.has(tag) && !(/^(div|span)$/.test(tag) && !match[3].trim())) inside = closing(found, tag, match.index! + match[0].length)?.end ?? html.length;
+  for (const { kind, name: tag, attrs, start, end: opened, odd } of tokens(html)) {
+    if (start < Math.max(at, inside) || kind !== "open" || odd) continue;
+    if (!BLOCK.test(tag)) {
+      if (!VOID.has(tag) && !(/^(div|span)$/.test(tag) && !attributesOf(attrs).size)) inside = closing(html, tag, opened)?.end ?? html.length;
       continue;
     }
-    inline += html.slice(at, match.index);
-    const from = match.index! + match[0].length;
-    const end = closing(found, tag, from);
-    if (end === null) {
-      left.push(`a <${tag}> that isn't closed`);
-      return { parts, left };
-    }
-    const open = html.slice(match.index!, from);
-    const inner = html.slice(from, end.start);
+    inline += html.slice(at, start);
+    // (One that never closes ends with the text, as written where no other block starts in it.)
+    const closed = closing(html, tag, opened);
+    if (!closed && (!/^(p|h[1-6])$/.test(tag) || blocky(html.slice(opened)))) left.push(`a <${tag}> that isn't closed`);
+    const end = closed ?? { start: html.length, end: html.length };
+    const inner = html.slice(opened, end.start);
     flush();
-    const markup = html.slice(match.index!, end.end);
-    if (tag === "p") read(markup, match.index!, () => readParagraph(open, inner, (html) => runs(html, weight, true), fontSize, left, cell));
-    else if (tag[0] === "h") read(markup, match.index!, () => readHeading(Number(tag[1]), open, inner, runs, fontSize, lineHeight, multiple, left));
-    else read(markup, match.index!, () => readList(tag, open, inner, runs, fontSize, left, listIndent, dir));
+    const markup = html.slice(start, end.end);
+    if (tag === "p") read(markup, start, () => readParagraph(attrs, inner, (html) => runs(html, weight, true), fontSize, left, cell));
+    else if (tag[0] === "h") read(markup, start, () => readHeading(Number(tag[1]), attrs, inner, runs, fontSize, lineHeight, multiple, left));
+    else read(markup, start, () => readList(tag, attrs, cell ? inner : outlookItems(inner), runs, fontSize, left, listIndent, dir));
     at = end.end;
   }
   inline += html.slice(at);
   flush();
+  // (A comment for Outlook in a list is nothing, but where some of the text is its markup, it's in it.)
+  if (whole === OUTLOOK && left.length && !left.includes(OUTLOOK)) left.push(whole);
   return { parts, left };
 }
 
@@ -395,8 +418,8 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
 function readParagraph(attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], cell = false): TextPart | undefined {
   const d = declarations(styleOf(attrs));
   const own: Record<string, Json> = {};
-  // `!important` makes an earlier declaration win over a later one of its name, which `d` doesn't know: it stays markup.
-  if (/!\s*important/i.test(styleOf(attrs))) left.push("a paragraph's style with !important");
+  // `!important` makes an earlier declaration win over a later one: it stays markup.
+  if (contested(styleOf(attrs))) left.push("a paragraph's style with !important");
   if (d["line-height"] !== undefined) {
     const height = /^(\d*\.?\d+)%$/.exec(d["line-height"]);
     if (height) own.lineHeight = Number(height[1]) / 100;
@@ -428,29 +451,23 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   if (other.length || attributeNames(attrs).some((name) => name !== "dir") || (/\bdir\s*=/.test(attrs) && !dir)) left.push("a paragraph with attributes of its own");
   const children = runs(inner);
   // An empty paragraph is nothing; one with only a line break, a line of its height.
-  if (!children.length && !/<\s*br\b/i.test(tagsIn(inner))) return undefined;
+  if (!children.length && ![...tokens(inner)].some(({ kind, name }) => kind === "open" && name === "br")) return undefined;
   const node: Node = { type: "Text", ...(dir ? { props: { dir } } : {}), ...(Object.keys(own).length ? { style: own } : {}), children: children.length ? children : ["\u200b"] };
   return { node, margin: margin ?? { top: 0, bottom: 0 }, ...(indent ? { indent } : {}) };
 }
 
-/** Where the element opened before `from` closes (nested ones of its kind skipped), or null. `html` is tagsIn()'s. */
-export function closing(html: string, tag: string, from: number): { start: number; end: number } | null {
-  const re = new RegExp(`<\\s*(\\/?)\\s*${tag}\\b[^>]*>`, "gi");
-  re.lastIndex = from;
-  let depth = 1;
-  for (let match = re.exec(html); match; match = re.exec(html)) {
-    depth += match[1] ? -1 : 1;
-    if (!depth) return { start: match.index, end: match.index + match[0].length };
-  }
-  return null;
-}
+/**
+ * A list's markup with its items for Outlook alone as everyone's, where it has a merge tag or a link: an Html block
+ * of it would leave the tag unfilled, and the link's address out of the plain text.
+ */
+const outlookItems = (inner: string) => (/\{\{|<a\s/i.test(inner) ? inner.replace(/<!--\[if[^\]<>]*\]>(\s*<li[\s>](?:(?!<!--)[\s\S])*?)<!\[endif\]-->/gi, "$1") : inner);
 
 /**
  * A `<ul>` or `<ol>` as a List: its padding its indent (the browser's 40px), its items' margin above its gap, its
  * margins the browser's but where its style says otherwise; an item's direction and alignment its own. An item
  * showing no marker that holds only a list (how the builder's editor nests one) is that list, in the item before it.
- * Its markers (CSS's list-style-type) and direction its own, `around` the direction it takes without one. What a List doesn't hold (other markers, other
- * attributes) is said in `left`.
+ * Its markers (CSS's list-style-type) and direction its own, `around` the direction it takes without one.
+ * A list between items is the item before's. What a List doesn't hold (what else is between its items, other markers, other attributes) is said in `left`.
  */
 function readList(tag: string, attrs: string, inner: string, runs: (html: string) => Child[], fontSize: number, left: string[], given: number, around: string): TextPart {
   const d = declarations(styleOf(attrs));
@@ -467,50 +484,77 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
   const items: Node[] = [];
   let gap: number | undefined;
   let at = 0;
-  const found = tagsIn(inner);
-  for (const match of [...found.matchAll(TAG)]) {
-    if (match.index! < at || match[1] || match[2].toLowerCase() !== "li") continue;
-    const from = match.index! + match[0].length;
-    const end = closing(found, "li", from);
-    if (end === null) {
-      left.push("a list item that isn't closed");
-      break;
+  /** The direction its items take without one of their own. */
+  const inherited = direction ?? around;
+  /** A list in the direction it was in, where the item it's nested in now has another. */
+  const inDirection = (list: Node, was: string, item: Node): Node => (was !== ((item.props?.dir as string | undefined) ?? inherited) && list.props?.dir === undefined ? { ...list, props: { ...list.props, dir: was } } : list);
+  /** What's between items, not yet read: a line of its own, as the browser draws it. (A comment there is nothing.) */
+  let between = "";
+  /** Whether it has more than white space. */
+  let some = false;
+  const line = () => {
+    if (some) {
+      left.push("what's between a list's items");
+      items.push({ type: "ListItem", children: runs(between) });
     }
+    between = "";
+    some = false;
+  };
+  for (const { kind, name, attrs: itemAttrs, start: opens, end: opened, odd } of tokens(inner)) {
+    if (opens < at) continue;
+    // Items for Outlook alone.
+    if (odd === OUTLOOK && /<li[\s/>]/i.test(inner.slice(opens, opened))) left.push(OUTLOOK);
+    if (kind === "open" && /^(li|ul|ol)$/.test(name)) line();
+    const before = items[items.length - 1];
+    const nests = kind === "open" && (name === "ul" || name === "ol") && before;
+    if (kind !== "open" || (name !== "li" && !nests)) {
+      if (kind === "comment" || (kind === "close" && !some)) continue;
+      const piece = inner.slice(opens, opened);
+      between += piece;
+      some ||= !!piece.trim();
+      continue;
+    }
+    const closed = closing(inner, name, opened);
+    if (!closed) left.push(nests ? "a list that isn't closed" : "a list item that isn't closed");
+    const end = closed ?? { start: inner.length, end: inner.length };
     at = end.end;
-    const open = inner.slice(match.index!, from);
-    const li = declarations(styleOf(open));
-    const dir = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(open)?.[1].toLowerCase();
-    if (Object.keys(li).some((name) => !["margin-top", "text-align", "list-style-type"].includes(name)) || attributeNames(open).some((name) => name !== "dir")) left.push("a list item with attributes of its own");
+    const body = inner.slice(opened, end.start);
+    if (nests) {
+      (before.children as Child[]).push(inDirection(readList(name, itemAttrs, body, runs, fontSize, left, given, inherited).node, inherited, before));
+      continue;
+    }
+    const li = declarations(styleOf(itemAttrs));
     // The direction it's in: its own, its list's, or what its list is in.
-    const inherited = direction ?? around;
+    const dir = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(itemAttrs)?.[1].toLowerCase();
     const here = dir ?? inherited;
+    if (Object.keys(li).some((name) => !["margin-top", "text-align", "list-style-type"].includes(name)) || attributeNames(itemAttrs).some((name) => name !== "dir")) left.push("a list item with attributes of its own");
     // Its words and the lists in it, in their order.
     const children: Child[] = [];
-    let rest = inner.slice(from, end.start);
-    let within = found.slice(from, end.start);
-    for (let nested = /<\s*(ul|ol)\b[^>]*>/i.exec(within); nested; nested = /<\s*(ul|ol)\b[^>]*>/i.exec(within)) {
-      children.push(...runs(rest.slice(0, nested.index)));
-      const tag = nested[1].toLowerCase();
-      const after = nested.index + nested[0].length;
-      const close = closing(within, tag, after);
-      if (!close) {
-        left.push("a list that isn't closed");
-        rest = "";
-        break;
+    let from = 0;
+    /** How many elements are open around what's next: a list in one isn't only its item's. */
+    let within = 0;
+    for (const nested of tokens(body)) {
+      if (nested.start < from) continue;
+      if (nested.kind === "close") within = Math.max(0, within - 1);
+      if (nested.kind !== "open" || VOID.has(nested.name)) continue;
+      if (nested.name !== "ul" && nested.name !== "ol") {
+        within++;
+        continue;
       }
-      children.push(readList(tag, rest.slice(nested.index, after), rest.slice(after, close.start), runs, fontSize, left, given, here).node);
-      rest = rest.slice(close.end);
-      within = within.slice(close.end);
+      if (within) left.push("a list inside text that's styled");
+      const words = body.slice(from, nested.start);
+      if (words) append(children, runs(words));
+      const close = closing(body, nested.name, nested.end);
+      from = close?.end ?? body.length;
+      children.push(readList(nested.name, nested.attrs, body.slice(nested.end, close?.start), runs, fontSize, left, given, here).node);
+      if (!close) left.push("a list that isn't closed");
     }
-    if (rest) children.push(...runs(rest));
+    if (from < body.length) append(children, runs(body.slice(from)));
     if (li["list-style-type"] !== undefined) {
       // An item with no marker holding only a list: that list, nested in the item before it.
       const only = children.filter((child) => typeof child !== "string" || child.trim());
-      const before = items[items.length - 1];
       if (li["list-style-type"] === "none" && only.length === 1 && typeof only[0] !== "string" && only[0].type === "List" && before) {
-        // (In the direction it was in, where the item it's nested in now has another.)
-        const nested = here !== ((before.props?.dir as string | undefined) ?? inherited) && only[0].props?.dir === undefined ? { ...only[0], props: { ...only[0].props, dir: here } } : only[0];
-        before.children = [...(before.children ?? []), nested];
+        (before.children as Child[]).push(inDirection(only[0], here, before));
         continue;
       }
       left.push(`a list item's marker ${li["list-style-type"]}`);
@@ -521,6 +565,7 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
     // Its direction where it isn't the one it would take (the editor sets its list's and its own).
     items.push({ type: "ListItem", ...(dir && dir !== inherited ? { props: { dir } } : {}), ...(align ? { style: { textAlign: align } } : {}), children });
   }
+  line();
   const own: Record<string, Json> = {};
   if (indent !== undefined && indent !== 24) own.indent = indent;
   if (gap) own.gap = gap;

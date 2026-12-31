@@ -161,25 +161,18 @@ jobs:
       # 388,300 bytes (1,188 more: 388,275 measured) for a Page image's height attribute, and its Link kept in its parent.
       # 400,500 bytes (400,443 measured) for the two together, and a raised Span's line height in px and a hidden Svg group
       # on a page.
-      # 415,000 bytes (414,991 measured, 17,529 more) for more of a builder design: a List's marker and direction
-      # (3,193), a MergeTag's tag (1,946), a block's, a Row's and a Section's displayCondition (3,468), a Span's text
-      # shadow, attributes, size in em or % and pre-wrap (5,654), a custom element's data-version (610), and a
-      # TableCell's Text, Heading and List blocks with its gap (2,658).
-      # 416,000 bytes (415,962 measured, 971 more) for where a tag ends in an Html block's markup: a > in a quoted
-      # value isn't its end, read in one pass.
-      # 419,800 bytes (419,717 measured, 3,755 more): 3,099 from the branch it builds on, and 656 for the service tags
-      # kept as written in plain text (%%name%% and [[name]], and the spaces in any) and a picture's displayCondition.
-      # 420,000 bytes (419,938 measured) with the latest fixes of the branch it builds on.
-      # 421,100 bytes (421,036 measured) with main's Page image's height.
-      # 422,400 bytes (422,337 measured) for a run's own line height on phones and inside raised text, in an Email.
-      # 430,400 bytes (430,326 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
+      # 400,700 bytes (221 more: 400,664 measured) for a raised Span's line height on phones in an Email.
+      # 401,800 bytes (401,759 measured) for the two together, a Page image's height among them.
+      # 403,100 bytes (403,051 measured) for a run's own line height on phones and inside raised text, in an Email.
+      # 410,800 bytes (410,716 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
+      # 414,200 bytes (414,173 measured) for an Html block's markup left as it is where a service's logic is in it, and an Email image's own maximum on phones in a Row's column.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=430400
+          MAX_SIZE=414200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -267,32 +260,21 @@ jobs:
       # which the builder's copy of core has too.
       # 634,700 bytes (634,666 measured) for the two together, and what an imported design kept wrongly or lost: elements
       # with paragraphs in them, links' attributes and empty fields, and a table's rows' and cells' ids.
-      # 669,000 bytes (668,935 measured, 40,269 more) for more of a builder design, each with the main entry's part
-      # above read and written: a list's marker and direction (4,227), merge tags in other syntaxes (3,409), a row's
-      # and a tool's display condition (8,690), a run's text shadow, attributes, relative size and pre-wrap (7,451), a
-      # paragraph holding only a link drawn as a button read as a Button (4,879), data-version (103), a design read in
-      # one of its languages (3,050), and a table cell's paragraphs, lists and headings as blocks (8,460).
-      # 674,500 bytes (674,481 measured, 5,546 more) for what those lost: a Column's display condition on its blocks,
-      # which merge tags are the editor's and which are kept as written, a list's and an item's ltr and alignment, a
-      # relative size inside another, and what a table cell or a list item can't hold, said.
-      # 681,200 bytes (681,168 measured, 6,687 more) for what those still lost: display conditions too long to be read
-      # back as one kept apart, an HTML block's plain text kept with it, and a table cell's lists and
-      # headings spaced as the editor draws them.
-      # 682,600 bytes (682,577 measured, 1,409 more) for the same in a tool's text, whose tags are found that way too.
-      # 695,400 bytes (695,272 measured, 12,695 more): 6,147 from the branch it builds on, and 6,548 for what was lost
-      # with nothing said (conditions, links' and typed tags, languages), a button's place on phones and right to left, and a
-      # table cell's blocks spaced apart differently.
-      # 697,000 bytes (696,929 measured) with the latest fixes of the branch it builds on.
-      # 698,100 bytes (698,068 measured) with main's Page image's height.
-      # 701,300 bytes (701,228 measured) for links that go where a browser takes them, past ids in comments, and a MergeTag's tag that's a name's, said.
-      # 701,400 bytes (701,341 measured) with main's plugin diagnostics for an Email's pictures.
-      # 710,800 bytes (710,706 measured) for the same, and a paragraph's or heading's own styles on phones.
+      # 636,400 bytes (1,657 more: 636,323 measured) for ids that differ by their spaces or have no Latin letter, what
+      # paints a tool's paragraphs on them alone, and `!important` values.
+      # 637,500 bytes (637,454 measured) for the two together, a Page image's height among them.
+      # 640,300 bytes (640,238 measured) for links that go where a browser takes them, past ids in comments.
+      # 640,400 bytes (640,351 measured) with main's plugin diagnostics for an Email's pictures.
+      # 649,600 bytes (649,510 measured) for the same, and a paragraph's or heading's own styles on phones.
+      # 662,300 bytes (662,199 measured) for the same, a link's data- attributes with a digit or an underscore in their
+      # names, and a text's blocks found as a browser finds them.
+      # 665,400 bytes (665,322 measured) for links to a copied block's anchor and to a hidden Column's id.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=710800
+          MAX_SIZE=665400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

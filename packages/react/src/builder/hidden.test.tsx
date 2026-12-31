@@ -6,7 +6,7 @@
 import type { Node } from "@hyper-elements/core";
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { Button, Column, component, Divider, Document, Email, Grid, Heading, Html, Image, List, ListItem, Menu, Page, Text, Row, Section, Table, TableCell, TableRow, Video } from "../primitives";
+import { Button, Column, component, Divider, Document, Email, Grid, Heading, Html, Image, Link, List, ListItem, Menu, Page, render, Text, Row, Section, Svg, Table, TableCell, TableRow, Video } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { fromDesign, toDesign } from "./index";
 import { BUILDER_KEYS, BUILDER_PHONE_KEYS, HIDDEN } from "./manifest";
@@ -303,10 +303,12 @@ describe("what's hidden on a device in a Section: the space around what shows th
     const [first, second] = JSON.parse(JSON.stringify(promo.design)).body.rows[0].columns[0].contents;
     expect([first.type, first.values._meta.htmlID, first.values.containerPadding, first.values._override]).toEqual(["paragraph", "promo", "8px 8px 0px", { mobile: { hideMobile: true } }]);
     expect([second.values._meta.htmlID, second.values._override]).toEqual(["u_content_paragraph_2", { mobile: { hideMobile: true } }]);
-    // Where that block has an id of its own, the Column's is left out, and said.
+    // Where that block has an id of its own, it stays an HTML block, which holds both: links to either go there.
     const named = toDesign(<Page><Column><Column id="promo" hidden={{ mobile: true }}><Text id="lead">Promotion</Text><Text>Today</Text></Column></Column></Page>);
-    expect(named.report).toEqual(["root.children[0].children[0]: its id promo, where its first block has one of its own or there's none: left out"]);
-    expect(JSON.parse(JSON.stringify(named.design)).body.rows[0].columns[0].contents[0].values._meta.htmlID).toBe("lead");
+    expect(named.report).toEqual([locked]);
+    const { html } = JSON.parse(JSON.stringify(named.design)).body.rows[0].columns[0].contents[0].values;
+    expect(html).toContain('id="promo"');
+    expect(html).toContain('id="lead"');
     // At the top too: its blocks in the row of what's beside it, not a row of its own.
     const top = toDesign(<Email><Text>A</Text><Column hidden={{ mobile: true }} style={{ padding: 8 }}><Text>B</Text><Text>C</Text></Column></Email>);
     expect(top.report).toEqual([]);
@@ -586,6 +588,46 @@ describe("hidden properties", () => {
     expect(Object.keys(paragraph)).not.toContain("padding");
     expect(button.padding).toBe("12px");
     expect(button.size).toEqual({ autoWidth: false, width: "200px" });
+  });
+
+  describe("a Column hidden on one device keeps the id links go to", () => {
+    const offer = (first: { id?: string; hidden?: { mobile?: true; desktop?: true } }) => (
+      <Email>
+        <Button href="#offer">See offer</Button>
+        <Column id="offer" hidden={{ mobile: true }}>
+          <Heading {...first}>Spring sale</Heading>
+          <Text>20% off</Text>
+        </Column>
+      </Email>
+    );
+
+    it.each([
+      ["whose first block has an id of its own", { id: "title" }],
+      ["whose first block shows nowhere the Column does", { hidden: { desktop: true } } as const],
+      ["whose first block takes its id", {}],
+    ])("%s", async (_, first) => {
+      const { design, report } = toDesign(offer(first));
+      expect(report.filter((line) => line.includes("offer"))).toEqual([]);
+      const { html } = await render(fromDesign(design).element);
+      expect(html).toContain('id="offer"');
+      expect(html).toContain('href="#offer"');
+      if (first.id) expect(html).toContain('id="title"');
+    });
+
+    const photo = { src: "https://example.com/a.png", width: 100, height: 50 };
+    const Late = component({ type: "acme.Late", label: "Late", props: {}, render: () => <Heading hidden={{ desktop: true }}>Later</Heading> });
+    it.each([
+      ["a linked image with an id", <Link href="https://example.com"><Image id="pic" src={photo} alt="" /></Link>],
+      ["a linked image hidden where the Column shows", <Link href="https://example.com"><Image hidden={{ desktop: true }} src={photo} alt="" /></Link>],
+      ["a custom element that shows nowhere the Column does", <Late />],
+      ["a picture of no size", <Svg width={0} height={0} viewBox="0 0 1 1">{null}</Svg>],
+    ])("whose first block is %s", (_, first) => {
+      const { design, report } = toDesign(<Email><Column id="offer" hidden={{ mobile: true }}>{first}<Text id="next">20% off</Text></Column></Email>);
+      expect(report.filter((line) => line.includes("offer"))).toEqual([]);
+      const [row] = JSON.parse(JSON.stringify(design)).body.rows;
+      expect(JSON.stringify([row.values, row.columns[0].values])).toContain('"htmlID":"offer"');
+      expect(row.columns[0].contents.at(-1).values._meta.htmlID).toBe("next");
+    });
   });
 
   describe("in a design the builder edits", () => {

@@ -8,6 +8,7 @@
 import { assetParts, opaqueRgb, type Asset } from "../../kinds";
 import { h, rule, styleText, type Style } from "../jsx";
 import type { Component } from "./context";
+import { toPx } from "../../resolve";
 import { drawn, fitOf } from "../shared/proportion";
 import { fluidImage, PLACE, toNumber } from "./layout";
 import { hiding } from "./styles";
@@ -17,7 +18,7 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
   // With a height of its own, that goes with its width where it's narrowed: on desktop in px, for Word too, and in the
   // windows that narrow it by its file's proportions (few clients read `aspect-ratio`). With a height alone, that's then
   // its maximum, and its width goes by its height, not by its cell or its file.
-  const { fitted, below, loose, cap, gives } = fitOf(node, parent, room);
+  const { fitted, below, loose, cap, grows, gives } = fitOf(node, parent, room);
   const alone = typeof style.height === "number" && style.width === undefined;
   // (With a height alone its border is counted in its box, so all of it fits in 100% of its cell.)
   const [wide, high] = alone ? drawn(style) : [0, 0];
@@ -25,8 +26,13 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
   const height = fitted?.height ?? (style.height !== undefined ? toNumber(style.height) : undefined);
   const narrowed: Style = { height: "auto", maxHeight: alone && !fitted ? height! + high : undefined };
   const fluid = fluidImage(node, style, mobile, fill);
-  // Its width isn't written: a phone width is one there, up to all of its cell.
-  const onPhones: Style | false = alone && !fitted && mobile.width !== undefined && { width: "100%", height: "auto", maxHeight: "none" };
+  // Its width isn't written: a phone width is one there, up to all of its cell and to a phone maximum of its own.
+  const [phoneWidth, phoneMost] = [toPx(mobile.width, null), toPx(mobile.maxWidth, null)];
+  const onPhones: Style | false = alone && !fitted && mobile.width !== undefined && {
+    ...(mobile.maxWidth === undefined ? { width: "100%" } : phoneWidth !== null && phoneMost !== null && { width: "100%", maxWidth: Math.min(phoneWidth, phoneMost) }),
+    height: "auto",
+    maxHeight: "none",
+  };
   // In a stack or a Row its cell hides it; in a link, its own style.
   const hidden: { class?: string; style: Style } = parent.type === "Link" ? hiding(node, "block") : { style: {} };
   // Where it doesn't load: its background, and its alt text in the text's font, in a color that reads on it.
@@ -38,7 +44,7 @@ export const Image: Component = ({ node, style, mobile, parent, fill, inline, ro
     <img
       id={node.id}
       class={[hidden.class, typeof gives?.below === "number" ? rule("all", `@media (max-width: ${gives.below}px){img&{max-width:${gives.maxWidth}!important}}`) : undefined, typeof below === "number" ? rule("all", `@media (max-width: ${below}px){&{${styleText(narrowed, true)}}}`) : undefined]}
-      phone={[...fluid.phone, gives?.below === "phone" && { maxWidth: gives.maxWidth }, below === "phone" && narrowed, onPhones]}
+      phone={[...fluid.phone, grows !== undefined && { maxWidth: grows + wide }, gives?.below === "phone" && { maxWidth: gives.maxWidth }, below === "phone" && narrowed, onPhones]}
       src={src}
       alt={(node.props.alt as string) ?? ""}
       title={node.props.title as string | undefined}

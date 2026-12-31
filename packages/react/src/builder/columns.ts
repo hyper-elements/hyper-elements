@@ -23,12 +23,23 @@ export const gapOf = (node: ResolvedNode) => (typeof node.style.gap === "number"
 /** A box with a look of its own: a Column that can't fold into the blocks around it. */
 const BOX = ["backgroundColor", "border", "borderRadius", "width", "minWidth", "maxWidth", "height", "overflow", "justifyContent"];
 export const hasBox = (node: Node) => BOX.some((key) => node.style?.[key] !== undefined) || Boolean(node.hidden);
-/** Only a padding and a gap, on phones too (an id, its first block's), and blocks in it (no Column or Section): nothing a stack of its blocks can lose. */
+/** What's one block of the builder's, wherever it is, which takes an id. */
+const TAKES_ID = new Set(["Heading", "Text", "List", "Button", "Image", "Divider", "Menu", "Social", "Video", "Html", "Table"]);
+/** Whether a hidden Column's id can be its first block's: it has none, in a link too, and is shown somewhere the Column is. */
+function takesId(node: Node, column: Node): boolean {
+  const [inside] = node.type === "Link" ? (node.children ?? []) : [];
+  if (inside) return node.id === undefined && !node.hidden && typeof inside !== "string" && inside.type === "Image" && takesId(inside, column);
+  return node.id === undefined && TAKES_ID.has(node.type) && (["mobile", "desktop"] as const).some((device) => !node.hidden?.[device] && !column.hidden?.[device]);
+}
+/**
+ * Only a padding and a gap, on phones too, and blocks in it (no Column or Section): nothing a stack of its blocks can
+ * lose, its id (its first block's then) neither.
+ */
 export function wrapsBlocks(node: Node): boolean {
   const inside = (node.children ?? []).filter((child): child is Node => typeof child !== "string");
   const spacing = (style: Record<string, unknown> | undefined) => Object.keys(style ?? {}).every((key) => key === "padding" || key === "gap");
   const values = spacing(node.mobile) && spacing(node.style);
-  return values && inside.length > 0 && !inside.some((child) => child.type === "Column" || child.type === "Section");
+  return values && inside.length > 0 && (node.id === undefined || takesId(inside[0]!, node)) && !inside.some((child) => child.type === "Column" || child.type === "Section");
 }
 /** A box of a row of its own: one with a box's style, or hidden, unless it's a hidden Column only around blocks (tools.ts: its blocks, each hidden). */
 export const boxesRow = (node: Node) => BOX.some((key) => node.style?.[key] !== undefined) || (Boolean(node.hidden) && !(node.type === "Column" && wrapsBlocks(node)));

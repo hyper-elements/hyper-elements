@@ -53,6 +53,16 @@ const lexical = (...paragraphs: unknown[][]) =>
 const words = (text: string) => ({ type: "text", version: 1, detail: 0, format: 0, mode: "normal", style: "", text });
 
 describe("links the editor fills in from their values", () => {
+  it("keeps a link whose URL is #, and takes an anchor's with nothing after its # for none", async () => {
+    const image = (action: unknown) => fromDesign(holding({ type: "image", values: { src: { url: "https://example.com/a.png", width: 90, height: 24 }, action } }));
+    const web = { name: "web", attrs: { href: "{{href}}", target: "_self" }, values: { href: "#", target: "_self" } };
+    expect((await render(image(web).element)).html).toContain('<a href="#"');
+    expect((await render(image({ name: "anchor", attrs: { href: "#{{href}}" }, values: { href: "" } }).element)).html).not.toContain("<a ");
+    const tool = toolOf("button");
+    tool.values.href = web;
+    expect(fromDesign(holding(tool)).report).toEqual([]);
+  });
+
   const button = (href: unknown) => {
     const tool = toolOf("button");
     tool.values.href = href;
@@ -808,6 +818,17 @@ describe("what the editor draws that Elements holds, read so (where its text was
     expect(["class", "data-id", "download", "rel", "target"].map((name) => a.getAttribute(name))).toEqual(["cta", "7", "f.pdf", "nofollow", "_blank"]);
   });
 
+  it("a link's data- attributes whose names have a digit, an underscore or a dot", async () => {
+    const customAttrs = { "data-id_1": "123", "data-step1": "2", "data-a.b": "c" };
+    const link = { type: "extended-link", version: 1, url: "https://x.test/", customAttrs, format: "", indent: 0, direction: null, children: [words("Get it")] };
+    const tool = toolOf("paragraph");
+    tool.values.textJson = rich(block([link]));
+    const back = fromDesign(holding(tool));
+    expect(back.report).toEqual([]);
+    const a = new JSDOM((await render(back.element)).html).window.document.querySelector("a")!;
+    expect(Object.keys(customAttrs).map((name) => a.getAttribute(name))).toEqual(["123", "2", "c"]);
+  });
+
   it("a link's noreferrer where it opens in its own window, in text, rich text and a table's cell: kept, and said where it's written back", async () => {
     const paragraph = toolOf("paragraph");
     paragraph.values.textJson = rich(block([{ type: "extended-link", version: 1, url: "https://x.test/", target: "_self", rel: "noreferrer", format: "", indent: 0, direction: null, children: [words("Go")] }]));
@@ -1396,6 +1417,39 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
     expect(tools(toDesign(fromDesign(back.design).element).design)).toEqual(tools(back.design));
   });
 
+  it("keeps text with a comment that has tags in it as one Html block, so what's commented out stays so", async () => {
+    for (const markup of ["<p>Shown</p><!-- <p>Draft</p> -->", "<!-- <p>Draft</p> --><p>Shown</p>", "<p>Shown</p><!--[if mso]><p>Draft</p><![endif]-->", "<p>Shown <!-- </p><p>Draft --></p>", "<p>Shown</p><!-- <p>Draft"]) {
+      const { document } = new JSDOM((await render(fromDesign(holding(text(markup))).element)).html).window;
+      expect([markup, document.body.textContent!.trim()]).toEqual([markup, "Shown"]);
+    }
+    // One with none is in a block of its own, and the others are read.
+    const [tool] = (collectTemplate(fromDesign(holding(text("<p>One</p><!-- note --><p>Two</p>"))).element).document!.root as any).children;
+    expect(tool.children.map((child: any) => child.type)).toEqual(["Text", "Html", "Text"]);
+  });
+
+  it("keeps an image in a link Elements doesn't write, in a text's markup", async () => {
+    for (const href of ["file:///old.pdf", "javascript:alert(1)"]) {
+      const back = fromDesign(holding(text(`<p><a href="${href}">See <img src="https://example.com/a.png"></a></p>`)));
+      expect(back.report).toEqual([expect.stringContaining("an image in a link Elements doesn't write")]);
+      expect((await render(back.element)).html).toContain("https://example.com/a.png");
+    }
+    // In one it writes, it's an Image; words alone in one it doesn't are words.
+    const types = (markup: string) => JSON.stringify(collectTemplate(fromDesign(holding(text(markup))).element).document!.root);
+    expect(types('<p><a href="https://example.com"><img src="https://example.com/a.png"></a></p>')).toContain('"type":"Image"');
+    expect(types('<p><a href="file:///old.pdf">Words</a></p>')).toMatch(/"type":"Span".*Words/);
+  });
+
+  it("writes an underline and a strike on one run, both, and reads them back", () => {
+    const both = (element: ReactElement) => {
+      const design = toDesign(element).design;
+      expect(JSON.stringify(design)).toContain("text-decoration:underline line-through");
+      return fromDesign(design).element;
+    };
+    const back = both(fromDesign(holding(text('<p>a <span style="text-decoration: underline line-through">both</span></p>'))).element);
+    both(back);
+    both(<Email><Text><Span style={{ textDecoration: "line-through" }}><Span style={{ textDecoration: "underline" }}>both</Span></Span></Text></Email>);
+  });
+
   it("keeps a paragraph it can't read as an Html block of its own markup, and reads the others", async () => {
     const design = holding(text('<p>One</p><p style="text-shadow: 1px 1px 2px #000000">Two</p><p>Three</p>'));
     const back = fromDesign(design);
@@ -1549,6 +1603,160 @@ describe("a text tool of several paragraphs: one block, read a paragraph at a ti
   });
 });
 
+describe("a tool's text, its blocks and words found as a browser finds them", () => {
+  /** A text tool, a button or a table's cell holding `text`. */
+  const holdingText = (type: string, text: string) => {
+    if (type === "text") return { type, values: { text, containerPadding: "10px" } };
+    const tool = toolOf(type);
+    const values = type === "table" ? tool.values.table.rows[0].cells[0] : tool.values;
+    values.text = text;
+    delete values.textJson;
+    return tool;
+  };
+  const shown = async (type: string, text: string) => {
+    const back = fromDesign(holding(holdingText(type, text)));
+    const out = await render(back.element);
+    const { body } = new JSDOM(out.html.replace(/<!--[\s\S]*?-->/g, "")).window.document;
+    // What a browser doesn't draw: hidden elements, and what isn't text. (And a list's markers.)
+    for (const el of [...body.querySelectorAll('style, script, [aria-hidden], [hidden], [style*="display:none"], [style*="display: none"]')]) el.remove();
+    return { html: out.html, text: out.text, words: body.textContent!.replace(/[\s\u00a0\u200b-\u200f\u034f\ufeff]+/g, " ").trim(), links: [...body.querySelectorAll("a")].map((a) => a.getAttribute("href")), images: body.querySelectorAll("img").length, report: back.report };
+  };
+
+  it("shows no words of a comment, or of what's hidden, wherever it is", async () => {
+    const none = [
+      "<p>Shown</p><!-- < p>Draft< /p> -->",
+      "<p>Shown</p><!-- <p>Draft</p> -->",
+      "<p>Shown <!-- <b>Draft</b> --></p>",
+      "<p>Shown</p><div hidden/><p>Draft</p></div>",
+      '<p>Shown</p><div style="display:none"/><p>Draft</p></div>',
+      '<p>Shown</p><div style="display:none"><style>/* </div> */</style><p>Draft</p></div>',
+      '<p>Shown</p><div style="display:none" title="></div>"><p>Draft</p></div>',
+      "<p>Shown</p><p hidden>Draft</p>",
+      "<p>Shown</p><h2 hidden>Draft</h2>",
+      "<p>Shown</p><ul hidden><li>Draft</li></ul>",
+      "<ul><li>Shown</li><!-- <li>Draft</li> --></ul>",
+      "<ul><li>Shown</li><li hidden>Draft</li></ul>",
+    ];
+    for (const type of ["text", "button", "table"]) for (const text of none) expect([type, text, (await shown(type, text)).words]).toEqual([type, text, "Shown"]);
+  });
+
+  it("reads a list with a comment between its items as a List, beside an image too", async () => {
+    const out = await shown("text", '<p><img src="https://i.test/a.png"></p><ul><li>One</li><!-- <li>Old offer</li> --><li>Two</li></ul>');
+    expect(out).toMatchObject({ words: "OneTwo", images: 1 });
+    expect(out.html).not.toContain("Old offer");
+  });
+
+  it("fills in a list's merge tag, and writes its link in the plain text, where a comment or an !important one is near", async () => {
+    const text = '<p style="text-align:left!important">News</p><ul><!-- <br> --><li>Hi {{first_name}} <a href="https://example.com/out">Unsubscribe</a></li></ul>';
+    const back = fromDesign(holding(holdingText("text", text)));
+    const out = await render(back.element, { mergeTag: () => "Ana" });
+    expect(out.html).toContain("Ana");
+    expect(out.html).not.toContain("{{first_name}}");
+    expect(out.text).toContain("Hi Ana Unsubscribe (https://example.com/out)");
+  });
+
+  it("keeps words, links and images between a list's items, a line of a table's cell too", async () => {
+    for (const type of ["text", "table"]) {
+      expect((await shown(type, "<ul><li>One</li><p>Terms apply</p><li>Two</li></ul>")).words.replace(/ /g, "")).toBe("OneTermsapplyTwo");
+      expect(await shown(type, '<ul><li>One</li><a href="https://example.com/more">More</a></ul>')).toMatchObject({ links: ["https://example.com/more"] });
+    }
+  });
+
+  it("reads a list straight in a list, in a table's cell as lines", async () => {
+    for (const type of ["text", "table"]) expect((await shown(type, "<ul><li>One</li><ul><li>Two</li></ul><li>Three</li></ul>")).words.replace(/ /g, "")).toBe("OneTwoThree");
+  });
+
+  it("draws an image in a link in a link Elements doesn't write", async () => {
+    expect(await shown("text", '<p><a href="https://example.com"><a href="file:///old.pdf"><img src="https://i.test/a.png"></a></a></p>')).toMatchObject({ images: 1 });
+    expect(await shown("text", '<p><a href="file:///old.pdf"><a href="https://example.com"><img src="https://i.test/a.png"></a></a></p>')).toMatchObject({ images: 1, links: expect.arrayContaining(["https://example.com"]) });
+  });
+
+  it("shows a button's or a cell's words where the display that wins shows them, and none where it hides them", async () => {
+    const styled = (style: string) => `<span style="${style}">Shop</span>now`;
+    const shows = ["display:none;display:inline!important", "display:none; display:block", "display:none!important; display:block !important", "x-display:none", "display:none;display:inline flow-root /* phones */"];
+    const hides = ["display:none", "display:block;DISPLAY : NONE", "display:none!important;display:block", "display:none;display:", "display:none;display:bogus", "display:/* a */none"];
+    for (const type of ["button", "table"]) {
+      for (const style of shows) expect([type, style, (await shown(type, styled(style))).words]).toEqual([type, style, "Shopnow"]);
+      for (const style of hides) expect([type, style, (await shown(type, styled(style))).words]).toEqual([type, style, "now"]);
+      // A style's display wins over `hidden`, as in a browser.
+      expect((await shown(type, '<b hidden style="display:inline">Shop</b>now')).words).toBe("Shopnow");
+    }
+  });
+
+  it("keeps a list with an item for Outlook alone as its markup", async () => {
+    for (const item of ['<li class="mso">Outlook only</li>', "<li>Outlook only</li>"]) {
+      const out = await shown("text", `<ul><li>News</li><!--[if mso]>${item}<![endif]--></ul>`);
+      expect(out.html).toContain(`<!--[if mso]>${item}<![endif]-->`);
+      expect(out.words).toBe("News");
+      expect(out.report).toHaveLength(1);
+    }
+  });
+
+  it("fills a merge tag and keeps a link's address in text with an item for Outlook alone", async () => {
+    const link = '<a href="https://example.com/out">Unsubscribe</a>';
+    const item = "<!--[if mso]><li>Outlook only</li><![endif]-->";
+    const rendered = async (text: string) => {
+      const { element, report } = fromDesign(holding(holdingText("text", text)));
+      const out = await render(element, { mergeTag: () => "Ana" });
+      // What Outlook reads of a conditional comment, and what every other client does.
+      const outlook = out.html.replace(/<!--\[if mso\]>([\s\S]*?)<!\[endif\]-->/g, "$1");
+      const others = out.html.replace(/<!--[\s\S]*?-->/g, "");
+      return { ...out, outlook, others, report };
+    };
+    // Beside the list: only the list is its markup, and only Outlook shows the item.
+    const beside = await rendered(`<p>Hi {{first_name}} ${link}</p><ul><li>News</li>${item}</ul><p>Bye {{first_name}}</p>`);
+    expect(beside.html).toContain("Hi Ana");
+    expect(beside.html).toContain("Bye Ana");
+    expect(beside.html).not.toContain("{{");
+    expect(beside.text).toContain("https://example.com/out");
+    expect(beside.outlook).toContain("Outlook only");
+    expect(beside.others).not.toContain("Outlook only");
+    expect(beside.others).toContain("News");
+    expect(beside.report).toHaveLength(1);
+    // In the list: everyone shows the item, rather than an unfilled tag.
+    const within = await rendered(`<ul><li>Hi {{first_name}} ${link}</li>${item}</ul>`);
+    expect(within.html).toContain("Hi Ana");
+    expect(within.html).not.toContain("{{");
+    expect(within.text).toContain("https://example.com/out");
+    expect(within.outlook).toContain("Outlook only");
+    expect(within.others).toContain("Outlook only");
+  });
+
+  it("keeps the words after a self-closed svg", async () => {
+    for (const type of ["text", "button", "table"]) for (const svg of ['<svg width="16" height="16" />', "<svg/>", "<svg></svg>", "<svg></svg>".repeat(80)]) expect([type, (await shown(type, `${svg} Download`)).words]).toEqual([type, "Download"]);
+  });
+
+  it("ends a hidden item, cell or row with no end tag of its own where the next one starts", async () => {
+    const none = ["<ul><li hidden>Draft<li>Shown</li></ul>", "<ul><li hidden>Draft<ul><li>Draft</ul><li>Shown</li></ul>", "<table><tr hidden><td>Draft<tr><td>Shown</table>", '<table><tr style="display:none"><td>Draft</td><tr><td>Shown</td></tr></table>', "<table><tr><td hidden>Draft<td>Shown</table>", "<table><tr><th hidden>Draft<table><tr><td>Draft</table><td>Shown</table>"];
+    for (const type of ["button", "table"]) for (const text of none) expect([type, text, (await shown(type, text)).words]).toEqual([type, text, "Shown"]);
+  });
+
+  it("reads huge or badly nested text in a moment, and never runs out of stack", () => {
+    const repeated = (unit: string, size = 200_000) => unit.repeat(size / unit.length);
+    const texts = [
+      ...["<ul><li></x></x>", "<ul></x><li>x</li>", "<ul><li>a</li></x>", "<div></x>", "<div><ul></div>", "<b></i>", "<b><i></b></x>", "<p><b></p></i>"].map((unit) => repeated(unit)),
+      `<p style="${repeated("margin:0!important;", 1_000_000)}">Done</p>`,
+      `<p style="color:red${" ".repeat(100_000)}x">Done</p>`,
+      `<ul><li>One</li>${repeated("<br>", 1_000_000)}<li>Two</li></ul>`,
+      `<p>${repeated("a<br>", 1_000_000)}</p>`,
+    ];
+    for (const type of ["text", "button", "table"]) {
+      for (const text of texts) {
+        // Hundreds of thousands of line breaks take about a second, and several with coverage on a busy machine.
+        const limit = text.includes("<br>") ? 20_000 : 5_000;
+        const start = Date.now();
+        fromDesign(holding(holdingText(type, text)));
+        expect([type, text.slice(0, 40), Date.now() - start < limit]).toEqual([type, text.slice(0, 40), true]);
+      }
+    }
+  }, 120_000);
+
+  it("keeps a `>` in a quoted value in its tag, and a `<` that starts no tag as text", async () => {
+    expect((await shown("text", '<p>Shown <a href="https://example.com" title="a>b">here</a></p>')).words).toBe("Shown here");
+    expect((await shown("text", "<p>1 < 2</p><p>Next</p>")).words.replace(/ /g, "")).toBe("1<2Next");
+  });
+});
+
 describe("a design's ids, where the editor writes them", () => {
   /** Each id in a template read, with its node's type, in order. */
   const idsIn = (node: any): string[][] => [...(node.id ? [[node.type, node.id]] : []), ...(node.children ?? []).flatMap((child: any) => (typeof child === "string" ? [] : idsIn(child)))];
@@ -1604,6 +1812,71 @@ describe("a design's ids, where the editor writes them", () => {
     const page = new JSDOM((await render(fromDesign(design).element)).html).window.document;
     expect(page.querySelector("#hero img")).not.toBeNull();
     expect(contents(toDesign(fromDesign(design).element).design).map((tool) => [tool.type, tool.values._meta.htmlID, tool.values.containerPadding])).toEqual([["image", "hero", "20px"]]);
+  });
+
+  it.each([["plan-2"], ["annual"]])("a link to the anchor %s of a copied block goes to the copy, not to the block whose id it copied", async (anchor) => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    heading.values._meta.htmlID = "plan";
+    paragraph.values._meta.htmlID = "plan";
+    paragraph.values.anchor = anchor;
+    button.values.href = { name: "web", values: { href: `#${anchor}` } };
+    design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#plan">The first</a></p>' } });
+    const out = read(design);
+    expect(idsIn(out.root)).toEqual([
+      ["Heading", "plan"],
+      ["Button", "bt"],
+      ["Text", anchor],
+      ["Table", "tb"],
+    ]);
+    const { html } = await render(fromDesign(design).element);
+    expect(html).toContain(`href="#${anchor}"`);
+    expect(html).toContain('href="#plan"');
+    expect(out.report).toEqual([]);
+  });
+
+  it.each([
+    ["an Html block after it with its id leaves a block its id", [["Annual", "plan", "annual"], ["html"]], [["Text", "plan"]], "#plan"],
+    ["an Html block before it with its id leaves a block its anchor", [["html"], ["Annual", "plan", "annual"]], [["Text", "annual"]], "#annual"],
+    ["the first copy written has the id, where the block it copied is empty", [["", "plan"], ["Annual", "plan", "annual"], ["Monthly", "plan"]], [["Text", "plan"], ["Text", "plan-2"]], "#plan"],
+    ["the only copy written has the id, where the block it copied is empty", [["", "plan"], ["Annual", "plan", "annual"]], [["Text", "plan"]], "#plan"],
+    ["a copy that's empty takes no id of a block after it", [["", "plan"], ["", "plan", "annual"], ["Annual", "annual"], ["Plan", "plan"]], [["Text", "annual"], ["Text", "plan"]], "#annual"],
+    ["a copy of a copy has its own anchor", [["Monthly", "plan"], ["Annual", "plan", "annual"], ["Team", "annual", "team"]], [["Text", "plan"], ["Text", "annual"], ["Text", "team"]], "#annual"],
+  ])("%s", (_, blocks, ids, annual) => {
+    const design = written();
+    design.body.rows[0].columns[0].contents = [
+      ...blocks.map(([words, htmlID, anchor]) => (words === "html" ? { type: "html", values: { html: '<div id="plan">Table</div>' } } : { type: "text", values: { text: `<p>${words}</p>`, _meta: { htmlID }, ...(anchor ? { anchor } : {}) } })),
+      { type: "text", values: { text: '<p><a href="#plan">Plan</a> <a href="#annual">Annual</a></p>' } },
+    ];
+    const out = read(design);
+    expect(idsIn(out.root)).toEqual(ids);
+    expect([...JSON.stringify(out.root).matchAll(/"href":"([^"]*)"/g)].map((link) => link[1])).toEqual(["#plan", annual]);
+    expect(out.report.join()).not.toContain("go nowhere");
+  });
+
+  it.each(["htmlID", "anchor"])("an %s that's no text, however deep, is none", (key) => {
+    const deep = JSON.parse("[".repeat(20_000) + "]".repeat(20_000));
+    const design = written();
+    const [heading] = contents(design);
+    heading.values = { ...heading.values, _meta: {}, ...(key === "anchor" ? { anchor: deep } : { _meta: { htmlID: deep } }) };
+    expect(idsIn(read(design).root)[0]).not.toEqual(["Heading", expect.anything()]);
+  });
+
+  it("a copy with the same anchor too keeps links to it on the first block", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    for (const tool of [heading, paragraph]) {
+      tool.values._meta.htmlID = "plan";
+      tool.values.anchor = "annual";
+    }
+    button.values.href = { name: "web", values: { href: "#annual" } };
+    const out = read(design);
+    expect(idsIn(out.root).slice(0, 3)).toEqual([
+      ["Heading", "plan"],
+      ["Button", "bt"],
+      ["Text", "plan-2"],
+    ]);
+    expect(JSON.stringify(out.root)).toContain('"#plan"');
   });
 
   it("a row's or a tool's anchor is its id where it has none of its own; beside one, the design's links to it go to that id", () => {
