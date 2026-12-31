@@ -335,3 +335,15 @@ describe("what isn't shown stays that way, and a list its number", () => {
     expect((await render(fromDesign(text('<ol start="-1"><li>Payment</li></ol>'), { displayMode: "web" }).element)).html).toContain('start="-1"');
   });
 });
+
+it("an issue about a display condition says which of its values", () => {
+  const { design } = toDesign(<Email><Text>x</Text></Email>);
+  const row = (design as unknown as { body: { rows: Array<{ values: Record<string, unknown> }> } }).body.rows[0]!;
+  const fields = (displayCondition: unknown) => {
+    row.values.displayCondition = displayCondition;
+    return fromDesign(design, { displayMode: "email" }).issues.map(({ field }) => field);
+  };
+  expect(fields({ before: "<script>", after: "" })).toEqual(["displayCondition.before"]);
+  expect(fields({ before: "{% if a %}", after: "{% endif %}", label: 1, other: 1 })).toEqual(["displayCondition.label", "displayCondition.other"]);
+  expect(fields("vip")).toEqual(["displayCondition"]);
+});

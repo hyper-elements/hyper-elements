@@ -212,7 +212,7 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
     const type = Object.prototype.hasOwnProperty.call(TYPES_OF_TAGS, name) ? TYPES_OF_TAGS[name]! : name;
     const node: JsonNode = { type, children: [] };
     if (level > MAX_DEPTH) {
-      problems.push({ code: FRAGMENT_LIMITS.tooDeep, severity: "error", message: TOO_DEEP, path });
+      problems.push({ code: FRAGMENT_LIMITS.tooDeep, severity: "error", message: TOO_DEEP, path: asGiven(path) });
       return node;
     }
     const semantic: Record<string, unknown> = {};
@@ -251,6 +251,8 @@ function captureData(data: FragmentData | readonly FragmentChild[]): FragmentCap
   });
   // How many were given, where the last were dropped or joined: what follows the content is counted past them all.
   if (count !== (top.length ? top[top.length - 1].at + 1 : 0)) given[`fragment[${top.length}]`] = count;
+  // (A problem's path counts children as given.)
+  givenOn(nodes as Array<CapturedNode | string>, given, "fragment");
   let capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes: captureNodes(nodes, "fragment", problems, 1), diagnostics: problems, aborted: false, ...(Object.keys(given).length ? { given } : {}) };
   // Past a limit, reading it would refuse it, so it isn't captured: one diagnostic says so, at the node too deep is in.
   const deep = problems.find((d) => d.code === FRAGMENT_LIMITS.tooDeep);

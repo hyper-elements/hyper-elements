@@ -307,7 +307,8 @@ const keyOf = (d: Diagnostic) => `${d.severity}\n${d.code}\n${d.path}\n${d.messa
  * (in the template as given, so no other element's path moves), and the stages run again, until none does. A template
  * without errors runs once, as `prepareTemplate()` does. Validating says what it found; rendering with
  * `errors: "omit"` writes what's left. What's found only once an element was left out follows from leaving it out: its
- * `cause` is the error that did. (A plugin's has none: plugins run once, on what's left.)
+ * `cause` is the error that did. (A plugin's has none: plugins run once, on what's left; nor has a
+ * picture's address, which assets.url gave.)
  */
 export function checkTemplate(input: unknown, asked: PrepareOptions = {}): TemplateCheck {
   const { assets } = asked;
@@ -342,7 +343,7 @@ export function checkTemplate(input: unknown, asked: PrepareOptions = {}): Templ
       keys.push(key);
       // At a stage that had run before, it's from what was left out since. At a later one, it is where that stage
       // doesn't find it with what was left out in place.
-      const follows = (run > 0 || omitted.length > 0) && stage < PLUGINS && !diagnostic.code.startsWith("plugin/") && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
+      const follows = (run > 0 || omitted.length > 0) && stage < PLUGINS && diagnostic.code !== "render/assets" && !diagnostic.code.startsWith("plugin/") && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
       const cause = follows ? causeOf(diagnostic, omitted) : undefined;
       if (cause) following.add(key);
       diagnostics.push(cause && !diagnostic.cause ? { ...diagnostic, cause } : diagnostic);
@@ -385,7 +386,7 @@ function foundBefore(input: unknown, options: PrepareOptions, omitted: OmittedEl
   }
   const so: Pick<StagesRun, "found" | "reached"> = { found: [], reached: -1 };
   try {
-    const { found } = runStages(whole, { ...options, plugins: undefined }, "past", so);
+    const { found } = runStages(whole, { ...options, plugins: undefined, assets: undefined }, "past", so);
     so.found = found;
   } catch {
     // A stage needed a value that was left out: what the ones before it found stands.

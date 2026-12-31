@@ -10,6 +10,16 @@ import { captureFragment, Document, Html, Page, readFragment, Section, slotMark,
 const compat = { compat: true } as object;
 
 describe("captureFragment() from data", () => {
+  it("says where a problem is counting blanks before it, as JSX does", () => {
+    const x = () => {};
+    const paths = (capture: FragmentCapture) => capture.diagnostics.map((d) => d.path);
+    expect(paths(captureFragment([null, { type: "Text", props: { x }, children: ["a"] }]))).toEqual(["fragment[1].props.x"]);
+    expect(paths(captureFragment(<>{null}<Text {...({ x } as object)}>a</Text></>))).toEqual(["fragment[1].props.x"]);
+    let deep: FragmentChild = "a";
+    for (let level = 0; level < 70; level++) deep = { type: "Section", children: [deep] };
+    expect(paths(captureFragment([null, deep]))).toEqual(["fragment[1]"]);
+  });
+
   it("captures what JSX captures: text joined, blanks dropped, own keys, an Html block's text, Document.Page", () => {
     const fromJsx = captureFragment(
       <Document.Page>

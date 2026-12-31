@@ -161,6 +161,7 @@ export function runFontSize(): Kind<RunFontSizeInput, RunFontSize> {
     name: "length",
     editor: "length",
     accepts,
+    units: Object.freeze({ units: Object.freeze(["px", "em", "%"]), bare: "px" as const }),
     parse(input) {
       const factor = relativeSize(input);
       if (factor !== undefined) return factor > 0 ? ok(String(input).trim() as RunFontSize) : fail(`must be more than 0, not ${show(input)}`);

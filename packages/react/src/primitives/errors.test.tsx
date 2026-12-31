@@ -215,6 +215,13 @@ describe("a design with errors", () => {
     expect((await render(<Email>{picture}</Email>, { assets: new Host() })).html).toContain('src="https://cdn.example.com/40.png"');
   });
 
+  it("doesn't ask assets.url for a picture that's left out", async () => {
+    const asked: string[] = [];
+    const bad = <Canvas width={300} height={150} alt="" style={{ backgroundColor: "not-a-color" } as never} />;
+    const { omitted, pictures } = await render(<Email>{bad}<Image src="https://example.com/a.png" alt="" style={{ width: 9999 }} /></Email>, { errors: "omit", assets: { url: ({ path }) => (asked.push(path), "https://cdn.example.com/a.png") } });
+    expect([omitted?.map(({ path }) => path), pictures, asked]).toEqual([["root.children[0]"], undefined, []]);
+  });
+
   it("says where a picture that can't be drawn is", async () => {
     const draw = { draw: () => Promise.reject(new Error("no fonts")), key: "k", suffix: "2x", extension: "png", contentType: "image/png" } as never;
     const error = await render(<Email>{picture}</Email>, { assets: { url: () => "https://cdn.example.com/a.png", draw } }).then(() => undefined, (e: { diagnostics: Diagnostic[] }) => e);
