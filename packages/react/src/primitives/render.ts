@@ -117,12 +117,13 @@ export async function render(element: React.ReactElement | Snapshot, options: Re
   checkRenderOptions(options);
   const { document, diagnostics, components, fields, template: from, pending, imageDomains, collected, leaveOut } = template(element, "render");
   const refused = undecided(pending, "render()");
-  if (refused.length) throw new ElementsError(refused);
+  if (refused.length) throw new ElementsError(located(refused));
   if (!document || !collected) throw new ElementsError(located(diagnostics));
   // Read as collected, so what has errors is found, and left out where it's to be.
   const checked = checkTemplate({ root: collected }, { ...options, components, leaveOut });
   const found = withFound(diagnostics, checked.diagnostics, fields);
-  if (options.errors !== "omit" && found.some((d) => d.severity === "error")) throw new ElementsError(located(found, collected));
+  // (A template is rejected whole: its rules were checked on the whole of it.)
+  if ((options.errors !== "omit" || from) && found.some((d) => d.severity === "error")) throw new ElementsError(located(found, collected));
   let written: ReturnType<typeof writeTemplate>;
   try {
     written = writeTemplate(checked, { ...options, components });
@@ -132,9 +133,15 @@ export async function render(element: React.ReactElement | Snapshot, options: Re
   }
   const standIn = (options.assets as Record<symbol, unknown> | undefined)?.[STAND_IN] === true;
   const offHost = standIn ? [] : picturesOffHost(written.pictures, options.assets?.url === undefined ? "assets.baseUrl" : "assets.url", imageDomains, from);
-  if (offHost.length) throw new ElementsError(offHost);
+  if (offHost.length) throw new ElementsError(located(offHost, collected));
   // An Email's pictures (each Canvas, and Svg) are files it links to: drawn now, by `assets.draw` (without it, returned to draw).
-  const rendered = await finishRender(written, options);
+  let rendered: Awaited<ReturnType<typeof finishRender>>;
+  try {
+    rendered = await finishRender(written, options);
+  } catch (error) {
+    if (error instanceof ElementsError) throw new ElementsError(located(error.diagnostics, collected));
+    throw error;
+  }
   const all = withFound(diagnostics, rendered.diagnostics, fields);
   return { ...rendered, diagnostics: located([...all, ...callNotes(document.root.type, all, options)], collected), ...used(from) };
 }

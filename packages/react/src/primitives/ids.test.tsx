@@ -7,7 +7,7 @@
 import React, { type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import * as primitives from "./index";
-import { Canvas, Circle, defineElement, Document, Email, G, Html, Image, Layer, LineBreak, MergeTag, Page, PageNumber, Rect, render, Section, Span, Svg, Text, validate, type BlockMap } from "./index";
+import { Canvas, Circle, Column, defineElement, Document, Email, G, Html, Image, Layer, LineBreak, MergeTag, Page, PageNumber, Rect, render, Section, Span, Svg, Text, validate, type BlockMap } from "./index";
 import { describeElements } from "../inspect";
 import { generate, toElement, type Root, type Tree } from "./testing/templates";
 
@@ -153,6 +153,16 @@ describe("an id on every box", () => {
       </Page>
     );
     expect(idsIn(html)).toEqual(["first"]);
+  });
+
+  it("puts the ids in a nested custom element after the one the render around it gave", async () => {
+    const Price = defineElement({ type: "acme.Price", label: "Price", props: {}, render: () => <Column><Text id="price">Sale</Text></Column> });
+    const Offer = defineElement({ type: "acme.Offer", label: "Offer", props: {}, render: () => <Price id="card" /> });
+    const Plain = defineElement({ type: "acme.Plain", label: "Plain", props: {}, render: () => <Price /> });
+    const ids = async (offer: ReactElement) => idsIn((await render(<Page>{offer}<Text id="offer-price">Regular</Text></Page>)).html);
+    expect(await ids(<Offer id="offer" />)).toEqual(["offer", "offer-card-price", "offer-price"]);
+    // One the render gives no id has none in it, as anywhere.
+    expect(await ids(<Plain id="offer" />)).toEqual(["offer", "offer-price"]);
   });
 
   /** A tree with an id on every node, and each id's type. */

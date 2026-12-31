@@ -5,7 +5,8 @@
  */
 import React, { type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { Column, defineElement, Document, Email, Heading, Html, Image, Layer, Page, render, Row, Section, snapshot, Text, validate, type Diagnostic } from "./index";
+import { Canvas, Column, defineElement, Document, Email, Heading, Html, Image, Layer, Page, render, Row, Section, snapshot, Text, validate, type Diagnostic } from "./index";
+import { template } from "../template";
 import { gallery } from "./examples/gallery";
 import { stress } from "./examples/stress";
 
@@ -18,6 +19,7 @@ const Broken = defineElement({
   },
 });
 
+const picture = <Canvas width={40} height={40} alt="Red" style={{ backgroundColor: "#ff0000" }} />;
 const unknownProp = { nope: 1 } as object;
 
 /** A Page with an error in each of three stages: reading (a prop), expanding (a render that throws), and layout (a warning). */
@@ -192,6 +194,43 @@ describe("a design with errors", () => {
 
   it("still throws where nothing can be written: no root", async () => {
     await expect(render(<>{null}</>, { errors: "omit" })).rejects.toThrow(/jsx\/root/);
+  });
+
+  it("rejects a template whole where assets.url gives a bad address, its place said", async () => {
+    const Offer = template({ id: "acme.Offer", version: "1.0.0", label: "Offer", root: "Email", fields: {}, example: {}, render: () => <Email>{picture}</Email> });
+    const assets = { url: () => "https:/cdn.example.com/a.png" };
+    const error = await render(<Offer />, { errors: "omit", assets }).then(() => undefined, (e: { diagnostics: Diagnostic[] }) => e);
+    expect(error?.diagnostics.map((d) => [d.code, d.location])).toEqual([["render/assets", { indexes: [0] }]]);
+    // One that's no template is written without it.
+    expect((await render(<Email>{picture}</Email>, { errors: "omit", assets })).omitted).toMatchObject([{ path: "root.children[0]", type: "Canvas" }]);
+  });
+
+  it("asks assets.url on the caller's own assets, as a class's", async () => {
+    class Host {
+      prefix = "https://cdn.example.com/";
+      url(asked: { width: number }) {
+        return `${this.prefix}${asked.width}.png`;
+      }
+    }
+    expect((await render(<Email>{picture}</Email>, { assets: new Host() })).html).toContain('src="https://cdn.example.com/40.png"');
+  });
+
+  it("says where a picture that can't be drawn is", async () => {
+    const draw = { draw: () => Promise.reject(new Error("no fonts")), key: "k", suffix: "2x", extension: "png", contentType: "image/png" } as never;
+    const error = await render(<Email>{picture}</Email>, { assets: { url: () => "https://cdn.example.com/a.png", draw } }).then(() => undefined, (e: { diagnostics: Diagnostic[] }) => e);
+    expect(error?.diagnostics.map((d) => [d.code, d.location])).toEqual([["email/canvas-draw", { indexes: [0] }]]);
+  });
+
+  it("gives a refused plugin no cause, whatever else is wrong", () => {
+    const { diagnostics } = validate(<Page><Text>Hello <b>you</b></Text></Page>, { plugins: [{ name: "x" } as never] });
+    const plugin = diagnostics.filter((d) => d.code.startsWith("plugin/"));
+    expect(plugin).toHaveLength(1);
+    expect(plugin[0]).not.toHaveProperty("cause");
+  });
+
+  it("locates a display condition", () => {
+    const { diagnostics } = validate(<Page><Text displayCondition={{ before: "{{#vip}}", after: "{{/vip}}" }}>VIP</Text></Page>);
+    expect(diagnostics.find((d) => d.code === "displayCondition/not-written")?.location).toEqual({ indexes: [0], key: "displayCondition" });
   });
 
   it("reads a snapshot the same way", async () => {

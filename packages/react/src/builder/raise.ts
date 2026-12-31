@@ -9,7 +9,7 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { checkAssetsOption, pageBox, phoneWidth, prepareTemplate, type DisplayCondition, type EmailAssets, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { checkAssetsOption, givenIndex, pageBox, phoneWidth, prepareTemplate, type DisplayCondition, type EmailAssets, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
 import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, nested, nests, padding, rowOf, TEXT_FOLDED, TOO_LONG, within, ZERO, type Child, type Sides, type Writer } from "./columns";
@@ -82,18 +82,19 @@ export interface RaiseOptions {
 
 /**
  * Each of an Email's pictures (a Canvas, an Svg on its own) put in the template as the Image of its file render()
- * writes, where the template has it: the builder's image tool takes it, or a block it's in drawn as HTML links its
+ * writes, where the template has it (a picture's path counts children as given; the layout's, as they are): the builder's image tool takes it, or a block it's in drawn as HTML links its
  * file. Returns the places of those put in (what's in a custom element isn't in the template: its block links them).
  */
 function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; src: string; width: number; height: number }>, linkedByUrl: boolean, report: string[], nothing: WeakSet<Node>): Set<string> {
   const byPath = new Map(pictures.map((picture) => [picture.path, picture]));
   const placed = new Set<string>();
-  const visit = (node: Node, path: string) => {
-    node.children?.forEach((child, index) => {
+  const visit = (node: Node, path: string, given: string) => {
+    node.children?.forEach((child, index, children) => {
       if (typeof child === "string") return;
       const at = `${path}.children[${index}]`;
-      if (child.type !== "Canvas" && child.type !== "Svg") return visit(child, at);
-      const picture = byPath.get(at);
+      const inTemplate = `${given}.children[${givenIndex(children, index)}]`;
+      if (child.type !== "Canvas" && child.type !== "Svg") return visit(child, at, inTemplate);
+      const picture = byPath.get(inTemplate);
       if (!picture) {
         // One of no size draws nothing: left where it is (what's after it keeps its place), and out of the design.
         nothing.add(child);
@@ -108,11 +109,11 @@ function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; na
         ...(child.hidden ? { hidden: child.hidden } : {}),
         ...(child.displayCondition ? { displayCondition: child.displayCondition } : {}),
       };
-      placed.add(at);
+      placed.add(inTemplate);
       report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${linkedByUrl ? "where assets.url says" : `${picture.name}, which render() returns`}), edited in code`);
     });
   };
-  visit(root, "root");
+  visit(root, "root", "root");
   return placed;
 }
 

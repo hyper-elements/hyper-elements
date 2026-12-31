@@ -121,9 +121,10 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
 
   /**
    * A custom node at `path` expanded, under the rules of `under`; what it renders is at `self` (its own path, or the
-   * custom node's that rendered it).
+   * custom node's that rendered it). The ids in it go after `prefix`: its own id, or the one the render it's in gave it,
+   * where that render's outer box has the id of the element it's from.
    */
-  const expandOne = (node: Node, definition: CustomDefinition, parent: ComponentDefinition, path: string, depth: number, under: ComponentDefinition | undefined, self = path, environment = themed): Node | undefined => {
+  const expandOne = (node: Node, definition: CustomDefinition, parent: ComponentDefinition, path: string, depth: number, under: ComponentDefinition | undefined, self = path, environment = themed, prefix: string | null = node.id ?? null): Node | undefined => {
     if (depth >= MAX_DEPTH) {
       d.error("custom/depth", `${node.type} expands into custom elements ${MAX_DEPTH} deep: does it contain itself?`, path, node.id);
       return undefined;
@@ -151,9 +152,10 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
       d.error("custom/render", `${node.type} renders one element (a Column, a Section, …), not ${Array.isArray(raw) ? "several" : JSON.stringify(raw)}`, path, node.id);
       return undefined;
     }
-    const { node: expanded, diagnostics } = checkFragment(raw, { parent, root: under, idPrefix: node.id ?? null, taken, registry, path: `${path}(${node.type})`, environment });
+    const { node: expanded, diagnostics } = checkFragment(raw, { parent, root: under, idPrefix: prefix, taken, registry, path: `${path}(${node.type})`, environment });
     for (const diagnostic of diagnostics) d.list.push(diagnostic);
     if (!expanded) return undefined;
+    const renderedId = expanded.id ?? null;
     // Its id is on the outer box of what it renders, as written (the ids in it go after it): one the render gives that
     // box is left out, said.
     if (node.id && expanded.id !== node.id) {
@@ -181,7 +183,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
       }
     }
     const inner = registry.get(expanded.type)!;
-    if (isCustom(inner)) return expandOne(expanded, inner, parent, `${path}(${node.type})`, depth + 1, under, self, environment);
+    if (isCustom(inner)) return expandOne(expanded, inner, parent, `${path}(${node.type})`, depth + 1, under, self, environment, renderedId);
     return visit(expanded, `${path}(${node.type})`, depth + 1, under, self, environment);
   };
 

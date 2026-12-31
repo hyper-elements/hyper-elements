@@ -58,7 +58,7 @@ export interface RenderOptions extends PageOptions, EmailOptions, PluginsOption 
    * What a design with errors gives: `"throw"` (the default), an `ElementsError` listing every problem; `"omit"`, the
    * design written without each element that has an error (with what's inside it), `omitted` listing them, and every
    * problem in `diagnostics`. An error on the root's own values leaves out only the value, as reading it does, and one
-   * on text where an element goes only the text. It still throws where nothing can be written (no root), and
+   * on text where an element goes only the text. It still throws where nothing can be written (no root, or a picture in an Email without `assets`), and
    * for a design that is a template, whose rules are checked on the whole of it, what fills its slots included.
    */
   errors?: "throw" | "omit";
@@ -310,7 +310,10 @@ const keyOf = (d: Diagnostic) => `${d.severity}\n${d.code}\n${d.path}\n${d.messa
  * `cause` is the error that did. (A plugin's has none: plugins run once, on what's left.)
  */
 export function checkTemplate(input: unknown, asked: PrepareOptions = {}): TemplateCheck {
-  const options = asked.assets?.url ? { ...asked, assets: { ...asked.assets, url: askedOnce(asked.assets.url) } } : asked;
+  const { assets } = asked;
+  // (Asked on the caller's own assets, which may be a class's: its url may read `this`.)
+  const url = assets?.url && askedOnce((picture) => assets.url!(picture));
+  const options = url ? { ...asked, assets: { ...assets, draw: assets!.draw, url } as PrepareOptions["assets"] } : asked;
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
   const omitted: OmittedElement[] = [];
@@ -339,7 +342,7 @@ export function checkTemplate(input: unknown, asked: PrepareOptions = {}): Templ
       keys.push(key);
       // At a stage that had run before, it's from what was left out since. At a later one, it is where that stage
       // doesn't find it with what was left out in place.
-      const follows = (run > 0 || omitted.length > 0) && stage < PLUGINS && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
+      const follows = (run > 0 || omitted.length > 0) && stage < PLUGINS && !diagnostic.code.startsWith("plugin/") && (stage <= reached || (before ??= foundBefore(input, options, omitted))(diagnostic, stage) === false);
       const cause = follows ? causeOf(diagnostic, omitted) : undefined;
       if (cause) following.add(key);
       diagnostics.push(cause && !diagnostic.cause ? { ...diagnostic, cause } : diagnostic);
@@ -367,7 +370,7 @@ export function checkTemplate(input: unknown, asked: PrepareOptions = {}): Templ
 }
 
 /** What stands in for an element that can't be read: what any element that takes one could hold. */
-const STAND_IN = { type: "Image", props: { src: { src: "https://example.com/", width: 600, height: 300 }, alt: "" }, style: { width: "100%" } };
+const standIn = () => ({ type: "Image", props: { src: { src: "https://example.com/", width: 600, height: 300 }, alt: "" }, style: { width: "100%" } });
 
 /**
  * Whether each stage finds a problem in the template with what was left out of it in place, a wrong value alone left
@@ -378,7 +381,7 @@ const STAND_IN = { type: "Image", props: { src: { src: "https://example.com/", w
 function foundBefore(input: unknown, options: PrepareOptions, omitted: OmittedElement[]): (diagnostic: Diagnostic, stage: number) => boolean | undefined {
   let whole = input;
   for (const { path, type, cause } of omitted) {
-    if (CUSTOM_TYPE.test(type) || cause.path === path || cause.path === `${path}.type`) whole = leaveOut(whole, path, STAND_IN)?.input ?? whole;
+    if (CUSTOM_TYPE.test(type) || cause.path === path || cause.path === `${path}.type`) whole = leaveOut(whole, path, standIn())?.input ?? whole;
   }
   const so: Pick<StagesRun, "found" | "reached"> = { found: [], reached: -1 };
   try {

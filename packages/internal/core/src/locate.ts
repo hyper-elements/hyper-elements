@@ -7,7 +7,7 @@ import type { Diagnostic, DiagnosticLocation } from "./diagnostics";
 import { givenIndex } from "./given";
 
 /** An element's own keys: what follows its path's indexes. */
-const KEYS = new Set(["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "children", "variant", "tokens", "theme"]);
+const KEYS = new Set(["type", "id", "field", "props", "style", "mobile", "hover", "hidden", "displayCondition", "children", "variant", "tokens", "theme"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 

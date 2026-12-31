@@ -40,7 +40,7 @@ export interface DiagnosticLocation {
   indexes: number[];
   /** Inside what a custom element renders: each custom element in turn, with the indexes in its render. */
   within?: Array<{ type: string; indexes: number[] }>;
-  /** What of the element it's on: "props", "style", "mobile", "hover", "hidden", "id", "type", "children", "variant", "tokens", "theme", "field". Absent: the element. */
+  /** What of the element it's on: "props", "style", "mobile", "hover", "hidden", "displayCondition", "id", "type", "children", "variant", "tokens", "theme", "field". Absent: the element. */
   key?: string;
   /** Inside that: a prop's or a style's name, then each key or index into its value. */
   property?: Array<string | number>;
