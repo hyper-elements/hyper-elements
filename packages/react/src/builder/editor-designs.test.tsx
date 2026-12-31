@@ -1666,6 +1666,14 @@ describe("a tool's text, its blocks and words found as a browser finds them", ()
     for (const type of ["text", "table"]) expect((await shown(type, "<ul><li>One</li><ul><li>Two</li></ul><li>Three</li></ul>")).words.replace(/ /g, "")).toBe("OneTwoThree");
   });
 
+  it("keeps the direction of a list straight in a list, where the item it goes in has another", () => {
+    const text = '<ul dir="rtl"><li dir="ltr">One</li><ul><li>Two</li></ul><li>Three</li><ul><li>Four</li></ul></ul>';
+    const list = JSON.stringify(read(holding(holdingText("text", text))).root.children[0]);
+    // Two is right to left, as its list's items are; Four goes in an item that is too, so it needs nothing said.
+    expect(list).toMatch(/"One",\{"type":"List","props":\{"dir":"rtl"\}/);
+    expect(list).toMatch(/"Three",\{"type":"List","style"/);
+  });
+
   it("draws an image in a link in a link Elements doesn't write", async () => {
     expect(await shown("text", '<p><a href="https://example.com"><a href="file:///old.pdf"><img src="https://i.test/a.png"></a></a></p>')).toMatchObject({ images: 1 });
     expect(await shown("text", '<p><a href="file:///old.pdf"><a href="https://example.com"><img src="https://i.test/a.png"></a></a></p>')).toMatchObject({ images: 1, links: expect.arrayContaining(["https://example.com"]) });

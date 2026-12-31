@@ -4,7 +4,8 @@
  * scripts, the email client models (@hyper-elements/email-client-models' browser script) and the runtime, draw it in
  * sandboxed frames (no scripts, forms, popups or navigation run in them), and a CSP lets only those two run, and the
  * models compile their WebAssembly ('wasm-unsafe-eval'): inline styles only, fonts from the stand-in origin, inlined or
- * any HTTPS URL, images from anywhere, nothing else fetched.
+ * any HTTPS URL, images from anywhere (where a page shows the preview, the blob: URLs it made too), nothing else
+ * fetched.
  */
 import type { PreviewConfig } from "./preview-config";
 
@@ -46,7 +47,7 @@ export function contentSecurityPolicy(scripts: { runtime: Runtime; models: Runti
     `script-src ${scripts ? `'sha256-${scripts.models.sha256}' 'sha256-${scripts.runtime.sha256}' 'wasm-unsafe-eval'` : "'none'"}`,
     "style-src 'unsafe-inline'",
     `font-src ${fontOrigin ? `${fontOrigin} ` : ""}data: https:`,
-    "img-src * data:",
+    "img-src * data: blob:",
   ].join("; ");
 }
 

@@ -485,6 +485,11 @@ describe("web HTML", () => {
     expect(text).toBe('Hi {{ name | default: "a & b" }} x<5');
   });
 
+  it("hides a MergeTag's tag where it's hidden, as text", () => {
+    const { body } = web(page([{ type: "Text", children: ["Hi ", { type: "MergeTag", props: { tag: "x<5" }, hidden: { mobile: true } }] }]));
+    expect(body).toMatch(/>Hi <span class="[^"]+">x&lt;5<\/span><\/p>/);
+  });
+
   it("writes a list's marker as its list-style-type and its direction as dir", () => {
     const { body } = web(
       page([

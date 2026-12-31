@@ -553,6 +553,16 @@ describe("email HTML", () => {
     const TAGS = ['{{ name | default: "you & yours" }}', "*|FNAME|*", "%%name%%", "[unsubscribe]", "{% if x < 5 %}", "x<5", "a > b", "-->", "]]>", "&lt;b&gt;", "<%= name %>"];
     const tagged = (...tags: string[]) => email([{ type: "Text", children: ["Hi ", ...tags.flatMap((tag) => [{ type: "MergeTag", props: { tag } }, " "]), "!"] }]);
 
+    it("is written as it is where it's hidden on phones or on desktops too", () => {
+      for (const hidden of [{ mobile: true }, { desktop: true }]) {
+        for (const tag of TAGS) {
+          const { body } = render(email([{ type: "Text", children: ["Hi ", { type: "MergeTag", props: { tag }, hidden }] }]), { mergeTag: (name: string) => `<%= ${name} %>` });
+          const [, written] = /<span class="[^"]+"[^>]*>([\s\S]*?)<\/span>/.exec(body)!;
+          expect(written, tag).toBe(tag);
+        }
+      }
+    });
+
     it("is written as it is, whatever the render's syntax, and in plain text", () => {
       for (const tag of TAGS) {
         for (const options of [{}, { mergeTag: (name: string) => `<%= ${name} %>` }]) {
