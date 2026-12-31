@@ -4,6 +4,12 @@ Each release records the models package it was tested with.
 
 ## Unreleased
 
+- **A system font the preview can trace only to hidden text is no longer in its `missing` or `fonts`**, in every client
+  but classic Outlook, whose Word model still says which font each run draws in. A hidden inbox preheader made Yahoo
+  Mail for Mac's preview `incomplete` on a machine without Helvetica Neue, though the email drew right. Text counts as
+  hidden when it's `display:none` once the email is at its full height. A font that visible text, a spacer, a list
+  marker or a field also uses is still listed, as is a web font that didn't load or a missing stand-in. Where the
+  preview can't tell (a stylesheet with a pseudo-element or an `@import`, for one), it lists the font as before.
 - **`renderInEmailClients()` returns an Email's picture files**: given `assets`, its result has `render()`'s `files`,
   the PNG of each Canvas and Svg the email links to. Before, it drew them and kept them, so an app called `render()`
   again for them.
