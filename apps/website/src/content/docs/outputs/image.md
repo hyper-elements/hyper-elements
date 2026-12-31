@@ -92,7 +92,7 @@ async function drawCard() {
 }
 ```
 
-- **Load resvg once, before drawing**: `loadResvg()` takes its `.wasm` file's URL, a `fetch()` of it, its bytes or a compiled module. Drawing before it is an error (`image/engine`). A later call waits for the first. Where your app calls resvg's own `initWasm()` too, still call `loadResvg()`: it takes the module loaded already.
+- **Load resvg once, before drawing**: `loadResvg()` takes its `.wasm` file's URL, a `fetch()` of it, its bytes or a compiled module. A PNG drawn before it is an error (`image/engine`); `format: "svg"` and `layoutImage()` don't use resvg. A later call waits for the first. Where your app calls resvg's own `initWasm()` too, still call `loadResvg()`: it takes the module loaded already.
 - **Load HarfBuzz's `hb.wasm` once too**, with `loadHarfBuzz()`: its URL, a `fetch()` of it or its bytes. Satori shapes text with HarfBuzz (`harfbuzzjs`, 0.10.0 for Satori 0.33.5: give the file of the version Satori installs). Without it, the first drawing fetches `hb.wasm` from beside the page, or the worker's script. That finds nothing on a single-page app's nested route or in a Worker made from a `blob:` URL, so call it there. A file that doesn't load is an `image/engine` error with its address, and calling again tries again, with no reload.
 - **`@hyper-elements/react/image/browser` has to run before `satori` and `harfbuzzjs`**, or HarfBuzz has looked beside the page by the time `loadHarfBuzz()` gives it its file. It does, unless your app imports `satori` itself, or your bundler puts `satori` or `harfbuzzjs` in a chunk of its own. Then import this entry before `satori`, and put `@hyper-elements/react`, `satori` and `harfbuzzjs` in one chunk (in Vite, the same name from `manualChunks`), or serve `hb.wasm` beside the page. Satori's own drawings then wait for `loadHarfBuzz()` too.
 - **With another bundler than Vite**, get each URL its way: webpack 5's `new URL("harfbuzzjs/hb.wasm", import.meta.url)`, esbuild's `file` loader, or copy both files to your public folder and give their paths.
@@ -151,7 +151,7 @@ An image with text needs at least one font. Text whose `fontFamily` has no file 
 | Code | Severity | When |
 |------|----------|------|
 | `image/root` | error | The design isn't a Canvas |
-| `image/engine` | error | In a browser (`/image/browser`), drawing before `loadResvg()`, or HarfBuzz's `hb.wasm` not loading |
+| `image/engine` | error | In a browser (`/image/browser`), drawing a PNG before `loadResvg()`, or HarfBuzz's `hb.wasm` not loading |
 | `image/version` | error | A second copy of `@hyper-elements/react` lays the design out in another version |
 | `image/font` | error | The Canvas has text and no font is given |
 | `image/font` | warning | A font in the Canvas's `fonts` isn't given, or a file given is WOFF2 |

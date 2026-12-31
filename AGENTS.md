@@ -281,6 +281,9 @@ skip it):
   drawn in browsers (on Node and Bun); migration fidelity; migration differential; the Next.js 15, 14 and 16 and
   Jest 30 consumer apps.
 
+`.github/workflows/website.yml` runs on every pull request, one only under `apps/` too: it builds the website and draws
+every design of its Open Graph image generator in Chromium (`check:og-image`).
+
 ## Review bar for the migration tool
 
 The tool's goal is an editable design with the same content, not pixel parity: every template is written,

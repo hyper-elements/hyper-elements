@@ -477,7 +477,7 @@ async function drawBanner() {
 }
 ```
 
-- Call `loadResvg()` once before drawing; drawing before it is an `image/engine` error.
+- Call `loadResvg()` once before drawing; a PNG drawn before it is an `image/engine` error.
 - Call `loadHarfBuzz()` with the file Satori shapes text with (`hb.wasm`, of the `harfbuzzjs` version Satori
   installs): its URL, a `fetch()` of it or its bytes. Without it, the first drawing fetches `hb.wasm` from beside the
   page, or the worker's script, which finds nothing on a single-page app's nested route or in a Worker made from a
@@ -491,6 +491,12 @@ async function drawBanner() {
   `image/engine-version` note: draw the files you host on a server.
 - What resvg holds for each drawing (each renderer, box and image) is let go of once it's read, so a page that draws
   again as a design is edited doesn't grow.
+
+### An SVG of a Canvas needs no resvg
+
+- `renderImage()` with `format: "svg"`, and `layoutImage()`, no longer use resvg for a drawing with see-through shapes,
+  so they work in a browser before `loadResvg()`. Before, they were an `image/engine` error there. The SVG has every
+  shape of the drawing, one wholly outside it too, where it isn't seen. PNGs are the same.
 
 ### A Canvas in an Email
 
