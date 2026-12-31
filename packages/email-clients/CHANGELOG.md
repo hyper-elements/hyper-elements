@@ -4,6 +4,23 @@ Each release records the models package it was tested with.
 
 ## Unreleased
 
+- **From models 1.12.7:** previews draw closer to every client's own screenshots, most of all for emails not built with
+  Elements. Of ten real marketing emails' lines, classic Outlook (`outlook`) places 67% within 3px (36% with models
+  1.12.5), Outlook.com 86% (60%), Yahoo Mail 98% (73%), the Gmail app on an iPhone 74% (52%), Outlook for Mac 79%
+  (64%), Mail on an iPhone 88% (73%) and Apple Mail 91% (77%).
+  - Classic Outlook: spacing round lists, `<hr>`, `<br>` and links, VML buttons and text over pictures, and a `<style>`
+    block's body font and line heights, as Word has them.
+  - Outlook for Mac's dark preview applies the email's own `prefers-color-scheme: dark` rules; Apple Mail and Outlook for
+    Mac link a bare URL.
+  - The Gmail app on an iPhone draws text at the email's own size, each space a pixel wider, not all of it larger.
+  - An image that doesn't load keeps the place the client gives it.
+  - From models 1.12.4 and 1.12.5: Yahoo and AOL keep `height: auto`, and rows of social icons spread in the Apple clients
+    and the Gmail app on an iPhone as they do there.
+  - An email the Gmail app on an iPhone zooms out no longer has its fonts listed as substituted, and its preview called
+    incomplete (since models 1.12.5).
+- A preview with its fonts inline is about 50 KB larger (the models' script), classic Outlook's about 155 KB (Roboto too,
+  which it now draws).
+- Requires `@hyper-elements/email-client-models` 1.12.7.
 - **`renderInEmailClients()` returns an Email's picture files**: given `assets`, its result has `render()`'s `files`,
   the PNG of each Canvas and Svg the email links to. Before, it drew them and kept them, so an app called `render()`
   again for them.
