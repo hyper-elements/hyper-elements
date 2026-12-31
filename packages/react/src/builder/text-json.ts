@@ -87,6 +87,8 @@ export const isLongTag = (written: string) => !markupIn(written) && !mergeTagOf(
 export const TAG_START = "\u{10FFF0}";
 export const TAG_END = "\u{10FFF1}";
 const TAG_MARKS = new RegExp(`${TAG_START}|${TAG_END}`, "g");
+/** Marked HTML without the editor's merge tags in it, which are MergeTags, written as they are. */
+export const withoutMarked = (html: string) => html.replace(new RegExp(`${TAG_START}[^${TAG_END}]*${TAG_END}`, "gu"), "");
 export const unmarked = (text: string) => text.replace(TAG_MARKS, "");
 
 export interface TextJsonHtml {

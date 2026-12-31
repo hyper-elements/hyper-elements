@@ -16,9 +16,13 @@ const attribute = (tag: string, name: string) => {
   return (found?.[1] ?? found?.[2] ?? found?.[3] ?? "").trim();
 };
 
-/** Markup's words, each link's with its URL ("words (url)") and each image's alternate text ("[alt]"), as an element's are. What a browser doesn't show (`display:none`) isn't in it. */
+/** The classes its own stylesheets display (`.evko94{display:inline!important}`, on phones): what has one is shown there, hidden or not in its own style. */
+const shownBy = (html: string): Set<string> =>
+  new Set((html.match(/<style\b[^>]*>[^<]*/gi) ?? []).flatMap((css) => [...css.matchAll(/\.([\w-]+)\s*\{[^{}]*\bdisplay\s*:\s*(?!none\b)[a-z-]+\s*!important/gi)].map((rule) => rule[1])));
+
+/** Markup's words, each link's with its URL ("words (url)") and each image's alternate text ("[alt]"), as an element's are. What a browser never shows (`display:none`) isn't in it; what's shown on phones only is, as in an element's. */
 export function linkedText(html: string): string {
-  const markup = escapeQuoted(withoutHidden(html, []).replace(DROPPED, ""));
+  const markup = escapeQuoted(withoutHidden(html, [], shownBy(html)).replace(DROPPED, ""));
   let out = "";
   let at = 0;
   let link: { href: string; from: number } | undefined;

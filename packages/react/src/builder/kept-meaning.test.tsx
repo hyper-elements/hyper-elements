@@ -342,6 +342,20 @@ describe("what isn't shown stays that way, and a list its number", () => {
     expect(plain).toContain(`Intro (${href})`);
   });
 
+  it("words too small to show stay hidden, however their style is quoted", async () => {
+    for (const style of ["font-size:0px", '"font-size:0px"']) {
+      const { html } = await render(fromDesign(text(`<p>Receipt<span style=${style}>Draft sale</span></p>`), { displayMode: "email" }).element);
+      expect(html, style).toMatch(/font-size:\s*0px/);
+    }
+  });
+
+  it("the plain text has a link only phones show, and where a sanitizer sends it", async () => {
+    const { design } = toDesign(<Email><Text>Receipt <Link hidden={{ desktop: true }} href="https://old.test/u">Unsubscribe</Link></Text></Email>);
+    const plain = async (options: object) => (await render(fromDesign(design, options).element)).text;
+    expect(await plain({})).toBe("Receipt Unsubscribe (https://old.test/u)");
+    expect(await plain({ toSafeHtml: (html: string) => html.replaceAll("old.test", "new.test") })).toBe("Receipt Unsubscribe (https://new.test/u)");
+  });
+
   it("a hidden link or image kept in markup isn't in the plain text", async () => {
     const hidden = '<a style="display:none" href="https://shop.test/old"><img alt="Expired offer" src="https://shop.test/sale.png"></a>';
     expect((await render(fromDesign(text(`<p>Receipt${hidden}</p>`), { displayMode: "email" }).element)).text.trim()).toBe("Receipt");

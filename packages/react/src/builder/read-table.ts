@@ -17,7 +17,7 @@ import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, Z
 import { holdsWords, opaque } from "./table";
 import { oneStyle } from "./read-runs";
 import { readText, shownOf } from "./text";
-import { LONG_TAG, textJsonHtml } from "./text-json";
+import { LONG_TAG, textJsonHtml, withoutMarked } from "./text-json";
 
 type Text = { fontFamily: string; fontSize: number; fontWeight: number; color: string; textAlign: string; lineHeight: Json; letterSpacing: number };
 
@@ -170,7 +170,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`, undefined, oneStyle(left));
     // (A merge tag in its words is a MergeTag, written as it is; a cell holds no Html block for one that can't be.)
     if (tagInAttribute(read.html)) context.say(`a table cell's link ${ESCAPED}`, "builder/written-otherwise");
-    if (tagChanged(read.html)) context.say(`a table cell's text ${ESCAPED}`, "builder/written-otherwise");
+    if (tagChanged(withoutMarked(read.marked ?? read.html))) context.say(`a table cell's text ${ESCAPED}`, "builder/written-otherwise");
     if (keptTag(read.html)?.startsWith(LONG_TAG)) context.say(`a table cell's text has ${LONG_TAG}: it's written as its text, escaped`, "builder/written-otherwise");
     const children: NonNullable<Node["children"]> = [];
     // Its paragraphs, lists and headings are blocks, stacked with its gap, each in its own alignment, size and direction:

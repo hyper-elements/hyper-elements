@@ -119,9 +119,10 @@ function runStyle(css: string | undefined, left: string[], fonts = false, span =
     // Both lines: the run's underline, and a Span of its strike inside it (as `<u><s>` is read).
     else if ((name === "text-decoration" || name === "text-decoration-line") && /^(underline\s+line-through|line-through\s+underline)$/.test(value)) out.textDecoration = BOTH;
     else if (name === "text-transform" && ["none", "uppercase", "lowercase", "capitalize"].includes(value)) out.textTransform = value;
-    else if (name === "font-size" && pxOf(value) !== undefined) out.fontSize = pxOf(value)!;
+    else if (name === "font-size" && (pxOf(value) ?? 0) >= 1) out.fontSize = pxOf(value)!;
     else if (name === "letter-spacing" && pxOf(value) !== undefined) out.letterSpacing = pxOf(value)!;
     else if (name === "font-family" && fonts && !/[!;<>]/.test(value)) out.fontFamily = value.replace(/'/g, '"');
+    // (A size under 1px, which hides words, is none a run takes: it's left, not dropped with its words shown.)
     // (A line height is more than 0: a run's of 0 is left.)
     else if (name === "line-height" && span && (value === "normal" || (lineHeight(value) !== undefined && parseFloat(value) > 0))) out.lineHeight = value === "normal" ? value : lineHeight(value)!;
     // A size relative to the text around it, as it's given; a shadow as CSS writes one; spaces and line breaks shown
