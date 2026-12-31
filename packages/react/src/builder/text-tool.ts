@@ -63,7 +63,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const links = linkStyleOf(values);
   // A paragraph holding only a link drawn as a button is a Button, read (button-link.ts).
   const buttons = parts.map((part) =>
-    unread(part) && !boxed && !rich.markup
+    type === "Text" && unread(part) && !boxed && !rich.markup
       ? buttonLink(
           { ...part, node: { ...part.node, children: part.node.children && (styled(part.node.children as never, links.style, links.hover) as Node["children"]) } },
           { ...style, ...part.node.style, fontSize, lineHeight },

@@ -50,7 +50,8 @@ export interface ButtonLink {
 export function buttonLink(part: TextPart, text: Record<string, Json>, align: string, phone: Record<string, Json>, context: Pick<Context, "mode" | "dir">): ButtonLink | undefined {
   const runs = (part.node.children ?? []).filter((run) => typeof run !== "string" || run.trim() !== "");
   const link = runs[0];
-  if (!part.block || part.node.type === "List" || runs.length !== 1 || typeof link === "string" || link.type !== "Link") return undefined;
+  // (A heading is one still, and a Button has no place for its paragraph's own background, indent or direction.)
+  if (!part.block || part.node.type !== "Text" || part.indent || part.node.style?.backgroundColor !== undefined || part.node.props?.dir !== undefined || runs.length !== 1 || typeof link === "string" || link.type !== "Link") return undefined;
   if ((link.children ?? []).some((run) => typeof run !== "string" && !BUTTON_RUNS.has(run.type))) return undefined;
   // One with no words draws an empty box: a Button of it would be no more, and its URL alone in the plain text.
   if (!labelled(link)) return undefined;
@@ -59,8 +60,10 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   const own = Object.entries(declarations(css));
   // One that isn't seen stays markup, which keeps it so: a Button would show it.
   if (own.some(([name, value]) => (name === "visibility" && !/^visible\b/i.test(value)) || (name === "opacity" && parseFloat(value) === 0))) return undefined;
+  // One displayed as a block is as wide as its paragraph, its words placed in it: it stays markup.
+  if (own.some(([name, value]) => name === "display" && /^block\b/i.test(value))) return undefined;
   // A box: padding, or displayed as one.
-  if (!own.some(([name, value]) => /^padding(-(top|right|bottom|left))?$/.test(name) || (name === "display" && (value === "inline-block" || value === "block")))) return undefined;
+  if (!own.some(([name, value]) => /^padding(-(top|right|bottom|left))?$/.test(name) || (name === "display" && value === "inline-block"))) return undefined;
   // What the paragraph has that isn't read is all its link's style.
   const unread = new Set(own.map(([name, value]) => `${name}: ${value}`));
   if (!part.block.left.every((what) => unread.has(what))) return undefined;
@@ -76,7 +79,7 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
     const plain = parseColor(value);
     if (name === "padding" && sides(value)) padding = sides(value);
     else if (side && px(value) !== undefined) padding = { ...(padding ?? ZERO), [side]: px(value)! };
-    else if (name === "display" && (value === "inline-block" || value === "block")) continue;
+    else if (name === "display" && value === "inline-block") continue;
     else if ((name === "background" || name === "background-image") && graded && firstColor(value)) {
       box.backgroundColor = firstColor(value)!;
       gradient = value;
