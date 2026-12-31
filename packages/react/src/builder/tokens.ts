@@ -147,16 +147,19 @@ function unseen(attrs: Map<string, string>): boolean {
 export function withoutHidden(html: string, left: string[], shown: ReadonlySet<string> = new Set()): string {
   let out = "";
   const open: string[] = [];
+  /** How many of each are open: one that isn't is never looked for among them all, however deep they are. */
+  const count = new Map<string, number>();
+  const last = (name: string) => (count.get(name) ? open.lastIndexOf(name) : -1);
   /** How deep the hidden element is, where what's next is in one. */
   let hidden = -1;
   const end = (depth: number) => {
-    open.length = depth;
+    for (const name of open.splice(depth)) count.set(name, count.get(name)! - 1);
     if (hidden >= depth) hidden = -1;
   };
   for (const { kind, name, attrs, start, end: until, odd } of tokens(html)) {
     let kept = hidden < 0;
     if (kind === "open" && !odd) {
-      const paragraph = open.lastIndexOf("p");
+      const paragraph = last("p");
       if (ENDS_PARAGRAPH.test(name) && paragraph >= 0 && open.slice(paragraph + 1).every((inner) => INLINE.has(inner))) end(paragraph);
       const [ended, within] = (Object.hasOwn(ENDS, name) && ENDS[name]) || [];
       for (let i = open.length - 1; ended && i >= 0 && !within!.test(open[i]); i--) {
@@ -167,11 +170,11 @@ export function withoutHidden(html: string, left: string[], shown: ReadonlySet<s
       const own = hidden < 0 ? attributesOf(attrs) : undefined;
       const hides = !!own && unseen(own) && !(own.get("class") ?? "").split(/\s+/).some((name) => shown.has(name));
       if (hides && name !== "br") left.push(`<${name}>`);
-      if (!VOID.has(name)) open.push(name);
+      if (!VOID.has(name)) count.set(name, (count.get(name) ?? 0) + 1), open.push(name);
       if (hides && !VOID.has(name)) hidden = open.length - 1;
       kept = hidden < 0 && !hides;
     } else if (kind === "close") {
-      const at = open.lastIndexOf(name);
+      const at = last(name);
       const own = hidden === at;
       if (at >= 0 && !(INLINE.has(name) && open.slice(at + 1).some((inner) => !INLINE.has(inner)))) end(at);
       kept = hidden < 0 && (kept || !own);
