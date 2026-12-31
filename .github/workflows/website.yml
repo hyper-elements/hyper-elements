@@ -1,0 +1,67 @@
+name: Website
+
+# On every pull request, whatever it changes: the website runs the packages' sources, so a change to a package can break
+# a page (test.yml leaves out a change only to apps/, and has no website in it).
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main, develop ]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run still going on its older head.
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  og-image:
+    name: Open Graph image generator
+    # Playwright 1.60 has no Chromium for ubuntu-latest's Ubuntu 26.04 image.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # The website needs Node 22 (its package.json's engines).
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.7.0
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @hyper-elements/react exec playwright install --with-deps chromium
+
+      # The packages aren't built first: the website bundles their sources.
+      - name: Build the website
+        run: pnpm --filter @hyper-elements/website build
+
+      # Every design drawn, a photo and a logo added, and both files downloaded, as a visitor does
+      # (apps/website/scripts/check-og-image.mjs).
+      - name: Open Graph image generator in Chromium
+        run: pnpm --filter @hyper-elements/website check:og-image

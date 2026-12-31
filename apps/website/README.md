@@ -91,7 +91,8 @@ works anywhere: the worker reads them from this site, and the files are `public/
 `node scripts/og-image-assets.mjs` (Google Fonts' TTFs with only Latin, Greek and Cyrillic, and the sample photo drawn
 from SVG) and committed. After changing a design, draw each one's picture for the page and its fields again
 (`public/generated/og-image/`, `src/generated/og-image.json`): `pnpm --filter @hyper-elements/website generate:og-image`.
-After `build`, `pnpm --filter @hyper-elements/website check:og-image` holds the page to what it says in Chromium.
+After `build`, `pnpm --filter @hyper-elements/website check:og-image` holds the page to what it says in Chromium. CI runs it
+on every pull request (`.github/workflows/website.yml`).
 
 Images the examples use live in `public/img/` and are referenced as `https://hyperelements.dev/img/…`, so a copied example works anywhere. Previews load them from the site itself.
 

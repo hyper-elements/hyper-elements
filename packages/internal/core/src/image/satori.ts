@@ -51,6 +51,7 @@ const translucent = (shape: Shape): boolean => (shape.children ? shape.children.
  * own, limited to the drawing and twice its size on every side, and panics, ending the process, for one wholly beyond
  * that (as withinReach says of a canvas's layers). A shape wholly outside the drawing isn't seen, so the picture is the
  * same. Each is measured by resvg with its groups' transforms, in the viewBox's units; only where a see-through shape is.
+ * For a PNG only: an SVG or a layout is Satori's alone, and in a browser resvg may not be loaded for them.
  */
 function visibleShapes(drawing: Extract<Block, { kind: "drawing" }>): Shape[] {
   const { width, height, shapes } = drawing;
@@ -76,6 +77,12 @@ function visibleShapes(drawing: Extract<Block, { kind: "drawing" }>): Shape[] {
   return shapes.flatMap((shape) => kept(shape, ["", ""]) ?? []);
 }
 
+/** A block as resvg can draw it: each drawing in it with only its visibleShapes(). */
+function drawable(item: Block): Block {
+  if (item.kind === "box") return { ...item, children: item.children.map(drawable) };
+  return item.kind === "drawing" ? { ...item, shapes: visibleShapes(item) } : item;
+}
+
 /** Each block as a Satori element, keyed by its node's path where it has one (what a layout reads back its box by). */
 const block = (item: Block, index?: number): ReactElement => {
   const key = item.key ?? index;
@@ -87,7 +94,7 @@ const block = (item: Block, index?: number): ReactElement => {
     case "image":
       return picture(item, index);
     case "drawing":
-      return createElement("svg", { key, width: item.width, height: item.height, viewBox: item.viewBox, xmlns: "http://www.w3.org/2000/svg" }, ...visibleShapes(item).map(drawn));
+      return createElement("svg", { key, width: item.width, height: item.height, viewBox: item.viewBox, xmlns: "http://www.w3.org/2000/svg" }, ...item.shapes.map(drawn));
   }
 };
 
@@ -155,7 +162,8 @@ function withinReach(svg: string, box: Box | undefined, width: number, height: n
 }
 
 export const satoriResvg: Engine = async (canvas, output) => {
-  const tree = clean(createElement("div", { style: canvas.style }, ...canvas.children.map(block)));
+  const children = output.format === "svg" ? canvas.children : canvas.children.map(drawable);
+  const tree = clean(createElement("div", { style: canvas.style }, ...children.map(block)));
   const fonts = canvas.fonts.map((font) => ({ name: font.family, data: font.data, weight: font.weight, style: font.style }));
   const svg = await satori(tree as ReactElement, { width: canvas.width, height: canvas.height, fonts });
   if (output.format === "svg") return new TextEncoder().encode(svg);
