@@ -48,13 +48,15 @@ Read the report before you promise an editor user that a block is editable.
 The builder holds what its tools can. This happens to the rest:
 
 - **Hidden properties.** A style or prop a tool has no field for is a hidden property of that tool. It's kept in the builder design under its own name and drawn by Elements, but the builder shows no control for it yet.
-- **An Email's pictures.** A `Canvas` in an Email, or an `Svg` on its own there, is a picture (see [Email](/docs/outputs/email#a-canvas)): it goes to the builder as an image of its file. Pass `toDesign()` the same `assets` as `render()`, and upload the files `render()` returns: each image links to the same file, so what the editor exports shows what `render()` sends. On phones the editor scales an image with its column (a 200px picture in a 552px column is about 36% of it), where `render()` keeps it at its own width until the column is narrower. An editor user can swap the image, not edit the drawing. It comes back from `fromDesign()` as an `Image`. Without `assets`, an Email with a picture can't go to the builder, and the error says what to pass.
+- **An Email's pictures.** A `Canvas` in an Email, or an `Svg` on its own there, is a picture (see [Email](/docs/outputs/email#a-canvas)): it goes to the builder as an image of its file. Pass `toDesign()` the same `assets` as `render()` (but no `blob:` URLs, see below), and upload the files `render()` returns: each image links to the same file, so what the editor exports shows what `render()` sends. On phones the editor scales an image with its column (a 200px picture in a 552px column is about 36% of it), where `render()` keeps it at its own width until the column is narrower. An editor user can swap the image, not edit the drawing. It comes back from `fromDesign()` as an `Image`. Without `assets`, an Email with a picture can't go to the builder, and the error says what to pass.
 
 ```tsx
 const assets = { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) };
 const { files } = await render(<Launch />, { assets }); // upload these
 const { design } = toDesign(<Launch />, { assets });
 ```
+
+`toDesign()` takes `assets: { url }` too, as `render()` does: each image links where `url` says. Give it a hosted file's address or a `data:` URI, not the `blob:` URLs an [editor's preview](/docs/outputs/email#in-an-editors-preview) uses: the builder runs in a frame on another site, where a browser loads no `blob:` URL of your page, so every picture would be broken. A design you keep or send needs hosted files: Gmail drops `data:` images.
 
 - **HTML blocks.** What no tool shows (a `Layer`, a page's `Svg`, a box nested in a column, your own `defineElement()`) goes in as an HTML block of its rendered markup. An editor user can move it, not edit it. In a `Document`, the builder keeps an HTML block but doesn't draw or export it, so it isn't in the builder's PDF. The report names each one.
 - **Part of a text hidden on phones or desktops.** The builder's text has no hiding for part of a text, only for a whole block. A `Text`, `Heading`, `List`, `Link` or `Button` with a `Span`, a `Link` or a `ListItem` in it that has `hidden` goes in as an HTML block, so those words stay hidden where they were. The report says so. A block hidden as a whole stays the builder's own.

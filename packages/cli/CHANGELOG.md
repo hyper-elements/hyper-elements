@@ -4,7 +4,8 @@
 
 - **An Email's pictures.** A Canvas in an Email (or an `Svg` on its own) is a PNG file the email links to.
   `render --assets-url <url>` links each under the URL and writes it in `<out>/assets/` (or `--assets-dir <dir>`), to
-  upload there; without `--assets-url`, such an Email fails with `email/canvas-assets`. `check --rendered` draws them
+  upload there; without `--assets-url`, such an Email fails with `email/canvas-assets`, one for each picture, at its
+  place. `check --rendered` draws them
   (under `--assets-url`, or a stand-in), `preview` writes them in `assets/` beside the previews, which link them there
   (or under its own `--assets-url`), and `dev` serves them. A template's image domains hold `--assets-url`'s host, not
   a stand-in's. They're drawn with the project's `@hyper-elements/react/image`, `satori` and `@resvg/resvg-js`. A
