@@ -5,6 +5,7 @@
 import type { Child, Node } from "@hyper-elements/core";
 import React from "react";
 import * as primitives from "../primitives/components";
+import { note } from "./report";
 
 const PRIMITIVE = primitives.PRIMITIVE;
 
@@ -35,6 +36,8 @@ export function toElement(node: Node, components: Record<string, React.Component
   const component = COMPONENTS.get(node.type) ?? components[node.type];
   if (!component) throw new Error(`[Elements] fromDesign: <${node.type}> is a custom element: pass it in the components option`);
   const children = (node.children ?? []).map((child, i) => (typeof child === "string" ? child : toElement(child, components, i)));
+  // (That many arguments run out of stack: given as the prop they'd be, each with its key.)
+  if (children.length > 10_000) return React.createElement(component, { ...propsOf(node), key, children });
   return React.createElement(component, { ...propsOf(node), key }, ...children);
 }
 
@@ -128,7 +131,7 @@ function element(node: Node, indent: string, flat: boolean, path: string, report
 /** The tree as a module: the components it uses imported, a component returning it. What it leaves out goes in `report`. */
 export function printTemplate(root: Node, name = "Template", report: string[] = []): string {
   if (!IDENTIFIER.test(name)) {
-    report.push(`the component's name ${JSON.stringify(name)} isn't one JavaScript can write: it's named Template`);
+    note(report, "", `the component's name ${JSON.stringify(name)} isn't one JavaScript can write: it's named Template`, "builder/written-otherwise");
     name = "Template";
   }
   const used = new Set<string>();

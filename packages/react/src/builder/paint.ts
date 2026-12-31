@@ -5,7 +5,8 @@
  * can't be in markup: those stay hidden properties. Styles a block's paragraphs don't share aren't read here: they're
  * left to read as its markup.
  */
-import { closing, declarations, styleOf } from "./text";
+import { declarations, IMPORTANT, styleOf } from "./text";
+import { closing } from "./tokens";
 import type { Values } from "./values";
 
 const CSS: Record<string, string> = {
@@ -50,20 +51,34 @@ function line(value: string, side: string): Values | undefined {
 function painted(css: string): { values: Values; rest: string } {
   const values: Values = {};
   const rest: string[] = [];
+  const wins = declarations(css);
   for (const piece of css.split(";")) {
     const [name, value] = Object.entries(declarations(piece))[0] ?? [];
     if (name === undefined) continue;
     const side = /^border(?:-(top|right|bottom|left))?$/.exec(name);
-    const lines = side && (side[1] ? [side[1][0].toUpperCase() + side[1].slice(1)] : SIDES).map((s) => line(value, s));
-    if (KEYS[name]) values[KEYS[name]] = value;
-    else if (lines?.every(Boolean)) values.border = Object.assign({ ...values.border }, ...(lines as Values[]));
+    const lines = side && !IMPORTANT.test(piece) && (side[1] ? [side[1][0].toUpperCase() + side[1].slice(1)] : SIDES).map((s) => line(value, s));
+    if (KEYS[name]) values[KEYS[name]] = wins[name];
+    else if (lines && lines.every(Boolean)) values.border = Object.assign({ ...values.border }, ...(lines as Values[]));
     else rest.push(piece.trim());
   }
   return { values, rest: rest.join(";") };
 }
 
-/** What a text block's markup draws (intoMarkup) as the values its hidden properties would hold, and its markup without it. */
-export function outOfMarkup(html: string): { values: Values; html: string } {
+/** How many paragraphs markup opens. */
+export const paragraphs = (html: string) => [...html.matchAll(PARAGRAPH)].length;
+
+/** Part of a text's markup without what paints it, its paragraphs as `original`'s are (the part's first one `before` paragraphs into it). */
+export function repainted(part: string, before: number, original: string): string {
+  const own = [...original.matchAll(PARAGRAPH)].map((match) => match[0]);
+  let at = before;
+  return part.replace(PARAGRAPH, (tag) => own[at++] ?? tag);
+}
+
+/**
+ * What a text block's markup draws (intoMarkup) as the values its hidden properties would hold, and its markup without
+ * it; `each` where its paragraphs drew it, rather than a span around it all.
+ */
+export function outOfMarkup(html: string): { values: Values; html: string; each?: boolean } {
   // A heading's: one span around all of it, a block.
   const open = /^\s*<span\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(html);
   if (open && declarations(styleOf(open[1])).display === "block") {
@@ -78,5 +93,5 @@ export function outOfMarkup(html: string): { values: Values; html: string } {
     const { rest } = painted(styleOf(attrs));
     return `<p${attrs.replace(STYLE, rest ? `style="${rest.replace(/"/g, "'")}"` : "").trimEnd()}>`;
   });
-  return { values: read[0], html: plain };
+  return { values: read[0], html: plain, each: true };
 }
