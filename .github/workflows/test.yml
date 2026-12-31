@@ -187,11 +187,11 @@ jobs:
       # picture's hash leaving out what no picture draws (ids, alts, where links go), its findings keeping their ids and fields.
       # 426,600 bytes (426,488 measured) for the two together: the text, link, Html block and Image fixes beside an Email's
       # pictures.
-      # 446,000 bytes (19,481 more: 445,969 measured) for more of a builder design: a List's marker and direction, a
+      # 446,100 bytes (19,528 more: 446,016 measured) for more of a builder design: a List's marker and direction, a
       # MergeTag's tag, a block's, a Row's and a Section's displayCondition, a Span's text shadow, attributes, size in em
       # or % and pre-wrap, a custom element's data-version, a TableCell's Text, Heading and List blocks with its gap, the
       # service tags kept as written in plain text, and where a tag with a > in a quoted value ends.
-      # 477,100 bytes (31,051 more: 477,020 measured) for checking a design past its errors, each with its location and cause,
+      # 477,300 bytes (31,241 more: 477,257 measured) for checking a design past its errors, each with its location and cause,
       # render()'s errors: "omit", an id on every box, children counted as given, and a capture of data.
       - name: Check main entry bundle size
         run: |
@@ -199,7 +199,7 @@ jobs:
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=477100
+          MAX_SIZE=477300
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -312,18 +312,18 @@ jobs:
       # 601,500 bytes (601,190 measured) for the same as the main entry's: main's changes beside an Email's pictures, and
       # a picture's hash leaving out what no picture draws, in the writers it shares.
       # 671,600 bytes (671,438 measured) for the same as the main entry's: the two together.
-      # 733,000 bytes (61,440 more: 732,921 measured) for more of a builder design, the main entry's part above read and
+      # 733,200 bytes (61,624 more: 733,105 measured) for more of a builder design, the main entry's part above read and
       # written: a list's marker and direction, merge tags in other syntaxes, display conditions, a run's text shadow,
       # attributes, relative size and pre-wrap, a paragraph that's a link drawn as a button, a design read in one of its
       # languages, a table cell's blocks, an HTML block's plain text, and what the builder can't hold of these, said.
-      # 752,900 bytes (19,921 more: 752,842 measured) for the checking it shares with the main entry, the body's id read and
+      # 753,400 bytes (20,212 more: 753,317 measured) for the checking it shares with the main entry, the body's id read and
       # written as the root's, and the field of each of fromDesign()'s issues about one value.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=752900
+          MAX_SIZE=753400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -357,13 +357,13 @@ jobs:
       # 273,600 bytes (273,510 measured) for the definitions and checking it shares with the main entry's 450,200.
       # 273,700 bytes (273,634 measured) with main's plugin diagnostics for an Email's pictures.
       # 273,800 bytes (273,703 measured) for a node's own text styles on phones, where only its parent's change there.
-      # 279,700 bytes (279,626 measured) for an Email's pictures linked where assets.url says, in the checking it shares.
+      # 279,900 bytes (279,811 measured) for an Email's pictures linked where assets.url says, in the checking it shares.
       - name: Check /inspect bundle size
         run: |
           BUNDLE="packages/react/dist/inspect.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/inspect.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=279700
+          MAX_SIZE=279900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/inspect bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

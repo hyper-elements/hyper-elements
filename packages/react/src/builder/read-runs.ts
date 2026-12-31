@@ -8,7 +8,7 @@
  */
 import { definitionOf, relativeSize, runFontSize, textShadow, type Json } from "@hyper-elements/core";
 import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
-import { tokens, VOID, withoutHidden } from "./tokens";
+import { attributesOf, tokens, VOID, withoutHidden } from "./tokens";
 
 const SHADOW = textShadow();
 const RUN_SIZE = runFontSize();
@@ -27,7 +27,6 @@ export type Run = RunNode | string;
 /** Whether a Link's `href` is one Elements writes (not a script's or a file's): one that isn't is left out of its words. */
 const written = (href: unknown) => (definitionOf("Link")!.props as Record<string, { kind: { parse(value: unknown): { ok: boolean } } }>).href.kind.parse(href).ok;
 
-const ATTRIBUTE = /([a-zA-Z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 /**
  * The named entities read (as HTML names them: case matters), each the character the browser draws. Another is said in
  * `left`, as is one without its semicolon (which the browser may read as an entity, or not).
@@ -76,13 +75,8 @@ export function decode(text: string, left: string[]): string {
   return out;
 }
 
-function attributes(text: string, left: string[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const match of text.matchAll(ATTRIBUTE)) out[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? "", left);
-  // An attribute with no value (`hidden`), or one written without quotes, is one too.
-  for (const name of text.replace(ATTRIBUTE, " ").match(/[a-zA-Z][\w.:-]*/g) ?? []) out[name.toLowerCase()] ??= "";
-  return out;
-}
+/** A tag's attributes as the browser reads them, quoted or not; one with no value (`hidden`) is one too. */
+const attributes = (text: string, left: string[]): Record<string, string> => Object.fromEntries([...attributesOf(text)].map(([name, value]) => [name, decode(value, left)]));
 
 const pxOf = (value: string) => (/^-?[\d.]+px$/.test(value.trim()) ? parseFloat(value) : undefined);
 const WEIGHTS: Record<string, number> = { normal: 400, bold: 700 };

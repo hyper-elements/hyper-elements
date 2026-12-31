@@ -252,8 +252,8 @@ const OF_TEXT = new Set(["lang", "fonts"]);
 
 const without = (from: Record<string, Json> | undefined, keys: ReadonlySet<string>): Record<string, Json> => Object.fromEntries(Object.entries(from ?? {}).filter(([key]) => !keys.has(key)));
 
-/** What a node carries that no picture draws: its names, and its style under a pointer. (A Canvas takes no phone styles.) */
-const UNDRAWN = new Set(["id", "field", "hover"]);
+/** What a node carries that no picture draws: its names, its display condition, and its style under a pointer. (A Canvas takes no phone styles.) */
+const UNDRAWN = new Set(["id", "field", "hover", "displayCondition"]);
 /** A link's: where it goes is nothing drawn, but it has to go somewhere. */
 const LINK = { href: "#", title: undefined, "aria-label": undefined, attrs: undefined };
 /**
@@ -265,6 +265,7 @@ const UNDRAWN_PROPS: Record<string, Record<string, Json | undefined>> = {
   Image: { alt: undefined, title: undefined },
   Svg: { title: undefined },
   Link: LINK,
+  Span: { attrs: undefined },
   Button: LINK,
   Row: { stackOnMobile: undefined },
   Grid: { stackOnMobile: undefined },

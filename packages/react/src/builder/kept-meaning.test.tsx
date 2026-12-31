@@ -313,6 +313,35 @@ describe("what isn't shown stays that way, and a list its number", () => {
     for (const style of ["visibility:visible", "opacity:0.9", ""]) expect(JSON.stringify(collectTemplate(fromDesign(text(link(style)), { displayMode: "web" }).element).document!.root), style).toContain('"Button"');
   });
 
+  it("a link drawn as a box is a Button only where a Button draws it as it was", () => {
+    const root = (html: string) => JSON.stringify(collectTemplate(fromDesign(text(html), { displayMode: "web" }).element).document!.root);
+    const box = (style: string) => `<a href="https://shop.test" style="padding:12px 24px;background-color:#0879a1;${style}">Shop now</a>`;
+    expect(root(`<p>${box("display:inline-block")}</p>`)).toContain('"Button"');
+    for (const html of [
+      `<p>${box("display:block;text-align:center")}</p>`,
+      `<h2>${box("display:inline-block")}</h2>`,
+      `<p style="background-color:#f4f4f4">${box("display:inline-block")}</p>`,
+      `<p style="padding-inline-start:40px">${box("display:inline-block")}</p>`,
+      `<p dir="rtl">${box("display:inline-block")}</p>`,
+    ]) {
+      expect(root(html), html).toContain('"Html"');
+      expect(root(html), html).not.toContain('"Button"');
+    }
+  });
+
+  it("an unquoted attribute has its value", () => {
+    expect(JSON.stringify(collectTemplate(fromDesign(text("<p><span data-step=2>Two</span></p>"), { displayMode: "web" }).element).document!.root)).toContain('"data-step":"2"');
+  });
+
+  it("the plain text of text kept as markup links where its markup does, an id renamed too", async () => {
+    const design = text('<blockquote><a href="#9intro">Intro</a></blockquote>') as { body: { rows: Array<{ values: Record<string, unknown> }> } };
+    design.body.rows[0]!.values.anchor = "9intro";
+    const { html, text: plain } = await render(fromDesign(design, { displayMode: "email" }).element);
+    const href = /href="(#[^"]+)"/.exec(html)![1]!;
+    expect(href).not.toBe("#9intro");
+    expect(plain).toContain(`Intro (${href})`);
+  });
+
   it("a hidden link or image kept in markup isn't in the plain text", async () => {
     const hidden = '<a style="display:none" href="https://shop.test/old"><img alt="Expired offer" src="https://shop.test/sale.png"></a>';
     expect((await render(fromDesign(text(`<p>Receipt${hidden}</p>`), { displayMode: "email" }).element)).text.trim()).toBe("Receipt");

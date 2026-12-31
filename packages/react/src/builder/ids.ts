@@ -1,6 +1,7 @@
 /** Ids a template can hold: a block duplicated in the builder keeps its id once, the others get the first free number after it. */
 import type { Json, Node } from "@hyper-elements/core";
 import type { Values } from "./read-values";
+import { linkedText } from "./plain-text";
 import { obj } from "./reading";
 import { note } from "./report";
 import { writtenId } from "./table";
@@ -385,9 +386,11 @@ export function withRenamedLinks(root: Node, renamed: ReadonlyMap<string, string
   };
   // A tag's href (not a data-href, nor words in its text that look like one).
   const markup = (html: string) => withAttributes(html, (name, held) => (name === "href" ? target(held) : undefined));
+  /** An Html block's plain text, where it's its markup's: its links go where the markup's do. */
+  const textOf = (props: Record<string, Json>): Record<string, Json> => (typeof props.html === "string" && typeof props.text === "string" && props.text === linkedText(props.html) ? { ...props, text: linkedText(markup(props.html)) } : props);
   const visit = (node: Node): Node => ({
     ...node,
-    ...(node.props ? { props: Object.fromEntries(Object.entries(node.props).map(([key, held]) => [key, node.type === "Html" && key === "html" && typeof held === "string" ? markup(held) : value(held, key === "href")])) } : {}),
+    ...(node.props ? { props: Object.fromEntries(Object.entries(node.type === "Html" ? textOf(node.props) : node.props).map(([key, held]) => [key, node.type === "Html" && key === "html" && typeof held === "string" ? markup(held) : value(held, key === "href")])) } : {}),
     ...(node.children ? { children: node.children.map((child) => (typeof child === "string" ? child : visit(child))) } : {}),
   });
   return visit(root);
