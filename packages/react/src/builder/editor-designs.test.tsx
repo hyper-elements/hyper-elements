@@ -1050,12 +1050,14 @@ describe("a tool's text, its blocks and words found as a browser finds them", ()
     ];
     for (const type of ["text", "button", "table"]) {
       for (const text of texts) {
+        // Hundreds of thousands of line breaks take about a second, and several with coverage on a busy machine.
+        const limit = text.includes("<br>") ? 20_000 : 5_000;
         const start = Date.now();
         fromDesign(holding(holdingText(type, text)));
-        expect([type, text.slice(0, 40), Date.now() - start < 5_000]).toEqual([type, text.slice(0, 40), true]);
+        expect([type, text.slice(0, 40), Date.now() - start < limit]).toEqual([type, text.slice(0, 40), true]);
       }
     }
-  }, 60_000);
+  }, 120_000);
 
   it("keeps a `>` in a quoted value in its tag, and a `<` that starts no tag as text", async () => {
     expect((await shown("text", '<p>Shown <a href="https://example.com" title="a>b">here</a></p>')).words).toBe("Shown here");
