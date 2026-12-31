@@ -34,6 +34,7 @@
   "peerDependencies": {
     "@react-pdf/renderer": "^4.9.0",
     "@resvg/resvg-js": "^2.6.2",
+    "@resvg/resvg-wasm": "^2.6.2",
     "react": ">=18",
     "react-dom": ">=18",
     "satori": "^0.33.5"
@@ -43,6 +44,9 @@
       "optional": true
     },
     "@resvg/resvg-js": {
+      "optional": true
+    },
+    "@resvg/resvg-wasm": {
       "optional": true
     },
     "satori": {
@@ -113,6 +117,12 @@
         "default": "./dist/image.cjs"
       }
     },
+    "./image/browser": {
+      "import": {
+        "types": "./dist/image.browser.d.ts",
+        "default": "./dist/image.browser.js"
+      }
+    },
     "./template": {
       "import": {
         "types": "./dist/template.d.ts",
@@ -138,6 +148,9 @@
       ],
       "image": [
         "./dist/image.d.ts"
+      ],
+      "image/browser": [
+        "./dist/image.browser.d.ts"
       ],
       "template": [
         "./dist/template.d.ts"
@@ -179,6 +192,7 @@
   "devDependencies": {
     "@react-pdf/renderer": "4.9.0",
     "@resvg/resvg-js": "2.6.2",
+    "@resvg/resvg-wasm": "2.6.2",
     "@storybook/addon-docs": "^9.1.1",
     "@storybook/addon-onboarding": "^9.1.1",
     "@storybook/react-vite": "^9.1.1",
