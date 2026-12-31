@@ -4,7 +4,7 @@ import { textDeclarations } from "../shared/css";
 import type { Component } from "./context";
 import { box, FLEX_ALIGN, JUSTIFY, inRow, pageLayout } from "./layout";
 
-export const Row: Component = ({ node, style, parent, placement, classes, children }) => (
+export const Row: Component = ({ node, style, parent, inherited, placement, classes, children }) => (
   <div
     id={node.id}
     class={classes()}
@@ -20,7 +20,7 @@ export const Row: Component = ({ node, style, parent, placement, classes, childr
         flexWrap: style.flexWrap === "wrap" || style.flexWrap === "words" ? "wrap" : undefined,
       },
       box(node, !inRow(parent)),
-      textDeclarations(node.text, parent.text),
+      textDeclarations(node.text, inherited),
     ]}
   >
     {children()}

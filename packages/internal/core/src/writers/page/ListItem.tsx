@@ -4,7 +4,7 @@ import { textDeclarations } from "../shared/css";
 import { gapsBefore } from "../shared/gaps";
 import { isNode, type Component } from "./context";
 
-export const ListItem: Component = ({ node, style, parent: list, classes, children }) => {
+export const ListItem: Component = ({ node, style, parent: list, inherited, classes, children }) => {
   const items = list.children.filter(isNode);
   const at = gapsBefore(items)[items.indexOf(node)];
   const gap = at.desktop ? list.style.gap : undefined;
@@ -15,7 +15,7 @@ export const ListItem: Component = ({ node, style, parent: list, classes, childr
       class={classes()}
       dir={node.props.dir as string | undefined}
       phone={phoneGap !== gap ? { marginTop: phoneGap ?? 0 } : undefined}
-      style={[{ margin: 0, marginTop: gap }, textDeclarations(node.text, list.text), { textDecoration: style.textDecoration }]}
+      style={[{ margin: 0, marginTop: gap }, textDeclarations(node.text, inherited), { textDecoration: style.textDecoration }]}
     >
       {children()}
     </li>

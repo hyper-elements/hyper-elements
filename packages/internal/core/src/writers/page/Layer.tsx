@@ -4,7 +4,7 @@ import { textDeclarations } from "../shared/css";
 import type { Component } from "./context";
 import { box, inRow } from "./layout";
 
-export const Layer: Component = ({ node, style, parent, placement, classes, children }) => (
+export const Layer: Component = ({ node, style, parent, inherited, placement, classes, children }) => (
   <div
     id={node.id}
     class={classes()}
@@ -19,7 +19,7 @@ export const Layer: Component = ({ node, style, parent, placement, classes, chil
         overflow: style.borderRadius !== undefined ? "hidden" : undefined,
       },
       box(node, !inRow(parent)),
-      textDeclarations(node.text, parent.text),
+      textDeclarations(node.text, inherited),
     ]}
   >
     {children()}

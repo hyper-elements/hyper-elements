@@ -133,7 +133,12 @@ jobs:
       # bytes for the two together, templates and the `elements` key (349,212 measured); 350,800 bytes for a block
       # map of every root, the page writer marking its blocks as the email writer does (829 bytes more, 350,381 measured);
       # 352,600 bytes for a design drawn as part of a wider one (the builder's HTML blocks), on a phone where that one
-      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured).
+      # is and filling its column there, and a Row's child in it drawn as its cell (2,005 bytes more, 352,386 measured);
+      # 352,900 bytes for a Link's own class beside its hover and hiding classes, and an Svg's shape hidden where it's
+      # hidden (268 bytes more, 352,654 measured); 364,100 bytes for an Html block's markup closed at its end as a
+      # browser's parser closes it (10,218 bytes), a MergeTag's label and sample, a Span's line height and the _parent
+      # and _top link targets (11,288 bytes more, 364,026 measured); 365,200 bytes for closing at an Html block's end a
+      # link or bold the browser would open again past it (1,165 bytes more, 365,191 measured).
       # 374,700 bytes (24,924 more: 374,136 measured) for a Canvas (and an Svg) in an Email as a picture: cut out of the
       # Email and checked as a Canvas, an Image of its PNG in its place, named by a SHA-256 written in (the package has
       # no dependencies), render()'s assets option and files, and what it says of a picture (a merge tag or a link in
@@ -151,9 +156,19 @@ jobs:
       # (269) and the fixes to the pictures after testing (1,894): a line 1px thick kept, the checks reading the text an
       # Html block or a Video's title draws, right-to-left letters found by their blocks, a template's pictures held to
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
+      # 397,500 bytes (397,462 measured) for the two together: an Html block's markup closed at its end and the rest
+      # from 352,900 bytes on, and the pictures and an Svg's groups from 374,700 bytes on.
+      # 397,600 bytes (71 more: 397,533 measured) for an image's size refused where it isn't finite, and named as it is.
       # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
       # 388,300 bytes (1,188 more: 388,275 measured) for a Page image's height attribute, and its Link kept in its parent.
-      # 477,200 bytes (88,592 more than 388,300: 476,892 measured) for a Page's styles: Box, the CSS value kinds that
+      # 400,500 bytes (400,443 measured) for the two together, and a raised Span's line height in px and a hidden Svg group
+      # on a page.
+      # 400,700 bytes (221 more: 400,664 measured) for a raised Span's line height on phones in an Email.
+      # 401,800 bytes (401,759 measured) for the two together, a Page image's height among them.
+      # 403,100 bytes (403,051 measured) for a run's own line height on phones and inside raised text, in an Email.
+      # 410,800 bytes (410,716 measured) for a node's own text styles on phones, where only its parent's change there, and a Page's images in text.
+      # 414,200 bytes (414,173 measured) for an Html block's markup left as it is where a service's logic is in it, and an Email image's own maximum on phones in a Row's column.
+      # 503,100 bytes (88,900 more than 414,200: 502,824 measured) for a Page's styles: Box, the CSS value kinds that
       # check each page style (calc() typed as CSS types it; quotes, nesting, grid lines and tracks bounded), their
       # serializer, and the flex and grid layout model (CSS grid's placement and track sizing, border overrides).
       - name: Check main entry bundle size
@@ -162,7 +177,7 @@ jobs:
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=477200
+          MAX_SIZE=503100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -224,15 +239,42 @@ jobs:
       # core writes too, and an image in a Row sized as a share of its own column.
       # 558,200 bytes for each web font's `weights`, a table's own font with its parts' weights, so the builder keeps a
       # block's weight when it's selected, and a root's font named in another case or with an apostrophe (3,030 bytes
-      # more: 554,877 measured before, 557,907 with them).
+      # more: 554,877 measured before, 557,907 with them); 592,800 bytes for reading a design as the builder's
+      # editor shows it: links filled in from their values, text over rich text where they differ, lists from before its
+      # list migration, the report as data (issues), a tab, a code run and a last line break, a link's attrs and hover, an
+      # image in a legacy text tool, a paragraph's background (one with !important kept as its markup), a text of several
+      # paragraphs as one Column read a paragraph at a time, a plain Column's id and phone padding at its sides given to
+      # its blocks, the main entry's additions above read and written, a raised merge tag with a label written as its
+      # text, and a design's ids as its editor writes them, kept apart, renamed with their links, and read from markup
+      # tag by tag (34,845 bytes more: 557,907 measured before, 592,752 with them); 593,600 bytes for a link whose URL
+      # is a merge tag kept, text over rich text whose links go elsewhere, an empty paragraph with a class as its markup,
+      # and ids a link refers to with `&lowbar;` or `%5F` (824 bytes more, 593,576 measured); 594,800 bytes for the main
+      # entry's closing of a link or bold the browser would open again past an Html block (1,176 bytes more, 594,752
+      # measured).
       # 591,700 bytes (591,176 measured) for the pictures and each web font's `weights` together: 3,030 bytes of the
       # weights, and 348 more (587,798 measured before) for knowing a picture drawer's error from another copy of
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
+      # 628,300 bytes (628,261 measured) for the two together: reading a design as the builder's editor shows it
+      # and the rest from 592,800 bytes on, and the pictures and each web font's `weights` from 591,700 bytes on.
+      # 628,700 bytes (628,666 measured) for an embedder's own link type keeping its URL's merge tag, and a heading's or
+      # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
+      # 628,800 bytes (71 more: 628,703 measured) for the main entry's refusing of an image's size that isn't finite.
       # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
       # builder's copy of core has too.
       # 595,250 bytes (1,214 more: 595,062 measured) for a Page image's height attribute, and its Link kept in its parent,
       # which the builder's copy of core has too.
-      # 687,350 bytes (91,919 more than 595,250: 687,169 measured) for a Page's styles in the core and writers it shares
+      # 634,700 bytes (634,666 measured) for the two together, and what an imported design kept wrongly or lost: elements
+      # with paragraphs in them, links' attributes and empty fields, and a table's rows' and cells' ids.
+      # 636,400 bytes (1,657 more: 636,323 measured) for ids that differ by their spaces or have no Latin letter, what
+      # paints a tool's paragraphs on them alone, and `!important` values.
+      # 637,500 bytes (637,454 measured) for the two together, a Page image's height among them.
+      # 640,300 bytes (640,238 measured) for links that go where a browser takes them, past ids in comments.
+      # 640,400 bytes (640,351 measured) with main's plugin diagnostics for an Email's pictures.
+      # 649,600 bytes (649,510 measured) for the same, and a paragraph's or heading's own styles on phones.
+      # 662,300 bytes (662,199 measured) for the same, a link's data- attributes with a digit or an underscore in their
+      # names, and a text's blocks found as a browser finds them.
+      # 665,400 bytes (665,322 measured) for links to a copied block's anchor and to a hidden Column's id.
+      # 757,500 bytes (92,100 more than 665,400: 757,351 measured) for a Page's styles in the core and writers it shares
       # (Box, their CSS value kinds and serializer, the flex and grid layout model), and a Page's values given to the
       # builder as the px they come to, or left out and said.
       - name: Check /builder bundle size
@@ -240,7 +282,7 @@ jobs:
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=687350
+          MAX_SIZE=757500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

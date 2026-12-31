@@ -6,7 +6,6 @@ import type { Border, BorderSide, FontFamily, Insets, LineHeight, Radius } from 
 import type { Json } from "../../model";
 import type { ResolvedNode, ResolvedText } from "../../resolve";
 
-
 /** A width as a share of `of`, in %. */
 export const share = (width: number, of: number) => `${Math.round((width / of) * 1e4) / 100}%`;
 
@@ -130,11 +129,11 @@ const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.s
  * parent), plus those in `always` (what a browser's own styles would change:
  * a heading's size and weight, a link's color).
  */
-export function textDeclarations(text: ResolvedText, parent: ResolvedText | undefined, always: ReadonlyArray<keyof ResolvedText> = []): Declarations {
+export function textDeclarations(text: ResolvedText, parent: Partial<ResolvedText> | undefined, always: ReadonlyArray<keyof ResolvedText> = []): Declarations {
   const out: Declarations = [];
   // A text metric set in rem, em or calc() on a Page is written as it was set (its px value is the resolver's).
   // Inherited is the computed value, not the written one: "2em" in a "2em" box is twice as big, so it's written again.
-  const written = (of: ResolvedText, key: keyof ResolvedText) => (of.authored as Record<string, unknown> | undefined)?.[key];
+  const written = (of: Partial<ResolvedText>, key: keyof ResolvedText) => (of.authored as Record<string, unknown> | undefined)?.[key];
   for (const [key, property, write] of TEXT_CSS) {
     if (!parent || always.includes(key) || !same(text[key], parent[key]) || !same(written(text, key), written(parent, key))) {
       const authored = (text.authored as Record<string, string> | undefined)?.[key];
@@ -142,6 +141,28 @@ export function textDeclarations(text: ResolvedText, parent: ResolvedText | unde
     }
   }
   return out;
+}
+
+/** Text styles phones change above a node, as they come down to it. */
+export type PhoneText = Record<string, Json>;
+
+/** The phone text styles a node passes down: those above it that it doesn't set itself, and its own. */
+export function phoneTextIn(node: ResolvedNode, above: PhoneText): PhoneText {
+  const out: PhoneText = {};
+  for (const [key] of TEXT_CSS) if (above[key] !== undefined && node.style[key] === undefined) out[key] = above[key];
+  for (const [key] of TEXT_CSS) if (node.mobile?.[key] !== undefined) out[key] = node.mobile[key];
+  return out;
+}
+
+/**
+ * What a node's text inherits, for `textDeclarations()`: its parent's, without a style it sets itself that it wouldn't
+ * have by inheriting it. Phones change that style above it, so its parent's there is another; or it's the size of raised
+ * or lowered text, which a browser makes smaller. Such a style is written even where it's its parent's on desktop.
+ */
+export function inheritedText(node: ResolvedNode, parent: ResolvedText, above: PhoneText): Partial<ResolvedText> {
+  const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
+  const own = (key: string) => node.style[key] !== undefined && ((above[key] !== undefined && node.mobile?.[key] === undefined) || (raised && key === "fontSize"));
+  return Object.fromEntries(Object.entries(parent).filter(([key]) => !own(key)));
 }
 
 /** The value of a text style as CSS, for overrides (phones, hover). */

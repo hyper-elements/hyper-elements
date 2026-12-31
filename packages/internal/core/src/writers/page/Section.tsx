@@ -9,7 +9,7 @@ import { FLEX_ALIGN, pageLayout, stackOf } from "./layout";
 
 type Sides = { top: number | string; right: number | string; bottom: number | string; left: number | string };
 
-export const Section: Component = ({ node, style, parent: root, classes, children }) => {
+export const Section: Component = ({ node, style, parent: root, inherited, classes, children }) => {
   const { top, right, bottom, left } = (style.padding as Sides | undefined) ?? { top: 0, right: 0, bottom: 0, left: 0 };
   // The side padding: at least as given, more where the window is wider than the content. Inside calc()
   // and max() every length has its unit (a bare 0 there makes the whole declaration invalid).
@@ -21,7 +21,7 @@ export const Section: Component = ({ node, style, parent: root, classes, childre
     <section
       id={node.id}
       class={classes()}
-      style={[stackOf(node), pageLayout(node) && { alignItems: FLEX_ALIGN[style.alignItems as string] }, { padding: `${edge(top)} ${side(right)} ${edge(bottom)} ${side(left)}`, backgroundColor: style.backgroundColor, border: style.border }, textDeclarations(node.text, root.text)]}
+      style={[stackOf(node), pageLayout(node) && { alignItems: FLEX_ALIGN[style.alignItems as string] }, { padding: `${edge(top)} ${side(right)} ${edge(bottom)} ${side(left)}`, backgroundColor: style.backgroundColor, border: style.border }, textDeclarations(node.text, inherited)]}
     >
       {children()}
     </section>

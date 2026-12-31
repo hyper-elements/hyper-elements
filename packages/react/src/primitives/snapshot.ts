@@ -110,7 +110,7 @@ export function captureFragment(element: React.ReactElement): FragmentCapture {
   return capture;
 }
 
-/** Captures this copy made, so a snapshot takes them as they are (with their definitions); others are read again. */
+/** Captures this copy made or read, so a snapshot takes them as they are (with their definitions); others are read again. */
 const produced = new WeakSet<object>();
 
 /** The custom components a capture registered where it was made, if it was made in this process. */
@@ -162,7 +162,10 @@ export function readFragment(json: unknown): FragmentCapture {
     if (!isPlainObject(copy) || typeof copy.code !== "string" || typeof copy.message !== "string" || !["error", "warning", "info"].includes(copy.severity as string)) fragmentError("A fragment's diagnostics each have a code, a severity and a message");
     return { ...copy, path: typeof copy.path === "string" ? copy.path : "jsx" };
   });
-  return { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted: input.aborted as boolean };
+  const capture: FragmentCapture = { kind: "hyper-elements.fragment", version: 1, nodes, diagnostics, aborted: input.aborted as boolean };
+  // Read: a snapshot takes it as it is, as it takes a capture made here.
+  produced.add(capture);
+  return capture;
 }
 
 // ─── Marks ──────────────────────────────────────────────────────────────────
@@ -269,7 +272,8 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
   let refused = false;
   for (const [slot, fragment] of fragments) {
     const at = marks.get(slot) ?? [];
-    for (const d of fragment.diagnostics) diagnostics.push(d.path === "jsx" || d.path === "fragment" || d.path.startsWith("fragment") ? { ...d, path: `values.${slot}` } : d);
+    // Each a copy: the snapshot keeps it, and the capture stays its caller's to change.
+    for (const d of fragment.diagnostics) diagnostics.push({ ...d, ...(d.clients ? { clients: [...d.clients] } : {}), ...(d.path === "jsx" || d.path.startsWith("fragment") ? { path: `values.${slot}` } : {}) });
     if (fragment.aborted || fragment.diagnostics.some((d) => d.severity === "error")) refused = true;
     if (options.preflight) {
       const host = at.length === 1 ? { node: at[0].parent, path: at[0].path } : null;

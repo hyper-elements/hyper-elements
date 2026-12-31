@@ -16,7 +16,7 @@ import { fullText, hiding } from "./styles";
 /** The space between a marker and its item. */
 const MARKER_GAP = 8;
 
-export const List: Component = ({ node, style, fill, render }) => {
+export const List: Component = ({ node, style, fill, phoneTextOf, render }) => {
   const items = node.children.filter(isNode).filter(shown);
   const indent = toPx(style.indent, null) ?? 0;
   const gaps = gapsAfter(items);
@@ -28,9 +28,11 @@ export const List: Component = ({ node, style, fill, render }) => {
         {items.map((item, index) => {
           const hidden = hiding(item, "table-row");
           const below = gapBelow(node, gaps[index]);
+          // The marker's size and line on phones are its item's there, or its line would keep the row as tall as on desktop.
+          const markerPhone = phoneTextOf(item).filter(([property]) => property !== "text-align");
           const row = (
             <tr role="listitem" class={hidden.class} style={hidden.style}>
-              <td aria-hidden="true" width={indent} valign="top" phone={below.phone} style={[fullText(item, { align: false }), { textAlign: "right", width: indent, boxSizing: "border-box", paddingRight: MARKER_GAP }, below.style]}>
+              <td aria-hidden="true" width={indent} valign="top" phone={[markerPhone, below.phone]} style={[fullText(item, { align: false }), { textAlign: "right", width: indent, boxSizing: "border-box", paddingRight: MARKER_GAP }, below.style]}>
                 {marker(index)}
               </td>
               <td valign="top" phone={below.phone} style={below.style}>

@@ -8,7 +8,7 @@ import { textDeclarations } from "../shared/css";
 import type { Component } from "./context";
 import { box, FLEX_ALIGN, pageLayout, stackOf, inRow } from "./layout";
 
-export const Box: Component = ({ node, parent, placement, classes, children }) => {
+export const Box: Component = ({ node, parent, inherited, placement, classes, children }) => {
   const Tag = (node.props.as as string | undefined) ?? "div";
   const top = parent.type === "Page" && parent.path === "root";
   return (
@@ -25,7 +25,7 @@ export const Box: Component = ({ node, parent, placement, classes, children }) =
         // In a stack its children are each placed (alignSelf); as a flex row or a grid, its alignItems places them.
         pageLayout(node) && { alignItems: FLEX_ALIGN[node.style.alignItems as string] },
         box(node, !inRow(parent)),
-        textDeclarations(node.text, parent.text),
+        textDeclarations(node.text, inherited),
       ]}
     >
       {children()}

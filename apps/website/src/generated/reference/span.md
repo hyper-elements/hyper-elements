@@ -23,6 +23,7 @@ Props:
 - `textTransform`: one of "none", "uppercase", "lowercase", "capitalize" (inherited, Typography)
 - `textDecoration`: one of "none", "underline", "line-through" (Typography)
 - `backgroundColor`: *color* (Background)
+- `lineHeight`: *lineHeight*; on a Page, a multiple of the font size (1.5), a percentage ("150%"), px ("24px") or "normal" (the font's own), or on a Page a length ("1.5rem", "1.25em", "calc(1em + 4px)") (inherited, Typography). Raised or lowered, it has none of its own (it doesn't push its line apart) unless it sets one.
 - `verticalAlign`: one of "baseline", "super", "sub" (Layout). "super": superscript (®, a footnote mark); "sub": subscript; as CSS vertical-align.
 
-`style.mobile` (on phones): `fontSize`, `letterSpacing`.
+`style.mobile` (on phones): `fontSize`, `letterSpacing`, `lineHeight`.
