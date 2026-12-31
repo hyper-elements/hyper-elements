@@ -143,8 +143,8 @@ function unseen(attrs: Map<string, string>): boolean {
   return display === undefined ? attrs.has("hidden") : display === "none";
 }
 
-/** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). */
-export function withoutHidden(html: string, left: string[]): string {
+/** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). One with a class in `shown` is one a stylesheet shows somewhere: it's kept. */
+export function withoutHidden(html: string, left: string[], shown: ReadonlySet<string> = new Set()): string {
   let out = "";
   const open: string[] = [];
   /** How deep the hidden element is, where what's next is in one. */
@@ -164,7 +164,8 @@ export function withoutHidden(html: string, left: string[]): string {
         end(i);
         break;
       }
-      const hides = hidden < 0 && unseen(attributesOf(attrs));
+      const own = hidden < 0 ? attributesOf(attrs) : undefined;
+      const hides = !!own && unseen(own) && !(own.get("class") ?? "").split(/\s+/).some((name) => shown.has(name));
       if (hides && name !== "br") left.push(`<${name}>`);
       if (!VOID.has(name)) open.push(name);
       if (hides && !VOID.has(name)) hidden = open.length - 1;

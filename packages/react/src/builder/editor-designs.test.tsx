@@ -649,6 +649,13 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
       for (const text of ["{% if vip %}Hi{% endif %} 5 > 4", '{% if a == "x" %}Hi{% endif %}', "{{name}} & co"]) {
         expect((await readSavedAndReopened(cellHolding({ text }))).report, text).toEqual([]);
       }
+      // One of the editor's is a MergeTag, written as it is; the same typed beside it isn't.
+      const logic = "{% if total > 100 %}";
+      const cell = (typed: unknown[]) => fromDesign(cellHolding({ textJson: lexical(typed), text: undefined }), { displayMode: "email" });
+      const own = cell([smart(logic, "Big order"), words("Free")]);
+      expect(own.report).toEqual([]);
+      expect((await render(own.element)).html).toContain(logic);
+      expect(cell([smart(logic, "Big order"), words(logic)]).report).toEqual([said]);
     });
 
     it("one longer than a MergeTag takes is kept as it's written, and said", async () => {
