@@ -156,6 +156,7 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     for (const diagnostic of diagnostics) d.list.push(diagnostic);
     if (!expanded) return undefined;
     const renderedId = expanded.id ?? null;
+    if (node.id && prefix && prefix !== node.id) followIds(expanded, `#${node.id}-`, `#${prefix}-`);
     // Its id is on the outer box of what it renders, as written (the ids in it go after it): one the render gives that
     // box is left out, said.
     if (node.id && expanded.id !== node.id) {
@@ -185,6 +186,22 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     const inner = registry.get(expanded.type)!;
     if (isCustom(inner)) return expandOne(expanded, inner, parent, `${path}(${node.type})`, depth + 1, under, self, environment, renderedId);
     return visit(expanded, `${path}(${node.type})`, depth + 1, under, self, environment);
+  };
+
+  /** Links a render makes to the ids in it from the id it's given (`#${context.id}-price`), which goes on its outer box: to those ids, which go after another. */
+  const followIds = (fragment: Node, given: string, written: string) => {
+    const ids = new Set<string>();
+    const each = (node: Node, visit: (node: Node) => void) => {
+      visit(node);
+      node.children?.forEach((child) => isNode(child) && each(child, visit));
+    };
+    const follow = (value: Json): Json => {
+      if (typeof value === "string") return value.startsWith(given) && ids.has(written + value.slice(given.length)) ? written + value.slice(given.length) : value;
+      if (Array.isArray(value)) return value.map(follow);
+      return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, held]) => [key, follow(held)])) : value;
+    };
+    each(fragment, (node) => node.id && ids.add(`#${node.id}`));
+    each(fragment, (node) => node.props && (node.props = follow(node.props as Json) as Record<string, Json>));
   };
 
   const collectIds = (node: Node) => {

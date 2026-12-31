@@ -7,7 +7,7 @@
 import React, { type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import * as primitives from "./index";
-import { Canvas, Circle, Column, defineElement, Document, Email, G, Html, Image, Layer, LineBreak, MergeTag, Page, PageNumber, Rect, render, Section, Span, Svg, Text, validate, type BlockMap } from "./index";
+import { Canvas, Circle, Column, defineElement, Document, Email, G, Html, Image, Layer, LineBreak, Link, MergeTag, Page, PageNumber, Rect, render, Section, Span, Svg, Text, validate, type BlockMap } from "./index";
 import { describeElements } from "../inspect";
 import { generate, toElement, type Root, type Tree } from "./testing/templates";
 
@@ -161,6 +161,12 @@ describe("an id on every box", () => {
     const Plain = defineElement({ type: "acme.Plain", label: "Plain", props: {}, render: () => <Price /> });
     const ids = async (offer: ReactElement) => idsIn((await render(<Page>{offer}<Text id="offer-price">Regular</Text></Page>)).html);
     expect(await ids(<Offer id="offer" />)).toEqual(["offer", "offer-card-price", "offer-price"]);
+    // A link the render makes from its id goes to what it has inside, not to another element's.
+    const Linked = defineElement({ type: "acme.Linked", label: "Linked", props: {}, render: (_, { id }) => <Column><Text><Link href={`#${id}-price`}>Price</Link> <Link href={`#${id}`}>Top</Link> <Link href={`#${id}-else`}>Else</Link></Text><Text id="price">Sale</Text></Column> });
+    const Around = defineElement({ type: "acme.Around", label: "Around", props: {}, render: () => <Linked id="card" /> });
+    const links = async (element: ReactElement) => [...(await render(<Page>{element}</Page>)).html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+    expect(await links(<Around id="offer" />)).toEqual(["#offer-card-price", "#offer", "#offer-else"]);
+    expect(await links(<Linked id="offer" />)).toEqual(["#offer-price", "#offer", "#offer-else"]);
     // One the render gives no id has none in it, as anywhere.
     expect(await ids(<Plain id="offer" />)).toEqual(["offer", "offer-price"]);
   });
