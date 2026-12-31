@@ -4,9 +4,18 @@ Each release records the models package it was tested with.
 
 ## Unreleased
 
+- **A system font the preview can trace only to hidden text is no longer in its `missing` or `fonts`**, in every client
+  but classic Outlook, whose Word model still says which font each run draws in. A hidden inbox preheader made Yahoo
+  Mail for Mac's preview `incomplete` on a machine without Helvetica Neue, though the email drew right. Text counts as
+  hidden when it's `display:none` once the email is at its full height. A font that visible text, a spacer, a list
+  marker or a field also uses is still listed, as is a web font that didn't load or a missing stand-in. Where the
+  preview can't tell (a stylesheet with a pseudo-element or an `@import`, for one), it lists the font as before.
 - **`renderInEmailClients()` returns an Email's picture files**: given `assets`, its result has `render()`'s `files`,
   the PNG of each Canvas and Svg the email links to. Before, it drew them and kept them, so an app called `render()`
   again for them.
+- **A preview shown in your own page draws its `blob:` images**: in an `<iframe>` of the page that made them, as an
+  editor shows an Email's pictures before they're hosted (`assets: { url }`). They were a gray box, listed as missing.
+  Opened as a file or on another origin, a browser loads no `blob:` URL: give `data:` ones there.
 - **A Page, a Document or a Canvas is still refused by `renderInEmailClients()`** (`email-clients/not-an-email`) now that
   core gives every root a block map: it reads the root from the map's first entry, where it went by there being no
   map. An earlier 0.5.x of this package with the core that maps every root would preview such a design as an email

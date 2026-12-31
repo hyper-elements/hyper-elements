@@ -4,22 +4,26 @@
  * tool has no field for is a hidden property of that tool (manifest.ts), kept in the design with no editor yet. What
  * the builder can't arrange comes back as the builder holds it: the same look, flatter.
  */
-import type { EmailAssetsOption } from "@hyper-elements/core";
+import type { EmailAssets } from "@hyper-elements/core";
 import type React from "react";
 import { printTemplate, toElement } from "./print";
 import { readDesign, type DisplayMode } from "./read";
 import { checkTemplate } from "./check";
 import { uniqueIds } from "./ids";
+import { issuesOf, type ReportCode, type ReportIssue } from "./report";
 import { writeDesign, type Design, type DesignResult } from "./write";
 
-export type { Design, DesignResult, DisplayMode };
+export type { Design, DesignResult, DisplayMode, ReportCode, ReportIssue };
 
 export interface ToDesignOptions {
   /**
-   * For an Email with a Canvas (or an Svg): where its pictures' files are hosted, and what draws them, as render()
-   * takes them. Each picture goes to the builder as an image linking the file render() returns for it.
+   * For an Email with a Canvas (or an Svg): where its pictures are, as render() takes it. With `{ baseUrl, draw }`, each
+   * goes to the builder as an image linking the file render() returns for it, to host there. With `{ url }`, as one
+   * linking the address `url` gives it: a hosted file's, or a `data:` URI (a drawing, a placeholder), which needs no
+   * hosting. Not a `blob:` URL or a path of your site: the builder runs in a frame of another site, where the picture
+   * would be broken.
    */
-  assets?: EmailAssetsOption;
+  assets?: EmailAssets;
 }
 
 /**
@@ -43,6 +47,8 @@ export interface TemplateResult {
   code: string;
   /** What of the design the template can't hold, and what was left out: one line each. */
   report: string[];
+  /** `report`'s lines as data, in the same order: each line's code, where it is, and the id of what it's about. */
+  issues: ReportIssue[];
 }
 
 export interface FromDesignOptions {
@@ -64,7 +70,12 @@ export interface FromDesignOptions {
 /** The builder's design JSON (made by toDesign() or in the builder) as a template in the new components. */
 export function fromDesign(design: unknown, options: FromDesignOptions = {}): TemplateResult {
   const report: string[] = [];
-  const root = checkTemplate(uniqueIds(readDesign(design, options.displayMode, report, options.toSafeHtml)), report);
+  const read = uniqueIds(readDesign(design, options.displayMode, report, options.toSafeHtml));
+  const checked = report.length;
+  const root = checkTemplate(read, report);
+  const printed = report.length;
   const code = printTemplate(root, options.name, report);
-  return { element: toElement(root), code, report };
+  // A line's path in the element is in the one checked, or the one printed.
+  const issues = issuesOf(report, design, (line) => (line < checked ? undefined : line < printed ? read : root));
+  return { element: toElement(root), code, report, issues };
 }

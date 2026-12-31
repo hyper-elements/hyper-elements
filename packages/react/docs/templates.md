@@ -522,6 +522,8 @@ as passed.
   and only a host that is itself a tag (`{{unsubscribe_url}}`) can't be.
 - **`images`** checks every image the design loads, fixed parts, slots and a Social's icons included, when it's given:
   one from a host not in `images.domains`, a tag's host, inline data or a relative address is `template/image-domain`.
+  An Email's pictures (each Canvas and Svg) are checked by `render()`, at the address `assets` gives each: one on another
+  host, or a tag's, is refused, and a path, a `blob:` URL or a `data:` image (an editor's preview) passes.
   A YouTube video with no thumbnail of its own shows YouTube's, from `img.youtube.com`.
 - **`root`** requires root props (`template/root-prop`).
 - `plugins.other` runs other plugins (email-clients'), whose findings are reported but can't be required.

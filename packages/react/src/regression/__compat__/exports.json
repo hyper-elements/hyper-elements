@@ -46,6 +46,7 @@
   "component",
   "defineElement",
   "defineTheme",
+  "drawPicture",
   "extendTheme",
   "formatDiagnostics",
   "outline",
@@ -69,6 +70,14 @@
  "./image": [
   "emailImages",
   "layoutImage",
+  "renderImage",
+  "templateAssets"
+ ],
+ "./image/browser": [
+  "emailImages",
+  "layoutImage",
+  "loadHarfBuzz",
+  "loadResvg",
   "renderImage",
   "templateAssets"
  ],

@@ -141,7 +141,8 @@ what the client changed. To show a preview, write the files and open them in you
 - `diagnostics`: `render()`'s, with the plugin's checks for the clients previewed (unless you passed your own
   `emailClients()` in `plugins`, which is used as it is).
 - `files`: with `assets`, `render()`'s `files`, the PNG of each Canvas and Svg the email links to. Upload them under
-  `assets.baseUrl`; the previews show them from there.
+  `assets.baseUrl`; the previews show them from there. With `assets: { url }`, a `blob:` URL shows in a preview only in
+  an `<iframe>` of the page that made it; in a file, give `data:` ones.
 
 A preview isn't an email: what you send is `render()`'s `html`.
 
@@ -160,6 +161,12 @@ findings are JSON in `<script type="application/json" id="email-client-findings"
 - `diagnostics`: what it found in what it drew, only where that's robust to the model's error: `email/more-lines` (a
   Heading or Button classic Outlook draws on more lines), `email/dark-contrast` (text that doesn't read in Apple Mail's
   dark mode; inside an Html block, with a `selector`) and `email/size` (where Gmail clips the email).
+
+Font findings describe the email when the preview opens, at that file's client width and theme. Resizing the outer
+window keeps the email at that width. The report is a snapshot and stays the same after a hover or click. The
+preview omits system fonts it can trace only to text hidden with `display:none` once the email is at its full
+height. Classic Outlook uses its Word model's font report. A failed download of an email's own web font or a preview
+stand-in is still reported.
 
 ### Fonts
 

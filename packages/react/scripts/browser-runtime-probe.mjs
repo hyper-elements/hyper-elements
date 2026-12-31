@@ -28,6 +28,9 @@ try {
     },
     bundle: true,
     clean: true,
+    // Not the package's own tsup.config.ts: tsup's build() otherwise runs each of its builds with these options, all
+    // writing this one file at once.
+    config: false,
     define: {
       // Browser bundlers replace React's standard NODE_ENV branch. Deliberately
       // do not define any other process.env key: those must be browser-safe.

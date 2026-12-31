@@ -9,10 +9,10 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { checkAssetsOption, pageBox, phoneWidth, pictureUrl, prepareTemplate, type EmailAssetsOption, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { checkAssetsOption, pageBox, phoneWidth, prepareTemplate, type EmailAssets, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
-import { add, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
+import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, padding, rowOf, TEXT_FOLDED, ZERO, type Child, type Sides, type Writer } from "./columns";
 import { block, columnWith, rowWith, type Block, type Body, type BodyFields, type Row } from "./design";
 import { hiddenOf, leftOut, merge } from "./hide";
 import { lockedHtml, type Where } from "./locked";
@@ -76,8 +76,8 @@ const STACKS = new Set(["Email", "Page", "Document", "DocumentPage", "PageHeader
 const BROWSER_TEXT: Record<string, unknown> = { fontSize: 16, fontStyle: "normal", letterSpacing: 0, textAlign: "left", textTransform: "none" };
 
 export interface RaiseOptions {
-  /** An Email's pictures' files (each Canvas's, and Svg's): render()'s assets. */
-  assets?: EmailAssetsOption;
+  /** An Email's pictures' files (each Canvas's, and Svg's): render()'s assets, its `url` giving no `blob:` URL here. */
+  assets?: EmailAssets;
 }
 
 /**
@@ -85,7 +85,7 @@ export interface RaiseOptions {
  * writes, where the template has it: the builder's image tool takes it, or a block it's in drawn as HTML links its
  * file. Returns the places of those put in (what's in a custom element isn't in the template: its block links them).
  */
-function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; width: number; height: number }>, baseUrl: string, report: string[], nothing: WeakSet<Node>): Set<string> {
+function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; src: string; width: number; height: number }>, linkedByUrl: boolean, report: string[], nothing: WeakSet<Node>): Set<string> {
   const byPath = new Map(pictures.map((picture) => [picture.path, picture]));
   const placed = new Set<string>();
   const visit = (node: Node, path: string) => {
@@ -103,12 +103,12 @@ function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; na
       node.children![index] = {
         ...(child.id ? { id: child.id } : {}),
         type: "Image",
-        props: { src: { src: pictureUrl(baseUrl, picture.name), width: picture.width, height: picture.height }, alt: alt ?? "" },
+        props: { src: { src: picture.src, width: picture.width, height: picture.height }, alt: alt ?? "" },
         style: { width: picture.width },
         ...(child.hidden ? { hidden: child.hidden } : {}),
       };
       placed.add(at);
-      report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${picture.name}, which render() returns), edited in code`);
+      report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${linkedByUrl ? "where assets.url says" : `${picture.name}, which render() returns`}), edited in code`);
     });
   };
   visit(root, "root");
@@ -147,14 +147,14 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
       return {
         body: null,
         report: [
-          `${prepared.pictures[0]!.path}: a Canvas (or an Svg) in an Email is a picture, a PNG file it links to: toDesign(email, { assets }) with the assets render() takes, so its image links to the file render() returns`,
+          `${prepared.pictures[0]!.path}: a Canvas (or an Svg) in an Email is a picture, a PNG file it links to: toDesign(email, { assets }) with the assets render() takes, so its image links to the file render() returns; an assets.url gives a hosted address or a data: URI here, as the builder can't load a blob: URL`,
         ],
       };
     }
   }
   // Each picture as the Image of its file; one of no size, nothing.
   const nothing = new WeakSet<Node>();
-  const placed = root.type === "Email" ? picturesAsImages(root, prepared.pictures ?? [], options.assets?.baseUrl ?? "", report, nothing) : new Set<string>();
+  const placed = root.type === "Email" ? picturesAsImages(root, prepared.pictures ?? [], options.assets?.url !== undefined, report, nothing) : new Set<string>();
   const resolvedRoot = prepared.resolved.root;
   const resolved = new Map<string, ResolvedNode>();
   const index = (node: ResolvedNode) => {
@@ -369,7 +369,7 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
           const space = { ...pad, top: r === 0 ? (out.length === 0 ? pad.top : gap) : gridGap, bottom: last && r === arranged.children.length - 1 ? pad.bottom : 0 };
           out.push(...given([row({ ...shape, children: cells }, gridRow.path, { ...band, ...sectionHiding, ...gridHiding }, space, bandHidden(out.length), gridRow)], gridRow.path, space));
         });
-      } else if (child.type === "Column" && (hasBox(child) || !childrenOf(child, path).length) && !hasLayout(child)) {
+      } else if (child.type === "Column" && (boxesRow(child) || !childrenOf(child, path).length) && !hasLayout(child)) {
         flush(false);
         const o = outer();
         // A builder row has no room at its sides: the space around a box goes into its column, where nothing shows it
@@ -501,7 +501,7 @@ function countRows(children: Child[]): number {
     } else if (child.type === "Column" && !hasBox(child) && hasLayout(child)) {
       count += countRows((child.children ?? []).filter((c): c is Node => typeof c !== "string").map((c) => ({ child: c, path: "" })));
       run = false;
-    } else if (child.type === "Row" || (child.type === "Column" && (hasBox(child) || !(child.children ?? []).some((c) => typeof c !== "string")) && !hasLayout(child))) {
+    } else if (child.type === "Row" || (child.type === "Column" && (boxesRow(child) || !(child.children ?? []).some((c) => typeof c !== "string")) && !hasLayout(child))) {
       count++;
       run = false;
     } else if (child.type === "Grid") {

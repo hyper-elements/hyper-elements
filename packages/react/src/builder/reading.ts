@@ -2,6 +2,7 @@
 import type { Json, Node } from "@hyper-elements/core";
 import { ALIGN, color, fontWeight, font, letterSpacing, lineHeight as legacyLineHeight, px, some, type Sides, type Values } from "./read-values";
 import type { HiddenParts } from "./hide";
+import type { ReportCode } from "./report";
 
 /** Where a block is, as today's image writer works out its room: the body, its row and column, the column's share. */
 export interface Slot {
@@ -24,7 +25,9 @@ export interface Context {
   /** A design's markup through the app's sanitizer (fromDesign()'s `toSafeHtml`), where it gave one. */
   safe(html: string): string;
   document: boolean;
-  say(message: string): void;
+  say(message: string, code?: ReportCode): void;
+  /** A row's, column's or block's id in the template, from its values (ids.ts). */
+  id(values: Values): string | undefined;
 }
 
 export const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -66,12 +69,14 @@ export function make(type: string, parts: { id?: string; props?: Record<string, 
 /** Whether hidden properties give a block a box of its own (its padding inside it). */
 export const boxOf = (hidden: HiddenParts) => ["backgroundColor", "border", "borderRadius", "width", "maxWidth", "padding"].some((key) => key in hidden.style);
 
-/** A block in its place: a Column around it with the place's padding and alignment, where it has either. */
+/** A block in its place: a Column around it with the place's padding and alignment, where it has either, and its id. */
 export function placed(node: Node, padding: Sides | undefined, align: string | undefined, phonePadding: Sides | undefined, hiddenOn: Node["hidden"]): Node {
   const alignItems = align && align !== "left" ? alignOf(align) : undefined;
   const visible = !hiddenOn || (!hiddenOn.mobile && !hiddenOn.desktop);
   if (!some(padding) && !alignItems && !phonePadding) return visible ? node : { ...node, hidden: { ...node.hidden, ...hiddenOn } };
-  return make("Column", { style: defined({ padding: some(padding), alignItems }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: hiddenOn, children: [node] });
+  // Its id is the Column's, the box the builder writes it on (its padding in it), where a selector finds it.
+  const { id, ...inner } = node;
+  return make("Column", { id, style: defined({ padding: some(padding), alignItems }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: hiddenOn, children: [inner] });
 }
 
 /** A block's text styles from its fields, those it takes anyway left out. */

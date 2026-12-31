@@ -2,9 +2,10 @@
 import { HOVER, MOBILE } from "../../conditions";
 import type { Insets } from "../../kinds";
 import type { Json } from "../../model";
-import type { ResolvedNode } from "../../resolve";
+import { lineHeightPx, type ResolvedNode } from "../../resolve";
+import type { LineHeight } from "../../kinds";
 import { customPropertiesClass, rule } from "../jsx";
-import { border, css, insets, length, textValue, type Declarations } from "../shared/css";
+import { border, css, insets, length, phoneTextIn, px, textValue, type Declarations, type PhoneText } from "../shared/css";
 import { phoneWidthInRow } from "../shared/phone-width";
 import { FLEX_ALIGN } from "./layout";
 
@@ -29,14 +30,28 @@ function declarationsOf(values: Record<string, Json>): Declarations {
   return out;
 }
 
-/** The classes of the stylesheet's rules for the node (phone styles, hiding, hover, stacking), if any. */
-export function classesFor(node: ResolvedNode, parent: ResolvedNode, pad?: (value: Json) => Insets): string | undefined {
+/**
+ * Raised or lowered text's line height on phones, where it sets one: in px of its size there (its own, or what phones
+ * change above it, `above`), as it is elsewhere (Span.tsx). Undefined where it's the one written for desktop.
+ */
+function raisedLine(node: ResolvedNode, above: PhoneText): string | undefined {
+  if (node.style.verticalAlign !== "super" && node.style.verticalAlign !== "sub") return undefined;
+  const height = (node.mobile?.lineHeight ?? node.style.lineHeight) as LineHeight | undefined;
+  if (height === undefined || height === "normal") return undefined;
+  const line = px(lineHeightPx(height, (phoneTextIn(node, above).fontSize as number | undefined) ?? node.text.fontSize));
+  return node.mobile?.lineHeight === undefined && line === px(node.text.lineHeightPx) ? undefined : line;
+}
+
+/** The classes of the stylesheet's rules for the node (phone styles, hiding, hover, stacking), if any. `above`: the phone text styles above it. */
+export function classesFor(node: ResolvedNode, parent: ResolvedNode, above: PhoneText, pad?: (value: Json) => Insets): string | undefined {
   const classes: string[] = [];
   // A scope's tokens, as CSS custom properties (a Grid's go on the Column it's laid out as).
   const properties = customPropertiesClass(node.customProperties);
   if (properties) classes.push(properties);
-  if (node.mobile) {
-    const { width, ...rest } = node.mobile;
+  const raised = raisedLine(node, above);
+  if (node.mobile || raised !== undefined) {
+    const { width, ...rest } = node.mobile ?? {};
+    if (raised !== undefined) rest.lineHeight = raised;
     if (pad && rest.padding !== undefined) rest.padding = pad(rest.padding);
     if (Object.keys(rest).length) classes.push(rule(MOBILE.sheet.media, `${MOBILE.sheet.selector}{${css(declarationsOf(rest), true)}}`));
     // A Divider's length is its line's.

@@ -13,7 +13,7 @@ import { Fragment, h, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeText, styleAttr, type Declarations } from "../shared/css";
+import { attrs, css, escapeText, inheritedText, phoneTextIn, styleAttr, type Declarations, type PhoneText } from "../shared/css";
 import { fontFaces, fontStylesheets } from "../shared/fonts";
 import { isNode, type PageOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
@@ -114,17 +114,34 @@ const COMPONENTS: Record<string, Component> = {
   Html: HtmlBlock,
 };
 
-/** What a node's component gets. `root`: the template's. `inRtl`: its parent's text runs right to left. */
-function propsOf(node: ResolvedNode, parent: ResolvedNode, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode, inRtl = false): Props {
-  const rtl = node.props.dir === "rtl" || (inRtl && node.props.dir !== "ltr");
-  const render: Props["render"] = (child, childPlacement) => write(child, node, childPlacement, options, root, rtl);
+/** An Image, or a Link around Images only. */
+const isPicture = (child: ResolvedNode | string): boolean => isNode(child) && (child.type === "Image" || (child.type === "Link" && child.children.every(isPicture)));
+
+/** What a node is in: its parent, whose text runs right to left (`rtl`), the phone text styles above it (`above`), and whether that's a line of text (`inline`). */
+interface Place {
+  parent: ResolvedNode;
+  rtl: boolean;
+  above: PhoneText;
+  inline: boolean;
+}
+
+/** What a node's component gets. `root`: the template's. */
+function propsOf(node: ResolvedNode, place: Place, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode): Props {
+  const { parent } = place;
+  const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
+  // A Text holds a line, and a Link in one; a TableCell, or a Link on its own, where it has more than pictures, else blocks.
+  const line = !!node.definition.children.text && ((node.type !== "Link" && node.type !== "TableCell") || place.inline || !node.children.every(isPicture));
+  const above = phoneTextIn(node, place.above);
+  const render: Props["render"] = (child, childPlacement) => write(child, { parent: node, rtl, above, inline: line }, childPlacement, options, root);
   return {
     node,
     style: node.style,
     parent,
+    inherited: inheritedText(node, parent.text, place.above),
+    inline: place.inline,
     root,
     placement,
-    classes: (pad) => classesFor(node, parent, pad),
+    classes: (pad) => classesFor(node, parent, place.above, pad),
     children: () => {
       // Text and the runs in it; else the nodes it lays out, each placed by its layout.
       if (node.definition.children.text) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
@@ -140,10 +157,10 @@ function propsOf(node: ResolvedNode, parent: ResolvedNode, placement: Declaratio
 /** What writes no element of its own, so has no place in the block map: a line break, a merge tag (its markup is the template's), a page number. */
 const UNMAPPED = new Set(["LineBreak", "MergeTag", "PageNumber"]);
 
-function write(node: ResolvedNode, parent: ResolvedNode, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode, inRtl: boolean): Html {
+function write(node: ResolvedNode, place: Place, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode): Html {
   const component = COMPONENTS[node.type];
   if (!component) throw new Error(`[Elements] The page exporter can't render a ${node.type}`);
-  const html = component(propsOf(node, parent, placement, options, root, inRtl));
+  const html = component(propsOf(node, place, placement, options, root));
   return UNMAPPED.has(node.type) ? html : markBlock(html, node);
 }
 
@@ -155,7 +172,7 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   const writer = document ? Document : root.type === "Canvas" ? Canvas : Page;
   const writeBody = (marks: BlockMarks | null) => {
     const sheet = new Stylesheet(options.classPrefix);
-    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(writer(propsOf(root, root, [], options, root)), root))));
+    const markup = withStylesheet(sheet, () => withBlockMarks(marks, () => String(markBlock(writer(propsOf(root, { parent: root, rtl: false, above: {}, inline: false }, [], options, root)), root))));
     return { sheet, markup };
   };
   // With a block map, written with marks (again with another pair where the template's text holds one), which come out again.
@@ -165,7 +182,8 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   // A Canvas and a Document are of a fixed size, whatever the window: no phone layout.
   const fixed = !root.definition.responsive;
   const phoneWidth = options.phoneBelow ?? pagePhoneWidth(root);
-  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth + 1}px)`), document ? documentCss(root) : ""].join("");
+  // A desktop starts just past a phone, not a whole px wider: a window 480.5px wide (a scaled screen's) would be neither.
+  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth}.02px)`), document ? documentCss(root) : ""].join("");
   const head = [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',

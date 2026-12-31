@@ -41,7 +41,7 @@ function hidesOn(html: string, words: string, device: "mobile" | "desktop", phon
     for (const name of element.classList) {
       const rules = mediaDisplays(html, name);
       if (device === "mobile" && !hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] === "none")) return true;
-      if (device === "desktop" && ((hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] !== "none")) || rules.some((rule) => rule[0] === `min-width: ${phone + 1}px` && rule[1] === "none"))) return true;
+      if (device === "desktop" && ((hiddenFirst && rules.some((rule) => onPhones(rule) && rule[1] !== "none")) || rules.some((rule) => rule[0] === `min-width: ${phone}.02px` && rule[1] === "none"))) return true;
     }
   }
   return false;
@@ -119,6 +119,45 @@ describe("toDesign", () => {
       expect(report.filter((line) => line.includes("is a picture")).map((line) => line.split(":")[0])).toEqual(["root.children[1].children[0]", "root.children[2]"]);
     });
 
+    it("link where assets.url says, with no drawer, as render() links them", async () => {
+      const url = (picture: { hash: string }) => `https://images.example.com/${picture.hash}.png`;
+      const { design, report } = toDesign(launch, { assets: { url } });
+      const { pictures, html } = await (await import("../primitives")).render(launch, { assets: { url } });
+      const images = blocks(design).filter((content) => content.type === "image");
+      expect(images.map((image) => (image.values.src as { url: string }).url)).toEqual(pictures!.map((picture) => url(picture)));
+      for (const picture of pictures!) expect(html).toContain(url(picture));
+      expect(report.filter((line) => line.includes("is a picture"))).toEqual([
+        "root.children[1].children[0]: a Canvas in an Email is a picture: it goes to the builder as an image of its file (where assets.url says), edited in code",
+        "root.children[2]: a Svg in an Email is a picture: it goes to the builder as an image of its file (where assets.url says), edited in code",
+      ]);
+    });
+
+    it("are refused where assets.url gives an address render() refuses, each at its place", () => {
+      for (const bad of ["https:/cdn.example.com/a.png", "http:cdn.example.com/a.png", "mailto:art@example.com"]) {
+        const convert = () => toDesign(launch, { assets: { url: () => bad } });
+        for (const at of ["root.children[1].children[0]", "root.children[2]"]) expect(convert, bad).toThrow(`${at}: assets.url gave ${JSON.stringify(bad)}`);
+      }
+    });
+
+    it("in a block drawn as HTML link where assets.url says for the template's picture there", async () => {
+      // Its text's language is the Email's, which the block drawn on its own doesn't have: drawn there, it's another
+      // picture (another hash), but it links the template's.
+      const Logo = defineElement({ type: "acme.Logo", label: "Logo", props: {}, render: () => <Canvas width={20} height={20} alt="Acme"><Text>A</Text></Canvas> });
+      const email = (
+        <Email lang="en">
+          <Logo />
+        </Email>
+      );
+      const asked: string[] = [];
+      const url = (picture: { hash: string }) => (asked.push(picture.hash), `https://images.example.com/${picture.hash}`);
+      const { pictures } = await (await import("../primitives")).render(email, { assets: { url } });
+      asked.length = 0;
+      const html = blocks(toDesign(email, { assets: { url } }).design).filter((content) => content.type === "html").map((content) => String(content.values.html)).join("");
+      expect([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`https://images.example.com/${pictures![0]!.hash}`]);
+      // Asked once, for the template's picture: the block drawn on its own asks nothing.
+      expect(asked).toEqual([pictures![0]!.hash]);
+    });
+
     it("are sized as a share of the column the builder puts them in", () => {
       const badge = (fill: string) => (
         <Svg width={24} height={24}>
@@ -161,6 +200,7 @@ describe("toDesign", () => {
 
     it("need the assets render() takes, and say so", () => {
       expect(() => toDesign(launch)).toThrow("toDesign(email, { assets }) with the assets render() takes");
+      expect(() => toDesign(launch)).toThrow("the builder can't load a blob: URL");
       expect(() => toDesign(launch, { assets: { baseUrl: "cdn", draw } })).toThrow("assets.baseUrl");
       expect(() => toDesign(launch, { assets: { baseUrl: "https://999.999.999.999/a", draw } })).toThrow("assets.baseUrl");
     });
@@ -350,7 +390,7 @@ describe("toDesign", () => {
     it("in a block drawn as HTML link the template's file at each place, though drawn alike there", () => {
       // Two Canvases alike in the block drawn on its own, two files in the template's render: each links its place's.
       const canvas = { type: "Canvas", props: { width: 120, height: 40 }, children: [{ type: "Text", children: ["Previous"] }] };
-      const pictures = ["one-2x.png", "two-2x.png"].map((name, i) => ({ name, laidOut: `root.children[0].children[${i}]`, width: 120, height: 40 }));
+      const pictures = ["one-2x.png", "two-2x.png"].map((name, i) => ({ name, hash: name.slice(0, 3), src: `${assets.baseUrl}${name}`, laidOut: `root.children[0].children[${i}]`, width: 120, height: 40 }));
       const { values } = lockedHtml({ type: "Column", children: [canvas, canvas] }, 300, { type: "Email", children: [] }, undefined, ZERO, {}, { assets, at: "root.children[0]", pictures });
       expect([...String(values.html).matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1])).toEqual([`${assets.baseUrl}one-2x.png`, `${assets.baseUrl}two-2x.png`]);
     });
@@ -2773,7 +2813,7 @@ describe("what the builder can't hold", () => {
   it("says a Row's and a Section's border on phones, and a plain Column's phone values, are left out", () => {
     expect(said(<Email><Row style={{ mobile: { border: "1px solid #000" } }}><Column><Text>a</Text></Column></Row></Email>)).toContain("no border on phones");
     expect(said(<Email><Section style={{ mobile: { border: "1px solid #000" } }}><Text>a</Text></Section></Email>)).toContain("no border on phones");
-    expect(said(<Email><Column><Column style={{ mobile: { padding: 4 } }}><Text>a</Text></Column></Column></Email>)).toContain("no phone values");
+    expect(said(<Email><Column><Column style={{ mobile: { fontSize: 20 } }}><Text>a</Text></Column></Column></Email>)).toContain("no phone values for a plain Column (fontSize)");
   });
 
   it("takes what it can: a header's background, a Column's corners and the ids of rows and columns", () => {
@@ -2886,15 +2926,21 @@ describe("an Html block", () => {
   });
 
   it("gives its margins before a design's markup is sanitized, so what's sanitized is what's drawn", () => {
-    const markup = '<img src="x" title="<p onerror=alert(1)>"><p>a</p>';
-    // An HTML block, and text kept as its markup (a paragraph with a class of its own).
-    for (const block of [{ type: "html", values: { html: markup } }, { type: "text", values: { text: `<p class="c">b</p>${markup}` } }]) {
+    const trap = '<img src="x" title="<p onerror=alert(1)>">';
+    // An HTML block; text kept as its markup (paragraphs with a class of their own); and text with one such paragraph
+    // beside one it reads, that paragraph's markup an Html block of its own.
+    const blocks: [Record<string, unknown>, string][] = [
+      [{ type: "html", values: { html: `${trap}<p>a</p>` } }, "<p style=margin:0>a</p>"],
+      [{ type: "text", values: { text: `<p class="c">b${trap}</p><p class="c">a</p>` } }, '<p style=margin:0 class="c">a</p>'],
+      [{ type: "text", values: { text: `<p>read</p><p class="c">a${trap}</p>` } }, '<p style="margin:0" class="c">a<img'],
+    ];
+    for (const [block, margined] of blocks) {
       const given: string[] = [];
       const toSafeHtml = (html: string) => (given.push(html), html.replace(/onerror=[^\s>]*/g, ""));
       const design = { body: { rows: [{ cells: [1], columns: [{ contents: [block], values: {} }], values: {} }], values: {} } };
       const root = JSON.stringify(collectTemplate(fromDesign(design, { displayMode: "email", toSafeHtml }).element).document!.root);
-      expect(given.some((html) => html.includes("<p style=margin:0>a</p>"))).toBe(true);
-      expect(root).toContain("<p style=margin:0>a</p>");
+      expect(given.some((html) => html.includes(margined))).toBe(true);
+      expect(root).toContain(JSON.stringify(margined).slice(1, -1));
       expect(root).not.toContain("onerror");
     }
   });

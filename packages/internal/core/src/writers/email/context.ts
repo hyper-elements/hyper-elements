@@ -6,10 +6,11 @@
  */
 import { shownAnywhere } from "../../conditions";
 import type { Json } from "../../model";
-import type { ResolvedNode } from "../../resolve";
+import type { ResolvedNode, ResolvedText } from "../../resolve";
 import type { Html } from "../jsx";
 import type { Declarations } from "../shared/css";
 import type { PartOptions } from "../shared/part";
+import type { Room } from "../shared/proportion";
 
 export interface EmailOptions {
   /** How a merge tag is written (default `{{name}}`): into the HTML as it is, the name in it escaped. */
@@ -39,12 +40,20 @@ export interface Props {
   /** Its own phone styles (empty where it has none). */
   mobile: Record<string, Json>;
   parent: ResolvedNode;
+  /** The text styles it inherits: its parent's, without its own that must be written (`inheritedText()`). */
+  inherited: Partial<ResolvedText>;
   /** Its cell is exactly its width (a Row's child), so it fills it rather than placing itself. */
   fill: boolean;
   /** Inside text. */
   inline: boolean;
+  /** The width there is for it in its parent. */
+  room: Room;
+  /** Inside raised or lowered text with no line height, where none has been set since: its own is written, though it's its parent's. */
+  flat: boolean;
   /** The phone text styles of its text: its own, and its parents' where it doesn't set them itself (a run inside text: its own only, as CSS carries the text's to it). */
   phoneText: Declarations;
+  /** The phone text styles of a child's text, for what its parent writes for it (a List, its items' markers). */
+  phoneTextOf(child: ResolvedNode): Declarations;
   /** Its text, and the runs in it. */
   text(): Html;
   /** Whether its text runs right to left: its own `dir`, else its parent's (the root's `dir` to start with). */

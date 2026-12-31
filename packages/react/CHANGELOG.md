@@ -15,6 +15,105 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 - `templateAssets()` keeps returning only binary font-file (`src`) entries in `fonts`. `renderPdf()` and
   `renderImage()` still require font files and name the stylesheet URL in their diagnostic when a file isn't supplied.
 
+### The builder reads designs as its editor shows them
+
+- `fromDesign()` fills in a link made with the editor's email, phone, SMS or anchor link type from its values, as the
+  editor does. Before, a button's, an image's or a menu item's link came back as its template
+  (`mailto:{{email}}?subject={{subject}}&body={{body}}`) with nothing in `report`, an anchor without its `#`, and a
+  link saved with its values and no `attrs` as `#`. Where the link's URL field has no value (`{{href}}`, `{{url}}` or
+  `{{custom}}`, in the editor's own link types and an embedder's), a button's or a menu item's link is `#`, and
+  `report` says it's empty. An image has no link, with nothing in `report`. Before, all three came back as that
+  placeholder. Any other merge tag as a link's URL, such as `{{unsubscribe_url}}`, is kept, as the editor keeps it. A
+  field of the editor's own email, phone or SMS type the design has no value for (an email's subject) is empty, and a
+  link with none of its fields filled in is no link. A link type an embedder names `constructor` or `toString` is read
+  as any other. Half an emoji in one of these values (text cut short) is `\ufffd`.
+- Where a heading's, a button's or a table cell's `text` holds other words than its rich text (`textJson`), links that
+  go elsewhere, are on other words or have other attributes (a target, a title, a rel), or line breaks elsewhere, it
+  reads `text`, which the editor shows. Before, it read the rich text, with nothing in `report`.
+- Rich text saved before the editor's list migration (`bulletlist`, `numberedlist`) is read as Lists. Before, the tool
+  was an `Html` block holding bare `<li>`s.
+- `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
+  (`builder/left-out`, `builder/block-left-out`, `builder/link-unset`, `builder/written-otherwise` or
+  `builder/markup`), its `path` in the design or in the element read, the `id` of the row, column or tool it's about,
+  and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`.
+- A tab is a tab character, a run in the code format is its words, and a line break last in a paragraph, heading or
+  list item is an empty line, as the editor's export draws them. Before, the tab or the code run made the tool an
+  `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
+  as none, for the same reason.
+- `report` says what the editor keeps that Elements doesn't hold, where it said nothing: a checklist's checked items,
+  and the label and sample of a merge tag it doesn't read as a `MergeTag` (`*|FNAME|*`). A tool's translations (`_languages`) are said by their languages ("its
+  translations (fr, pt-BR) aren't read"), where the line quoted each language's text whole.
+- What the editor draws that Elements already holds is read into it, where it made the tool an `Html` block or was
+  left out: a paragraph's own background (the `Text`'s `backgroundColor`, behind its words only); a text tool's link
+  hover (each `Link`'s `hover`); a link's class, `data-` attributes, `download` and `rel` (the `Link`'s `attrs`), but
+  the noopener and noreferrer Elements writes itself on a link opening a new window, and a noopener alone on any
+  other; an underline and a strike in one run's style (a `Span` of each); an image in a legacy text tool's paragraph
+  (an `Image` in its `Text`). White space between a legacy text tool's paragraphs is nothing, as the editor draws it.
+- `fromDesign()` reads a text or heading tool of several paragraphs (or a paragraph beside a list or a heading) as one
+  `Column` with the tool's `id`, its padding, its phone padding and where it's hidden, each paragraph in it with only
+  its own spacing, as it reads an HTML or a table tool. Before, each paragraph was a block of its own, the id on the
+  first and the tool's padding split between them. What's drawn is the same.
+- A paragraph of it that a `Text` doesn't hold (a `text-shadow`, a class of its own) is an `Html` block of that
+  paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
+  `Html` block. Where no paragraph of it is read, it still is. An element with paragraphs in it (a table's cells, a
+  styled box) is kept whole. A background, a border, padding or corners the tool's paragraphs share are drawn on that
+  markup too, where they were left out, and not on a list, a heading or a line beside them.
+- Ids come back where something can use them. `fromDesign()` keeps an id the builder numbered (`u_content_text_1`,
+  `u_row_1`, a Document's `u_header_1`) where the design refers to it, in a link, a selector or a script, and leaves
+  out the rest, as the editor writes none in an email. Before, it left out every id that looked numbered, so a link to
+  one went nowhere, but kept a Document's header and footer rows', written again on every page. A row's or a tool's
+  anchor is its id where it has none of its own; beside one, the design's links to the anchor go to that id. A copy
+  of a block that kept its id, with an anchor of its own, has the anchor as its id, so links to it go to the copy (where
+  the blocks before it with that id are empty, it has the id, and links to both go to it). Before, an anchor was left
+  out. An id a template doesn't take (`9intro`, `my intro`) becomes one it does (`id-9intro`,
+  `my-intro`) that the design doesn't have already, on a table's rows and cells too, and the design's links to it
+  change with it, in an `Html` block's markup too: `report` says so. Before, `9intro` was left out and `my intro`
+  became `myintro`, its links unchanged. One with nothing a template takes (`登録`) is `id`, and those that differ only
+  by the spaces around them are each their own. A link goes where a browser takes it in the design: to the first row,
+  column, tool or tag in an `Html` block's markup with that very id or anchor. Where nothing written holds an id or an anchor (an empty paragraph's),
+  `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
+  a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
+  that padding. `report` says the body's own id is left out: a root has no id.
+- A paragraph or a heading in a text tool keeps the line height, the alignment and the size it sets itself on phones,
+  where the tool has others there, as the editor draws it. A heading that sets none has its share of the text's phone
+  size, and its line height too where that's a percentage; one without a unit (`1.5`) goes by its own size. Before,
+  the tool's phone styles went over them. A `line-height` without a unit (`1.5`) on one is a multiple.
+  Before, it was read as px, and its lines were drawn over each other.
+- `toDesign()` numbers the builder's rows, columns and tools past the ids a template has (a `u_content_text_1` a design
+  refers to), and the design's counters from there, so no two of its items have one id, nor an item the editor adds.
+  Before, a block it numbered could have the id of one further on, and a link to it went to the first.
+- `toDesign()` gives a plain `Column`'s `id` to the first block it's written as, where that block has no id of its own.
+  Before, the id was left out, with nothing in `report`. A plain `Column` with `hidden` and an `id`, or a phone padding
+  of its own, is written as its blocks, each hidden there, in the row of what's beside it. Before, it was an HTML block
+  in a `Column`, and at the top a row of its own, as one still is whose first block can't take the `id` (it has one of its
+  own, shows on no device the `Column` does, or isn't one block, as a custom element), so links to its `id` go where they did.
+- A tool's `text` is split into its paragraphs, headings and lists as a browser reads its markup: a comment, an element
+  with `hidden` or `display:none`, a `>` in a quoted value and a `<style>`'s content are never taken for its blocks.
+  Before, a button's label or a table cell showed the words of a comment, and what was hidden could show. A comment
+  between a list's items no longer keeps the list from being a `List`, and what's straight between two items is kept. A
+  list with an item for Outlook alone (`<!--[if mso]><li>`) is an `Html` block of its markup, and the rest of the text is
+  read. Before, everyone saw the item where it had no attributes, as they still do where the list has a merge tag or a
+  link. `fromDesign()` no longer runs out of stack on text of 100,000 lines.
+
+### More of what the builder's editor holds
+
+- A link's `href.target` takes `"_parent"` and `"_top"`, beside `"_blank"` and `"_self"`: from a page shown in a
+  frame, the link opens in the frame's parent or the whole window. Outside a frame they open where `"_self"` does.
+  `fromDesign()` reads a link with either target into its `href`, where it made the tool an `Html` block (in rich text)
+  or left the link out (a button's, an image's or a menu item's), and `toDesign()` writes it back.
+- A `MergeTag` takes a `label` (what an editor shows in its place, "First name") and a `sample` (an example of its
+  value, "Ana"). Neither is ever written: every output writes the tag. `fromDesign()` reads an editor's merge tag's
+  label and sample into them, where `report` said they were left out, and `toDesign()` writes them back in a text tool,
+  a list or a table cell. A heading's or a button's text is markup, which holds the tag's name only, and the editor's
+  merge tag can't be raised or lowered, so a raised or lowered one is written as its text: `report` says so.
+- A `Span` takes a `lineHeight` (and `style.mobile.lineHeight`), in an Email in px with `mso-line-height-rule: exactly`.
+  A raised or lowered one (`verticalAlign`) keeps one it sets; with none it still has no line height of its own, as
+  before; its line is as tall in a Page and a Document as in an Email (a multiple of the `Span`'s font size, in px).
+  In an Email its line grows with its font size on phones, its own or its text's there. A `lineHeight` of `"normal"` on phones is written over
+  another (any text's), where it was left out.
+  `fromDesign()` reads a run's own line height into its `Span`, where it made the tool an `Html` block, and
+  `toDesign()` writes it back.
+
 ### Padding that leaves no room is reported
 
 - Where a box's padding and border take all of its width on desktop, `render()` and `validate()` give a
@@ -24,6 +123,31 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `maxWidth`, a box given a `width` of 0, phone styles, a box hidden on desktop, one that fits only by a border whose
   style is `none`, and one in a Row that wraps its words. An Email's Button
   gives no warning, as it grows to its label.
+
+### Text styles on phones, and images in text on a Page
+
+- A text style set on something inside a `Text` or a box is its own on phones too, where it's the same as its parent's
+  on desktop and only the parent has a phone style. A `Span` with `lineHeight: 1.5` in a `Text` of 1.5, whose phone
+  line height is 1, stays 1.5 there. Before, a Page left the style out as already inherited, and an Email left out a
+  run's size, weight, letter spacing and color, so on phones it took the parent's. Take the style off to have the
+  parent's. A raised or lowered `Span` that sets the size its text has is drawn at that size, not smaller. Lint's
+  `text-size` reads them the same way.
+- An `Image` in a `Text` on a Page, or among the words of a `TableCell` or a `Link`, sits in its line and goes by the
+  text's alignment, as it does in an Email. Before, it was a block at the start of a line of its own. An `Image` on its
+  own, or alone in a `TableCell` or a `Link` (or both), is still a block.
+- An `Image` with both a width and a height in px keeps its proportions where a phone, or what it's in, is narrower
+  than it, on a Page and in an Email. Before, only its width shrank, which squashed it. One with a height alone keeps
+  them too: in an Email it's as wide as its file's proportions make it where its `src` says its size, within its
+  `maxWidth`. Where the file's size isn't known and the image may be wider than its room, it's no taller than its
+  file. Before, a column, a cell or the file's own width stretched it, on desktop too. Its `maxWidth` holds on phones
+  too, in a `Row`'s column that stacks there, and in a table's cell where the client reads CSS `min()` (elsewhere it
+  fills it). In an Email's narrow windows an image has its file's proportions, unless its `src` says they're others
+  than the ones it's given: that one keeps its height, as before. On a Page, one directly in a Row is no wider than
+  it's given where the Row stacks on phones. Before, it was stretched across the phone.
+- A raised or lowered `Span` with a `lineHeight` of its own goes by the text's phone size on a Page, as in an Email.
+  Before, it kept its desktop line, which held the lines around it apart.
+- A `List`'s markers in an Email take their item's text styles on phones. Before, they kept their desktop size and line
+  there, and so did the height of each item.
 
 ### Lists on a Page keep their indent on phones
 
@@ -49,8 +173,9 @@ padding of 36px on phones, on a list with a 36px indent, gives 72px.
   on that device the next one sat against the Section's edge, and a gap could show next to nothing.
 - A `Section`'s or a plain `Column`'s own padding and gap on phones (`mobile.padding`, `mobile.gap`), and a `Row`'s
   phone padding, are held there, as their padding and gap are: the padding at its top and bottom. Before, they were
-  left out, and `report` said so; it still says so for a phone padding that differs at the sides, which the builder
-  has no place for on phones.
+  left out, and `report` said so; it still says so for a `Row`'s or a `Section`'s phone padding that differs at the
+  sides, which the builder's row has no place for on phones. A plain `Column`'s is held at its sides too, in its
+  blocks' phone padding.
 - `fromDesign()` reads a one-column row whose blocks include one hidden on a device, or one with a phone padding of its
   own, as a `Column` around them that holds the row's and the column's space. Before, it folded that space into the
   first and the last block, where a device that hid them, or their phone padding, dropped it.
@@ -103,6 +228,19 @@ The lines describe editor 1.521.0 and later; earlier editors draw a `Document`'s
 
 The builder design `toDesign()` writes is the same as before; only `report` has the new lines.
 
+### Merge tags and line breaks respect `hidden`
+
+In an `Email` or a `Page`, `MergeTag` and `LineBreak` now hide on phones or desktop as requested. Previously,
+a personalized greeting and its fallback could appear together unless you wrapped the tag in a `Span`.
+
+In an `Email`, a `Link` with a class of its own (`attrs={{ class: "promo" }}`) keeps it beside the class that hides it.
+Before, its class replaced that one: a link hidden on desktop never showed on phones, and one hidden on phones showed
+there.
+
+What a `Page` hides on desktop is hidden from just past its phone width. Before, that started a whole pixel wider, so in
+a window between the two (480.5px, on a scaled screen) what's hidden on phones and what's hidden on desktop both showed.
+The page's stylesheet now says `@media (min-width: 480.02px)` for desktops, where it said `@media (min-width: 481px)`.
+
 ### A block map for every root
 
 `render(design, { blockMap: true })` now returns `blocks` for a Page, a Document (its print HTML) and a Canvas (as HTML),
@@ -128,6 +266,130 @@ the root from the map's first entry.
   fixed parts, slots and blocks) comes from one of the hosts listed, or it's `template/image-domain`. So is an image
   whose host is a tag, an inline `data:` image and a relative one. It's off unless given, so templates without it
   check as before. `describe()` lists it in `rules.images`.
+
+### An Email's pictures in an editor's preview
+
+`assets` takes `url` in place of `baseUrl`: a function that gives each picture's address. `draw` is optional with it.
+With no `draw`, `render()` draws nothing and returns every picture, in `pictures`, in place of `files`. An editor can
+show a placeholder of each one's size, draw those it hasn't yet with the new `drawPicture()`, and render again with a
+`blob:` URL of each drawing:
+
+```tsx
+import type { ReactElement } from "react";
+import { drawPicture, render, type EmailPicture } from "@hyper-elements/react";
+import { emailImages, loadHarfBuzz, loadResvg } from "@hyper-elements/react/image/browser";
+
+const draw = emailImages({ fonts });
+// Each drawing's blob: URL, by what draws it and what it draws: other fonts draw the same picture again.
+const drawn = new Map<string, string>();
+const key = (picture: EmailPicture) => `${draw.key}:${picture.hash}`;
+// Until it's drawn, an empty picture of its size, so nothing moves when the drawing comes.
+const placeholder = ({ width, height }: EmailPicture) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
+
+let started = 0; // calls made
+let shown = 0; // the newest of them that rendered
+
+/** Call it on each change, with the design and what puts HTML in your preview. */
+async function updatePreview(design: ReactElement, show: (html: string) => void) {
+  const run = ++started;
+  const preview = () => render(design, { assets: { url: (picture) => drawn.get(key(picture)) ?? placeholder(picture) } });
+
+  // A placeholder for each picture not drawn yet. Where render() rejects the design (a color half typed), so does this
+  // call, and the one before it goes on drawing the design that shows.
+  const { html, pictures = [] } = await preview();
+  if (run < shown) return; // a newer design shows already
+  shown = run;
+  show(html);
+
+  // The two WebAssembly files it draws with: loaded once, a later call waits for the first.
+  await Promise.all([loadResvg(resvgWasmUrl), loadHarfBuzz(hbWasmUrl)]);
+  if (run !== shown) return;
+  for (const picture of pictures) {
+    if (drawn.has(key(picture))) continue;
+    try {
+      const { bytes, contentType } = await drawPicture(picture, draw);
+      // A newer call may have drawn it meanwhile: keep that one, which its HTML may link.
+      if (!drawn.has(key(picture))) drawn.set(key(picture), URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })));
+    } catch (error) {
+      console.error(error); // this picture keeps its placeholder, and the others are still drawn
+    }
+    if (run !== shown) return;
+  }
+  const { html: complete } = await preview(); // each picture drawn
+  if (run !== shown) return;
+  if (complete !== html) show(complete);
+
+  // Let go of the drawings this HTML doesn't use: a blob: URL keeps its file in memory. Only the latest call does, as
+  // an older one doesn't know what a newer one uses.
+  if (run !== started) return;
+  const used = new Set(pictures.map(key));
+  for (const [name, url] of drawn) {
+    if (used.has(name)) continue;
+    URL.revokeObjectURL(url);
+    drawn.delete(name);
+  }
+}
+```
+
+- `url` is called as the HTML is written, once for each picture, with its `hash`, `width`, `height`, `path`, `nodeId`
+  and `document` (what it draws). It returns an http or https URL, a `blob:` URL, a path or a `data:image` URI.
+  Anything else is a `render/assets` error at that picture, and so is an http or https address without `//` after its
+  scheme: a browser reads `https:/cdn.example.com/a.png` as a path on the page's own host if the page is https, and on
+  `cdn.example.com` if it's http. A template's image domains check the host of each address on one, as a browser reads
+  it (`//cdn.example.com/a.png` too), and a sending service's tag may be in its path or query. A path, a `blob:` URL and
+  a `data:` image pass.
+- `hash` is the SHA-256 of what the picture draws, with nothing of what draws it: the same picture has the same hash
+  in every render, on Node and in a browser. What isn't drawn (an `id`, an `alt`, where a link in it goes) isn't in
+  it. A picture with text follows the Email's text styles, `lang` and `fonts`;
+  one with none doesn't, and a theme's token counts only where the picture uses it. Each file `render()` returns has
+  its picture's `hash` too (its `name` isn't made from it). Cache drawings by it and the drawer's `key`.
+- `pictures` is plain data, each picture once, so it can be posted to a Worker and drawn there. Each picture, and what
+  `url` gets, is frozen all the way down: it's what's drawn. `drawPicture()` refuses a copy whose document no longer
+  matches its hash (`render/assets`), and draws it at its document's size. It says what drawing found at the
+  picture's place in the design, and the drawer's notes (`image/engine-version`) with it.
+- With `url` and `draw`, `render()` draws the files as with `baseUrl`, to host where `url` says. With `baseUrl` and
+  `draw`, the HTML and files are the same as before.
+- `EmailAssetsOption` is the type it was (`{ baseUrl, draw }`). The `url` form is `EmailAssetsUrlOption`, and either is
+  `EmailAssets`.
+- **⚠️ Breaking, in types only:** `RenderOptions["assets"]` is `EmailAssets` now, so its `baseUrl` and `draw` can be
+  undefined. Type what you read them from as `EmailAssetsOption` where it's always `{ baseUrl, draw }`.
+- `toDesign(element, { assets: { url } })` links each picture where `url` says: a hosted file's address or a `data:`
+  URI. The Unlayer builder can't load your page's `blob:` URLs, as it runs in a frame on another site.
+- Without `assets`, `email/canvas-assets` names every picture, each at its place, and says how to pass `url`.
+
+### `/image` in a browser
+
+`@hyper-elements/react/image/browser` is `/image` for a browser: `renderImage()`, `layoutImage()`,
+`templateAssets()` and `emailImages()`, drawn with resvg's WebAssembly build (`@resvg/resvg-wasm`, a new optional
+peer) in place of its Node addon. It draws the same pixels as Node. Node's bundles hold none of it.
+
+```tsx
+import { loadHarfBuzz, loadResvg, renderImage } from "@hyper-elements/react/image/browser";
+
+async function drawBanner() {
+  // Loaded once: a later call waits for the first.
+  await loadResvg(resvgWasmUrl); // @resvg/resvg-wasm/index_bg.wasm, served by your app
+  await loadHarfBuzz(hbWasmUrl); // harfbuzzjs/hb.wasm, served by your app
+  const { image } = await renderImage(<Banner />, { fonts });
+  return image;
+}
+```
+
+- Call `loadResvg()` once before drawing; drawing before it is an `image/engine` error.
+- Call `loadHarfBuzz()` with the file Satori shapes text with (`hb.wasm`, of the `harfbuzzjs` version Satori
+  installs): its URL, a `fetch()` of it or its bytes. Without it, the first drawing fetches `hb.wasm` from beside the
+  page, or the worker's script, which finds nothing on a single-page app's nested route or in a Worker made from a
+  `blob:` URL. A file that doesn't load is an `image/engine` error with its address, and the next call or drawing tries
+  again, with no reload. This entry has to run before `satori` and `harfbuzzjs`: import it first where your app imports
+  `satori` itself, and keep the three in one chunk where you split them.
+- A bundler that doesn't leave out Node's modules for a browser needs `fs` left out (esbuild: `external: ["fs"]`;
+  webpack: `resolve.fallback: { fs: false }`; Next.js 16's Turbopack: `resolveAlias: { fs: { browser: "./empty.js" } }`,
+  an empty file, with `satori` in `serverExternalPackages`). Vite does it for you.
+- It's an ES module only. The engines' versions can't be read in a browser, so `emailImages()` says so there with an
+  `image/engine-version` note: draw the files you host on a server.
+- What resvg holds for each drawing (each renderer, box and image) is let go of once it's read, so a page that draws
+  again as a design is edited doesn't grow.
 
 ### A Canvas in an Email
 
@@ -274,6 +536,23 @@ so the two can't differ, and rejects a template as they do (with errors, or anot
 
 ### Fixed
 
+- **A shape or a group in an `Svg` with `hidden`.** It was still drawn on a Page, where `validate()` warned `hidden/everywhere`
+  and a `Text` hidden the same way isn't. It's now hidden there, as any other element.
+- **A fragment `readFragment()` read, given to `snapshot()`.** `snapshot()` checked it again, as it checks one from
+  anywhere else (about 0.7 ms of a 12 ms frame in an editor). It now takes it as read, as it takes one
+  `captureFragment()` made.
+- **A fragment changed after `snapshot()` took it.** The snapshot kept the fragment's diagnostics as they were given,
+  so changing one afterwards (a warning made an error) changed a snapshot already taken, and `render()` threw on it.
+  A snapshot now keeps its own copy.
+- **An `Html` block's markup left open at its end.** It was written as it is, so a `<b>`, a `<div>` or a `<table>` left
+  open took in what followed the block (on a Page, the rest of the page), and a comment, a `<style>` or a tag left
+  unfinished swallowed it. What's left open at the block's end is now closed there, and a tag left unfinished is left
+  out, as a browser reads it on its own. What a browser closes itself (a paragraph, a list item, a cell, a button in a
+  button, an HTML tag in an SVG) isn't closed again. A link or bold closed with what holds it, which a browser opens
+  again around what follows (`<p><a href="…">Offer</p>`), is closed too. Markup with nothing left open is written as
+  it is, and so is markup with a stray end tag that closes what holds the block, or with what may be an email
+  service's logic in it (`{% if vip %}<table>{% else %}…`), where what's left open depends on the parts the service
+  keeps: a brace, a tag HTML doesn't have, or a word such as `if` right after a sign.
 - **Editing an item schema.** Changing the `required` fields in a `Menu` or `Social` schema from `describeElement()`
   no longer changes which fields later calls to `inspect()` accept or what the next description lists.
 - **An image in a Row, in the builder.** `toDesign()` sized an `Image` in a Row's `Column`, in an Email or a Page, as
