@@ -12,7 +12,7 @@ import type { Json, Node } from "@hyper-elements/core";
 import { readHidden } from "./hide";
 import { tableItem } from "./ids";
 import { append } from "./read-runs";
-import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, ESCAPED, keptTag, px, sides, tagInAttribute, type Sides, type Values } from "./read-values";
+import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, ESCAPED, keptTag, px, sides, tagChanged, tagInAttribute, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque } from "./table";
 import { oneStyle } from "./read-runs";
@@ -170,6 +170,7 @@ export function readTable(values: Values, context: Context): Node[] {
     if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`, undefined, oneStyle(left));
     // (A merge tag in its words is a MergeTag, written as it is; a cell holds no Html block for one that can't be.)
     if (tagInAttribute(read.html)) context.say(`a table cell's link ${ESCAPED}`, "builder/written-otherwise");
+    if (tagChanged(read.html)) context.say(`a table cell's text ${ESCAPED}`, "builder/written-otherwise");
     if (keptTag(read.html)?.startsWith(LONG_TAG)) context.say(`a table cell's text has ${LONG_TAG}: it's written as its text, escaped`, "builder/written-otherwise");
     const children: NonNullable<Node["children"]> = [];
     // Its paragraphs, lists and headings are blocks, stacked with its gap, each in its own alignment, size and direction:

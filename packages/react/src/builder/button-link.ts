@@ -57,6 +57,8 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   const tag = /<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(part.block.html);
   const css = tag ? decode(styleOf(tag[1]), []) : "";
   const own = Object.entries(declarations(css));
+  // One that isn't seen stays markup, which keeps it so: a Button would show it.
+  if (own.some(([name, value]) => (name === "visibility" && !/^visible\b/i.test(value)) || (name === "opacity" && parseFloat(value) === 0))) return undefined;
   // A box: padding, or displayed as one.
   if (!own.some(([name, value]) => /^padding(-(top|right|bottom|left))?$/.test(name) || (name === "display" && (value === "inline-block" || value === "block")))) return undefined;
   // What the paragraph has that isn't read is all its link's style.

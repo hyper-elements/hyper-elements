@@ -201,10 +201,16 @@ export const escapedTags = (text: string): string[] => text.match(/\{\{[^}]*[<>&
  * service's ({% if %}, <%name%>).
  */
 export function keptTag(html: string): string | undefined {
-  const merged = (html.match(new RegExp(TYPED_TAG, "g")) ?? []).map((tag) => tag.replace(/&(lt|gt|quot|#39|apos|amp);/g, (_, name: string) => ENTITIES[name]));
+  const merged = typedTags(html);
   if (html.includes("<%") || html.includes("{%") || merged.some((tag) => markupIn(tag)) || tagInAttribute(html)) return "an email service's tag, kept as written";
   return merged.some(isLongTag) ? `${LONG_TAG}, kept as written` : undefined;
 }
+/** Whether words written as text, not as their markup, change a tag of the service's: <%name%>, {% if total > 100 %} (not {% if vip %}), or a merge tag holding markup. */
+export const tagChanged = (html: string): boolean =>
+  html.includes("<%") ||
+  html.split("{%").slice(1).some((part) => /[<>&]/.test(part.split("%}", 1)[0])) ||
+  typedTags(html).some((tag) => markupIn(tag));
+const typedTags = (html: string): string[] => (html.match(new RegExp(TYPED_TAG, "g")) ?? []).map((tag) => tag.replace(/&(lt|gt|quot|#39|apos|amp);/g, (_, name: string) => ENTITIES[name]));
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", amp: "&" };
 
 /** Whether an attribute of HTML's tags (a link's URL) holds a merge tag Elements would write escaped. */

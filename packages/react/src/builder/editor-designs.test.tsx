@@ -642,6 +642,16 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
       expect(out.html).toContain('Hi {{ name | default: "you" }}');
     });
 
+    it("a service's logic in a table cell is said where writing it as text changes it", async () => {
+      const said = "rows[0].columns[0].contents[0]: a table cell's text has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in";
+      for (const text of ["{% if total > 100 %}Free{% endif %}", "{% if a &amp;&amp; b %}Free{% endif %}", "<%= name %>", "{{ <b>name</b> }}"]) {
+        expect((await readSavedAndReopened(cellHolding({ text }))).report, text).toEqual([said]);
+      }
+      for (const text of ["{% if vip %}Hi{% endif %} 5 > 4", '{% if a == "x" %}Hi{% endif %}', "{{name}} & co"]) {
+        expect((await readSavedAndReopened(cellHolding({ text }))).report, text).toEqual([]);
+      }
+    });
+
     it("one longer than a MergeTag takes is kept as it's written, and said", async () => {
       const tag = `{{ name | default: "${"x".repeat(1001)}" }}`;
       const long = "a merge tag longer than a MergeTag takes (a name of 200 characters, a tag of 1000)";

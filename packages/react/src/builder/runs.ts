@@ -212,7 +212,7 @@ function runItems(node: Node, lost: string[], around = "", format = 0): Item[] {
           lost.push("other attributes on text that's styled inside, raised or lowered");
           return runItems(child, lost, own, format | (RAISED[String(verticalAlign)] ?? 0));
         }
-        return [{ type: "custom_node", version: 1, text: (child.children as string[]).join(""), tagName: "span", style: own || undefined, attributes: attrs }];
+        return [{ type: "custom_node", version: 1, text: ((child.children ?? []) as string[]).join(""), tagName: "span", style: own || undefined, attributes: attrs }];
       }
     }
   });
