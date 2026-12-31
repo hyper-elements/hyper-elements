@@ -648,6 +648,13 @@ describe("email HTML", () => {
     expect(head).toContain("margin-left:0!important;margin-right:auto!important");
   });
 
+  it("keeps a Link's own class beside the class that hides it, in text", () => {
+    const link = { type: "Link", props: { href: "#", attrs: { class: "promo", "data-x": "1" } }, children: ["Go"] };
+    const anchor = (more: object) => /<a [^>]*>/.exec(render(email([{ type: "Text", children: ["To ", { ...link, ...more }] }])).body)![0];
+    expect(anchor({})).toContain('class="promo"');
+    for (const hidden of [{ desktop: true }, { mobile: true }]) expect(anchor({ hidden })).toMatch(/class="e[0-9a-z]{5} promo" [^>]*data-x="1"/);
+  });
+
   it("lists what email can't do as asked", () => {
     const { diagnostics } = render(
       email([
