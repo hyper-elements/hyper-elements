@@ -8,11 +8,11 @@ import { link } from "../shared/link";
 import type { Component } from "./context";
 import { fullText, hiding, runText } from "./styles";
 
-export const Link: Component = ({ node, style, parent, fill, inline, phoneText, text, render }) => {
+export const Link: Component = ({ node, style, parent, inherited, flat, fill, inline, phoneText, text, render }) => {
   if (inline) {
     const hidden = hiding(node, "inline");
     return (
-      <a id={node.id} phone={phoneText} hover={node.hover} {...link(node.props, hidden.class)} style={[runText(node, parent, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }, hidden.style]}>
+      <a id={node.id} phone={phoneText} hover={node.hover} {...link(node.props, hidden.class)} style={[runText(node, parent, inherited, flat, ["color"]), { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor }, hidden.style]}>
         {text()}
       </a>
     );

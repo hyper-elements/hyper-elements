@@ -8,7 +8,7 @@ import { columnWidth, textDeclarations } from "../shared/css";
 import { isNode, type Component } from "./context";
 import { box } from "./layout";
 
-export const Table: Component = ({ node, style, parent, placement, classes, render }) => {
+export const Table: Component = ({ node, style, parent, inherited, placement, classes, render }) => {
   const rows = node.children.filter(isNode);
   const columns = node.columns ?? [];
   const total = columns.reduce((sum, width) => sum + width, 0) || 1;
@@ -26,7 +26,7 @@ export const Table: Component = ({ node, style, parent, placement, classes, rend
         box(node, parent.type !== "Row"),
         // A table is as wide as its content unless told: this one fills its parent.
         { width: style.width === undefined && parent.type !== "Row" ? "100%" : undefined },
-        textDeclarations(node.text, parent.text),
+        textDeclarations(node.text, inherited),
       ]}
     >
       <colgroup>

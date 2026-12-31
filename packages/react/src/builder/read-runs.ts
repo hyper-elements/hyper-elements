@@ -6,8 +6,9 @@
  * comment, an entity it doesn't know, a `<p>` with the browser's margins, white space between paragraphs, a link's
  * target or an attribute a run doesn't take) is said in `left`, and the block keeps its legacy HTML.
  */
-import type { Json } from "@hyper-elements/core";
-import { holdsKept } from "./read-values";
+import { definitionOf, type Json } from "@hyper-elements/core";
+import { holdsKept, lineHeight, LINK_TARGETS } from "./read-values";
+import { tokens, VOID, withoutHidden } from "./tokens";
 
 /** A run that isn't words: a Span, a Link or a LineBreak, as the new engine's node. */
 export interface RunNode {
@@ -20,9 +21,10 @@ export interface RunNode {
 
 export type Run = RunNode | string;
 
-/** A tag as the browser reads one: `<` straight before its name or its `/`. (Before anything else `<` is text: `a < b`.) */
-const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*?)\/?\s*>/g;
-const ATTRIBUTE = /([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+/** Whether a Link's `href` is one Elements writes (not a script's or a file's): one that isn't is left out of its words. */
+const written = (href: unknown) => (definitionOf("Link")!.props as Record<string, { kind: { parse(value: unknown): { ok: boolean } } }>).href.kind.parse(href).ok;
+
+const ATTRIBUTE = /([a-zA-Z][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 /**
  * The named entities read (as HTML names them: case matters), each the character the browser draws. Another is said in
  * `left`, as is one without its semicolon (which the browser may read as an entity, or not).
@@ -53,7 +55,7 @@ const NO_SEMICOLON = (
  * without its semicolon, a number the browser reads otherwise (none, a surrogate, past Unicode, or 128 to 159, which
  * it reads as Windows-1252), or a noncharacter.
  */
-function decode(text: string, left: string[]): string {
+export function decode(text: string, left: string[]): string {
   const out = text.replace(ENTITY, (match, name: string) => {
     if (name[0] === "#") {
       const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
@@ -75,15 +77,31 @@ function attributes(text: string, left: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const match of text.matchAll(ATTRIBUTE)) out[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? "", left);
   // An attribute with no value (`hidden`), or one written without quotes, is one too.
-  for (const name of text.replace(ATTRIBUTE, " ").match(/[a-zA-Z][\w:-]*/g) ?? []) out[name.toLowerCase()] ??= "";
+  for (const name of text.replace(ATTRIBUTE, " ").match(/[a-zA-Z][\w.:-]*/g) ?? []) out[name.toLowerCase()] ??= "";
   return out;
 }
 
 const pxOf = (value: string) => (/^-?[\d.]+px$/.test(value.trim()) ? parseFloat(value) : undefined);
 const WEIGHTS: Record<string, number> = { normal: 400, bold: 700 };
 
-/** A `style` attribute as a run's style: the properties a Span or a Link takes; the others are said in `left`. */
-function runStyle(css: string | undefined, left: string[], fonts = false): Record<string, Json> {
+/** A run's underline and strike together, which a Span or a Link holds one of: the strike is a Span inside it. */
+const BOTH = "underline line-through";
+
+/**
+ * A run's frame, opened: with an underline and a strike together, its underline, and a frame of a Span of its strike
+ * inside it, closed with it.
+ */
+function opened(frame: Frame): Frame[] {
+  if (frame.node?.style?.textDecoration !== BOTH) return [frame];
+  const node = { ...frame.node, style: { ...frame.node.style, textDecoration: "underline" } };
+  return [{ ...frame, node }, { tag: "", node: { type: "Span", style: { textDecoration: "line-through" } }, children: [], weight: frame.weight }];
+}
+
+/**
+ * A `style` attribute as a run's style: the properties a Span or a Link takes (and, read for the builder, a Span's line
+ * height, where `span`); the others are said in `left`.
+ */
+function runStyle(css: string | undefined, left: string[], fonts = false, span = false): Record<string, Json> {
   const out: Record<string, Json> = {};
   for (const declaration of (css ?? "").split(";")) {
     const [property, ...rest] = declaration.split(":");
@@ -101,10 +119,14 @@ function runStyle(css: string | undefined, left: string[], fonts = false): Recor
     else if (name === "font-weight" && weight !== undefined) out.fontWeight = weight;
     else if (name === "font-style" && (value === "italic" || value === "normal")) out.fontStyle = value;
     else if ((name === "text-decoration" || name === "text-decoration-line") && ["none", "underline", "line-through"].includes(value)) out.textDecoration = value;
+    // Both lines: the run's underline, and a Span of its strike inside it (as `<u><s>` is read).
+    else if ((name === "text-decoration" || name === "text-decoration-line") && /^(underline\s+line-through|line-through\s+underline)$/.test(value)) out.textDecoration = BOTH;
     else if (name === "text-transform" && ["none", "uppercase", "lowercase", "capitalize"].includes(value)) out.textTransform = value;
     else if (name === "font-size" && pxOf(value) !== undefined) out.fontSize = pxOf(value)!;
     else if (name === "letter-spacing" && pxOf(value) !== undefined) out.letterSpacing = pxOf(value)!;
     else if (name === "font-family" && fonts && !/[!;<>]/.test(value)) out.fontFamily = value.replace(/'/g, '"');
+    // (A line height is more than 0: a run's of 0 is left.)
+    else if (name === "line-height" && span && (value === "normal" || (lineHeight(value) !== undefined && parseFloat(value) > 0))) out.lineHeight = value === "normal" ? value : lineHeight(value)!;
     else left.push(`${name}: ${value}`);
   }
   return out;
@@ -137,22 +159,35 @@ type Frame = { tag: string; node: RunNode | null; children: Run[]; weight: numbe
 
 /**
  * The HTML as runs, and what in it no run holds. `weight` is the block's font weight, which a `<b>` makes bolder;
- * `links` says whether text may hold links (a button's can't: it's one). `builder` reads what the builder adapter
- * writes in a text tool's HTML besides (a run's font, `<sup>` and `<sub>`, a link's title and label), which legacy draws
- * as the browser does.
+ * `links` says whether text may hold links (a button's can't: it's one), `images` whether it may hold images (a
+ * Text's may). `builder` reads what the builder adapter
+ * writes in a text tool's HTML besides (a run's font, `<sup>` and `<sub>`, a link's title, label and more attributes,
+ * an image), which legacy draws as the browser does, and leaves out white space between its paragraphs, which it
+ * doesn't draw.
  */
-export function parseRuns(html: string, { weight = 400, links = true, builder = false }: { weight?: number; links?: boolean; builder?: boolean } = {}): { children: Run[]; left: string[] } {
+export function parseRuns(given: string, { weight = 400, links = true, builder = false, images = false }: { weight?: number; links?: boolean; builder?: boolean; images?: boolean } = {}): { children: Run[]; left: string[] } {
   const left: string[] = [];
+  const html = withoutHidden(given, left);
   // A comment, a processing instruction or a declaration (`<!-- -->`, `<?php ?>`, `<![CDATA[`, and to the browser `</ b>`
-  // too): the browser doesn't show it, or shows it otherwise; it's not read.
-  if (/<[!?]|<\/(?![a-zA-Z])/.test(html)) left.push("a comment or a processing instruction");
+  // too): the browser doesn't show it, nor is it read, with what's in it.
+  const read = [...tokens(html)];
+  if (read.some(({ kind }) => kind === "comment")) left.push("a comment or a processing instruction");
   const lines: Run[][] = [];
   let current: Frame = { tag: "", node: null, children: [], weight };
   const stack: Frame[] = [current];
   const top = () => stack[stack.length - 1];
+  /** The runs open past `depth` end: each is its node, or what's in it. */
+  const closeTo = (depth: number) => {
+    while (stack.length > depth) {
+      const frame = stack.pop()!;
+      if (frame.node) top().children.push({ ...frame.node, children: frame.children });
+      else append(top().children, frame.children);
+    }
+  };
   /** A paragraph ends: its runs are a line (or none, where it's empty). */
   const endParagraph = (last = false) => {
     if (stack.length > 1) left.push("a paragraph inside text that's styled");
+    closeTo(1);
     const runs = tidy(current.children);
     // A line break that ends a paragraph doesn't start another line (unless it's all the paragraph has). Read for the
     // builder, the last paragraph's is kept: the runs end a block, which drops it again where they're written.
@@ -161,24 +196,31 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
     current = { tag: "", node: null, children: [], weight };
     stack.splice(0, stack.length, current);
   };
-  let last = 0;
+  /** Text not yet read: what's between two tags, a comment in it left out. */
+  let words = "";
   /** Whether the last tag read was a paragraph's (opening or closing). */
   let afterParagraph = false;
   const text = (raw: string, beforeParagraph: boolean) => {
-    // White space between paragraphs: the browser may draw it as a line of its own (in a run of text), or not.
-    if (raw && !raw.trim() && (afterParagraph || beforeParagraph)) left.push("white space between paragraphs");
-    // A tag that never ends (`a <b c`): the browser takes what's left for it.
-    if (/<\/?[a-zA-Z]/.test(raw)) left.push("a tag that never ends");
+    // White space between paragraphs: the browser may draw it as a line of its own (in a run of text), or not. Read for
+    // the builder, whose text tools don't keep white space as written, it's nothing, as the browser draws it there.
+    if (raw && !raw.trim() && (afterParagraph || beforeParagraph)) {
+      if (builder) return;
+      left.push("white space between paragraphs");
+    }
     // White space as written: the browser shows it as it shows legacy's, and its plain text keeps its line breaks.
     const value = decode(raw, left);
     if (value) top().children.push(value);
   };
-  for (const match of html.matchAll(TAG)) {
-    const tag = match[2].toLowerCase();
-    text(html.slice(last, match.index), tag === "p" || tag === "div");
-    last = match.index! + match[0].length;
-    const closing = match[1] === "/";
-    const attrs = attributes(match[3], left);
+  for (const token of read) {
+    if (token.kind === "text") words += html.slice(token.start, token.end);
+    // A tag that never ends (`a <b c`): the browser takes what's left for it. Nor is what's in a `<style>` text.
+    if (token.odd && token.kind !== "comment") left.push(token.odd);
+    if (token.odd || token.kind === "text" || token.kind === "comment") continue;
+    const tag = token.name;
+    text(words, tag === "p" || tag === "div");
+    words = "";
+    const closing = token.kind === "close";
+    const attrs = attributes(token.attrs, left);
     afterParagraph = tag === "p" || tag === "div";
     if (tag === "br") {
       top().children.push({ type: "LineBreak" });
@@ -196,58 +238,77 @@ export function parseRuns(html: string, { weight = 400, links = true, builder = 
       if (!closing && tag === "p" && !both) left.push("a <p> with the browser's margins");
       continue;
     }
-    if (closing) {
+    if (closing || tag === "a") {
+      // A link in a link ends the one it's in, as in the browser.
       const at = stack.map((frame) => frame.tag).lastIndexOf(tag);
-      if (at <= 0) continue;
-      while (stack.length > at) {
-        const frame = stack.pop()!;
-        if (frame.node) top().children.push({ ...frame.node, children: frame.children });
-        else top().children.push(...frame.children);
-      }
-      continue;
+      if (at > 0) closeTo(at);
+      if (closing) continue;
     }
     const weightHere = top().weight;
     if (tag === "a" && links) {
       const style = runStyle(attrs.style, left, builder);
       const href = attrs.href ?? "";
       const target = attrs.target;
-      // A Link writes its href, where it opens (a new window, "_blank", or its own, "_self") and its style (and, read
+      // A Link writes its href, where it opens ("_blank", "_self", "_parent" or "_top") and its style (and, read
       // for the builder, its title and label): another target, or another attribute (its rel), isn't written. Read for
-      // the builder, a rel of noopener and noreferrer only (the builder's editor writes one) is dropped: Elements
-      // writes `noopener noreferrer` on a link opening a new window, and on one opening in its own they change nothing
-      // a reader sees.
-      const safeRel = builder && attrs.rel !== undefined && /^\s*(noopener|noreferrer)(\s+(noopener|noreferrer))*\s*$/i.test(attrs.rel);
-      const taken = ["href", "target", "style", ...(builder ? ["title", "aria-label"] : []), ...(safeRel ? ["rel"] : [])];
+      // the builder, a rel of noopener and noreferrer only (the builder's editor writes one) is dropped on a link
+      // opening a new window: Elements writes both on it. On one opening in its own, noopener changes nothing, but
+      // noreferrer keeps the page it's on from the site it goes to: it's kept (in `attrs`), as either is on one opening
+      // in its frame's parent or the whole window.
+      const safeRel = builder && attrs.rel !== undefined && target !== "_parent" && target !== "_top" && (target === "_blank" ? /^\s*(noopener|noreferrer)(\s+(noopener|noreferrer))*\s*$/i : /^\s*noopener(\s+noopener)*\s*$/i).test(attrs.rel);
+      // Read for the builder, its class, its `data-` attributes, a download and another rel (as its editor writes them)
+      // are its more attributes (`attrs`), written as they are.
+      const more = builder ? Object.fromEntries(Object.entries(attrs).filter(([name]) => name === "class" || name === "download" || (name === "rel" && !safeRel) || /^data-[\w.:-]+$/.test(name))) : {};
+      const taken = ["href", "target", "style", ...(builder ? ["title", "aria-label"] : []), ...(safeRel ? ["rel"] : []), ...Object.keys(more)];
       if (!href || Object.keys(attrs).some((name) => !taken.includes(name))) left.push("a link with no href, or with attributes a Link doesn't take");
-      if (target !== undefined && target !== "_blank" && target !== "_self") left.push(`a link opening in ${JSON.stringify(target)}`);
+      const targeted = target !== undefined && LINK_TARGETS.includes(target);
+      if (target !== undefined && !targeted) left.push(`a link opening in ${JSON.stringify(target)}`);
       const labels = builder ? Object.fromEntries((["title", "aria-label"] as const).filter((name) => attrs[name] !== undefined).map((name) => [name, attrs[name]])) : {};
-      stack.push({ tag, node: { type: "Link", props: { href: target === "_blank" || target === "_self" ? { href, target } : href, ...labels }, ...(Object.keys(style).length ? { style } : {}) }, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere });
+      const props = { href: targeted ? { href, target } : href, ...labels, ...(Object.keys(more).length ? { attrs: more } : {}) };
+      stack.push(...opened({ tag, node: { type: "Link", props, ...(Object.keys(style).length ? { style } : {}) }, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
+      continue;
+    }
+    // Read for the builder, an image in a text tool's text (legacy's editor writes one, alone in its paragraph), where
+    // `images` says it's a Text's, is an Image in it, its width and height as written (in px).
+    if (tag === "img" && builder && images) {
+      const size = (value: string | undefined) => (value !== undefined && /^\s*\d+(\.\d+)?(px)?\s*$/.test(value) ? parseFloat(value) : undefined);
+      const [width, height] = [size(attrs.width), size(attrs.height)];
+      const own = Object.keys(attrs).some((name) => !["src", "alt", "title", "width", "height"].includes(name)) || (attrs.width !== undefined && width === undefined) || (attrs.height !== undefined && height === undefined);
+      if (!attrs.src || own) left.push("an image with attributes an Image doesn't take");
+      // In a styled run: a Span holds no Image (a Link does, and the paragraph).
+      if ([...stack].reverse().find((frame) => frame.node)?.node?.type === "Span") left.push("an image in a styled run");
+      // In a link left out, its words are a Span, which holds no Image.
+      if (stack.some((frame) => frame.node?.type === "Link" && !written(frame.node.props!.href))) left.push("an image in a link Elements doesn't write");
+      const props = Object.fromEntries((["src", "alt", "title"] as const).filter((name) => attrs[name] !== undefined).map((name) => [name, attrs[name]]));
+      const style = { ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}) };
+      top().children.push({ type: "Image", props, ...(Object.keys(style).length ? { style } : {}) });
       continue;
     }
     const own = tagStyle(tag, weightHere, builder);
     if (!own || Object.keys(attrs).some((name) => name !== "style")) {
       left.push(`<${tag}>`);
-      stack.push({ tag, node: null, children: [], weight: weightHere });
+      if (!VOID.has(tag)) stack.push({ tag, node: null, children: [], weight: weightHere });
       continue;
     }
-    const style = { ...own, ...runStyle(attrs.style, left, builder) };
-    stack.push({ tag, node: Object.keys(style).length ? { type: "Span", style } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere });
+    const style = { ...own, ...runStyle(attrs.style, left, builder, builder) };
+    stack.push(...opened({ tag, node: Object.keys(style).length ? { type: "Span", style } : null, children: [], weight: (style.fontWeight as number | undefined) ?? weightHere }));
   }
-  text(html.slice(last), false);
-  while (stack.length > 1) {
-    const frame = stack.pop()!;
-    if (frame.node) top().children.push({ ...frame.node, children: frame.children });
-    else top().children.push(...frame.children);
-  }
+  text(words, false);
+  closeTo(1);
   endParagraph(true);
   const children: Run[] = [];
   lines.forEach((line, index) => {
     if (index) children.push({ type: "LineBreak" });
-    children.push(...line);
+    append(children, line);
   });
   // An empty line last: a line break there would end the line before it, so it's one more.
   if (lines.length > 1 && !lines[lines.length - 1].length) children.push({ type: "LineBreak" });
   return { children, left };
+}
+
+/** `list` with `more` at its end, however many (`push(...more)` runs out of stack). */
+export function append<T>(list: T[], more: readonly T[]): void {
+  for (const item of more) list.push(item);
 }
 
 const isBreak = (run: Run | undefined) => typeof run === "object" && run.type === "LineBreak";
