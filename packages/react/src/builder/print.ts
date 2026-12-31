@@ -37,6 +37,8 @@ export function toElement(node: Node, components: Record<string, React.Component
   const component = COMPONENTS.get(node.type) ?? components[node.type];
   if (!component) throw new Error(`[Elements] fromDesign: <${node.type}> is a custom element: pass it in the components option`);
   const children = (node.children ?? []).map((child, i) => (typeof child === "string" ? child : toElement(child, components, i)));
+  // (That many arguments run out of stack: given as the prop they'd be, each with its key.)
+  if (children.length > 10_000) return React.createElement(component, { ...propsOf(node), key, children });
   return React.createElement(component, { ...propsOf(node), key }, ...children);
 }
 

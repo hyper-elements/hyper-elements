@@ -110,16 +110,17 @@ const RAISED: Record<string, number> = { sub: 32, super: 64 };
 const RAISED_FORMATS = 32 | 64;
 const unescaped = (value: string) => value;
 /**
- * Two styles as one: where both set something, the second's, as an inner style's is over an outer's. A size in em or %
- * is of the outer's: the two multiplied, in the outer's unit.
+ * Two styles as one: where both set something, the second's, as an inner style's is over an outer's; an underline and a
+ * strike, both, as a browser draws both. A size in em or % is of the outer's: the two multiplied, in the outer's unit.
  */
 const within = (outer: string, inner: string) => {
   const declared = new Map<string, string>();
   for (const declaration of `${outer};${inner}`.split(";").filter(Boolean)) {
-    const name = declaration.slice(0, declaration.indexOf(":"));
-    const value = declaration.slice(declaration.indexOf(":") + 1);
+    const [name, value] = [declaration.slice(0, declaration.indexOf(":")), declaration.slice(declaration.indexOf(":") + 1)];
     const around = declared.get(name);
-    declared.set(name, name === "font-size" && around !== undefined ? sizeIn(around, value) : value);
+    const lines = name === "text-decoration" ? `${around} ${value}` : "";
+    const both = /underline/.test(lines) && /line-through/.test(lines) && value !== "none";
+    declared.set(name, both ? "underline line-through" : name === "font-size" && around !== undefined ? sizeIn(around, value) : value);
   }
   return [...declared].map(([name, value]) => `${name}:${value}`).join(";");
 };

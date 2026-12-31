@@ -34,10 +34,11 @@ import { Fragment, h, raw, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeText, inheritedText, styleAttr, type PhoneText } from "../shared/css";
+import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type PhoneText } from "../shared/css";
 import { fontFaces } from "../shared/fonts";
 import { displayCondition, emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
+import { roomIn, type Room } from "../shared/proportion";
 import { Button } from "./Button";
 import { Column } from "./Column";
 import { Divider } from "./Divider";
@@ -59,7 +60,7 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { asWritten, mobileTextOf, phoneRun, phoneText, writesLine } from "./styles";
+import { asWritten, phoneRun, phoneText, writesLine } from "./styles";
 import { relativeSize } from "../../kinds";
 
 export type { EmailOptions } from "./context";
@@ -98,6 +99,8 @@ interface Place {
   fill: boolean;
   mobile: PhoneText;
   inline: boolean;
+  /** The width there is in its parent. */
+  room: Room;
   /** Inside raised or lowered text with no line height, where none has been set since. */
   flat?: boolean;
   /** The parent's text runs right to left. */
@@ -120,7 +123,8 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
   const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
   const flatInside = place.inline && (raised && node.style.lineHeight === undefined ? true : flat && !writesLine(node, place.parent, flat));
   const preWrap = node.style.whiteSpace === undefined ? !!place.preWrap : node.style.whiteSpace === "pre-wrap";
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
+  const inside = roomIn(node, place.parent, place.room);
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, room: inside, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
   return {
     node,
     style: node.style,
@@ -129,8 +133,10 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     inherited: inheritedText(node, place.parent.text, place.mobile),
     fill: place.fill,
     inline: place.inline,
+    room: place.room,
     flat,
     phoneText: place.inline ? phoneRun(node, ownText, mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
+    phoneTextOf: (child) => phoneText(child, mobileTextOf(child, mobileText, node)),
     text: () => <>{node.children.map((child) => (typeof child !== "string" ? render(child, { inline: true }) : preWrap ? asWritten(child) : child))}</>,
     rtl,
     render,
@@ -188,6 +194,7 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const d = new Diagnostics();
   const fonts = fontFaces(root, { swap: false });
   const width = emailWidth(root);
+  const phone = emailPhoneWidth(width, options);
   const background = root.style.backgroundColor as string | undefined;
   const lang = root.props.lang as string | undefined;
   const dir = root.props.dir as string | undefined;
@@ -202,7 +209,7 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
   const write = (marks: BlockMarks | null) => {
     const sheet = new Stylesheet(options.classPrefix);
     const markup = withStylesheet(sheet, () =>
-      withBlockMarks(marks, () => String(markBlock(raw(`${opening}${String(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, rtl: false }, options)))}</div>`), root)))
+      withBlockMarks(marks, () => String(markBlock(raw(`${opening}${String(Email(propsOf(root, { parent: root, fill: false, mobile: {}, inline: false, room: { desktop: root.width, taken: 0, phones: phone >= width ? phone : undefined }, rtl: false }, options)))}</div>`), root)))
     );
     return { sheet, markup };
   };
@@ -212,7 +219,6 @@ export function renderEmail(resolved: ResolvedDocument, options: EmailOptions & 
 
   const resets =
     "table,td{mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse}img{-ms-interpolation-mode:bicubic}a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}";
-  const phone = emailPhoneWidth(width, options);
   const phoneQuery = `@media (max-width: ${phone}px)`;
   const stylesheet = resets + sheet.css(phoneQuery, `@media (min-width: ${phone + 1}px)`, options.hideBelow ? `@media (max-width: ${options.hideBelow}px)` : phoneQuery);
   const head = [

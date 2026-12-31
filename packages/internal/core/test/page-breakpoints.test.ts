@@ -16,7 +16,7 @@ describe("a Page's phone width", () => {
       root: { type: "Page", props: { width: 900, breakpoints: { mobile: 600 } }, children: [{ type: "Text", mobile: { fontSize: 12 }, hidden: { desktop: true }, children: ["a"] }] },
     });
     expect(head).toContain("@media (max-width: 600px){");
-    expect(head).toContain("@media (min-width: 601px){");
+    expect(head).toContain("@media (min-width: 600.02px){");
     expect(head).not.toContain("480px");
   });
 
@@ -24,7 +24,7 @@ describe("a Page's phone width", () => {
     const plain = renderTemplate(page());
     const set = renderTemplate(page({ breakpoints: { mobile: 600 } }));
     expect(set.body).toBe(plain.body);
-    expect(set.head.replace(/600px/g, "480px").replace(/601px/g, "481px")).toBe(plain.head);
+    expect(set.head.replace(/600(\.02)?px/g, "480$1px")).toBe(plain.head);
   });
 
   it("warns where it's as wide as the content or wider", () => {

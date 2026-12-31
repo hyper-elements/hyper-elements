@@ -124,6 +124,8 @@ export const tableItem = (part: Values): Values => (typeof part.id === "string" 
 export interface DesignIds {
   /** An item's id in the template, from its values: its own, else its anchor. */
   of(values: Values): string | undefined;
+  /** The template read, each id on the first thing that has it in the design, of those that are written. Before the others. */
+  settled(root: Node): Node;
   /** Where the design's links go in the template read, by the name they have: none where each goes where it did. */
   links(root: Node): Map<string, string>;
   /** Says each item's id that nothing in the template read holds (an empty paragraph's anchor): links to it go nowhere. */
@@ -206,10 +208,26 @@ export function designIds(design: Values, report: string[]): DesignIds {
     const name = text(value);
     return name === undefined || without.get(name) === value ? name : (value as string);
   };
-  const own = (values: Values): string | undefined => {
+  const kept = (values: Values): string | undefined => {
     const id = values === bodyValues ? ownBody : named(obj(values._meta).htmlID);
     return id && (!NUMBERED.test(id) || referred.has(id)) ? id : undefined;
   };
+  /**
+   * Copies of a block that kept its id and have an anchor of their own, no earlier thing's: a link to the id goes to
+   * the first of them, so the anchor is how one gets here, and the block's id (but the first one's: settled()). Each is
+   * read with a mark no id is, which settled() takes out.
+   */
+  const copies = new Map<string, { where: string; id: string; name: string; mark: string }>();
+  const copy = (values: Values) => JSON.stringify([obj(values._meta).htmlID, values.anchor].map((held) => (typeof held === "string" ? held : null)));
+  const before = new Set<string>();
+  for (const [where, values] of items) {
+    // The body's id gives way to any of theirs (below).
+    if (values === bodyValues) continue;
+    const [id, name] = [kept(values), named(values.anchor)];
+    if (id && name && id !== name && before.has(id) && !before.has(name)) copies.set(copy(values), { where, id, name, mark: `#${copies.size}` });
+    for (const held of [id, name, ...(inMarkup.size ? idsIn(values) : [])]) if (held) before.add(held);
+  }
+  const own = (values: Values): string | undefined => (copies.has(copy(values)) ? undefined : kept(values));
   const anchor = (values: Values) => named(values.anchor);
   // The body's id is the root's where nothing else in the design has it: a link to it goes to what its author gave it to.
   // The one a body has by default (the builder's, or toDesign()'s in its place) is only where something refers to it too.
@@ -259,6 +277,41 @@ export function designIds(design: Values, report: string[]): DesignIds {
       note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(kept)}: the design's links to it go there`, "builder/written-otherwise", FIELD.anchor);
     }
   }
+  /** The copies on nothing that's written, by their values. */
+  const unwritten = new Set<string>();
+  const settled = (root: Node) => {
+    if (!copies.size) return root;
+    // The first place of each id, in the order the design has them, in an Html block's markup too.
+    const first = new Map<string, number>();
+    let at = 0;
+    const collect = (node: Node) => {
+      at++;
+      for (const id of [node.id, ...(node.type === "Html" && typeof node.props?.html === "string" ? elementIds(node.props.html) : [])]) if (id !== undefined && !first.has(id)) first.set(id, at);
+      for (const child of node.children ?? []) if (typeof child !== "string") collect(child);
+    };
+    collect(root);
+    const marked = new Map<string, string[]>();
+    for (const [key, { where, id: from, name, mark }] of copies) {
+      const [id, held] = [valid(from), valid(name)];
+      const place = first.get(mark);
+      marked.set(mark, [held]);
+      if (place === undefined) unwritten.add(key);
+      if (place === undefined) continue;
+      const its = place < (first.get(id) ?? Infinity) ? id : held;
+      first.set(its, Math.min(place, first.get(its) ?? Infinity));
+      if (its !== id) continue;
+      copies.delete(key);
+      marked.set(mark, [held, id]);
+      for (const item of given) if (item[0] === where && item[2] === held) item.splice(1, 3, "its id", id, FIELD.id);
+      note(report, where, `its anchor ${JSON.stringify(name)} is its id, ${JSON.stringify(id)}: the design's links to it go there`, "builder/written-otherwise", FIELD.anchor);
+    }
+    const visit = (node: Node): Node => {
+      const ids = node.id === undefined ? undefined : marked.get(node.id);
+      const id = ids && ids.length > 1 ? ids.pop() : (ids?.[0] ?? node.id);
+      return { ...node, ...(id !== undefined ? { id } : {}), ...(node.children ? { children: node.children.map((child) => (typeof child === "string" ? child : visit(child))) } : {}) };
+    };
+    return visit(root);
+  };
   const unheld = (root: Node) => {
     const held = new Set<string>();
     const collect = (node: Node) => {
@@ -287,14 +340,14 @@ export function designIds(design: Values, report: string[]): DesignIds {
     const claim = (name: unknown, id: string) => {
       if (typeof name === "string" && names.has(name.trim()) && !to.has(name)) to.set(name, id);
     };
-    const claims = (written: (id: string) => boolean) => {
+    const claims = (written: (id: string, values: Values) => boolean) => {
       for (const [, values] of items) {
         const id = of(values);
-        if (id !== undefined && written(id)) for (const name of [values.anchor, obj(values._meta).htmlID]) claim(name, id);
+        if (id !== undefined && written(id, values)) for (const name of [values.anchor, obj(values._meta).htmlID]) claim(name, id);
         if (markup) for (const id of idsIn(values)) if (inHtml.has(id)) claim(id, id);
       }
     };
-    claims((id) => held.has(id));
+    claims((id, values) => held.has(id) && !unwritten.has(copy(values)));
     // What's on nothing written still has its links changed with it, though they go nowhere (`report` says so).
     claims(() => true);
     // A link without the spaces an id has goes to it still, where nothing has the name without them.
@@ -302,7 +355,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     if ([...to].every(([name, id]) => name === id)) to.clear();
     return to;
   };
-  return { of, links, unheld };
+  return { of: (values) => copies.get(copy(values))?.mark ?? of(values), settled, links, unheld };
 }
 
 /** The template with its links to a renamed id (a link's `#9intro`, an Html block's `href="#9intro"`) going to its new one. */

@@ -6,6 +6,51 @@ const page = (children: unknown[], extra: Record<string, unknown> = {}) => ({ ro
 const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
 
 describe("web HTML", () => {
+  it("keeps an Image's proportions where it's narrowed", () => {
+    const image = (style: Record<string, unknown>, mobile?: Record<string, unknown>) => ({ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style, ...(mobile ? { mobile } : {}) });
+    const of = (node: unknown) => web(page([node])).body.match(/<img[^>]*>/)![0];
+    for (const wrap of [(x: unknown) => x, (x: unknown) => ({ type: "Text", children: [x] }), (x: unknown) => ({ type: "Text", children: [{ type: "Link", props: { href: "https://example.com" }, children: [x] }] })]) {
+      expect(of(wrap(image({ width: 480, height: 240 })))).toContain("width:480px;height:auto;aspect-ratio:480/240");
+      expect(of(wrap(image({ height: 240 })))).toContain("height:240px;object-fit:contain");
+    }
+    // Within a maximum in px it's that wide at most; one in % is a share of its box, in proportion.
+    expect(of(image({ width: 900, maxWidth: 400, height: 200 }))).toContain("height:auto;aspect-ratio:400/200");
+    expect(of(image({ width: 900, maxWidth: "50%", height: 450 }))).toContain("height:auto;aspect-ratio:900/450");
+    // A width in % is its box's: its height is its own.
+    expect(of(image({ width: "100%", height: 200 }))).toMatch(/height:200px"/);
+    // In a Row, no wider than it's given where that stacks on phones, unless it has a phone width.
+    const row = (child: unknown, style = {}) => of({ type: "Row", style, children: [child, { type: "Text", children: ["b"] }] });
+    expect(row(image({ width: 24, height: 24 }))).toContain("max-width:100%;height:auto;aspect-ratio:24/24");
+    const stacked = (mobile?: Record<string, unknown>, props = {}) => web(page([{ type: "Row", props, children: [image({ width: 24, height: 24 }, mobile), { type: "Text", children: ["b"] }] }])).head;
+    expect(stacked()).toContain("{max-width:min(100%,24px)!important}");
+    expect(web(page([{ type: "Row", children: [image({ width: 24, height: 24, maxWidth: "50%" }), { type: "Text", children: ["b"] }] }])).head).toContain("{max-width:min(100%,50%,24px)!important}");
+    expect(stacked({ width: "100%" })).not.toContain("min(100%");
+    expect(stacked(undefined, { stackOnMobile: false })).not.toContain("min(100%");
+    // One its Row stretches keeps its height, unless it has its own place there.
+    expect(row(image({ width: 24, height: 24 }), { alignItems: "stretch" })).toMatch(/height:24px"/);
+    expect(row(image({ width: 24, height: 24, alignSelf: "center" }), { alignItems: "stretch" })).toContain("aspect-ratio:24/24");
+  });
+
+  it("goes by the phone size above it for the line height of raised text that sets one", () => {
+    const sup = (style: Record<string, unknown>, mobile?: Record<string, unknown>, children: unknown[] = ["1"]) => ({ type: "Span", style: { verticalAlign: "super", ...style }, ...(mobile ? { mobile } : {}), children });
+    const line = (child: unknown, mobile: Record<string, unknown> = { fontSize: 16 }) => {
+      const { head, body } = web(page([{ type: "Text", style: { fontSize: 32, lineHeight: 1.5 }, mobile, children: ["Coffee", child] }]));
+      const name = body.match(/<su[pb][^>]*class="([^" ]*)/)?.[1];
+      return name && head.match(new RegExp(`\\.${name}\\{([^}]*)\\}`))?.[1];
+    };
+    expect(line(sup({ lineHeight: "150%" }))).toBe("line-height:24px!important");
+    expect(line(sup({ lineHeight: "150%", verticalAlign: "sub" }))).toBe("line-height:24px!important");
+    expect(line({ type: "Span", style: { color: "#cc0000" }, children: [sup({ lineHeight: 1.5 })] })).toBe("line-height:24px!important");
+    // Its own phone line height, by the size above it there.
+    expect(line(sup({ lineHeight: 1.5 }, { lineHeight: 2 }))).toBe("line-height:32px!important");
+    // None of its own, px, a font's own, a size of its own, and no phone size above: as on desktop.
+    for (const style of [{}, { lineHeight: "48px" }, { lineHeight: "normal" }, { lineHeight: 1.5, fontSize: 12 }]) expect(line(sup(style))).toBeUndefined();
+    expect(line(sup({ lineHeight: 1.5 }), { lineHeight: 1.2 })).toBeUndefined();
+    // Of a size relative to its text's, it follows that as written; in a run of one, by that run's size on phones.
+    expect(line(sup({ lineHeight: 1.5, fontSize: "0.5em" }))).toBeUndefined();
+    expect(line({ type: "Span", style: { fontSize: "0.5em" }, children: [sup({ lineHeight: 1.5 })] })).toBe("line-height:12px!important");
+  });
+
   it("writes a whole document: shell, title, language, the window's background", () => {
     const { html, head, body, bodyStyle } = web(page([{ type: "Text", children: ["Hi"] }], { props: { width: 600, title: "A & B", lang: "ar", dir: "rtl", description: 'Say "hi"' }, style: { backgroundColor: "#eee" } }));
     expect(html.startsWith('<!DOCTYPE html><html lang="ar" dir="rtl"><head>')).toBe(true);
@@ -164,7 +209,7 @@ describe("web HTML", () => {
     // The same rule is one class, written once.
     expect(hidePhoneAgain).toBe(hidePhone);
     expect(head).toContain(`.${hover}:hover,.${hover}:focus-visible{background-color:#000!important;color:#fff!important}`);
-    expect(head).toContain(`@media (min-width: 481px){.${hideDesktop}{display:none!important}}`);
+    expect(head).toContain(`@media (min-width: 480.02px){.${hideDesktop}{display:none!important}}`);
     expect(head).toContain(`@media (max-width: 480px){.${phone}{font-size:14px!important;padding:4px!important}.${hidePhone}{display:none!important}}`);
     expect(head.match(/display:none/g)).toHaveLength(2);
     expect(body).toContain('<p style="margin:0">plain</p>');
@@ -187,9 +232,17 @@ describe("web HTML", () => {
     const { head, body } = web(page([{ type: "Svg", props: { width: 40, height: 10 }, children: [shape(), shape({ mobile: true }), shape({ desktop: true }), shape({ mobile: true, desktop: true })] }]));
     const rects = [...body.matchAll(/<rect [^>]*>/g)].map((m) => /class="([^"]+)"/.exec(m[0])?.[1].split(" ") ?? []);
     const onPhones = (name: string) => new RegExp(`@media \\(max-width: 480px\\)\\{[^@]*\\.${name}\\{display:none!important\\}`).test(head);
-    const onDesktop = (name: string) => head.includes(`@media (min-width: 481px){.${name}{display:none!important}}`);
+    const onDesktop = (name: string) => head.includes(`@media (min-width: 480.02px){.${name}{display:none!important}}`);
     const hidden = (names: string[]) => [names.some(onPhones) && "phones", names.some(onDesktop) && "desktop"].filter(Boolean).join(" ");
     expect(rects.map(hidden)).toEqual(["", "phones", "desktop", "phones desktop"]);
+  });
+
+  it("keeps a Link's own class beside the classes for its phone styles, hiding and hover", () => {
+    const link = { type: "Link", props: { href: "#", attrs: { class: "promo", "data-x": "1" } }, children: ["Go"] };
+    const anchor = (more: object) => /<a [^>]*>/.exec(web(page([{ type: "Text", children: [{ ...link, ...more }] }])).body)![0];
+    expect(anchor({})).toContain('class="promo"');
+    expect(anchor({ hidden: { desktop: true } })).toMatch(/class="e[0-9a-z]{5} promo"/);
+    expect(anchor({ hidden: { mobile: true }, mobile: { fontSize: 12 }, hover: { color: "#f00" } })).toMatch(/class="(e[0-9a-z]{5} ){3}promo" [^>]*data-x="1"/);
   });
 
   it("is on a phone where a wider page is when it's drawn as part of one (phoneBelow), and fills the window there past its width", () => {
@@ -299,7 +352,7 @@ describe("web HTML", () => {
     expect(body).toContain('alt="Url" width="300" style="');
     expect(body).toContain('alt="Wide" width="600" style="');
     expect(body).toContain('alt="Half" style="');
-    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:200px">');
+    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:auto;aspect-ratio:300/200">');
     expect(body).toContain('alt="Layered" width="300" height="150" style="');
     expect(body).toContain('alt="Rule" width="300" style="');
     expect(body).toContain('alt="Vast" width="300" style="');
@@ -432,6 +485,16 @@ describe("web HTML", () => {
     expect(text).toBe('Hi {{ name | default: "a & b" }} x<5');
   });
 
+  it("hides a MergeTag's tag where it's hidden, as text", () => {
+    const { body } = web(page([{ type: "Text", children: ["Hi ", { type: "MergeTag", props: { tag: "x<5" }, hidden: { mobile: true } }] }]));
+    expect(body).toMatch(/>Hi <span class="[^"]+">x&lt;5<\/span><\/p>/);
+  });
+
+  it("puts a MergeTag's id and its hiding on one span", () => {
+    const { body } = web(page([{ type: "Text", children: ["Hi ", { type: "MergeTag", id: "name", props: { name: "first" }, hidden: { mobile: true } }] }]));
+    expect(body).toMatch(/>Hi <span id="name" class="[^"]+">{{first}}<\/span><\/p>/);
+  });
+
   it("writes a list's marker as its list-style-type and its direction as dir", () => {
     const { body } = web(
       page([
@@ -474,7 +537,7 @@ describe("web HTML", () => {
     const { head, body } = web(page([{ type: "Text", children: ["A"] }, section, { type: "Text", hidden: { desktop: true }, children: ["phones only"] }, section], { style: { gap: 16 }, mobile: { gap: 4 } }));
     const run = /<div class="(e[0-9a-z]{5}) (e[0-9a-z]{5})" style="width:100%;[^"]*"><p class="e[0-9a-z]{5}"[^>]*>phones only/.exec(body)!;
     // Desktop doesn't show the run: it's hidden there, and the flex gap beside it with it.
-    expect(head).toMatch(new RegExp(`@media \\(min-width: 481px\\)\\{[^}]*\\.${run[1]}\\{display:none!important\\}`));
+    expect(head).toMatch(new RegExp(`@media \\(min-width: 480\\.02px\\)\\{[^}]*\\.${run[1]}\\{display:none!important\\}`));
     expect(head).toContain(`.${run[2]}{gap:4px!important}`);
     expect(body).toMatch(/<main class="(e[0-9a-z]{5})"/);
   });
@@ -831,6 +894,68 @@ describe("web HTML", () => {
     for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>', "<h1><div><math><desc></h2>", "<select><a><div/><select>", '<textarea>Hello</textarea x=">World</textarea>', "</div><div><pre>x", "<p><a>x</a></p>", "<table><tr><td><b>x</table>", "<table><tr><td><b>x<td>y</td></table>", "<object><b>x</object>"]) {
       expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
     }
+  });
+
+  it("writes an Html block's markup as it is where a service's logic chooses what's kept of it", () => {
+    const at = (markup: string) => web(page([{ type: "Html", id: "raw", props: { html: markup } }])).body;
+    const logic = [
+      '{% if vip %}<table class="gold">{% else %}<table>{% endif %}<tr><td>Hi</td></tr></table>',
+      '{{#if vip}}<div class="gold">{{else}}<div>{{/if}}Hi</div>',
+      '<% if (vip) { %><div class="gold"><% } else { %><div><% } %>Hi</div>',
+      '*|IF:VIP|*<div class="gold">*|ELSE:|*<div>*|END:IF|*Hi</div>',
+      '%%[ IF @vip THEN ]%%<div class="gold">%%[ ELSE ]%%<div>%%[ ENDIF ]%%Hi</div>',
+      '#if($vip)<div class="gold">#else<div>#end Hi</div>',
+      // No list could name them all: a sign of a service's, or a tag HTML doesn't have, is enough.
+      '{if $vip}<div class="gold">{else}<div>{/if}Hi</div>',
+      '<#if vip><div class="gold"><#else><div></#if>Hi</div>',
+      '%IF $VIP=1%<div class="gold">%ELSE%<div>%/IF%Hi</div>',
+      '<?php if ($vip): ?><div class="gold"><?php else: ?><div><?php endif; ?>Hi</div>',
+      '<cfif vip><div class="gold"><cfelse><div></cfif>Hi</div>',
+      '[vip]<div class="gold">[/vip][new]<div>[/new]Hi</div>',
+      '@if (vip)<div class="gold">@else<div>@endif Hi</div>',
+      '<!-- IF vip --><div class="gold"><!-- ELSE --><div><!-- ENDIF -->Hi</div>',
+      // Outlook's own comment, which ends in another block.
+      "<!--[if mso]><table><tr><td>",
+      // A `<` in a condition starts no tag, and a tag's name can be a value.
+      "{% if spent <limit %}You have credit left{% endif %}",
+      "<h{{level}}>Hi</h{{level}}>",
+      "<div>Hi</{{tag}}>",
+      "«IF vip»<table>",
+      "#foreach ($a in $b)<table>",
+      "<svg><style>.a{fill:red}</style>{% if vip %}<g>",
+    ];
+    for (const markup of logic) expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
+    // A value it fills in is text: what's open around it is closed.
+    for (const value of ["{{name}}", "{{end_date}}", "{{endpoint}}", "<%= else_text %>", "*|DATE:Y|*", "%FIRSTNAME%", '{{ user.name | default: "you" }}', "{{{body}}}", "<%= name %>", "*|FNAME|*"]) {
+      expect(at(`<b title="${value.replace(/"/g, "'")}">Hi ${value}`)).toContain(`Hi ${value}</b></div>`);
+    }
+    // So are typographic quotes and dashes, letters and emoji before such a word, a handle before a parenthesis, and an SVG's styles.
+    for (const text of ["“If you want”", "Act now—if you want", "anschließend", "🎉End of season", "Follow @acme (official)", "20%OFF", "<svg><style>.a{fill:red}</style><rect/></svg>"]) expect(at(`<b>${text}`)).toContain(`<b>${text}</b>`);
+    // One in a comment doesn't end it, whatever follows it.
+    expect(at("<!--[if mso]><div style=width:{{w}}><table><tr><td><![endif]-->Hi")).toContain("<![endif]-->Hi</div>");
+    expect(at("<!-- <{{email}}> <div>foo")).toContain("<!-- <{{email}}> <div>foo--></div>");
+    // So are the signs and words of plain text, a style sheet's braces and Outlook's own comment.
+    for (const plain of ["50% off, or 20% if you order", "$5, #1 [Sale] a@b.co (me) &nbsp;if", '<a href="/a%20b%2Fc?a=1#top" style="color:#fff;text-align:end">x</a>', "<style>.a{color:red}@media (max-width:9px){.b{color:red}}</style>", "<!--[if mso]><style>td{color:red}</style><![endif]-->", "<!-- end header -->"]) {
+      expect(at(`<b>${plain}`)).toContain(`${plain}</b></div>`);
+    }
+  });
+
+  it("writes an end tag's start at the end of an Html block's markup as text, so what's open is closed", () => {
+    const body = web(page([{ type: "Html", id: "raw", props: { html: "<b>hi</" } }])).body;
+    expect(body).toContain('<div id="raw"><b>hi&lt;/</b></div>');
+  });
+
+  it("closes deeply nested Html markup in a time that goes by its length", () => {
+    // Each took seconds when every tag was looked for in all that's open. (The limit is far above what they take.)
+    const time = (markup: string) => {
+      const start = performance.now();
+      web(page([{ type: "Html", props: { html: markup } }]));
+      return performance.now() - start;
+    };
+    for (const nested of ["<table><tr><td>", "<div>", "<b>", "<ul><li>"]) expect([nested, time(nested.repeat(10000)) < 1000]).toEqual([nested, true]);
+    // An element that opened and closed before it, or that isn't there to close, makes it no slower.
+    for (const before of ["<p></p>", "<table><td></td></table>", "<select></select>"]) expect([before, time(before + "<div>".repeat(40000)) < 1000]).toEqual([before, true]);
+    expect(time("<a>".repeat(40000) + "</b>".repeat(40000))).toBeLessThan(1000);
   });
 
   it("writes a Row's direction and a line height of the font's own", () => {

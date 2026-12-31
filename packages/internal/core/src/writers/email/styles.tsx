@@ -4,9 +4,8 @@
  * hiding on phones or desktop.
  */
 import { lineHeightPx, type ResolvedNode, type ResolvedText } from "../../resolve";
-import { relativeSize } from "../../kinds";
 import { Fragment, h, raw, rule, type Html, type Style } from "../jsx";
-import { escapeText, fontFamily, phoneTextIn, px, textDeclarations, textValue, type Declarations, type PhoneText } from "../shared/css";
+import { escapeText, fontFamily, px, textDeclarations, textValue, type Declarations, type PhoneText } from "../shared/css";
 
 /** Hidden on phones: a class. Hidden on desktop: inline, and shown on phones by a class (`display` is how it shows). */
 export function hiding(node: Pick<ResolvedNode, "hidden">, display: string): { class?: string; style: Style } {
@@ -14,23 +13,6 @@ export function hiding(node: Pick<ResolvedNode, "hidden">, display: string): { c
   if (node.hidden?.desktop) return { class: rule("hiding", `&{display:${display}!important}`), style: { display: "none" } };
   return { style: {} };
 }
-
-/**
- * The phone text styles of a node's own text (`phoneTextIn()`), a size relative to the text around it in px: of that
- * text's phone size (its own phone size relative to its desktop one, where the text has none). A desktop size relative
- * to text with no phone size has none.
- */
-export function mobileTextOf(node: ResolvedNode, inherited: PhoneText, parent?: ResolvedNode): PhoneText {
-  const out = phoneTextIn(node, inherited);
-  const own = relativeSize(node.mobile?.fontSize);
-  const desktop = relativeSize(node.style.fontSize);
-  const around = inherited.fontSize as number | undefined;
-  if (own !== undefined && parent !== undefined) out.fontSize = round((around ?? parent.text.fontSize) * own);
-  else if (node.mobile?.fontSize === undefined && desktop !== undefined && around !== undefined) out.fontSize = round(around * desktop);
-  return out;
-}
-
-const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * Text as `white-space: pre-wrap` shows it, for every client (classic Outlook reads no white-space): each space a

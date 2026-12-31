@@ -40,7 +40,7 @@ rules: {
 | `links.params` | A query parameter on every link | `template/link-param` |
 | `links.schemes` | The other schemes a link may use (`mailto`) | `template/link-scheme` |
 | | A relative link is refused | `template/link-relative` |
-| `images.domains` | Every image's host: an Image's, a Video's thumbnail, a Social's icons. Off unless given; with it, an image from any other host, inline (`data:`) or relative is refused | `template/image-domain` |
+| `images.domains` | Every image's host: an Image's, a Video's thumbnail, a Social's icons. Off unless given; with it, an image from any other host, inline (`data:`) or relative is refused. An Email's pictures (each Canvas and Svg) are checked when it's rendered, by the address `assets` gives each: one on another host is refused, and a path, a `blob:` URL or a `data:` image, as an editor's preview links them, passes | `template/image-domain` |
 | `root` | Root props that must be set. For a prop `render` takes from a value that may be missing, such as an optional language | `template/root-prop` |
 
 Each required rule ends `passed`, `failed` or `not-run`, in `check()`'s `rules`. One that didn't run never counts as
@@ -242,7 +242,7 @@ on a bound node also names its `field`. Errors make a design invalid; warnings a
 | `template/link-scheme` | A link with a scheme that isn't in `links.schemes` |
 | `template/link-relative` | A relative link |
 | `template/link-tag` | A link with a sending service's tag: a note for review, or an error with `tags: "deny"`. Its host is checked by `links.domains` all the same, unless it's a tag |
-| `template/image-domain` | An image that doesn't load from a host in `images.domains`: another host, a tag's, inline data or a relative address |
+| `template/image-domain` | An image that doesn't load from a host in `images.domains`: another host, a tag's, inline data or a relative address. For an Email's picture (a Canvas or an Svg), only another host or a tag's |
 | `template/root-prop` | A root prop `rules.root` requires isn't set |
 | `template/rule-not-run` | A required rule that didn't run: a note for a measured rule until the image is measured; an error if lint failed, or an output function was given the snapshot first |
 | A lint rule's code, `image/overflow`, `layout/overflow`… | A finding of a required rule: an error, its message ending "(required by …)" |

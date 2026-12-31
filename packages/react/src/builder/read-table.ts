@@ -11,6 +11,7 @@
 import type { Json, Node } from "@hyper-elements/core";
 import { readHidden } from "./hide";
 import { tableItem } from "./ids";
+import { append } from "./read-runs";
 import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, ESCAPED, keptTag, px, sides, tagInAttribute, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque } from "./table";
@@ -191,7 +192,7 @@ export function readTable(values: Values, context: Context): Node[] {
         // The cell's gap is the least of them, the rest of a larger one the padding of a block beside it (one with no
         // background, which its padding would paint).
         gaps = parts.slice(1).map((piece, i) => Math.max(parts[i].margin.bottom, piece.margin.top));
-        const least = Math.min(...gaps);
+        const least = gaps.reduce((min, each) => Math.min(min, each), Infinity);
         gap = (gaps.length && least) || undefined;
         const plain = (i: number) => parts[i].node.style?.backgroundColor === undefined;
         const padded = gaps.map((each, i) => (each === least ? undefined : plain(i + 1) ? { at: i + 1, side: "top" } : plain(i) ? { at: i, side: "bottom" } : null));
@@ -210,7 +211,7 @@ export function readTable(values: Values, context: Context): Node[] {
       // Its direction, where each block has one, is the first's: a block in another keeps its own.
       const dirOf = (node: Node) => node.props?.dir as string | undefined;
       const lifted = parts.every((piece) => dirOf(piece.node) !== undefined) ? dirOf(parts[0].node) : undefined;
-      children.push(...blocks.map((node) => (lifted !== undefined && dirOf(node) === lifted ? withoutDir(node) : node)));
+      append(children, blocks.map((node) => (lifted !== undefined && dirOf(node) === lifted ? withoutDir(node) : node)));
       dir = lifted;
     } else {
       // An empty cell's paragraph (`<p><br></p>`, as the builder writes one) holds nothing: its line height and direction
@@ -221,7 +222,7 @@ export function readTable(values: Values, context: Context): Node[] {
       if (parts.length === 1 && (parts[0].margin.top || parts[0].margin.bottom || parts[0].indent)) context.say("a table cell's paragraph's own spacing and indent are left out");
       (placeholder ? [] : parts).forEach((piece, i) => {
         if (i) children.push({ type: "LineBreak" });
-        children.push(...(piece.node.children ?? []));
+        append(children, piece.node.children ?? []);
       });
     }
     const line = first.lineHeight;
@@ -393,5 +394,5 @@ function withoutDir(node: Node): Node {
 
 /** The largest font size of these runs and what's in them, `size` where none has its own. */
 function largest(children: Node["children"], size: number): number {
-  return Math.max(size, ...(children ?? []).flatMap((child) => (typeof child === "string" ? [] : [largest(child.children, typeof child.style?.fontSize === "number" ? child.style.fontSize : size)])));
+  return (children ?? []).reduce<number>((most, child) => (typeof child === "string" ? most : Math.max(most, largest(child.children, typeof child.style?.fontSize === "number" ? child.style.fontSize : size))), size);
 }

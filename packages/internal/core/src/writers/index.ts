@@ -6,8 +6,9 @@ import { acceptPlugins, pluginChecks, pluginOutputChecks, type ElementsPlugin, t
 import { expandDocument } from "../expand";
 import { CUSTOM_TYPE, registryOf, type ComponentsOption } from "../registry";
 import type { Target } from "../define";
+import type { ElementsDocument, Json } from "../model";
 import { renderEmail, type EmailOptions } from "./email";
-import { checkAssetsOption, cutOutPictures, type EmailAssetsOption, type Picture, type RenderedFile } from "./email/pictures";
+import { checkAssetsOption, checkDrawer, cutOutPictures, drawingOf, frozenCopy, nodeAt, pictureHash, pictureName, type DrawnPicture, type EmailAssets, type EmailPicture, type Picture, type PictureDrawer, type PictureUrl, type RenderedFile } from "./email/pictures";
 import { emailSupport } from "./email/support";
 import { overflow, pagedSupport } from "./shared/paged";
 import { support } from "./shared/support";
@@ -19,7 +20,7 @@ import type { BlockMap } from "./shared/block-map";
 import { drawnInCell, type PartOptions } from "./shared/part";
 
 export { renderEmail, EMAIL_PHONE_MARGIN, type EmailHtml, type EmailOptions } from "./email";
-export { checkAssetsOption, cutOutPictures, pictureName, pictureUrl, type EmailAssetsOption, type Picture, type PictureDrawer, type PictureSource, type PictureToDraw, type RenderedFile } from "./email/pictures";
+export { checkAssetsOption, cutOutPictures, pictureHash, pictureName, pictureUrl, type DrawnPicture, type EmailAssets, type EmailAssetsOption, type EmailAssetsUrlOption, type EmailPicture, type Picture, type PictureDrawer, type PictureSource, type PictureToDraw, type PictureUrl, type PlacedPicture, type RenderedFile } from "./email/pictures";
 export { renderPage, PAGE_PHONE_WIDTH, pagePhoneWidth, type PageHtml, type PageOptions } from "./page";
 export { renderText, type TextOptions } from "./plain-text";
 export { emailSupport } from "./email/support";
@@ -44,14 +45,15 @@ export interface RenderOptions extends PageOptions, EmailOptions, PluginsOption 
    */
   blockMap?: boolean;
   /**
-   * Where the files an Email links to are hosted, and what draws them: an Email with a Canvas (or an Svg) needs it, as
-   * each is a picture, a PNG file the email links to. `render()` returns the files in `files`; upload them to `baseUrl`.
+   * Where the files an Email links to are, and what draws them: an Email with a Canvas (or an Svg) needs it, as each is
+   * a picture, a PNG file the email links to. `render()` returns the files in `files`; upload them to `baseUrl`.
    *
    *   render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } })
    *
-   * with `emailImages` from `@hyper-elements/react/image`.
+   * with `emailImages` from `@hyper-elements/react/image`. To link each picture yourself (an editor's preview), `url`
+   * gives each one's address, from its hash; without `draw`, `render()` returns every picture, in `pictures`.
    */
-  assets?: EmailAssetsOption;
+  assets?: EmailAssets;
   /**
    * What a design with errors gives: `"throw"` (the default), an `ElementsError` listing every problem; `"omit"`, the
    * design written without each element that has an error (with what's inside it), `omitted` listing them, and every
@@ -96,13 +98,18 @@ export interface RenderResult {
   blocks?: BlockMap;
   /**
    * For an Email with a Canvas (or an Svg): the PNG files it links to, one per picture, named as the HTML links to them
-   * under `assets.baseUrl`. Upload them there before sending.
+   * under `assets.baseUrl` (with `assets.url`, each where it gave its hash). Upload them there before sending.
    */
   files?: RenderedFile[];
+  /**
+   * For an Email with a Canvas (or an Svg), rendered with `assets.url` and no `assets.draw`: its pictures to draw, each
+   * once, in the template's order. `drawPicture(picture, emailImages({ fonts }))` draws one.
+   */
+  pictures?: EmailPicture[];
 }
 
-/** renderTemplate()'s result: with its pictures still to draw (finishRender() draws them). */
-export type WrittenTemplate = RenderResult & { pictures?: Picture[] };
+/** renderTemplate()'s result: with its pictures still to draw (finishRender() draws them, or returns them). */
+export type WrittenTemplate = Omit<RenderResult, "pictures"> & { pictures?: Picture[] };
 
 /** The output each root renders to, and whether its writer exists yet. */
 const OUTPUTS: Record<string, { target: Target; ready: boolean; later?: string }> = {
@@ -132,7 +139,7 @@ export interface LeaveOutOption {
   leaveOut?: ReadonlyArray<{ path: string; cause: DiagnosticCause }>;
 }
 
-type PrepareOptions = ComponentsOption & PluginsOption & PartOptions & LeaveOutOption & { assets?: EmailAssetsOption };
+type PrepareOptions = ComponentsOption & PluginsOption & PartOptions & LeaveOutOption & { assets?: EmailAssets };
 
 /**
  * What both validating and rendering do, once: the template checked, its
@@ -223,7 +230,7 @@ function runStages(input: unknown, options: PrepareOptions, going: Going, so: Pi
   if (root === "Email") {
     stage = PICTURES;
     // Each Canvas (and Svg) is a picture: cut out, checked as the Canvas it is, an Image of its file in its place.
-    const cut = cutOutPictures(expanded.document, registry, expanded.paths, options.assets, checked.document.theme, options.pictureNames);
+    const cut = cutOutPictures(expanded.document, registry, expanded.paths, options.assets, checked.document.theme, options.pictureAt);
     pictures = cut.pictures;
     add(cut.diagnostics);
     // (What a page says of fit is its preview's: the picture measures it.)
@@ -282,6 +289,15 @@ export interface TemplateCheck {
   prepared: Prepared;
 }
 
+/** `assets.url` asked once for each picture (by its hash), however many times the stages run. */
+function askedOnce(url: PictureUrl): PictureUrl {
+  const asked = new Map<string, string>();
+  return (picture) => {
+    if (!asked.has(picture.hash)) asked.set(picture.hash, url(picture));
+    return asked.get(picture.hash)!;
+  };
+}
+
 /** How many times the stages run, at most: each run leaves out one element or more. */
 const MAX_RUNS = 256;
 const keyOf = (d: Diagnostic) => `${d.severity}\n${d.code}\n${d.path}\n${d.message}`;
@@ -293,7 +309,8 @@ const keyOf = (d: Diagnostic) => `${d.severity}\n${d.code}\n${d.path}\n${d.messa
  * `errors: "omit"` writes what's left. What's found only once an element was left out follows from leaving it out: its
  * `cause` is the error that did. (A plugin's has none: plugins run once, on what's left.)
  */
-export function checkTemplate(input: unknown, options: PrepareOptions = {}): TemplateCheck {
+export function checkTemplate(input: unknown, asked: PrepareOptions = {}): TemplateCheck {
+  const options = asked.assets?.url ? { ...asked, assets: { ...asked.assets, url: askedOnce(asked.assets.url) } } : asked;
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
   const omitted: OmittedElement[] = [];
@@ -502,20 +519,7 @@ export function writeTemplate(checked: TemplateCheck, options: RenderOptions & C
   const { diagnostics } = checked;
   const omitted = options.errors === "omit" ? { omitted: checked.omitted } : {};
   if (!resolved) throw new ElementsError(diagnostics);
-  const first = pictures?.[0];
-  if (first && !options.assets) {
-    throw new ElementsError([
-      ...diagnostics,
-      {
-        code: "email/canvas-assets",
-        severity: "error",
-        message: "A Canvas (or an Svg) in an Email is a picture, a PNG file the email links to: say where the files are hosted, and what draws them, with render()'s assets option",
-        fix: 'render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } }), with emailImages from @hyper-elements/react/image; then upload each of result.files to baseUrl',
-        path: first.path,
-        ...(first.nodeId ? { nodeId: first.nodeId } : {}),
-      },
-    ]);
-  }
+  if (pictures?.length && !options.assets) throw new ElementsError([...diagnostics, ...needAssets(pictures)]);
   const text = renderText(resolved, options);
   const written = target === "email" ? renderEmail(resolved, options) : { ...renderPage(resolved, options), stylesheet: "", diagnostics: [] };
   // The plugins' checks on the written output, compact (what `pretty` would change isn't what an email client receives).
@@ -549,43 +553,124 @@ async function inTurns<T, R>(items: T[], at: number, work: (item: T, index: numb
   return results;
 }
 
+/** `email/canvas-assets`: an Email's pictures, each said where it is, and nothing that says where their files are. */
+function needAssets(pictures: ReadonlyArray<Pick<Picture, "path" | "nodeId">>): Diagnostic[] {
+  return pictures.map((picture) => ({
+    code: "email/canvas-assets",
+    severity: "error",
+    message: "A Canvas (or an Svg) in an Email is a picture, a PNG file the email links to: say where the files are hosted, and what draws them, with render()'s assets option",
+    fix: 'render(email, { assets: { baseUrl: "https://cdn.example.com/email/", draw: emailImages({ fonts }) } }), with emailImages from @hyper-elements/react/image; then upload each of result.files to baseUrl. To link each picture yourself (an editor\'s preview): assets: { url: (picture) => … }',
+    path: picture.path,
+    ...(picture.nodeId ? { nodeId: picture.nodeId } : {}),
+  }));
+}
+
+/**
+ * The pictures render() returned to draw, each with the paths of what's in it as the template's (`Picture.at`): what
+ * drawPicture() says its findings at. A copy of one (posted to a Worker) isn't here: its findings are said at it.
+ */
+const placesOf = new WeakMap<EmailPicture, (path: string) => string>();
+
+/**
+ * One picture laid out and drawn: its file, and what drawing it said, at its places in the template (`at`). Every
+ * picture is drawn here, from what its hash covers (drawingOf()): whatever `draw` reads, a name or a hash is one drawing.
+ */
+async function drawOne(picture: EmailPicture, name: string, draw: PictureDrawer, at: (path: string) => string): Promise<DrawnPicture> {
+  // Laid out here, as its checks were (prepareTemplate): the drawer draws what's laid out.
+  const document = drawingOf(picture.document);
+  const prepared = prepareTemplate(document);
+  // Said at its place in the template, with its node's id and template field, which its drawing is made without.
+  const said = (d: Diagnostic): Diagnostic => {
+    const node = nodeAt(picture.document, d.path);
+    const nodeId = d.nodeId ?? node?.id;
+    const field = d.field ?? node?.field;
+    return { ...d, path: at(d.path), ...(nodeId && { nodeId }), ...(field && { field }) };
+  };
+  if (!prepared.resolved) throw new ElementsError(prepared.diagnostics.map(said));
+  let drawn: Awaited<ReturnType<typeof draw.draw>>;
+  try {
+    drawn = await draw.draw({ document, width: picture.width, height: picture.height, root: prepared.resolved.root, layout: LAYOUT_VERSION });
+  } catch (error) {
+    const found = elementsDiagnostics(error);
+    if (found) throw new ElementsError(found.map(said));
+    const why = error instanceof Error ? error.message : String(error);
+    throw new ElementsError([{ code: "email/canvas-draw", severity: "error", message: `This picture couldn't be drawn: ${why}`, path: picture.path, ...(picture.nodeId ? { nodeId: picture.nodeId } : {}) }]);
+  }
+  const diagnostics = drawn.diagnostics.map(said);
+  return { name, hash: picture.hash, contentType: draw.contentType, bytes: drawn.bytes, width: picture.width, height: picture.height, diagnostics };
+}
+
 /**
  * A written template's pictures drawn, by `assets.draw`, once each: what render() returns. One that can't be drawn
- * rejects it, so no HTML is returned that links to a file that isn't there.
+ * rejects it, so no HTML is returned that links to a file that isn't there. Without `assets.draw` (where `assets.url`
+ * linked them), the pictures are returned to draw, once each.
  */
 export async function finishRender(written: WrittenTemplate, options: Pick<RenderOptions, "assets"> = {}): Promise<RenderResult> {
   const { pictures, ...result } = written;
   if (!pictures?.length) return result;
   // HTML that links files nothing draws isn't returned.
-  if (!options.assets) throw new ElementsError([{ code: "email/canvas-assets", severity: "error", message: "This Email's pictures are drawn by the assets it was written with: pass them to finishRender() too", path: pictures[0]!.path }]);
+  if (!options.assets) throw new ElementsError(needAssets(pictures).map((d) => ({ ...d, message: "This Email's pictures are drawn by the assets it was written with: pass them to finishRender() too" })));
   const { draw } = options.assets;
+  if (!draw) {
+    // Each once (by its hash), in the template's order, as plain data a Worker can post.
+    const toDraw = new Map<string, EmailPicture>();
+    for (const picture of pictures) {
+      if (toDraw.has(picture.hash)) continue;
+      const shown: EmailPicture = Object.freeze({ hash: picture.hash, width: picture.width, height: picture.height, path: picture.path, ...(picture.nodeId ? { nodeId: picture.nodeId } : {}), document: picture.document });
+      placesOf.set(shown, picture.at);
+      toDraw.set(picture.hash, shown);
+    }
+    return { ...result, pictures: [...toDraw.values()] };
+  }
   const unique = new Map<string, Picture>();
-  for (const picture of pictures) if (!unique.has(picture.name)) unique.set(picture.name, picture);
+  // By what links them: its hash where url gives each address (two names can be one drawing), else its file's name.
+  const linked = (picture: Picture) => (options.assets!.url ? picture.hash : picture.name);
+  for (const picture of pictures) if (!unique.has(linked(picture))) unique.set(linked(picture), picture);
   // What each picture's drawing says, in the pictures' order, whichever is drawn first.
   const found: Diagnostic[][] = [];
   // A few at a time: each holds its pixels (a 1200 by 630 Canvas at 2x is 12 MB) while it's drawn.
-  const files = await inTurns(
-    [...unique.values()],
-    4,
-    async (picture, index): Promise<RenderedFile> => {
-      // Laid out here, as its checks were (prepareTemplate): the drawer draws what's laid out.
-      const prepared = prepareTemplate(picture.document);
-      if (!prepared.resolved) throw new ElementsError(prepared.diagnostics.map((d) => ({ ...d, path: picture.at(d.path) })));
-      let drawn: Awaited<ReturnType<typeof draw.draw>>;
-      try {
-        drawn = await draw.draw({ document: picture.document, width: picture.width, height: picture.height, root: prepared.resolved.root, layout: LAYOUT_VERSION });
-      } catch (error) {
-        const said = elementsDiagnostics(error);
-        if (said) throw new ElementsError(said.map((d) => ({ ...d, path: picture.at(d.path) })));
-        const why = error instanceof Error ? error.message : String(error);
-        throw new ElementsError([{ code: "email/canvas-draw", severity: "error", message: `This picture couldn't be drawn: ${why}`, path: picture.path, ...(picture.nodeId ? { nodeId: picture.nodeId } : {}) }]);
-      }
-      found[index] = drawn.diagnostics.map((d) => ({ ...d, path: picture.at(d.path) }));
-      return { name: picture.name, contentType: draw.contentType, bytes: drawn.bytes, width: picture.width, height: picture.height };
-    }
-  );
+  const files = await inTurns([...unique.values()], 4, async (picture, index): Promise<RenderedFile> => {
+    const { diagnostics, ...file } = await drawOne(picture, picture.name, draw, picture.at);
+    found[index] = diagnostics;
+    return file;
+  });
   const notes = (draw.notes ?? []).map((d) => ({ ...d, path: pictures[0]!.path }));
   return { ...result, diagnostics: addDiagnosticsOnce([...found.flat(), ...notes], result.diagnostics), files };
+}
+
+/**
+ * One of the pictures render() returned to draw (rendered with `assets.url` and no `assets.draw`), drawn by `draw`
+ * (`emailImages({ fonts })` from `@hyper-elements/react/image`): its PNG, named as `draw` names it under a `baseUrl`,
+ * and what drawing it found. Rejects with an `ElementsError` where it can't be drawn. Its findings are said where they
+ * are in the template; a copy of the picture (one posted to a Worker) says them at the picture.
+ */
+export async function drawPicture(picture: EmailPicture, draw: PictureDrawer): Promise<DrawnPicture> {
+  const bad = checkDrawer(draw);
+  if (bad.length) throw new ElementsError(bad);
+  const notOne = () => new ElementsError([{ code: "render/assets", severity: "error", message: "drawPicture() draws one of the pictures render() returned (result.pictures), as it returned it", path: "root" }]);
+  const shape = picture as Partial<EmailPicture> | undefined;
+  if (!shape || typeof shape !== "object" || typeof shape.hash !== "string" || typeof shape.path !== "string" || !shape.document || typeof shape.document !== "object") throw notOne();
+  // One render() returned, as it returned it (frozen, its document too), or a copy of one (posted to a Worker), read
+  // once into a frozen copy: what's drawn is what's checked against its hash, and its size is its document's.
+  const own = placesOf.get(picture);
+  let document: ElementsDocument;
+  try {
+    document = own ? picture.document : frozenCopy(picture.document);
+  } catch {
+    throw notOne();
+  }
+  if (!own && pictureHash(document) !== picture.hash) {
+    throw new ElementsError([{ code: "render/assets", severity: "error", message: "This picture's document isn't the one its hash is of: drawPicture() draws a picture as render() returned it, and a changed one would be drawn under another picture's hash", path: picture.path, ...(typeof picture.nodeId === "string" ? { nodeId: picture.nodeId } : {}) }]);
+  }
+  const props = (document.root?.props ?? {}) as Record<string, Json>;
+  const [width, height] = [Number(props.width), Number(props.height)];
+  if (!(width > 0) || !(height > 0)) throw notOne();
+  const at = own ?? (() => picture.path);
+  const drawn = await drawOne({ ...picture, width, height, document }, pictureName(document, draw), draw, at);
+  // What the drawer says of every picture it draws (that its file names can't follow its engines' versions, say),
+  // which a render says once: said with each picture here, at its place.
+  const notes = (draw.notes ?? []).map((d) => ({ ...d, path: picture.path }));
+  return notes.length ? { ...drawn, diagnostics: addDiagnosticsOnce([...drawn.diagnostics, ...notes]) } : drawn;
 }
 
 /**

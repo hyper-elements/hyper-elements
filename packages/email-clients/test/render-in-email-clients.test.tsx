@@ -190,9 +190,9 @@ describe("renderInEmailClients()", () => {
 
   it("lets only the models and the runtime run, the models compile WebAssembly, and fetches nothing but fonts and images", () => {
     expect(contentSecurityPolicy({ runtime: { script: "", sha256: "abc=" }, models: { script: "", sha256: "def=" } }, "https://cdn.jsdelivr.net")).toBe(
-      "default-src 'none'; script-src 'sha256-def=' 'sha256-abc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; font-src https://cdn.jsdelivr.net data: https:; img-src * data:"
+      "default-src 'none'; script-src 'sha256-def=' 'sha256-abc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; font-src https://cdn.jsdelivr.net data: https:; img-src * data: blob:"
     );
-    expect(contentSecurityPolicy(null, null)).toBe("default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; font-src data: https:; img-src * data:");
+    expect(contentSecurityPolicy(null, null)).toBe("default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; font-src data: https:; img-src * data: blob:");
   });
 });
 

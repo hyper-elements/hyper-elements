@@ -83,7 +83,7 @@ export function readDesign(given: unknown, displayMode: DisplayMode | undefined,
   if (tags.length) note(report, "body", `${tags.join(", ")}: design tags are filled in by the builder, from what it's given: written as they are`, "builder/written-otherwise");
   // The body's id is the root's, which it writes on the email's or page's own box.
   const id = ids.of(obj(body.values));
-  const read = { ...(id ? { id } : {}), ...root, children };
+  const read = ids.settled({ ...(id ? { id } : {}), ...root, children });
   ids.unheld(read);
   return withRenamedLinks(read, ids.links(read));
 }

@@ -13,7 +13,7 @@ import { Fragment, h, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeText, inheritedText, phoneTextIn, styleAttr, type Declarations, type PhoneText } from "../shared/css";
+import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type Declarations, type PhoneText } from "../shared/css";
 import { fontFaces } from "../shared/fonts";
 import { isNode, type PageOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
@@ -131,7 +131,7 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
   // A Text holds a line, and a Link in one; a TableCell, or a Link on its own, where it has more than pictures, else blocks.
   const line = !!node.definition.children.text && ((node.type !== "Link" && node.type !== "TableCell") || place.inline || !node.children.every(isPicture));
-  const above = phoneTextIn(node, place.above);
+  const above = mobileTextOf(node, place.above, parent);
   const render: Props["render"] = (child, childPlacement) => write(child, { parent: node, rtl, above, inline: line }, childPlacement, options, root);
   return {
     node,
@@ -141,7 +141,7 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
     inline: place.inline,
     root,
     placement,
-    classes: (pad) => classesFor(node, parent, pad),
+    classes: (pad) => classesFor(node, parent, place.above, pad),
     children: () => {
       // Text and the runs in it; else the nodes it lays out, each placed by its layout.
       if (node.definition.children.text && !holdsBlocks(node)) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
@@ -184,7 +184,8 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
   // A Canvas and a Document are of a fixed size, whatever the window: no phone layout.
   const fixed = !root.definition.responsive;
   const phoneWidth = options.phoneBelow ?? pagePhoneWidth(root);
-  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth + 1}px)`), document ? documentCss(root) : ""].join("");
+  // A desktop starts just past a phone, not a whole px wider: a window 480.5px wide (a scaled screen's) would be neither.
+  const stylesheet = [...fonts, sheet.css(fixed ? null : `@media (max-width: ${phoneWidth}px)`, fixed ? null : `@media (min-width: ${phoneWidth}.02px)`), document ? documentCss(root) : ""].join("");
   const head = [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
