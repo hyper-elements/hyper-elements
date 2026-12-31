@@ -261,6 +261,18 @@ describe("what a preview lists, and when it's incomplete", () => {
     }
   });
 
+  it.each(["childNodes", "matches", "parentElement"])("keeps a missing font that a form's visible text uses beside a field named %s", async (name) => {
+    const html = `<!doctype html><html><body style="font-family:Arial"><div style="display:none;font-family:MissingHiddenFont">Inbox preview</div><form style="font-family:MissingHiddenFont">Your name<input name="${name}" style="font-family:Arial"></form></body></html>`;
+    const { previews } = await renderInEmailClients(html, { emailClients: ["yahoo"], computers: ["mac"], fonts: "inline" });
+    const { page, ready, findings } = await open(previews[0]!.filename, previews[0]!.html);
+    try {
+      expect([ready, findings.error]).toEqual(["incomplete", null]);
+      expect(findings.missing).toContainEqual({ kind: "font", family: "MissingHiddenFont" });
+    } finally {
+      await page.close();
+    }
+  });
+
   it("checks a mobile-only font at each Apple Mail preview's own width", async () => {
     const html = '<!doctype html><html><head><style>@media(max-width:600px){.narrow{display:block!important}}</style></head><body style="font-family:Arial"><div class="narrow" style="display:none;font-family:Georgia">Phone only</div><p>Body</p></body></html>';
     const { previews } = await renderInEmailClients(html, { emailClients: ["apple-mail"], fonts: "inline" });
