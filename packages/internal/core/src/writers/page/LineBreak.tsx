@@ -2,4 +2,4 @@
 import { h } from "../jsx";
 import type { Component } from "./context";
 
-export const LineBreak: Component = () => <br />;
+export const LineBreak: Component = ({ classes }) => <br class={classes()} />;

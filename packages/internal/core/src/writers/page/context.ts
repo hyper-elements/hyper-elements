@@ -5,7 +5,7 @@
  */
 import type { Insets } from "../../kinds";
 import type { Json } from "../../model";
-import type { ResolvedNode } from "../../resolve";
+import type { ResolvedNode, ResolvedText } from "../../resolve";
 import type { Html } from "../jsx";
 import type { Declarations } from "../shared/css";
 import type { PartOptions } from "../shared/part";
@@ -22,6 +22,10 @@ export interface Props {
   /** Its styles, its component's defaults included. */
   style: Record<string, Json>;
   parent: ResolvedNode;
+  /** The text styles it inherits: its parent's, without its own that must be written (`inheritedText()`). */
+  inherited: Partial<ResolvedText>;
+  /** Whether it's in a line of text: in a Text's, in a TableCell's with more than Images in it, or in that of a Link in one. */
+  inline: boolean;
   /** The template's root: a Page, a Document or a Canvas. */
   root: ResolvedNode;
   /** What its parent's layout adds to its style: a Row's flex, a stack's `align-self`. */

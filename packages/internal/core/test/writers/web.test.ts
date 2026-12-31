@@ -6,6 +6,48 @@ const page = (children: unknown[], extra: Record<string, unknown> = {}) => ({ ro
 const web = (input: unknown, options: Record<string, unknown> = {}) => renderTemplate(input, options);
 
 describe("web HTML", () => {
+  it("keeps an Image's proportions where it's narrowed", () => {
+    const image = (style: Record<string, unknown>, mobile?: Record<string, unknown>) => ({ type: "Image", props: { src: "https://example.com/a.png", alt: "" }, style, ...(mobile ? { mobile } : {}) });
+    const of = (node: unknown) => web(page([node])).body.match(/<img[^>]*>/)![0];
+    for (const wrap of [(x: unknown) => x, (x: unknown) => ({ type: "Text", children: [x] }), (x: unknown) => ({ type: "Text", children: [{ type: "Link", props: { href: "https://example.com" }, children: [x] }] })]) {
+      expect(of(wrap(image({ width: 480, height: 240 })))).toContain("width:480px;height:auto;aspect-ratio:480/240");
+      expect(of(wrap(image({ height: 240 })))).toContain("height:240px;object-fit:contain");
+    }
+    // Within a maximum in px it's that wide at most; one in % is a share of its box, in proportion.
+    expect(of(image({ width: 900, maxWidth: 400, height: 200 }))).toContain("height:auto;aspect-ratio:400/200");
+    expect(of(image({ width: 900, maxWidth: "50%", height: 450 }))).toContain("height:auto;aspect-ratio:900/450");
+    // A width in % is its box's: its height is its own.
+    expect(of(image({ width: "100%", height: 200 }))).toMatch(/height:200px"/);
+    // In a Row, no wider than it's given where that stacks on phones, unless it has a phone width.
+    const row = (child: unknown, style = {}) => of({ type: "Row", style, children: [child, { type: "Text", children: ["b"] }] });
+    expect(row(image({ width: 24, height: 24 }))).toContain("max-width:100%;height:auto;aspect-ratio:24/24");
+    const stacked = (mobile?: Record<string, unknown>, props = {}) => web(page([{ type: "Row", props, children: [image({ width: 24, height: 24 }, mobile), { type: "Text", children: ["b"] }] }])).head;
+    expect(stacked()).toContain("{max-width:min(100%,24px)!important}");
+    expect(web(page([{ type: "Row", children: [image({ width: 24, height: 24, maxWidth: "50%" }), { type: "Text", children: ["b"] }] }])).head).toContain("{max-width:min(100%,50%,24px)!important}");
+    expect(stacked({ width: "100%" })).not.toContain("min(100%");
+    expect(stacked(undefined, { stackOnMobile: false })).not.toContain("min(100%");
+    // One its Row stretches keeps its height, unless it has its own place there.
+    expect(row(image({ width: 24, height: 24 }), { alignItems: "stretch" })).toMatch(/height:24px"/);
+    expect(row(image({ width: 24, height: 24, alignSelf: "center" }), { alignItems: "stretch" })).toContain("aspect-ratio:24/24");
+  });
+
+  it("goes by the phone size above it for the line height of raised text that sets one", () => {
+    const sup = (style: Record<string, unknown>, mobile?: Record<string, unknown>, children: unknown[] = ["1"]) => ({ type: "Span", style: { verticalAlign: "super", ...style }, ...(mobile ? { mobile } : {}), children });
+    const line = (child: unknown, mobile: Record<string, unknown> = { fontSize: 16 }) => {
+      const { head, body } = web(page([{ type: "Text", style: { fontSize: 32, lineHeight: 1.5 }, mobile, children: ["Coffee", child] }]));
+      const name = body.match(/<su[pb][^>]*class="([^" ]*)/)?.[1];
+      return name && head.match(new RegExp(`\\.${name}\\{([^}]*)\\}`))?.[1];
+    };
+    expect(line(sup({ lineHeight: "150%" }))).toBe("line-height:24px!important");
+    expect(line(sup({ lineHeight: "150%", verticalAlign: "sub" }))).toBe("line-height:24px!important");
+    expect(line({ type: "Span", style: { color: "#cc0000" }, children: [sup({ lineHeight: 1.5 })] })).toBe("line-height:24px!important");
+    // Its own phone line height, by the size above it there.
+    expect(line(sup({ lineHeight: 1.5 }, { lineHeight: 2 }))).toBe("line-height:32px!important");
+    // None of its own, px, a font's own, a size of its own, and no phone size above: as on desktop.
+    for (const style of [{}, { lineHeight: "48px" }, { lineHeight: "normal" }, { lineHeight: 1.5, fontSize: 12 }]) expect(line(sup(style))).toBeUndefined();
+    expect(line(sup({ lineHeight: 1.5 }), { lineHeight: 1.2 })).toBeUndefined();
+  });
+
   it("writes a whole document: shell, title, language, the window's background", () => {
     const { html, head, body, bodyStyle } = web(page([{ type: "Text", children: ["Hi"] }], { props: { width: 600, title: "A & B", lang: "ar", dir: "rtl", description: 'Say "hi"' }, style: { backgroundColor: "#eee" } }));
     expect(html.startsWith('<!DOCTYPE html><html lang="ar" dir="rtl"><head>')).toBe(true);
@@ -31,6 +73,73 @@ describe("web HTML", () => {
         '<a href="https://example.com" style="align-self:flex-start;display:inline-block;text-decoration:none;color:#fff;font-size:14px;line-height:1.2;text-align:center;box-sizing:border-box;padding:10px 20px;background-color:#0879a1;border-radius:4px">Go</a>' +
         "</main>"
     );
+  });
+
+  it("sets an Image among text in its line, linked or not, as in an email; on its own, and in a Link or a TableCell on its own, as a block", () => {
+    const image = { type: "Image", props: { src: "https://example.com/a.png" }, style: { width: 16 } };
+    const link = (children: unknown[]) => ({ type: "Link", props: { href: "https://example.com" }, children });
+    const cell = (children: unknown[]) => ({ type: "Table", children: [{ type: "TableRow", children: [{ type: "TableCell", children }] }] });
+    const display = (child: unknown) => /<img[^>]*style="(?:align-self:[^;]*;)?display:([^;]*)/.exec(web(page([child])).body)?.[1];
+    for (const runs of [[image], ["Support ", image, " Call"], [link([image])], ["Support ", link([image]), " Call"], [link(["the ", image, " map"])]]) {
+      expect(display({ type: "Text", children: runs })).toBe("inline-block");
+      expect(display(cell(runs))).toBe(runs.length === 1 && !JSON.stringify(runs).includes("map") ? "block" : "inline-block");
+    }
+    expect(display(link(["the ", image, " map"]))).toBe("inline-block");
+    expect(display(image)).toBe("block");
+    expect(display(link([image]))).toBe("block");
+    expect(display({ type: "Row", children: [link([image])] })).toBe("block");
+  });
+
+  it("a text style set on a node is its own on phones too, though it's its parent's on desktop and phones change that one", () => {
+    // What text at `path` ends up with, as a browser cascades it: a class's rule on phones, over the inline style, over its parent's.
+    const drawn = (input: unknown, phone: boolean) => {
+      const { html } = web(input);
+      const { document } = new JSDOM(html).window;
+      const sheet = document.querySelector("style")?.textContent ?? "";
+      const out: Record<string, string> = {};
+      const last = [...document.querySelectorAll("main *")].filter((element) => element.textContent?.endsWith("x")).pop()!;
+      const chain: Element[] = [];
+      for (let element: Element | null = last; element; element = element.parentElement) chain.unshift(element);
+      for (const element of chain) {
+        const rules = [element.getAttribute("style") ?? ""];
+        if (phone) for (const name of element.classList) rules.push(new RegExp(`\\.${name}\\{([^}]*)\\}`).exec(sheet)?.[1] ?? "");
+        for (const declaration of rules.join(";").split(";")) {
+          const [property, value] = declaration.replace("!important", "").split(":");
+          if (value !== undefined) out[property] = value;
+        }
+      }
+      return out;
+    };
+    // Each style: on phones above, set below (what desktop has already), and as CSS there.
+    const styles: Array<[string, unknown, unknown, string, string]> = [
+      ["lineHeight", 1, 1.5, "line-height", "1.5"],
+      ["lineHeight", 2, "150%", "line-height", "1.5"],
+      ["fontSize", 14, 16, "font-size", "16px"],
+      ["letterSpacing", 2, 0, "letter-spacing", "0"],
+      ["textAlign", "right", "left", "text-align", "left"],
+    ];
+    const run = (type: string, style: object, children: unknown[] = ["x"]) => ({ type, ...(type === "Link" ? { props: { href: "https://example.com" } } : {}), style, children });
+    for (const [key, onPhones, value, property, css] of styles) {
+      const own = { [key]: value };
+      const text = (children: unknown[]) => page([{ type: "Text", mobile: { [key]: onPhones }, children: ["a ", ...children] }]);
+      const inputs: Array<[string, unknown]> = [
+        ["a Text in a Section", page([{ type: "Section", mobile: { [key]: onPhones }, children: [run("Text", own)] }])],
+        ["a Text in a Column in a Section", page([{ type: "Section", mobile: { [key]: onPhones }, children: [{ type: "Column", children: [run("Text", own)] }] }])],
+      ];
+      if (key !== "textAlign") {
+        inputs.push(["a Span", text([run("Span", own)])], ["a Span in a Span", text([run("Span", { color: "#ff0000" }, [run("Span", own)])])]);
+        inputs.push(["a Span in one that sets it", text([run("Span", own, [run("Span", { color: "#ff0000" })])])]);
+        if (key !== "lineHeight") inputs.push(["a Link", text([run("Link", own)])]);
+      }
+      for (const [where, input] of inputs) for (const phone of [false, true]) expect([where, key, phone, drawn(input, phone)[property]]).toEqual([where, key, phone, css]);
+      // One that doesn't set it has the phones' one, and nothing more is written.
+      const plain = text([run("Span", { color: "#ff0000" })]);
+      if (key !== "textAlign") expect(web(plain).body).toContain('<span style="color:#f00">x</span>');
+    }
+    // Nor where phones don't change it.
+    expect(web(page([{ type: "Text", children: [run("Span", { fontSize: 16, lineHeight: 1.5, letterSpacing: 0 })] }])).body).toContain("<span>x</span>");
+    // Raised text is smaller than the text around it, unless it sets its size.
+    expect(web(page([{ type: "Text", children: [run("Span", { verticalAlign: "super", fontSize: 16 })] }])).body).toContain('<sup style="font-size:16px;line-height:0">');
   });
 
   it("writes a heading's size and weight even where they're inherited, as the browser has its own", () => {
@@ -97,7 +206,7 @@ describe("web HTML", () => {
     // The same rule is one class, written once.
     expect(hidePhoneAgain).toBe(hidePhone);
     expect(head).toContain(`.${hover}:hover,.${hover}:focus-visible{background-color:#000!important;color:#fff!important}`);
-    expect(head).toContain(`@media (min-width: 481px){.${hideDesktop}{display:none!important}}`);
+    expect(head).toContain(`@media (min-width: 480.02px){.${hideDesktop}{display:none!important}}`);
     expect(head).toContain(`@media (max-width: 480px){.${phone}{font-size:14px!important;padding:4px!important}.${hidePhone}{display:none!important}}`);
     expect(head.match(/display:none/g)).toHaveLength(2);
     expect(body).toContain('<p style="margin:0">plain</p>');
@@ -105,6 +214,32 @@ describe("web HTML", () => {
     // A prefix of the embedder's own.
     expect(web(page([{ type: "Text", hidden: { mobile: true }, children: ["x"] }]), { classPrefix: "acme-" }).body).toMatch(/class="acme-[0-9a-z]{5}"/);
     expect(() => web(page([]), { classPrefix: "1x" })).toThrow(/class prefix/);
+  });
+
+  it("keeps a Link's class of its own beside its hover and hiding classes, as a Button's", () => {
+    const { head, body } = web(page([{ type: "Text", children: [{ type: "Link", props: { href: "https://example.com", attrs: { class: "cta" } }, hover: { color: "#00ff00" }, hidden: { mobile: true }, children: ["Go"] }] }]));
+    const classes = /<a [^>]*class="([^"]+)"/.exec(body)![1].split(" ");
+    expect(classes).toContain("cta");
+    expect(classes.filter((name) => head.includes(`.${name}:hover,.${name}:focus-visible{color:#0f0!important}`))).toHaveLength(1);
+    expect(classes.filter((name) => head.includes(`.${name}{display:none!important}`))).toHaveLength(1);
+  });
+
+  it("hides an Svg's shape where it's hidden: on phones, on desktop, or on both", () => {
+    const shape = (hidden?: Record<string, boolean>) => ({ type: "Rect", props: { width: 10, height: 10 }, style: { fill: "#ff0000" }, ...(hidden ? { hidden } : {}) });
+    const { head, body } = web(page([{ type: "Svg", props: { width: 40, height: 10 }, children: [shape(), shape({ mobile: true }), shape({ desktop: true }), shape({ mobile: true, desktop: true })] }]));
+    const rects = [...body.matchAll(/<rect [^>]*>/g)].map((m) => /class="([^"]+)"/.exec(m[0])?.[1].split(" ") ?? []);
+    const onPhones = (name: string) => new RegExp(`@media \\(max-width: 480px\\)\\{[^@]*\\.${name}\\{display:none!important\\}`).test(head);
+    const onDesktop = (name: string) => head.includes(`@media (min-width: 480.02px){.${name}{display:none!important}}`);
+    const hidden = (names: string[]) => [names.some(onPhones) && "phones", names.some(onDesktop) && "desktop"].filter(Boolean).join(" ");
+    expect(rects.map(hidden)).toEqual(["", "phones", "desktop", "phones desktop"]);
+  });
+
+  it("keeps a Link's own class beside the classes for its phone styles, hiding and hover", () => {
+    const link = { type: "Link", props: { href: "#", attrs: { class: "promo", "data-x": "1" } }, children: ["Go"] };
+    const anchor = (more: object) => /<a [^>]*>/.exec(web(page([{ type: "Text", children: [{ ...link, ...more }] }])).body)![0];
+    expect(anchor({})).toContain('class="promo"');
+    expect(anchor({ hidden: { desktop: true } })).toMatch(/class="e[0-9a-z]{5} promo"/);
+    expect(anchor({ hidden: { mobile: true }, mobile: { fontSize: 12 }, hover: { color: "#f00" } })).toMatch(/class="(e[0-9a-z]{5} ){3}promo" [^>]*data-x="1"/);
   });
 
   it("is on a phone where a wider page is when it's drawn as part of one (phoneBelow), and fills the window there past its width", () => {
@@ -214,7 +349,7 @@ describe("web HTML", () => {
     expect(body).toContain('alt="Url" width="300" style="');
     expect(body).toContain('alt="Wide" width="600" style="');
     expect(body).toContain('alt="Half" style="');
-    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:200px">');
+    expect(body).toContain('alt="Tall" width="300" style="align-self:flex-start;display:block;max-width:100%;width:300px;height:auto;aspect-ratio:300/200">');
     expect(body).toContain('alt="Layered" width="300" height="150" style="');
     expect(body).toContain('alt="Rule" width="300" style="');
     expect(body).toContain('alt="Vast" width="300" style="');
@@ -372,7 +507,7 @@ describe("web HTML", () => {
     const { head, body } = web(page([{ type: "Text", children: ["A"] }, section, { type: "Text", hidden: { desktop: true }, children: ["phones only"] }, section], { style: { gap: 16 }, mobile: { gap: 4 } }));
     const run = /<div class="(e[0-9a-z]{5}) (e[0-9a-z]{5})" style="width:100%;[^"]*"><p class="e[0-9a-z]{5}"[^>]*>phones only/.exec(body)!;
     // Desktop doesn't show the run: it's hidden there, and the flex gap beside it with it.
-    expect(head).toMatch(new RegExp(`@media \\(min-width: 481px\\)\\{[^}]*\\.${run[1]}\\{display:none!important\\}`));
+    expect(head).toMatch(new RegExp(`@media \\(min-width: 480\\.02px\\)\\{[^}]*\\.${run[1]}\\{display:none!important\\}`));
     expect(head).toContain(`.${run[2]}{gap:4px!important}`);
     expect(body).toMatch(/<main class="(e[0-9a-z]{5})"/);
   });
@@ -452,6 +587,17 @@ describe("web HTML", () => {
       ])
     );
     expect(body).toContain('<p dir="rtl" style="margin:0;text-align:right">E=mc<sup style="line-height:0">2</sup></p>');
+    // A line height it sets, it keeps.
+    const own = web(page([{ type: "Text", children: ["E=mc", { type: "Span", style: { verticalAlign: "super", lineHeight: 1.2 }, children: ["2"] }] }])).body;
+    expect(own).toContain('E=mc<sup style="line-height:19.2px">2</sup>');
+    // On phones too: of its size there.
+    const phone = web(page([{ type: "Text", children: ["E=mc", { type: "Span", style: { verticalAlign: "sub", lineHeight: 1.5 }, mobile: { fontSize: 20 }, children: ["2"] }] }]));
+    expect(phone.body).toContain("line-height:24px");
+    expect(JSON.stringify(phone)).toContain("line-height:30px!important");
+    // A font's own line height stays the font's.
+    const normal = web(page([{ type: "Text", children: ["a", { type: "Span", style: { verticalAlign: "super", fontSize: 26, lineHeight: "normal" }, children: ["2"] }, { type: "Span", style: { verticalAlign: "sub", fontSize: 26 }, mobile: { lineHeight: "normal" }, children: ["3"] }] }]));
+    expect(normal.body).toMatch(/<sup[^>]*line-height:normal[^>]*>2</);
+    expect(JSON.stringify(normal)).toContain("line-height:normal!important");
     expect(body).toContain('<a href="https://example.com" title="Go" aria-label="Go to the shop" style=');
   });
 
@@ -511,6 +657,19 @@ describe("web HTML", () => {
         '<path d="M60 10 L100 10 L80 50 Z" fill="#000000"></path></svg>'
     );
     expect(text).toBe("[Logo]");
+  });
+
+  it("hides an Svg's group where it's hidden, as it does a shape", () => {
+    const shape = { type: "Rect", props: { width: 9, height: 9 } };
+    const classesOf = (hidden: Record<string, boolean>) => {
+      const { body } = web(page([{ type: "Svg", props: { width: 40, height: 40 }, children: [{ type: "G", hidden, children: [shape] }, { ...shape, hidden }] }]));
+      return [/<g class="([^"]+)"/.exec(body)?.[1], /<\/g><rect[^>]* class="([^"]+)"/.exec(body)?.[1]];
+    };
+    for (const hidden of [{ mobile: true }, { desktop: true }] as Array<Record<string, boolean>>) {
+      const [group, own] = classesOf(hidden);
+      expect(group, JSON.stringify(hidden)).toBeDefined();
+      expect(group, JSON.stringify(hidden)).toBe(own);
+    }
   });
 
   it("writes an Svg's groups and transforms as SVG's, and each shape's and group's id, which CSS finds it by", () => {
@@ -646,6 +805,122 @@ describe("web HTML", () => {
     const { body, text } = web(page([{ type: "Html", props: { html: "<p>Sale <b>now</b></p>" } }, { type: "Html", id: "own", props: { html: "<hr>", text: "Our own words" } }]));
     expect(body).toContain('<div><p>Sale <b>now</b></p></div><div id="own"><hr></div>');
     expect(text).toBe("Sale now\n\nOur own words");
+  });
+
+  it("closes what an Html block's markup leaves open at its end, so what follows isn't in it", () => {
+    // In a Column, so that closing what the browser already closed would close the Column, and what follows it.
+    const at = (markup: string) => web(page([{ type: "Column", id: "column", children: [{ type: "Html", id: "raw", props: { html: markup } }, { type: "Text", id: "after", children: ["After"] }] }])).body;
+    const cases: Array<[string, string]> = [
+      ['<b id="in">open', '<b id="in">open</b>'],
+      ["<div><table><tr><td>cell", "<div><table><tr><td>cell</table></div>"],
+      ["<!-- a note", "<!-- a note-->"],
+      ["<style>p { color: red }", "<style>p { color: red }</style>"],
+      ['Text <b class="x', "Text "],
+      ["<a href=/x title=it's>link", "<a href=/x title=it's>link</a>"],
+      // What the browser closes itself, and what's open in it, isn't closed again: a list item's end tag, the next
+      // item or cell, a comment's `--!>`, an HTML tag in an SVG.
+      ["<ul><li><div>hello</li>", "<ul><li><div>hello</li></ul>"],
+      ["<ul><li><div>a<li>b", "<ul><li><div>a<li>b</ul>"],
+      ["<table><tr><td><div>a<td>b", "<table><tr><td><div>a<td>b</table>"],
+      ["<table><tr><td>a<tr><td><div>b", "<table><tr><td>a<tr><td><div>b</div></table>"],
+      ["<!-- a --!><b>x", "<!-- a --!><b>x</b>"],
+      ["<svg><g><div>x", "<svg><g><div>x</div>"],
+      // A button closes the button it's in, a select ignores a div, and a desc in MathML holds no HTML.
+      ["<button><svg><div/><button>Label", "<button><svg><div/><button>Label</button>"],
+      ["<select><option>a<div>b", "<select><option>a<div>b</select>"],
+      ["<math><desc><div>x", "<math><desc><div>x</div>"],
+      // A link or bold closed with what it's in, which the browser opens again around what follows, until its end tag
+      // (but not past a cell it was opened in, nor for an SVG's link).
+      ['<p><a href="https://example.org">Offer</p>', '<p><a href="https://example.org">Offer</p></a>'],
+      ["<div><b>Bold</div>", "<div><b>Bold</div></b>"],
+      ["<p><b><i>x</p>More", "<p><b><i>x</p>More</i></b>"],
+      ["<p><b>x</p><div>y", "<p><b>x</p><div>y</div></b>"],
+      ["<table><tr><td><b>x</td><td><i>y</table><p><u>z</p>", "<table><tr><td><b>x</td><td><i>y</table><p><u>z</p></u>"],
+      // One opened before a cell or an object left open, which closing it doesn't forget.
+      ["<p><b>x</p><table><tr><td>y", "<p><b>x</p><table><tr><td>y</table></b>"],
+      ["<p><b>x</p><table><tr><td><b>y", "<p><b>x</p><table><tr><td><b>y</b></table></b>"],
+      ["<p><i>x</p><object>y", "<p><i>x</p><object>y</object></i>"],
+      ["<p><a>x<svg><a>y</a></svg></p>", "<p><a>x<svg><a>y</a></svg></p></a>"],
+    ];
+    for (const [markup, written] of cases) {
+      const body = at(markup);
+      expect(body).toContain(`<div id="raw">${written}</div>`);
+      const document = new JSDOM(body).window.document;
+      const after = document.getElementById("after");
+      expect([markup, document.getElementById("raw")?.parentElement?.id, after?.parentElement?.id]).toEqual([markup, "column", "column"]);
+      expect(after!.innerHTML).toBe("After");
+      expect([markup, after!.closest("a, b, i, u")]).toEqual([markup, null]);
+    }
+    // Markup with nothing left open is written as it is: what HTML closes itself (a paragraph, a list item, a cell),
+    // void and self-closed elements, empty comments, a quote in a quoted value, a quote in an unquoted one, a
+    // heading's end tag past MathML, a select in a select, a textarea's text that only looks like its end tag, and a
+    // link or bold closed by its own end tag, or opened in a cell or an object, which the browser forgets with it.
+    // So is markup with a stray end tag that closes what holds the block: closing more wouldn't put it back.
+    for (const markup of ["<p>One<p>Two<br>", "<ul><li>A<li>B</ul>", "<table><tr><td>A<td>B</table>", '<svg width="1" height="1"><path d="M0 0"/></svg>', "<!--> <b>bold</b>", '<a title="it\'s">x</a>', '<div data-x=abc=">Hello</div>', "<h1><div><math><desc></h2>", "<select><a><div/><select>", '<textarea>Hello</textarea x=">World</textarea>', "</div><div><pre>x", "<p><a>x</a></p>", "<table><tr><td><b>x</table>", "<table><tr><td><b>x<td>y</td></table>", "<object><b>x</object>"]) {
+      expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
+    }
+  });
+
+  it("writes an Html block's markup as it is where a service's logic chooses what's kept of it", () => {
+    const at = (markup: string) => web(page([{ type: "Html", id: "raw", props: { html: markup } }])).body;
+    const logic = [
+      '{% if vip %}<table class="gold">{% else %}<table>{% endif %}<tr><td>Hi</td></tr></table>',
+      '{{#if vip}}<div class="gold">{{else}}<div>{{/if}}Hi</div>',
+      '<% if (vip) { %><div class="gold"><% } else { %><div><% } %>Hi</div>',
+      '*|IF:VIP|*<div class="gold">*|ELSE:|*<div>*|END:IF|*Hi</div>',
+      '%%[ IF @vip THEN ]%%<div class="gold">%%[ ELSE ]%%<div>%%[ ENDIF ]%%Hi</div>',
+      '#if($vip)<div class="gold">#else<div>#end Hi</div>',
+      // No list could name them all: a sign of a service's, or a tag HTML doesn't have, is enough.
+      '{if $vip}<div class="gold">{else}<div>{/if}Hi</div>',
+      '<#if vip><div class="gold"><#else><div></#if>Hi</div>',
+      '%IF $VIP=1%<div class="gold">%ELSE%<div>%/IF%Hi</div>',
+      '<?php if ($vip): ?><div class="gold"><?php else: ?><div><?php endif; ?>Hi</div>',
+      '<cfif vip><div class="gold"><cfelse><div></cfif>Hi</div>',
+      '[vip]<div class="gold">[/vip][new]<div>[/new]Hi</div>',
+      '@if (vip)<div class="gold">@else<div>@endif Hi</div>',
+      '<!-- IF vip --><div class="gold"><!-- ELSE --><div><!-- ENDIF -->Hi</div>',
+      // Outlook's own comment, which ends in another block.
+      "<!--[if mso]><table><tr><td>",
+      // A `<` in a condition starts no tag, and a tag's name can be a value.
+      "{% if spent <limit %}You have credit left{% endif %}",
+      "<h{{level}}>Hi</h{{level}}>",
+      "<div>Hi</{{tag}}>",
+      "«IF vip»<table>",
+      "#foreach ($a in $b)<table>",
+      "<svg><style>.a{fill:red}</style>{% if vip %}<g>",
+    ];
+    for (const markup of logic) expect(at(markup)).toContain(`<div id="raw">${markup}</div>`);
+    // A value it fills in is text: what's open around it is closed.
+    for (const value of ["{{name}}", "{{end_date}}", "{{endpoint}}", "<%= else_text %>", "*|DATE:Y|*", "%FIRSTNAME%", '{{ user.name | default: "you" }}', "{{{body}}}", "<%= name %>", "*|FNAME|*"]) {
+      expect(at(`<b title="${value.replace(/"/g, "'")}">Hi ${value}`)).toContain(`Hi ${value}</b></div>`);
+    }
+    // So are typographic quotes and dashes, letters and emoji before such a word, a handle before a parenthesis, and an SVG's styles.
+    for (const text of ["“If you want”", "Act now—if you want", "anschließend", "🎉End of season", "Follow @acme (official)", "20%OFF", "<svg><style>.a{fill:red}</style><rect/></svg>"]) expect(at(`<b>${text}`)).toContain(`<b>${text}</b>`);
+    // One in a comment doesn't end it, whatever follows it.
+    expect(at("<!--[if mso]><div style=width:{{w}}><table><tr><td><![endif]-->Hi")).toContain("<![endif]-->Hi</div>");
+    expect(at("<!-- <{{email}}> <div>foo")).toContain("<!-- <{{email}}> <div>foo--></div>");
+    // So are the signs and words of plain text, a style sheet's braces and Outlook's own comment.
+    for (const plain of ["50% off, or 20% if you order", "$5, #1 [Sale] a@b.co (me) &nbsp;if", '<a href="/a%20b%2Fc?a=1#top" style="color:#fff;text-align:end">x</a>', "<style>.a{color:red}@media (max-width:9px){.b{color:red}}</style>", "<!--[if mso]><style>td{color:red}</style><![endif]-->", "<!-- end header -->"]) {
+      expect(at(`<b>${plain}`)).toContain(`${plain}</b></div>`);
+    }
+  });
+
+  it("writes an end tag's start at the end of an Html block's markup as text, so what's open is closed", () => {
+    const body = web(page([{ type: "Html", id: "raw", props: { html: "<b>hi</" } }])).body;
+    expect(body).toContain('<div id="raw"><b>hi&lt;/</b></div>');
+  });
+
+  it("closes deeply nested Html markup in a time that goes by its length", () => {
+    // Each took seconds when every tag was looked for in all that's open. (The limit is far above what they take.)
+    const time = (markup: string) => {
+      const start = performance.now();
+      web(page([{ type: "Html", props: { html: markup } }]));
+      return performance.now() - start;
+    };
+    for (const nested of ["<table><tr><td>", "<div>", "<b>", "<ul><li>"]) expect([nested, time(nested.repeat(10000)) < 1000]).toEqual([nested, true]);
+    // An element that opened and closed before it, or that isn't there to close, makes it no slower.
+    for (const before of ["<p></p>", "<table><td></td></table>", "<select></select>"]) expect([before, time(before + "<div>".repeat(40000)) < 1000]).toEqual([before, true]);
+    expect(time("<a>".repeat(40000) + "</b>".repeat(40000))).toBeLessThan(1000);
   });
 
   it("writes a Row's direction and a line height of the font's own", () => {

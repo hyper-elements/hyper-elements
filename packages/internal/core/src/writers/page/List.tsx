@@ -5,7 +5,7 @@ import { h } from "../jsx";
 import { textDeclarations } from "../shared/css";
 import { isNode, type Component } from "./context";
 
-export const List: Component = ({ node, style, parent, placement, classes, rtl, render }) => {
+export const List: Component = ({ node, style, parent, inherited, placement, classes, rtl, render }) => {
   const Tag = node.props.type === "number" ? "ol" : "ul";
   const side = rtl ? "right" : "left";
   const indented = (value: Json | undefined) => {
@@ -30,7 +30,7 @@ export const List: Component = ({ node, style, parent, placement, classes, rtl, 
           backgroundColor: style.backgroundColor,
           border: style.border,
         },
-        textDeclarations(node.text, parent.text),
+        textDeclarations(node.text, inherited),
       ]}
     >
       {node.children.filter(isNode).map((item) => render(item, []))}
