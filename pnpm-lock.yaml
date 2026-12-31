@@ -256,8 +256,8 @@ importers:
   packages/email-clients:
     dependencies:
       '@hyper-elements/email-client-models':
-        specifier: ^1.12.3
-        version: 1.12.3
+        specifier: ^1.12.7
+        version: 1.12.7
     devDependencies:
       '@hyper-elements/core':
         specifier: workspace:*
@@ -1456,8 +1456,8 @@ packages:
     resolution: {integrity: sha512-xghgDLeehmoYA20pTMBpW0J0JQ7IrxJu8kU/VSUc46Osxlg4uISmArZmVUhkgSHoj8CFrtaNuIpbQEDwPJcAUQ==}
     engines: {node: '>=20'}
 
-  '@hyper-elements/email-client-models@1.12.3':
-    resolution: {integrity: sha512-uRmdJCq1LqeyiMCZCxdcvUuEMhRdZGJvW2JsKMt2u6H/LVXhqepSQj3blF7VG/TYL5rFGMKnOhbiIU87lqyffg==}
+  '@hyper-elements/email-client-models@1.12.7':
+    resolution: {integrity: sha512-+7Ppn6zB6dEa80r37tae+ylbeU8hhF4STv9Bm71M5bpgRciiKFqn1iXQ1e42nIhMVZ+uyjzTIqlctm04NZFJUA==}
     engines: {node: '>=20'}
 
   '@hyper-elements/email-clients@0.4.3':
@@ -7213,7 +7213,7 @@ snapshots:
 
   '@hyper-elements/email-client-models@1.11.0': {}
 
-  '@hyper-elements/email-client-models@1.12.3': {}
+  '@hyper-elements/email-client-models@1.12.7': {}
 
   '@hyper-elements/email-clients@0.4.3(@hyper-elements/react@packages+react)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
