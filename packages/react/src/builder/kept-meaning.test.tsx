@@ -441,6 +441,7 @@ describe("what isn't shown stays that way, and a list its number", () => {
     for (const html of [
       `${phones("display:block!important;visibility:visible!important")}<div class="mobile" style="display:none;visibility:hidden">${link()}</div>`,
       `<style>@media (max-width:600px){[class~="max-sm:block"]{display:block!important}}</style><div class="hidden max-sm:block" style="display:none">${link()}</div>`,
+      `<style>@media (max-width:600px){[class~="max-[600px]:block"]{display:block!important}}</style><div class="max-[600px]:block" style="display:none">${link()}</div>`,
       `${phones("opacity:1!important")}<div class="mobile" style="opacity:0">${link()}</div>`,
       `<p style="visibility:hidden">Hidden<hr>${link()}`,
       `<table><thead style="visibility:hidden"><tr><th>Hidden<tbody><tr><td>${link()}</table>`,
@@ -492,6 +493,8 @@ describe("what isn't shown stays that way, and a list its number", () => {
       `<blockquote><style>[${many("a")}{display:block!important}</style>x</blockquote>`,
       `<blockquote><style>${Array.from({ length: 4000 }, (_, i) => `[data-item-${i}]`).join()}{font-size:14px!important}</style><a href="#x">x</a>${"<br>".repeat(8000)}</blockquote>`,
       `<blockquote><style>${Array.from({ length: 4000 }, (_, i) => `[class*=a${i}]`).join()}{visibility:visible!important}</style>${'<b class="x">x</b>'.repeat(3000)}<a href="#x">x</a></blockquote>`,
+      `<blockquote><style>.a.b{font-size:14px}</style><b class="${many("a ")}">x</b><a href="#x">x</a></blockquote>`,
+      `<blockquote><style>${Array.from({ length: 50 }, (_, i) => `${".a".repeat(48)}.b${i}`).join()}{font-size:14px}</style>${"<b class=a>x</b>".repeat(6000)}<a href="#x">x</a></blockquote>`,
       `<blockquote><style>.a{${many(" font:")}}</style><a href="#x">x</a></blockquote>`,
       `<blockquote><a href="#x" style="font-size:${many("0")}5">x</a></blockquote>`,
       `<p><a href="#x" style="padding:1px;background:${many("gradient(")}">x</a></p>`,

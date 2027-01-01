@@ -21,7 +21,6 @@ const attribute = (tag: string, name: string) => {
 const LAST = /(?:^|[\s>+~])([a-z][\w-]*|\*)?((?:[.#][\w-]+|\[\s*class\s*[~*|^$]?=\s*(?:"[^"]*"|'[^']*'|[\w-]+)\s*\])*)$/i;
 const HOLDS: Record<string, (value: string, of: string) => boolean> = {
   "": (value, of) => value === of,
-  "~": (value, of) => value.split(/\s+/).includes(of),
   "*": (value, of) => value.includes(of),
   "^": (value, of) => value.startsWith(of),
   $: (value, of) => value.endsWith(of),
@@ -39,7 +38,7 @@ const SEEN = {
   size: /^\s*font(?:-size)?\s*:(?:.*?[\s:])?(?:(?=[0.]*[1-9])[\d.]+(?:px|pt|pc|in|cm|mm|q|rem|vw|vh|vmin|vmax)|(?:calc|clamp|min|max|var)\(|(?:(?:x{1,3}-)?(?:small|large)|medium)(?![\w-]))/is,
 };
 /** A selector's pseudo-classes, which are taken as so, and its attributes: one but a class's is asked of an element as there or not. */
-const ASKED = /(^|[\s>+~])?(?:::?[\w-]+(?:\([^()]*\))?|\[([^[\]]*)\])/g;
+const ASKED = /(^|[\s>+~])?(?:::?[\w-]+(?:\([^()]*\))?|\[((?:"[^"]*"|'[^']*'|[^[\]"'])*)\])/g;
 const HAS = "--has-";
 const asked = (selector: string) =>
   selector.replace(ASKED, (whole: string, start?: string, attribute?: string) => {
@@ -47,8 +46,8 @@ const asked = (selector: string) =>
     const name = attribute === undefined ? "" : (/^\s*([\w-]*)/.exec(attribute)?.[1] ?? "").toLowerCase();
     return (start === undefined ? "" : `${start}*`) + (name && `#${HAS}${name}`);
   });
-/** How many rules are read for one class, id, attribute or name, and how much each asks: with more, each is taken as an element's with it, not to ask each of them of each element. */
-const MOST = 50;
+/** How much is asked of an element for one class, id, attribute or name, by all its rules: with more, each element with it is taken as shown, not to ask it all of each. */
+const MOST = 100;
 /** Whether an element's own style says a property with `!important`, which no stylesheet changes. */
 const firm = (style: string, property: string) => new RegExp(`(?:^|;)\\s*${property}\\s*:[^;]*!\\s*important`, "i").test(style);
 
@@ -59,38 +58,41 @@ const firm = (style: string, property: string) => new RegExp(`(?:^|;)\\s*${prope
  */
 function shownBy(html: string, by: keyof typeof SEEN, strong = false): (name: string, attrs: Attrs) => boolean {
   // By what each is looked for under: a class, an id or a name it needs, or nothing ("").
-  const rules = new Map<string, Map<string, (name: string, attrs: Attrs) => boolean>>();
+  const rules = new Map<string, { asks: number; of: Map<string, (name: string, attrs: Attrs, classes: Set<string>) => boolean> }>();
   for (const [, css] of html.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style|$)/gi)) {
     for (const rule of css.replace(/\/\*[\s\S]*?(?:\*\/|$)|<!--|-->/g, " ").split("}")) {
       const at = rule.lastIndexOf("{");
       if (at < 0 || !rule.slice(at + 1).split(";").some((each) => SEEN[by].test(each) && (!strong || /!\s*important/i.test(each)))) continue;
       for (const selector of rule.slice(rule.lastIndexOf("{", at - 1) + 1, at).split(",")) {
         const [last, element = "*", parts = ""] = LAST.exec(asked(selector).trim()) ?? [];
-        const needed = [...parts.matchAll(/([.#])([\w-]+)|\[\s*class\s*([~*|^$]?)=\s*["']?([^"'\]]*)["']?\s*\]/gi)];
+        const needed = [...parts.matchAll(/([.#])([\w-]+)|\[\s*class\s*([~*|^$]?)=\s*("[^"]*"|'[^']*'|[\w-]+)\s*\]/gi)].map(([, mark, sought, how, value]) => ({ mark, sought, how, value: value?.replace(/^["']|["']$/g, "").trim() }));
         const named = element === "*" ? undefined : element.toLowerCase();
         // (What it's found under is the element's already.)
-        const under = needed.find(([, mark, sought, how]) => (mark ? !sought.startsWith(HAS) : how === "~")) ?? needed.find(([, mark]) => mark);
-        const key = under ? (under[1] ?? ".") + (under[2] ?? under[4].trim()) : (named ?? "");
-        if (!rules.has(key)) rules.set(key, new Map());
+        const under = needed.find(({ mark, sought, how }) => (mark ? !sought.startsWith(HAS) : how === "~")) ?? needed.find(({ mark }) => mark);
+        const key = under ? (under.mark ?? ".") + (under.sought ?? under.value) : (named ?? "");
+        if (!rules.has(key)) rules.set(key, { asks: 0, of: new Map() });
         const same = rules.get(key)!;
-        if (same.size < MOST && needed.length < MOST)
-          same.set(last ?? "", (name, attrs) =>
+        if (same.of.has(last ?? "")) continue;
+        same.asks += needed.length + 1;
+        if (same.asks > MOST) same.of = new Map([["", () => true]]);
+        else
+          same.of.set(last ?? "", (name, attrs, classes) =>
             (!named || name === named) &&
             needed.every((each) => {
-              const [, mark, sought, how, value] = each;
+              const { mark, sought, how, value } = each;
               if (each === under) return true;
               if (mark === "#") return sought.startsWith(HAS) ? attrs.has(sought.slice(HAS.length)) : attrs.get("id") === sought;
-              return HOLDS[mark ? "~" : how](attrs.get("class") ?? "", mark ? sought : value.trim());
+              return mark || how === "~" ? classes.has(mark ? sought : value) : HOLDS[how](attrs.get("class") ?? "", value);
             })
           );
-        else same.set("", () => true);
       }
     }
   }
   return (name, attrs) => {
     if (!rules.size) return false;
-    const keys = ["", name, `#${attrs.get("id") ?? ""}`, ...[...attrs.keys()].map((each) => `#${HAS}${each}`), ...(attrs.get("class") ?? "").split(/\s+/).map((each) => `.${each}`)];
-    for (const key of keys) for (const of of rules.get(key)?.values() ?? []) if (of(name, attrs)) return true;
+    const classes = new Set((attrs.get("class") ?? "").split(/\s+/));
+    for (const keys of [["", name, `#${attrs.get("id") ?? ""}`], [...attrs.keys()].map((each) => `#${HAS}${each}`), [...classes].map((each) => `.${each}`)])
+      for (const key of keys) for (const of of rules.get(key)?.of.values() ?? []) if (of(name, attrs, classes)) return true;
     return false;
   };
 }
