@@ -177,7 +177,8 @@ export class Open {
     if (ENDS_PARAGRAPH.test(name) && paragraph >= 0 && deepest(this.blocks) <= paragraph) this.end(paragraph);
     if (!Object.hasOwn(ENDS, name)) return;
     const [ended, within] = ENDS[name].map((names) => Math.max(...names.map((each) => this.last(each))));
-    if (ended > within) this.end(ended);
+    // (A link with a block in it ends, but the block doesn't.)
+    if (ended > within && (name !== "a" || deepest(this.blocks) <= ended)) this.end(ended);
   }
   start(name: string) {
     if (!this.places.has(name)) this.places.set(name, []);

@@ -349,10 +349,14 @@ describe("what isn't shown stays that way, and a list its number", () => {
       "color:#111;border:2px solid #111;border-width:0",
       "color:#111;box-shadow:inset 0 0 0 2px #111",
       "color:#111;outline:2px solid #111",
+      "color:#111;box-shadow:0 0 0 2px #111",
       "background-color:#0879a1;color:#fff;opacity:.5",
     ]) expect(button(style), style).toBe("Html");
     expect(button("background-color:#0879a1;color:#fff", "Shop<br>today")).toBe("Html");
+    expect(button("background-color:#0879a1", '<span style="color:rgb(255 255 255)">Shop</span>')).toBe("Html");
+    expect(button("background-color:#0879a1", '<span style="color:#ffffff">Shop</span>')).toMatchObject({ backgroundColor: "#0879a1" });
     expect(button("background-color:#0879a1;color:#fff", "Shop<br>today", ' style="text-align:center"')).toMatchObject({ backgroundColor: "#0879a1" });
+    expect(button("background-color:#0879a1;color:#fff", "Shop<br>")).toMatchObject({ backgroundColor: "#0879a1" });
     // Its background is the last one said, and prefixed or plain ways to say what it has are the same.
     expect(button("background:#ffffff;background-color:#000000;color:#ffffff")).toMatchObject({ backgroundColor: "#000000", color: "#ffffff" });
     expect(button("background-color:#000000;background:#ffffff;color:#111111")).toMatchObject({ backgroundColor: "#ffffff" });
@@ -442,6 +446,12 @@ describe("what isn't shown stays that way, and a list its number", () => {
       `<div style="visibility:hidden">${link("", '<span style="visibility:visible">Go</span>')}</div>`,
       `<div style="font-size:0">${link("font-size:14px")}</div>`,
       `<p title="style='opacity:0'">${link()}</p>`,
+      `<div style="font-size:0">${link("font:bold 14px Arial,sans-serif")}</div>`,
+      `<div style="font-size:0"><font size="3">${link()}</font></div>`,
+      `<style>.col{font-size:14px}</style><div style="font-size:0"><div class="col">${link()}</div></div>`,
+      `<span style="opacity:0"><svg width="1"></svg></span> ${link()}`,
+      `<svg style="visibility:hidden" width="0"><defs></defs></svg>${link()}`,
+      `${phones("display:block!important;font-size:16px!important")}<div class="mobile" style="display:none;font-size:0;line-height:0">${link()}</div>`,
     ]) expect(await plain(html), html).toContain("Go (https://shop.test/u)");
     for (const html of [
       `${phones("display:block!important")}<div class="mobile" style="display:none;visibility:hidden">${link()}</div>`,
@@ -450,6 +460,8 @@ describe("what isn't shown stays that way, and a list its number", () => {
       link("font-size:0", '<span style="font-size:2em">Go</span>'),
       link("", '<span style="visibility:hidden">Go</span>'),
       `<div style="opacity:0"><span style="opacity:1;visibility:visible">${link()}</span></div>`,
+      ...["visibility:hidden", "opacity:0", "font-size:0"].map((style) => `${phones("visibility:visible!important;opacity:1!important;font-size:16px!important")}<div class="mobile" style="${style}!important">${link()}</div>`),
+      `<a name="top"><div style="display:none">Secret ${link()} more</div><p>Go</p>`,
     ]) {
       expect(await plain(html), html).toContain("Go");
       expect(await plain(html), html).not.toContain("shop.test");

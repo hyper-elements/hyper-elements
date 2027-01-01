@@ -29,12 +29,16 @@ const HOLDS: Record<string, (value: string, of: string) => boolean> = {
 };
 type Attrs = Map<string, string>;
 
-/** A stylesheet's `!important` declaration that an element is seen, by what would keep it out of sight. */
+/** A stylesheet's declaration that an element is seen, by what would keep it out of sight (`!important`, over its own style; a `size`, over what it's in). */
 const SEEN = {
   display: /(?:^|[;\s])display\s*:\s*(?!none\b)[a-z-]+\s*!\s*important/i,
   visibility: /(?:^|[;\s])visibility\s*:\s*visible\s*!\s*important/i,
-  opacity: /(?:^|[;\s])opacity\s*:\s*(?!0*\.?0*%?\s*!)[\d.]+%?\s*!\s*important/i,
+  opacity: /(?:^|[;\s])opacity\s*:\s*(?=[0.]*[1-9])[\d.]+%?\s*!\s*important/i,
+  "font-size": /(?:^|[;\s])font(?:-size)?\s*:(?!\s*[0.]+(?:[a-z%]*)\s*[!;}])[^;!]*!\s*important/i,
+  size: /(?:^|[;\s])font(?:-size)?\s*:(?!\s*[0.]+[a-z%]*\s*(?:[!;}]|$))/i,
 };
+/** Whether an element's own style says a property with `!important`, which no stylesheet changes. */
+const firm = (style: string, property: string) => new RegExp(`(?:^|;)\\s*${property}\\s*:[^;]*!\\s*important`, "i").test(style);
 
 /**
  * Whether its own stylesheets show an element somewhere (`.evko94{display:inline!important}`, on phones): one they
@@ -74,30 +78,33 @@ interface Sight {
   /** Of no size, which what's in it can have again. */
   small: boolean;
 }
-const ZERO = /^[+-]?0*\.?0*(?![\d.])/;
+/** Font sizes of what an element's in: the ones of no size where that has none. */
+const RELATIVE = /(em|ex|ch|%)$|^(inherit|unset|smaller|larger)$/i;
 /** An element's, in what it's in, and by its own style. */
 function sightOf(own: Record<string, string>, around: Sight): Sight {
-  const size = own["font-size"];
+  // (The last said of it: one a shorthand or a calc() says is taken as a size.)
+  const size = Object.entries(own).filter(([name]) => name === "font" || name === "font-size").pop()?.[1];
   const visibility = own.visibility?.toLowerCase();
   return {
     hidden: visibility === undefined ? around.hidden : /^(hidden|collapse)\b/.test(visibility) || (!/^(visible|initial)\b/.test(visibility) && around.hidden),
     clear: around.clear || (own.opacity !== undefined && parseFloat(own.opacity) === 0),
-    // (A size in em or % is of what it's in.)
-    small: size === undefined ? around.small : (/^[\d.+-]/.test(size) && ZERO.test(size)) || (around.small && !/^(\d*\.?\d+(px|pt|pc|in|cm|mm|q|rem|vw|vh)|medium|(x{1,3}-)?(small|large)|initial)$/i.test(size)),
+    small: size === undefined ? around.small : /^[+-]?[\d.]/.test(size) && parseFloat(size) === 0 ? true : around.small && RELATIVE.test(size) && !/rem$/i.test(size),
   };
 }
 
-/** Where each link's start tag is whose words or image are seen: on desktops, or on phones, where its stylesheets show what its style doesn't. */
-function seenLinks(markup: string, html: string): Set<number> {
-  const seen = new Set<number>();
+/** Where each link's start tag is whose words or image aren't seen: on desktops, or on phones, where its stylesheets show what its style doesn't. */
+function unseenLinks(markup: string, html: string): Set<number> {
+  const unseen = new Set<number>();
   const visible = shownBy(html, "visibility");
   const solid = shownBy(html, "opacity");
+  const large = shownBy(html, "font-size");
+  const sized = shownBy(html, "size");
   const clearly: Sight = { hidden: false, clear: false, small: false };
   /** What's open's, on desktops and on phones, the deepest last; and the links they're in. */
   const sights: Array<[desktop: Sight, phone: Sight]> = [[clearly, clearly]];
   const open = new Open((depth) => void (sights.length = depth + 1));
   let link: { at: number; depth: number } | undefined;
-  for (const { kind, name, attrs, start, end } of tokens(markup)) {
+  for (const { kind, name, attrs, start, end, odd } of tokens(markup)) {
     if (kind === "close") open.close(name);
     if (kind === "open") open.before(name);
     if (link && open.depth <= link.depth) link = undefined;
@@ -105,24 +112,36 @@ function seenLinks(markup: string, html: string): Set<number> {
     if (kind === "open") {
       const given = attributesOf(attrs);
       const own = given.has("style") ? declarations(given.get("style")!) : {};
-      const phone = given.has("style") || given.has("class") || sight[1] !== sight[0] ? sightOf({ ...own, ...(visible(name, given) ? { visibility: "visible" } : {}), ...(solid(name, given) ? { opacity: "1" } : {}) }, sight[1]) : undefined;
-      if (given.has("style") || phone) sight = [sightOf(own, sight[0]), phone ?? sightOf(own, sight[1])];
-      if (name === "a") link = { at: start, depth: open.depth };
-      if (!VOID.has(name)) {
+      if (own["font-size"] === undefined && own.font === undefined && ((name === "font" && given.has("size")) || sized(name, given))) own["font-size"] = "medium";
+      const style = given.get("style") ?? "";
+      const onPhones = { ...own };
+      if (visible(name, given) && !firm(style, "visibility")) onPhones.visibility = "visible";
+      if (solid(name, given) && !firm(style, "opacity")) onPhones.opacity = "1";
+      if (large(name, given) && !firm(style, "font(?:-size)?")) {
+        delete onPhones.font;
+        onPhones["font-size"] = "medium";
+      }
+      if (Object.keys(onPhones).length) sight = [sightOf(own, sight[0]), sightOf(onPhones, sight[1])];
+      if (name === "a") {
+        link = { at: start, depth: open.depth };
+        unseen.add(start);
+      }
+      // (One read whole, as an svg, is closed.)
+      if (!VOID.has(name) && !odd) {
         open.start(name);
         sights.push(sight);
       }
     }
     const image = kind === "open" && name === "img";
-    if (link && (image || (kind === "text" && /[^\s\u200b]/.test(markup.slice(start, end)))) && sight.some(({ hidden, clear, small }) => !hidden && !clear && (image || !small))) seen.add(link.at);
+    if (link && (image || (kind === "text" && /[^\s\u200b]/.test(markup.slice(start, end)))) && sight.some(({ hidden, clear, small }) => !hidden && !clear && (image || !small))) unseen.delete(link.at);
   }
-  return seen;
+  return unseen;
 }
 
 /** Markup's words, each link's with its URL ("words (url)") and each image's alternate text ("[alt]"), as an element's are. What a browser never shows (`display:none`) isn't in it; what's shown on phones only is, as in an element's. A link that isn't seen is its words alone. */
 export function linkedText(html: string): string {
   const markup = escapeQuoted(withoutHidden(html, [], shownBy(html, "display")).replace(DROPPED, ""));
-  const seen = /<a\b/i.test(markup) ? seenLinks(markup, html) : undefined;
+  const unseen = /<a\b/i.test(markup) ? unseenLinks(markup, html) : undefined;
   let out = "";
   let at = 0;
   let link: { href: string; from: number } | undefined;
@@ -140,7 +159,7 @@ export function linkedText(html: string): string {
         const words = markupText(out.slice(link.from));
         if (/[^\s\u200b]/.test(words) && words !== markupText(link.href)) out += ` (${link.href})`;
       }
-      link = closing ? undefined : { href: seen!.has(index) ? attribute(tag, "href") : "", from: out.length };
+      link = closing ? undefined : { href: unseen!.has(index) ? "" : attribute(tag, "href"), from: out.length };
     }
     out += tag;
   }

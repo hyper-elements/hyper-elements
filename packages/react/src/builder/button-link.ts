@@ -6,7 +6,7 @@
  * place. What a Button doesn't hold (a shadow, a transition, a margin) is said, left out; a gradient is drawn in its
  * first color.
  */
-import { border as borderKind, Button, Link, parseColor, type Json, type Node } from "@hyper-elements/core";
+import { border as borderKind, Button, Link, parseColor, Span, type Json, type Node } from "@hyper-elements/core";
 import { decode } from "./read-runs";
 import { px, sides, type Sides } from "./read-values";
 import { lineHeight, placeAcross, readRadius, startOf, ZERO, type Context } from "./reading";
@@ -56,12 +56,16 @@ function leaves(name: string, value: string): boolean {
   return LEFT_OUT.test(name);
 }
 
-/** Whether a Button takes a value of a style. */
-function takes(key: string, value: Json): boolean {
-  const styles = Button.style as Record<string, { kind: { parse(value: unknown): { ok: boolean } } } | undefined>;
+/** Whether a Button, or a run in it, takes a value of a style. */
+function takes(key: string, value: Json, of: { style: unknown } = Button): boolean {
+  const styles = of.style as Record<string, { kind: { parse(value: unknown): { ok: boolean } } } | undefined>;
   return !!(Object.hasOwn(styles, key) && styles[key]?.kind.parse(value).ok);
 }
-const holdsBreak = (node: Node): boolean => (node.children ?? []).some((run) => typeof run !== "string" && (run.type === "LineBreak" || holdsBreak(run)));
+/** Whether its words keep every style they have: one left out (a color as hsl()) would leave them in the Button's. */
+const keepsWords = (node: Node): boolean =>
+  (node.children ?? []).every((run) => typeof run === "string" || (Object.entries(run.type === "Span" ? (run.style ?? {}) : {}).every(([key, value]) => takes(key, value as Json, Span)) && keepsWords(run)));
+/** Whether its words are on more lines than one: a break at their end starts none. */
+const holdsBreak = (node: Node): boolean => (node.children ?? []).some((run, i, all) => typeof run !== "string" && ((run.type === "LineBreak" && i < all.length - 1) || holdsBreak(run)));
 
 export interface ButtonLink {
   node: Node;
@@ -132,6 +136,8 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   if (image !== undefined) gradient = image;
   const background = image !== undefined ? firstColor(image) : painted;
   if (background !== undefined) box.backgroundColor = background;
+  // (A shadow can be all the edge it has.)
+  if (!box.border && (background === undefined || background === "transparent") && own.some(([name, value]) => name.endsWith("box-shadow") && !/^none$/i.test(value))) return undefined;
   // Its words are in the middle of a Button, line by line.
   if (holdsBreak(link) && (own.find(([name]) => name === "text-align")?.[1] ?? align) !== "center") return undefined;
   // The link's run style over the paragraph's text: drawn as the link was, in a Button's box (none where it had none).
@@ -141,7 +147,7 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   if (/^(inherit|unset)$/i.test(String(run.fontFamily))) delete run.fontFamily;
   delete run.backgroundColor;
   // A value a Button doesn't take (a color as hsl(), `inherit`) would be left out, and its own default drawn: it stays markup.
-  if (Object.entries({ ...run, ...box }).some(([key, value]) => !takes(key, value))) return undefined;
+  if (Object.entries({ ...run, ...box }).some(([key, value]) => !takes(key, value)) || !keepsWords(link)) return undefined;
   // On a line of text the background is as high as its font, whatever its line height.
   if (line !== undefined && !own.some(([name, value]) => name === "display" && value === "inline-block") && !(padding?.top || padding?.bottom)) return undefined;
   const sized = run.fontSize !== undefined;
