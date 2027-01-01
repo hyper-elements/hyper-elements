@@ -336,6 +336,29 @@ describe("what isn't shown stays that way, and a list its number", () => {
     }
   });
 
+  it("a link whose color, edge or lines a Button would draw otherwise stays markup", () => {
+    const button = (style: string, words = "Learn more", around = "") => {
+      const html = `<p${around}><a href="https://shop.test" style="display:inline-block;padding:12px 24px;${style}">${words}</a></p>`;
+      const block = (collectTemplate(fromDesign(text(html), { displayMode: "web" }).element).document!.root as unknown as { children: Array<{ type: string; style?: Record<string, unknown> }> }).children[0]!;
+      return block.type === "Button" ? block.style : block.type;
+    };
+    for (const style of [
+      // Colors a Button doesn't read: it would be drawn in its own.
+      ...["hsl(220, 15%, 20%)", "rgb(20 30 40)", "var(--ink)", "inherit", "currentcolor", "initial"].flatMap((color) => [`background-color:#f3f4f6;color:${color}`, `color:#111111;background-color:${color}`]),
+      "color:#111;border:2px solid #111;border-top:none",
+      "color:#111;border:2px solid #111;border-width:0",
+      "color:#111;box-shadow:inset 0 0 0 2px #111",
+      "color:#111;outline:2px solid #111",
+      "background-color:#0879a1;color:#fff;opacity:.5",
+    ]) expect(button(style), style).toBe("Html");
+    expect(button("background-color:#0879a1;color:#fff", "Shop<br>today")).toBe("Html");
+    expect(button("background-color:#0879a1;color:#fff", "Shop<br>today", ' style="text-align:center"')).toMatchObject({ backgroundColor: "#0879a1" });
+    // Its background is the last one said, and prefixed or plain ways to say what it has are the same.
+    expect(button("background:#ffffff;background-color:#000000;color:#ffffff")).toMatchObject({ backgroundColor: "#000000", color: "#ffffff" });
+    expect(button("background-color:#000000;background:#ffffff;color:#111111")).toMatchObject({ backgroundColor: "#ffffff" });
+    expect(button("background:#0879a1;color:#fff;-webkit-border-radius:4px;-moz-border-radius:4px;border-radius:4px;letter-spacing:normal;outline:none;text-shadow:none")).toMatchObject({ borderRadius: 4 });
+  });
+
   it("a link drawn as a box keeps its own line height, and on phones what its paragraph says over the tool's", () => {
     const made = (html: string, phone?: object) => {
       const design = text(html) as { body: { rows: Array<{ columns: Array<{ contents: Array<{ values: Record<string, unknown> }> }> }> } };
@@ -404,6 +427,33 @@ describe("what isn't shown stays that way, and a list its number", () => {
     const old = '<a href="https://shop.test/old" style="display:inline-block;padding:8px;';
     for (const html of [`<p>${old}visibility:hidden">Expired</a></p>`, `<p>${old}opacity:0">Expired</a></p>`, `<p>${old}font-size:0">Expired</a></p>`, `<blockquote style="visibility:hidden"><b>${old}">Expired</a></b></blockquote>`]) expect(await plain(html), html).not.toContain("shop.test/old");
     expect(await plain(`<blockquote><i style="opacity:0">x</i> ${old}">Current</a></blockquote>`)).toContain("Current (https://shop.test/old)");
+  });
+
+  it("the plain text has the URL of each link that's seen, and of no other", async () => {
+    const plain = async (html: string) => (await render(fromDesign(text(`<blockquote>${html}</blockquote>`), { displayMode: "web" }).element)).text;
+    const link = (style = "", words = "Go") => `<a href="https://shop.test/u"${style && ` style="${style}"`}>${words}</a>`;
+    const phones = (css: string) => `<style>@media (max-width:600px){.mobile{${css}}}</style>`;
+    for (const html of [
+      `${phones("display:block!important;visibility:visible!important")}<div class="mobile" style="display:none;visibility:hidden">${link()}</div>`,
+      `${phones("opacity:1!important")}<div class="mobile" style="opacity:0">${link()}</div>`,
+      `<p style="visibility:hidden">Hidden<hr>${link()}`,
+      `<table><thead style="visibility:hidden"><tr><th>Hidden<tbody><tr><td>${link()}</table>`,
+      `<table><thead style="display:none"><tr><th>Hidden<tbody><tr><td>${link()}</table>`,
+      `<div style="visibility:hidden">${link("", '<span style="visibility:visible">Go</span>')}</div>`,
+      `<div style="font-size:0">${link("font-size:14px")}</div>`,
+      `<p title="style='opacity:0'">${link()}</p>`,
+    ]) expect(await plain(html), html).toContain("Go (https://shop.test/u)");
+    for (const html of [
+      `${phones("display:block!important")}<div class="mobile" style="display:none;visibility:hidden">${link()}</div>`,
+      `<p style="visibility:hidden"><del>$50</del> ${link()}</p>`,
+      link("font-size:0", '<span style="font-size:0px">Go</span>'),
+      link("font-size:0", '<span style="font-size:2em">Go</span>'),
+      link("", '<span style="visibility:hidden">Go</span>'),
+      `<div style="opacity:0"><span style="opacity:1;visibility:visible">${link()}</span></div>`,
+    ]) {
+      expect(await plain(html), html).toContain("Go");
+      expect(await plain(html), html).not.toContain("shop.test");
+    }
   });
 
   it("large, badly formed text opens in a moment", () => {

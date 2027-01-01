@@ -38,6 +38,8 @@ export const declarations = (css: string) => {
     const important = IMPORTANT.test(value);
     if (!rest.length || !name || (strong.has(name) && !important)) continue;
     if (important) strong.add(name);
+    // (The last said is last: a shorthand's sides go by their order.)
+    delete out[name];
     out[name] = value.replace(IMPORTANT, "").trimEnd();
   }
   return out;

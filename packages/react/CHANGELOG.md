@@ -59,7 +59,7 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   gradient is the `Button`'s first color, and what a `Button` doesn't hold (a shadow, a transition, a margin) is left
   out; `report` says both. A paragraph with words beside such a link, or with one that shows no words, that isn't seen,
   or that a `Button` would draw otherwise (a size of its own, as `width: 100%`, a side's border, padding in em, a
-  direction other than the design's), is still an `Html` block of its own.
+  color as `hsl()`, a direction other than the design's), is still an `Html` block of its own.
 - `fromDesign(design, { language: "fr" })` reads the design in one of its languages: each tool's text in that
   language (the builder keeps it in the tool's `_languages`, as text, rich text or both), and whatever else the tool
   translates. A tool with words

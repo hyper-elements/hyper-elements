@@ -7,7 +7,7 @@
  */
 import { DROPPED, escapeQuoted, fnv1a, markupText, type Json } from "@hyper-elements/core";
 import { declarations } from "./text";
-import { INLINE, VOID, withoutHidden } from "./tokens";
+import { attributesOf, Open, tokens, VOID, withoutHidden } from "./tokens";
 import type { Values } from "./values";
 
 const TAG = /<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi;
@@ -29,24 +29,32 @@ const HOLDS: Record<string, (value: string, of: string) => boolean> = {
 };
 type Attrs = Map<string, string>;
 
+/** A stylesheet's `!important` declaration that an element is seen, by what would keep it out of sight. */
+const SEEN = {
+  display: /(?:^|[;\s])display\s*:\s*(?!none\b)[a-z-]+\s*!\s*important/i,
+  visibility: /(?:^|[;\s])visibility\s*:\s*visible\s*!\s*important/i,
+  opacity: /(?:^|[;\s])opacity\s*:\s*(?!0*\.?0*%?\s*!)[\d.]+%?\s*!\s*important/i,
+};
+
 /**
- * Whether its own stylesheets display an element somewhere (`.evko94{display:inline!important}`, on phones): one they
+ * Whether its own stylesheets show an element somewhere (`.evko94{display:inline!important}`, on phones): one they
  * do is shown there, hidden or not in its own style. A selector is read by its last part, what's around it taken to
  * be there; one that isn't read so (`:not(.a)`) is taken to be of any element.
  */
-function shownBy(html: string): (name: string, attrs: Attrs) => boolean {
+function shownBy(html: string, by: keyof typeof SEEN): (name: string, attrs: Attrs) => boolean {
   // By what each is looked for under: a class, an id or a name it needs, or nothing ("").
   const rules = new Map<string, Map<string, (name: string, attrs: Attrs) => boolean>>();
   for (const [, css] of html.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style|$)/gi)) {
     for (const rule of css.replace(/\/\*[\s\S]*?(?:\*\/|$)|<!--|-->/g, " ").split("}")) {
       const at = rule.lastIndexOf("{");
-      if (at < 0 || !/(?:^|[;\s])display\s*:\s*(?!none\b)[a-z-]+\s*!\s*important/i.test(rule.slice(at + 1))) continue;
+      if (at < 0 || !SEEN[by].test(rule.slice(at + 1))) continue;
       for (const selector of rule.slice(rule.lastIndexOf("{", at - 1) + 1, at).split(",")) {
         const [last, element = "*", parts = ""] = LAST.exec(selector.trim()) ?? [];
         const needed = [...parts.matchAll(/([.#])([\w-]+)|\[\s*class\s*([~*|^$]?)=\s*["']?([^"'\]]*)["']?\s*\]/gi)];
         const named = element === "*" ? undefined : element.toLowerCase();
         const sign = needed.find(([, mark]) => mark);
-        const key = sign ? sign[1] + sign[2] : (named ?? "");
+        const held = needed.find(([, , , how]) => how === "~");
+        const key = sign ? sign[1] + sign[2] : held ? `.${held[4].trim()}` : (named ?? "");
         if (!rules.has(key)) rules.set(key, new Map());
         rules.get(key)!.set(last ?? "", (name, attrs) =>
           (!named || name === named) && needed.every(([, mark, sought, how, value]) => (mark === "#" ? attrs.get("id") === sought : HOLDS[mark ? "~" : how](attrs.get("class") ?? "", mark ? sought : value.trim()))));
@@ -57,51 +65,70 @@ function shownBy(html: string): (name: string, attrs: Attrs) => boolean {
     rules.size > 0 && ["", name, `#${attrs.get("id") ?? ""}`, ...(attrs.get("class") ?? "").split(/\s+/).map((each) => `.${each}`)].some((key) => [...(rules.get(key)?.values() ?? [])].some((of) => of(name, attrs)));
 }
 
-/** What in an element's own style keeps its words out of sight, in their place (`display: none` is withoutHidden()'s): "visibility", which one in it can be seen over, or "opacity", which none can. */
-function unseen(tag: string): "visibility" | "opacity" | undefined {
-  const own = declarations(attribute(tag, "style"));
-  if (own.opacity !== undefined && parseFloat(own.opacity) === 0) return "opacity";
-  return /^(hidden|collapse)\b/i.test(own.visibility ?? "") ? "visibility" : undefined;
+/** What keeps words out of sight in their place, as what they're in says (`display: none` is withoutHidden()'s). */
+interface Sight {
+  /** Not visible, which what's in it can be again. */
+  hidden: boolean;
+  /** See-through, and all in it. */
+  clear: boolean;
+  /** Of no size, which what's in it can have again. */
+  small: boolean;
+}
+const ZERO = /^[+-]?0*\.?0*(?![\d.])/;
+/** An element's, in what it's in, and by its own style. */
+function sightOf(own: Record<string, string>, around: Sight): Sight {
+  const size = own["font-size"];
+  const visibility = own.visibility?.toLowerCase();
+  return {
+    hidden: visibility === undefined ? around.hidden : /^(hidden|collapse)\b/.test(visibility) || (!/^(visible|initial)\b/.test(visibility) && around.hidden),
+    clear: around.clear || (own.opacity !== undefined && parseFloat(own.opacity) === 0),
+    // (A size in em or % is of what it's in.)
+    small: size === undefined ? around.small : (/^[\d.+-]/.test(size) && ZERO.test(size)) || (around.small && !/^(\d*\.?\d+(px|pt|pc|in|cm|mm|q|rem|vw|vh)|medium|(x{1,3}-)?(small|large)|initial)$/i.test(size)),
+  };
 }
 
-/** An element whose words aren't seen, by what, and how many of each name are open in it. */
-interface Covered {
-  name: string;
-  by: "visibility" | "opacity";
-  open: Map<string, number>;
-}
-/** What ends a link, an item, a cell or a row whose own end isn't written, and what one can be in again in it. */
-const CELLS: [ends: RegExp, within: string[]] = [/^(td|th|tr|tbody|thead|tfoot)$/, ["table"]];
-const PARTS: Record<string, [ends: RegExp, within: string[]]> = { a: [/^a$/, []], li: [/^li$/, ["ul", "ol"]], td: CELLS, th: CELLS, tr: [/^(tr|tbody|thead|tfoot)$/, ["table"]] };
-
-/** Whether a tag ends the element, its own end written or not. */
-function ends({ name: covered, open }: Covered, name: string, closing: boolean): boolean {
-  // A paragraph holds inline elements only.
-  if (covered === "p") return !INLINE.has(name) && !VOID.has(name) && name !== "a";
-  const part = Object.hasOwn(PARTS, covered) ? PARTS[covered] : undefined;
-  if (part && part[0].test(name) && !part[1].some((within) => open.get(within))) return true;
-  const count = open.get(name) ?? 0;
-  // The end of what isn't open in it: its own, or that of what it's in.
-  if (closing && !count) return name === covered || !INLINE.has(name);
-  if (!VOID.has(name)) open.set(name, count + (closing ? -1 : 1));
-  return false;
+/** Where each link's start tag is whose words or image are seen: on desktops, or on phones, where its stylesheets show what its style doesn't. */
+function seenLinks(markup: string, html: string): Set<number> {
+  const seen = new Set<number>();
+  const visible = shownBy(html, "visibility");
+  const solid = shownBy(html, "opacity");
+  const clearly: Sight = { hidden: false, clear: false, small: false };
+  /** What's open's, on desktops and on phones, the deepest last; and the links they're in. */
+  const sights: Array<[desktop: Sight, phone: Sight]> = [[clearly, clearly]];
+  const open = new Open((depth) => void (sights.length = depth + 1));
+  let link: { at: number; depth: number } | undefined;
+  for (const { kind, name, attrs, start, end } of tokens(markup)) {
+    if (kind === "close") open.close(name);
+    if (kind === "open") open.before(name);
+    if (link && open.depth <= link.depth) link = undefined;
+    let sight = sights[sights.length - 1];
+    if (kind === "open") {
+      const given = attributesOf(attrs);
+      const own = given.has("style") ? declarations(given.get("style")!) : {};
+      const phone = given.has("style") || given.has("class") || sight[1] !== sight[0] ? sightOf({ ...own, ...(visible(name, given) ? { visibility: "visible" } : {}), ...(solid(name, given) ? { opacity: "1" } : {}) }, sight[1]) : undefined;
+      if (given.has("style") || phone) sight = [sightOf(own, sight[0]), phone ?? sightOf(own, sight[1])];
+      if (name === "a") link = { at: start, depth: open.depth };
+      if (!VOID.has(name)) {
+        open.start(name);
+        sights.push(sight);
+      }
+    }
+    const image = kind === "open" && name === "img";
+    if (link && (image || (kind === "text" && /[^\s\u200b]/.test(markup.slice(start, end)))) && sight.some(({ hidden, clear, small }) => !hidden && !clear && (image || !small))) seen.add(link.at);
+  }
+  return seen;
 }
 
 /** Markup's words, each link's with its URL ("words (url)") and each image's alternate text ("[alt]"), as an element's are. What a browser never shows (`display:none`) isn't in it; what's shown on phones only is, as in an element's. A link that isn't seen is its words alone. */
 export function linkedText(html: string): string {
-  const markup = escapeQuoted(withoutHidden(html, [], shownBy(html)).replace(DROPPED, ""));
+  const markup = escapeQuoted(withoutHidden(html, [], shownBy(html, "display")).replace(DROPPED, ""));
+  const seen = /<a\b/i.test(markup) ? seenLinks(markup, html) : undefined;
   let out = "";
   let at = 0;
-  let link: { href: string; from: number; small: boolean; start: number } | undefined;
-  /** The element whose words aren't seen, where what's next is in one. */
-  let covered: Covered | undefined;
+  let link: { href: string; from: number } | undefined;
   for (const { 0: tag, 1: closing, 2: name, index } of markup.matchAll(TAG)) {
     out += markup.slice(at, index);
     at = index + tag.length;
-    if (covered && ends(covered, name.toLowerCase(), !!closing)) covered = undefined;
-    // (Its own end tag ends it, and nothing starts there.)
-    const by = covered || closing || VOID.has(name.toLowerCase()) ? undefined : unseen(tag);
-    if (by) covered = { name: name.toLowerCase(), by, open: new Map() };
     if (/^img$/i.test(name)) {
       const alt = attribute(tag, "alt");
       if (alt) out += `[${alt}]`;
@@ -111,13 +138,9 @@ export function linkedText(html: string): string {
       if (link?.href) {
         // One that shows no words is none; one whose words are its URL is that.
         const words = markupText(out.slice(link.from));
-        // (Words too small to see, but what has a size of its own in it: an image, a run.)
-        const seen = !link.small || /<img\b|font-size/i.test(markup.slice(link.start, index));
-        if (seen && /[^\s​]/.test(words) && words !== markupText(link.href)) out += ` (${link.href})`;
+        if (/[^\s\u200b]/.test(words) && words !== markupText(link.href)) out += ` (${link.href})`;
       }
-      const own = closing ? {} : declarations(attribute(tag, "style"));
-      const seen = !covered || (covered.by === "visibility" && /^visible\b/i.test(own.visibility ?? ""));
-      link = closing ? undefined : { href: seen ? attribute(tag, "href") : "", from: out.length, small: parseFloat(own["font-size"] ?? "") === 0, start: at };
+      link = closing ? undefined : { href: seen!.has(index) ? attribute(tag, "href") : "", from: out.length };
     }
     out += tag;
   }
