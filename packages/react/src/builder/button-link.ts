@@ -65,7 +65,8 @@ function takes(key: string, value: Json, of: { style: unknown } = Button): boole
 const keepsWords = (node: Node): boolean =>
   (node.children ?? []).every((run) => typeof run === "string" || (Object.entries(run.type === "Span" ? (run.style ?? {}) : {}).every(([key, value]) => takes(key, value as Json, Span)) && keepsWords(run)));
 /** Whether its words are on more lines than one: a break at their end starts none. */
-const holdsBreak = (node: Node): boolean => (node.children ?? []).some((run, i, all) => typeof run !== "string" && ((run.type === "LineBreak" && i < all.length - 1) || holdsBreak(run)));
+const holdsBreak = (node: Node, last = true): boolean =>
+  (node.children ?? []).some((run, i, all) => typeof run !== "string" && (run.type === "LineBreak" ? !last || i < all.length - 1 : holdsBreak(run, last && i === all.length - 1)));
 
 export interface ButtonLink {
   node: Node;
@@ -137,7 +138,8 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   const background = image !== undefined ? firstColor(image) : painted;
   if (background !== undefined) box.backgroundColor = background;
   // (A shadow can be all the edge it has.)
-  if (!box.border && (background === undefined || background === "transparent") && own.some(([name, value]) => name.endsWith("box-shadow") && !/^none$/i.test(value))) return undefined;
+  const edged = own.some(([name, value]) => name === "border" && !/^(0(?![\d.])|none\b)/i.test(value));
+  if (!edged && (background === undefined || /^(transparent|rgba\(.*, 0\))$/.test(String(background))) && own.some(([name, value]) => name.endsWith("box-shadow") && !/^none$/i.test(value))) return undefined;
   // Its words are in the middle of a Button, line by line.
   if (holdsBreak(link) && (own.find(([name]) => name === "text-align")?.[1] ?? align) !== "center") return undefined;
   // The link's run style over the paragraph's text: drawn as the link was, in a Button's box (none where it had none).

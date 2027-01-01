@@ -157,8 +157,11 @@ export class Open {
   /** Where each name is open, and where a block is, the deepest last: none is looked for among them all, however deep they are. */
   private places = new Map<string, number[]>();
   private blocks: number[] = [];
-  /** `ended` is called with how many are open still, where some end. */
-  constructor(private ended: (depth: number) => void) {}
+  /** `ended` is called with how many are open still, where some end; `left`, with where a link was that ends with a block in it still open. */
+  constructor(
+    private ended: (depth: number) => void,
+    private left: (at: number) => void
+  ) {}
   get depth() {
     return this.names.length;
   }
@@ -167,7 +170,7 @@ export class Open {
     return deepest(this.places.get(name));
   }
   private end(depth: number) {
-    for (const name of this.names.splice(depth)) this.places.get(name)!.pop();
+    for (const name of this.names.splice(depth)) this.places.get(name)?.pop();
     while (this.blocks.length && deepest(this.blocks) >= depth) this.blocks.pop();
     this.ended(depth);
   }
@@ -177,8 +180,12 @@ export class Open {
     if (ENDS_PARAGRAPH.test(name) && paragraph >= 0 && deepest(this.blocks) <= paragraph) this.end(paragraph);
     if (!Object.hasOwn(ENDS, name)) return;
     const [ended, within] = ENDS[name].map((names) => Math.max(...names.map((each) => this.last(each))));
-    // (A link with a block in it ends, but the block doesn't.)
-    if (ended > within && (name !== "a" || deepest(this.blocks) <= ended)) this.end(ended);
+    if (ended <= within) return;
+    if (name !== "a" || deepest(this.blocks) <= ended) return this.end(ended);
+    // A link with a block in it ends, but the block doesn't.
+    this.places.get(name)!.pop();
+    this.names[ended] = "";
+    this.left(ended);
   }
   start(name: string) {
     if (!this.places.has(name)) this.places.set(name, []);
@@ -199,19 +206,30 @@ export function withoutHidden(html: string, left: string[], shown: (name: string
   let out = "";
   /** How deep the hidden element is, where what's next is in one. */
   let hidden = -1;
-  const open = new Open((depth) => {
-    if (hidden >= depth) hidden = -1;
-  });
+  /** How deep the first one hidden too is in a hidden link, which can end before it. */
+  let inner = -1;
+  const open = new Open(
+    (depth) => {
+      if (hidden >= depth) hidden = -1;
+      if (inner >= depth) inner = -1;
+    },
+    (at) => {
+      if (hidden !== at) return;
+      hidden = inner;
+      inner = -1;
+    }
+  );
   for (const { kind, name, attrs, start, end: until, odd } of tokens(html)) {
     let kept = hidden < 0;
     if (kind === "open" && !odd) {
       open.before(name);
-      const own = hidden < 0 ? attributesOf(attrs) : undefined;
+      const own = hidden < 0 || (inner < 0 && hidden === open.last("a")) ? attributesOf(attrs) : undefined;
       const never = own && unseen(own);
       const hides = !!never && (never === "always" || !shown(name, own!));
-      if (hides && name !== "br") left.push(`<${name}>`);
+      if (hides && hidden < 0 && name !== "br") left.push(`<${name}>`);
       if (!VOID.has(name)) {
-        if (hides) hidden = open.depth;
+        if (hides && hidden < 0) hidden = open.depth;
+        else if (hides) inner = open.depth;
         open.start(name);
       }
       kept = hidden < 0 && !hides;
