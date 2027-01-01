@@ -9,8 +9,8 @@
 import { border as borderKind, Link, parseColor, type Json, type Node } from "@hyper-elements/core";
 import { decode } from "./read-runs";
 import { px, sides, type Sides } from "./read-values";
-import { placeAcross, startOf, ZERO, type Context } from "./reading";
-import { declarations, styleOf, type TextPart } from "./text";
+import { lineHeight, placeAcross, startOf, ZERO, type Context } from "./reading";
+import { declarations, isMultiple, styleOf, type TextPart } from "./text";
 
 const BORDER = borderKind();
 /** What a Button's text holds besides words. */
@@ -18,7 +18,7 @@ const BUTTON_RUNS = new Set(["Span", "MergeTag", "LineBreak"]);
 /** The paragraph's text styles a Button takes: what its words are drawn in (its color is the link's). */
 const WORDS = new Set(["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform"]);
 /** A color in a gradient: its first stop's. */
-const STOP = /(#[0-9a-f]{3,8}\b|(?:rgb|rgba|hsl|hsla)\([^)]*\)|\b[a-z]+\b)/gi;
+const STOP = /(#[0-9a-f]{3,8}\b|(?:rgb|rgba|hsl|hsla)\([^()]*\)|\b[a-z]+\b)/gi;
 
 /** A gradient's first color, where it has one. */
 function firstColor(gradient: string): string | undefined {
@@ -33,20 +33,23 @@ function firstColor(gradient: string): string | undefined {
 /** Whether a link shows words: text that isn't only spaces (a non-breaking or a zero-width one too), or a merge tag. */
 const labelled = (node: Node): boolean => (node.children ?? []).some((run) => (typeof run === "string" ? /[^\s\u200B-\u200D\u2060]/.test(run) : run.type === "MergeTag" || labelled(run)));
 
-/** A size that limits nothing, by its property: a link with it is as wide and as high as its words. */
+/** What limits no size: a link with it is as wide and as high as its words. */
 const UNSIZED: Record<string, RegExp> = { "": /^auto$/i, "min-": /^(auto|0(px|%)?)$/i, "max-": /^(none|100%)$/i };
+/** What a link keeps its size, its place and its words' look without: how it's shadowed, moves, is pointed at, or is spaced from what's around it. */
+const LEFT_OUT =
+  /^(margin(-.+)?|(-webkit-|-moz-)?box-shadow|(-webkit-|-moz-|-o-)?transition(-.+)?|outline(-.+)?|cursor|z-index|vertical-align|overflow(-.+)?|white-space|word-break|word-wrap|hyphens|text-align|touch-action|(-webkit-|-moz-|-ms-)?user-select|(-webkit-|-moz-)?appearance|(-webkit-|-moz-)?box-sizing|(-webkit-|-ms-)?text-size-adjust|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|mso-(?!hide).+)$/;
 
-/**
- * Whether a declaration of a link's draws it where or as large as no Button is: not displayed in its line, a size of
- * its own, out of its place, or its words too small to show.
- */
-function shaped(name: string, value: string): boolean {
-  const plain = value.replace(/\s*!\s*important\s*$/i, "").trim();
-  if (name === "display") return !/^inline(-block)?$/i.test(plain);
+/** Whether a declaration a Button doesn't hold can be left out, the link still as large, where it was and as it was: any other (a side's border, a size of its own, padding in em) makes it none. */
+function leaves(name: string, value: string): boolean {
   const size = /^(min-|max-)?(width|height|inline-size|block-size)$/.exec(name);
-  if (size) return !UNSIZED[size[1] ?? ""].test(plain);
-  if (name === "font-size") return parseFloat(plain) === 0 || (px(plain) ?? 1) < 1;
-  return (name === "position" && !/^(static|relative)$/i.test(plain)) || (name === "float" && !/^none$/i.test(plain));
+  if (size) return UNSIZED[size[1] ?? ""].test(value);
+  if (/^border(-(top|right|bottom|left))?(-width)?$/.test(name)) return /^(0(px)?|none)$/i.test(value);
+  if (name === "display") return /^inline$/i.test(value);
+  if (name === "position") return /^(static|relative)$/i.test(value);
+  if (name === "float" || name === "transform" || name === "filter" || name === "background-image") return /^none$/i.test(value);
+  if (name === "visibility") return /^visible$/i.test(value);
+  if (name === "opacity") return parseFloat(value) > 0;
+  return LEFT_OUT.test(name);
 }
 
 export interface ButtonLink {
@@ -61,23 +64,25 @@ export interface ButtonLink {
  * The paragraph's Button, where it holds only a link drawn as a box, and nothing else it doesn't read. `text` is the
  * paragraph's text styles (its size and line height, which a Button has its own of), `align` its alignment, `phone` its
  * values on phones: its words' are the Button's where the link has none of its own, its alignment there its place.
- * `blockDir` is its block's direction, which a paragraph may say again, and `context` says which side its stack starts its text on, where a Button is with no place of its own.
+ * `blockDir` is its block's direction and `context` has the design's, which a Button's words are in: it has none of its own,
+ * so a link in another stays markup. `lines` is its tool's line heights as they're written, on phones too: a percentage
+ * is the text's size's, whatever size its link is.
  */
-export function buttonLink(part: TextPart, text: Record<string, Json>, align: string, phone: Record<string, Json>, blockDir: string, context: Pick<Context, "mode" | "dir">): ButtonLink | undefined {
+export function buttonLink(part: TextPart, text: Record<string, Json>, align: string, phone: Record<string, Json>, blockDir: string, lines: { text: unknown; phone: unknown }, context: Pick<Context, "mode" | "dir">): ButtonLink | undefined {
   const runs = (part.node.children ?? []).filter((run) => typeof run !== "string" || run.trim() !== "");
   const link = runs[0];
-  // (A heading is one still, and a Button has no place for its paragraph's own background, indent or a direction not its block's.)
-  if (!part.block || part.node.type !== "Text" || part.indent || part.node.style?.backgroundColor !== undefined || (part.node.props?.dir ?? blockDir) !== blockDir || runs.length !== 1 || typeof link === "string" || link.type !== "Link") return undefined;
+  // (A heading is one still, and a Button has no place for its paragraph's own background, indent or direction.)
+  if (!part.block || part.node.type !== "Text" || part.indent || part.node.style?.backgroundColor !== undefined || blockDir !== context.dir || (part.node.props?.dir ?? blockDir) !== blockDir || runs.length !== 1 || typeof link === "string" || link.type !== "Link") return undefined;
   if ((link.children ?? []).some((run) => typeof run !== "string" && !BUTTON_RUNS.has(run.type))) return undefined;
   // One with no words draws an empty box: a Button of it would be no more, and its URL alone in the plain text.
   if (!labelled(link)) return undefined;
   const tag = /<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(part.block.html);
   const css = tag ? decode(styleOf(tag[1]), []) : "";
   const own = Object.entries(declarations(css));
-  // One that isn't seen stays markup, which keeps it so: a Button would show it.
-  if (own.some(([name, value]) => (name === "visibility" && !/^visible\b/i.test(value)) || (name === "opacity" && parseFloat(value) === 0))) return undefined;
-  // One in a shape a Button doesn't have (as wide as its paragraph, its words placed in it) stays markup.
-  if (own.some(([name, value]) => shaped(name, value))) return undefined;
+  // One whose words are too small to see stays markup, which keeps it so.
+  // (Nor is one in its text's color, which a Button has its own of, read.)
+  if (own.some(([name, value]) => name === "color" && /^(inherit|unset|currentcolor)$/i.test(value))) return undefined;
+  if (own.some(([name, value]) => name === "font-size" && (parseFloat(value) === 0 || (px(value) ?? 1) < 1))) return undefined;
   // A box: padding, or displayed as one.
   if (!own.some(([name, value]) => /^padding(-(top|right|bottom|left))?$/.test(name) || (name === "display" && value === "inline-block"))) return undefined;
   // What the paragraph has that isn't read is all its link's style.
@@ -87,6 +92,7 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
   const lost: string[] = [];
   let padding: Sides | undefined;
   let gradient: string | undefined;
+  let line: Json | undefined;
   for (const [name, value] of own) {
     // What the link's style is read as already (its color, its font, its underline).
     if (!part.block.left.includes(`${name}: ${value}`)) continue;
@@ -102,16 +108,32 @@ export function buttonLink(part: TextPart, text: Record<string, Json>, align: st
     } else if ((name === "background" || name === "background-color") && plain.ok) box.backgroundColor = plain.value;
     else if (name === "border-radius" && px(value) !== undefined) box.borderRadius = px(value)!;
     else if (name === "border" && BORDER.parse(value).ok) box.border = (BORDER.parse(value) as { value: Json }).value;
-    else lost.push(`${name}: ${value}`);
+    else if (name === "line-height" && lineHeight(value) !== undefined) line = lineHeight(value);
+    // One drawn in a way a Button isn't (as wide as its paragraph, its box its borders', not seen) stays markup, as it was.
+    else if (leaves(name, value)) lost.push(`${name}: ${value}`);
+    else return undefined;
   }
   // The link's run style over the paragraph's text: drawn as the link was, in a Button's box (none where it had none).
-  const { textDecoration = (Link.defaultStyle as Record<string, Json>).textDecoration, ...run } = (link.style ?? {}) as Record<string, Json>;
+  const { textDecoration = (Link.defaultStyle as Record<string, Json>).textDecoration, ...drawn } = (link.style ?? {}) as Record<string, Json>;
+  const run: Record<string, Json> = { ...drawn, ...(line !== undefined ? { lineHeight: line } : {}) };
+  // (Its text's font, which the words' styles have: nothing around a Button has it.)
+  if (/^(inherit|unset)$/i.test(String(run.fontFamily))) delete run.fontFamily;
+  const sized = run.fontSize !== undefined;
+  /** A line height its words inherit: a length where it's a percentage, of the text's size, and they have their own. */
+  const inherited = (height: Json, written: unknown, size: unknown): Json => (sized && typeof height === "number" && !isMultiple(written) ? `${Math.round(height * Number(size) * 100) / 100}px` : height);
+  const paragraph = /^\s*<p\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(part.block.html);
+  const written = (paragraph && declarations(styleOf(paragraph[1]))["line-height"]) ?? lines.text;
   const words = Object.fromEntries(Object.entries(text).filter(([key]) => WORDS.has(key)));
+  if (words.lineHeight !== undefined) words.lineHeight = inherited(words.lineHeight, written, text.fontSize);
   const place = placeAcross(align, context);
   const hover = link.hover?.color !== undefined ? { color: link.hover.color } : undefined;
   const phonePlace = placeAcross(phone.textAlign, context);
   const mobile = {
-    ...Object.fromEntries(Object.entries(phone).filter(([key]) => WORDS.has(key) && !(key in run))),
+    ...Object.fromEntries(
+      Object.entries(phone)
+        .filter(([key]) => WORDS.has(key) && !(key in run))
+        .map(([key, value]) => [key, key === "lineHeight" ? inherited(value, lines.phone, phone.fontSize ?? text.fontSize) : value])
+    ),
     ...(phonePlace && phonePlace !== (place ?? placeAcross(startOf(context.dir), context)) ? { alignSelf: phonePlace } : {}),
   };
   const node: Node = {

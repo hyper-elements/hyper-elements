@@ -297,15 +297,15 @@ jobs:
       # written: a list's marker and direction, merge tags in other syntaxes, display conditions, a run's text shadow,
       # attributes, relative size and pre-wrap, a paragraph that's a link drawn as a button, a design read in one of its
       # languages, a table cell's blocks, an HTML block's plain text, and what the builder can't hold of these, said.
-      # 736,700 bytes (2,728 more: 736,553 measured) for a link with a size of its own kept as it's drawn, an element
-      # with nothing in it kept, directions in any quoting, a link that isn't seen left out of plain text, and badly
-      # nested markup read in one pass.
+      # 740,300 bytes (6,472 more: 740,297 measured) for a link read as a Button only where its whole style is one's,
+      # an element with nothing in it kept, directions in any quoting, a link that isn't seen left out of plain text and
+      # what a stylesheet shows on phones read by its selectors, and badly nested markup read in one pass.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=736700
+          MAX_SIZE=740300
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

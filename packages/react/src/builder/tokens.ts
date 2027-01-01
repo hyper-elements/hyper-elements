@@ -89,7 +89,7 @@ export function closing(html: string, tag: string, from: number): { start: numbe
 
 /** Tags the browser opens again in what follows, where another's end closed them. */
 const FORMATTING = new Set(["a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u"]);
-const INLINE = new Set([...FORMATTING, "span", "sup", "sub"]);
+export const INLINE = new Set([...FORMATTING, "span", "sup", "sub"]);
 
 /**
  * Why markup can't be read a block at a time, or undefined where it can: a tag or a comment that never ends, an element
@@ -130,8 +130,8 @@ const ENDS_PARAGRAPH = /^(p|div|ul|ol|h[1-6]|table|blockquote|section|article|he
 const ENDS: Record<string, [ended: string[], within: string[]]> = { li: [["li"], ["ul", "ol"]], td: [["td", "th"], ["table"]], th: [["td", "th"], ["table"]], tr: [["tr"], ["table"]] };
 /** One declaration of `display`, with a value a browser takes. */
 const DISPLAY = /^\s*display\s*:\s*(none|contents|(?:inline-)?(?:block|flex|grid|table)|inline|flow-root|list-item|table-(?:row|cell|column|caption|(?:row|column|header|footer)-group)|-webkit-(?:inline-)?(?:box|flex)|(?:inline|block)\s+(?:flow|flow-root|flex|grid|table)|initial|inherit|unset|revert)\s*(!\s*important\s*)?$/i;
-/** Whether a browser hides an element with these attributes: its style's `display` that wins (the last, or the last `!important` one), over `hidden`. */
-function unseen(attrs: Map<string, string>): boolean {
+/** Whether a browser hides an element with these attributes: its style's `display` that wins (the last, or the last `!important` one), over `hidden`. "always" where no stylesheet shows it: its own is `!important`. */
+function unseen(attrs: Map<string, string>): boolean | "always" {
   let display: string | undefined;
   let strong = false;
   for (const declaration of (attrs.get("style") ?? "").replace(/\/\*[\s\S]*?(?:\*\/|$)/g, " ").split(";")) {
@@ -140,11 +140,11 @@ function unseen(attrs: Map<string, string>): boolean {
     display = value.toLowerCase();
     strong ||= !!important;
   }
-  return display === undefined ? attrs.has("hidden") : display === "none";
+  return display === undefined ? attrs.has("hidden") : display === "none" && (strong ? "always" : true);
 }
 
-/** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). One with a class in `shown` is one a stylesheet shows somewhere: it's kept. */
-export function withoutHidden(html: string, left: string[], shown: ReadonlySet<string> = new Set()): string {
+/** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). One that's `shown`, by a stylesheet somewhere, is kept. */
+export function withoutHidden(html: string, left: string[], shown: (name: string, attrs: Map<string, string>) => boolean = () => false): string {
   let out = "";
   const open: string[] = [];
   /** Where each name is open, and where a block is, the deepest last: none is looked for among them all, however deep they are. */
@@ -171,7 +171,8 @@ export function withoutHidden(html: string, left: string[], shown: ReadonlySet<s
         if (ended > within) end(ended);
       }
       const own = hidden < 0 ? attributesOf(attrs) : undefined;
-      const hides = !!own && unseen(own) && !(own.get("class") ?? "").split(/\s+/).some((name) => shown.has(name));
+      const never = own && unseen(own);
+      const hides = !!never && (never === "always" || !shown(name, own!));
       if (hides && name !== "br") left.push(`<${name}>`);
       if (!VOID.has(name)) {
         if (!places.has(name)) places.set(name, []);
