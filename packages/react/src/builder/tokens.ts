@@ -202,7 +202,7 @@ export class Open {
 const deepest = (depths: number[] | undefined) => (depths?.length ? depths[depths.length - 1] : -1);
 
 /** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). One that's `shown`, by a stylesheet somewhere, is kept. */
-export function withoutHidden(html: string, left: string[], shown: (name: string, attrs: Map<string, string>) => boolean = () => false): string {
+export function withoutHidden(html: string, left: string[], shown: (attrs: Map<string, string>) => boolean = () => false): string {
   let out = "";
   /** How deep the hidden element is, where what's next is in one. */
   let hidden = -1;
@@ -225,7 +225,7 @@ export function withoutHidden(html: string, left: string[], shown: (name: string
       open.before(name);
       const own = hidden < 0 || (inner < 0 && hidden === open.last("a")) ? attributesOf(attrs) : undefined;
       const never = own && unseen(own);
-      const hides = !!never && (never === "always" || !shown(name, own!));
+      const hides = !!never && (never === "always" || !shown(own!));
       if (hides && hidden < 0 && name !== "br") left.push(`<${name}>`);
       if (!VOID.has(name)) {
         if (hides && hidden < 0) hidden = open.depth;

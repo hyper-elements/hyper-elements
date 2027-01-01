@@ -403,8 +403,8 @@ describe("what isn't shown stays that way, and a list its number", () => {
   it("the plain text has what a phone's stylesheet shows, however its rule is written, and no URL of a link that isn't seen", async () => {
     const plain = async (html: string) => (await render(fromDesign(text(html), { displayMode: "email" }).element)).text;
     const phone = (selector: string) => `<style>@media(max-width:600px){/* phones */${selector}{display:block!important}}</style><p>Receipt</p><div><a class="mobile" style="display:none" href="https://shop.test/u">Unsubscribe</a></div>`;
-    for (const selector of [".mobile", ".mobile,.phone", ".phone, .mobile", "a.mobile", ".wrap .mobile", 'a[class="mobile"]', "a[class~=mobile]", "div > a", ".wide, a", "a:not(.wide)", '[class*="mob"]', '[class^="mob"]']) expect(await plain(phone(selector)), selector).toContain("Unsubscribe (https://shop.test/u)");
-    for (const selector of [".phone", ".phone, .wide", ".mobile .phone", "a.mobile.wide", "#m", "td", ".mobile td", '[class$="mob"]']) expect(await plain(phone(selector)), selector).not.toContain("Unsubscribe");
+    for (const selector of [".mobile", ".mobile,.phone", ".phone, .mobile", "a.mobile", "div .mobile", 'a[class="mobile"]', "a[class~=mobile]", "div > a", ".wide, a", "a:not(.wide)", '[class*="mob"]', '[class^="mob"]']) expect(await plain(phone(selector)), selector).toContain("Unsubscribe (https://shop.test/u)");
+    for (const selector of [".phone", ".phone, .wide", ".mobile .phone", "a.mobile.wide", "#m", "td", ".mobile td", ".wrap .mobile", '[class$="mob"]']) expect(await plain(phone(selector)), selector).not.toContain("Unsubscribe");
     expect(await plain(phone(".mobile").replace("(max-width:600px)", "(width <= 600px)"))).toContain("Unsubscribe (https://shop.test/u)");
     // Its own `!important` is over a stylesheet's.
     expect(await plain(phone(".mobile").replace("display:none", "display:none!important"))).not.toContain("Unsubscribe");
@@ -432,6 +432,45 @@ describe("what isn't shown stays that way, and a list its number", () => {
     const old = '<a href="https://shop.test/old" style="display:inline-block;padding:8px;';
     for (const html of [`<p>${old}visibility:hidden">Expired</a></p>`, `<p>${old}opacity:0">Expired</a></p>`, `<p>${old}font-size:0">Expired</a></p>`, `<blockquote style="visibility:hidden"><b>${old}">Expired</a></b></blockquote>`]) expect(await plain(html), html).not.toContain("shop.test/old");
     expect(await plain(`<blockquote><i style="opacity:0">x</i> ${old}">Current</a></blockquote>`)).toContain("Current (https://shop.test/old)");
+  });
+
+  it("a phone's stylesheet shows in the plain text what its whole selector is of, and no other hidden link", async () => {
+    const plain = async (html: string) => (await render(fromDesign(text(html), { displayMode: "email" }).element)).text;
+    const link = (name: string, attrs = "") => `<a ${attrs} style="display:none" href="https://shop.test/${name}">${name}</a>`;
+    const html = (selector: string) =>
+      `<style>@media(max-width:600px){${selector}{display:inline!important}}</style><p>Receipt</p><div class="promo" id="top">${link("child", 'class="m"')}<p>${link("deep", 'data-kind="sale"')}</p><b>x</b>${link("next", 'title="A &amp; B"')}<i>y</i>${link("later")}</div><div class="other">${link("stray", 'class="m off"')}</div>`;
+    const cases: Array<[selector: string, shown: string[]]> = [
+      [".promo > a", ["child", "next", "later"]],
+      [".promo a", ["child", "deep", "next", "later"]],
+      ["#top p a", ["deep"]],
+      [".promo > p > a", ["deep"]],
+      [".other > .promo a", []],
+      [".promo b + a", ["next"]],
+      [".promo b ~ a", ["next", "later"]],
+      [".promo + div a", ["stray"]],
+      [".other ~ div a", []],
+      ["a:not(.m)", ["deep", "next", "later"]],
+      [".promo a:not(.m, [data-kind])", ["next", "later"]],
+      ["div:not(.promo) > a", ["stray"]],
+      [":is(.other, .none) a", ["stray"]],
+      ["a:first-child", ["child", "deep", "stray"]],
+      ['.promo [data-kind="sale"]', ["deep"]],
+      ['.other [data-kind="sale"]', []],
+      ['a[title="A & B"]', ["next"]],
+      [".other > a, .promo p a", ["deep", "stray"]],
+      [".promo > .m, .other .none", ["child"]],
+      ["a::before", []],
+    ];
+    for (const [selector, shown] of cases) {
+      const out = await plain(html(selector));
+      expect(["child", "deep", "next", "later", "stray"].filter((name) => out.includes(`https://shop.test/${name}`)), selector).toEqual(shown);
+      expect(["child", "deep", "next", "later", "stray"].filter((name) => out.includes(name)), selector).toEqual(shown);
+    }
+    // Nothing of how it's read is in the text, where a tag never ends either.
+    for (const end of ['<a class="m', "<b", "<a/"]) expect(await plain(`<style>*{display:block!important}</style><p>Receipt</p>${end}`), end).not.toContain("\u0001");
+    // What can't be told from the markup is taken as so: no words that a phone shows are lost.
+    for (const selector of [".promo a:nth-of-type(7)", ".promo:hover a"]) expect(await plain(html(selector)), selector).toContain("https://shop.test/child");
+    expect(await plain(html(".promo a:nth-of-type(7)"))).not.toContain("stray");
   });
 
   it("the plain text has the URL of each link that's seen, and of no other", async () => {
@@ -495,6 +534,10 @@ describe("what isn't shown stays that way, and a list its number", () => {
       `<blockquote><style>${Array.from({ length: 4000 }, (_, i) => `[class*=a${i}]`).join()}{visibility:visible!important}</style>${'<b class="x">x</b>'.repeat(3000)}<a href="#x">x</a></blockquote>`,
       `<blockquote><style>.a.b{font-size:14px}</style><b class="${many("a ")}">x</b><a href="#x">x</a></blockquote>`,
       `<blockquote><style>${Array.from({ length: 50 }, (_, i) => `${".a".repeat(48)}.b${i}`).join()}{font-size:14px}</style>${"<b class=a>x</b>".repeat(6000)}<a href="#x">x</a></blockquote>`,
+      `<blockquote><style>${many("a~")}a{display:block!important}</style>${'<a href="#x" hidden>x</a>'.repeat(4000)}</blockquote>`,
+      `<blockquote><style>${many("div ")}a{display:block!important}</style>${"<div>".repeat(3000)}<a href="#x" hidden>x</a></blockquote>`,
+      `<blockquote><style>${Array.from({ length: 3000 }, (_, i) => `.a .b${i},a+a:not(.x${i})`).join()}{display:block!important}</style>${'<a href="#x" class="a b1" hidden>x</a>'.repeat(3000)}</blockquote>`,
+      `<blockquote><style>a${many(":not(")}{display:block!important}</style><a href="#x" hidden>x</a></blockquote>`,
       `<blockquote><style>.a{${many(" font:")}}</style><a href="#x">x</a></blockquote>`,
       `<blockquote><a href="#x" style="font-size:${many("0")}5">x</a></blockquote>`,
       `<p><a href="#x" style="padding:1px;background:${many("gradient(")}">x</a></p>`,
