@@ -182,13 +182,14 @@ jobs:
       # MergeTag's tag, a block's, a Row's and a Section's displayCondition, a Span's text shadow, attributes, size in em
       # or % and pre-wrap, a custom element's data-version, a TableCell's Text, Heading and List blocks with its gap, the
       # service tags kept as written in plain text, and where a tag with a > in a quoted value ends.
+      # 446,500 bytes (377 more: 446,393 measured) for a text shadow's layers and colors read in one pass.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=446100
+          MAX_SIZE=446500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -296,12 +297,15 @@ jobs:
       # written: a list's marker and direction, merge tags in other syntaxes, display conditions, a run's text shadow,
       # attributes, relative size and pre-wrap, a paragraph that's a link drawn as a button, a design read in one of its
       # languages, a table cell's blocks, an HTML block's plain text, and what the builder can't hold of these, said.
+      # 736,700 bytes (2,728 more: 736,553 measured) for a link with a size of its own kept as it's drawn, an element
+      # with nothing in it kept, directions in any quoting, a link that isn't seen left out of plain text, and badly
+      # nested markup read in one pass.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=733900
+          MAX_SIZE=736700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

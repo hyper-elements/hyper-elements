@@ -307,7 +307,7 @@ describe("what isn't shown stays that way, and a list its number", () => {
 
   it("a link drawn as a box that isn't visible isn't a Button", async () => {
     const link = (style: string) => `<p><a href="https://shop.test/sale" style="display:inline-block;padding:8px;${style}">Draft sale</a></p>`;
-    for (const style of ["visibility:hidden", "visibility:collapse", "opacity:0"]) {
+    for (const style of ["visibility:hidden", "visibility:collapse", "opacity:0", "font-size:0px", "font-size:0", "max-height:0;overflow:hidden"]) {
       expect((await render(fromDesign(text(link(style)), { displayMode: "web" }).element)).html, style).toContain(style);
     }
     for (const style of ["visibility:visible", "opacity:0.9", ""]) expect(JSON.stringify(collectTemplate(fromDesign(text(link(style)), { displayMode: "web" }).element).document!.root), style).toContain('"Button"');
@@ -317,8 +317,12 @@ describe("what isn't shown stays that way, and a list its number", () => {
     const root = (html: string) => JSON.stringify(collectTemplate(fromDesign(text(html), { displayMode: "web" }).element).document!.root);
     const box = (style: string) => `<a href="https://shop.test" style="padding:12px 24px;background-color:#0879a1;${style}">Shop now</a>`;
     expect(root(`<p>${box("display:inline-block")}</p>`)).toContain('"Button"');
+    // A direction that's its block's already (the editor writes one on each paragraph), and sizes that limit nothing.
+    for (const html of [`<p dir="ltr">${box("display:inline-block")}</p>`, `<p>${box("display:inline-block;width:auto;min-width:0;max-width:100%;box-shadow:0 1px 2px #000")}</p>`]) expect(root(html), html).toContain('"Button"');
     for (const html of [
       `<p>${box("display:block;text-align:center")}</p>`,
+      ...["flex", "inline-flex", "table"].map((display) => `<p>${box(`display:${display}`)}</p>`),
+      ...["width:100%", "min-width:200px", "max-width:80px", "height:60px", "position:absolute", "float:right"].map((style) => `<p>${box(`display:inline-block;${style}`)}</p>`),
       `<h2>${box("display:inline-block")}</h2>`,
       `<p style="background-color:#f4f4f4">${box("display:inline-block")}</p>`,
       `<p style="padding-inline-start:40px">${box("display:inline-block")}</p>`,
@@ -326,6 +330,55 @@ describe("what isn't shown stays that way, and a list its number", () => {
     ]) {
       expect(root(html), html).toContain('"Html"');
       expect(root(html), html).not.toContain('"Button"');
+    }
+  });
+
+  it("an element with a class and nothing in it, as an icon's is, stays", async () => {
+    for (const icon of ['<span class="fa fa-check" data-state="paid"></span>', '<i class="fa fa-check"></i>', '<b><span class="fa fa-check"></span></b>']) {
+      for (const html of [`<p>Status: ${icon}</p>`, `<p>${icon}</p>`, `<ul><li>Status: ${icon}</li></ul>`]) {
+        const { element, report } = fromDesign(text(html), { displayMode: "web" });
+        expect((await render(element)).html, html).toContain('class="fa fa-check"');
+        expect(report.join(), html).toContain("an element with attributes and nothing in it");
+      }
+    }
+    // One with no attributes draws nothing: it's left out.
+    expect(fromDesign(text("<p>Status<span></span></p>"), { displayMode: "web" }).report).toEqual([]);
+  });
+
+  it("a direction is read however it's quoted, and not from another attribute", async () => {
+    const opened = async (html: string) => (await render(fromDesign(text(html), { displayMode: "web" }).element)).html;
+    for (const dir of [`dir='rtl'`, `dir="rtl"`, "dir=rtl", "DIR = 'RTL'"]) {
+      for (const html of [`<ol style='list-style-type:lower-alpha'><li ${dir}>x</li></ol>`, `<ul ${dir}><li>x</li></ul>`, `<p ${dir}>x</p>`]) expect(await opened(html), html).toMatch(/dir="rtl"/);
+    }
+    expect(await opened(`<ul><li data-dir="rtl">x</li></ul>`)).not.toMatch(/ dir="rtl"/);
+  });
+
+  it("the plain text has what a phone's stylesheet shows, however its rule is written, and no URL of a link that isn't seen", async () => {
+    const plain = async (html: string) => (await render(fromDesign(text(html), { displayMode: "email" }).element)).text;
+    const phone = (selector: string) => `<style>@media(max-width:600px){/* phones */${selector}{display:block!important}}</style><p>Receipt</p><div><a class="mobile" style="display:none" href="https://shop.test/u">Unsubscribe</a></div>`;
+    for (const selector of [".mobile", ".mobile,.phone", ".phone, .mobile", "a.mobile.wide", ".wrap .mobile", 'a[class="mobile"]', "a[class~=mobile]", "#m", "div > a"]) expect(await plain(phone(selector)), selector).toContain("Unsubscribe (https://shop.test/u)");
+    for (const selector of [".phone", ".phone, .wide", ".mobile .phone"]) expect(await plain(phone(selector)), selector).not.toContain("Unsubscribe");
+    const old = '<a href="https://shop.test/old" style="display:inline-block;padding:8px;';
+    for (const html of [`<p>${old}visibility:hidden">Expired</a></p>`, `<p>${old}opacity:0">Expired</a></p>`, `<p>${old}font-size:0">Expired</a></p>`, `<blockquote style="visibility:hidden"><b>${old}">Expired</a></b></blockquote>`]) expect(await plain(html), html).not.toContain("shop.test/old");
+    expect(await plain(`<blockquote><i style="opacity:0">x</i> ${old}">Current</a></blockquote>`)).toContain("Current (https://shop.test/old)");
+  });
+
+  it("large, badly formed text opens in a moment", () => {
+    const many = (piece: string) => piece.repeat(Math.ceil(100_000 / piece.length));
+    for (const html of [
+      `<p><span style="text-shadow:${many(",")}">x</span></p>`,
+      `<p><span style="text-shadow:${many("a( ")}">x</span></p>`,
+      many("<div>") + many("<td><tr>"),
+      many("<div>") + many("<li></li><li>"),
+      `<span>${many("<div>")}${many("</span>")}`,
+      `<p>${many("<b>")}${many("</p>")}`,
+      `<blockquote><a href="#x" style="opacity:${many("0")}x">x</a></blockquote>`,
+      `<blockquote><style>${many(".a")}{display:block!important}</style>x</blockquote>`,
+      `<p><a href="#x" style="padding:1px;background:${many("gradient(")}">x</a></p>`,
+    ]) {
+      const started = performance.now();
+      fromDesign(text(html), { displayMode: "web" });
+      expect(performance.now() - started, html.slice(0, 60)).toBeLessThan(1000);
     }
   });
 

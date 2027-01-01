@@ -191,7 +191,7 @@ export function parseRuns(given: string, { weight = 400, links = true, builder =
   const endParagraph = (last = false) => {
     if (stack.length > 1) left.push("a paragraph inside text that's styled");
     closeTo(1);
-    const runs = tidy(current.children);
+    const runs = tidy(current.children, left);
     // A line break that ends a paragraph doesn't start another line (unless it's all the paragraph has). Read for the
     // builder, the last paragraph's is kept: the runs end a block, which drops it again where they're written.
     if (runs.length > 1 && isBreak(runs[runs.length - 1]) && !(builder && last)) runs.pop();
@@ -320,8 +320,8 @@ export function append<T>(list: T[], more: readonly T[]): void {
 
 const isBreak = (run: Run | undefined) => typeof run === "object" && run.type === "LineBreak";
 
-/** Runs as one writes them: words side by side as one, a Span holding only a Span as one Span, empty Spans left out. */
-function tidy(children: Run[]): Run[] {
+/** Runs as one writes them: words side by side as one, a Span holding only a Span as one Span, empty Spans left out (one with attributes, as an icon's class, is said in `left`). */
+function tidy(children: Run[], left: string[]): Run[] {
   const out: Run[] = [];
   for (const child of children) {
     if (typeof child === "string") {
@@ -329,14 +329,15 @@ function tidy(children: Run[]): Run[] {
       else if (child) out.push(child);
       continue;
     }
-    const inner = child.children ? tidy(child.children) : undefined;
+    const inner = child.children ? tidy(child.children, left) : undefined;
     // (Not where both set one property, as an underline around a strike: the browser draws both.)
     const overlap = (a: Record<string, Json> = {}, b: Record<string, Json> = {}) => Object.keys(a).some((key) => key in b);
     // (Not where either has more attributes: they're its element's.)
     if (child.type === "Span" && inner?.length === 1 && typeof inner[0] !== "string" && inner[0].type === "Span" && !overlap(child.style, inner[0].style) && !child.props?.attrs && !inner[0].props?.attrs) {
       out.push({ ...inner[0], style: { ...child.style, ...inner[0].style } });
-    } else if (child.type === "Span" && inner && !inner.length) continue;
-    else out.push(inner ? { ...child, children: inner } : child);
+    } else if (child.type === "Span" && inner && !inner.length) {
+      if (child.props?.attrs) left.push("an element with attributes and nothing in it");
+    } else out.push(inner ? { ...child, children: inner } : child);
   }
   return out;
 }

@@ -208,7 +208,7 @@ export function keptTag(html: string): string | undefined {
 /** Whether words written as text, not as their markup, change a tag of the service's: <%name%>, {% if total > 100 %} (not {% if vip %}), or a merge tag holding markup. */
 export const tagChanged = (html: string): boolean =>
   html.includes("<%") ||
-  html.split("{%").slice(1).some((part) => /[<>&]/.test(part.split("%}", 1)[0])) ||
+  html.split("{%").slice(1).some((part) => /[<>&]/.test(part.split("%}", 1)[0].replace(/&(quot|#39|apos);/g, "'"))) ||
   typedTags(html).some((tag) => markupIn(tag));
 const typedTags = (html: string): string[] => (html.match(new RegExp(TYPED_TAG, "g")) ?? []).map((tag) => tag.replace(/&(lt|gt|quot|#39|apos|amp);/g, (_, name: string) => ENTITIES[name]));
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", amp: "&" };

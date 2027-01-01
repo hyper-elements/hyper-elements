@@ -105,6 +105,12 @@ export function withoutOwnMargin(html: string): string {
   });
 }
 
+/** The direction an element says it's in, where it's one of `taken`. */
+const directionOf = (attrs: string, taken = /^(ltr|rtl)$/): string | undefined => {
+  const dir = attributesOf(attrs).get("dir")?.trim().toLowerCase();
+  return dir !== undefined && taken.test(dir) ? dir : undefined;
+};
+
 /** The attributes of a tag (their names, with or without a value), but its style, where that's what styleOf() reads. */
 const attributeNames = (attrs: string) => [...attributesOf(attrs)].filter(([name, value]) => name !== "style" || value !== styleOf(attrs)).map(([name]) => name);
 
@@ -409,7 +415,7 @@ function readHeading(level: number, attrs: string, inner: string, runs: (html: s
   }
   const margin = margins(d, editorMargin("Heading", own, level), own);
   if (!margin) left.push("a heading's margins");
-  const dir = /\bdir\s*=\s*"?(ltr|rtl|auto)\b/i.exec(attrs)?.[1].toLowerCase();
+  const dir = directionOf(attrs, /^(ltr|rtl|auto)$/);
   if (Object.keys(d).some((name) => !HEADING_STYLES.has(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "dir")) left.push("a heading with attributes of its own");
   return { node: { type: "Heading", props: { level, ...(dir ? { dir } : {}) }, style: css, children: runs(inner, weight ?? 700) }, margin: margin ?? { top: 0, bottom: 0 }, follows: { size: /px\s*$/.test(d["font-size"] ?? "") ? undefined : own / fontSize, line: height === undefined } };
 }
@@ -446,9 +452,9 @@ function readParagraph(attrs: string, inner: string, runs: (html: string) => Chi
   if (indent === undefined) left.push(`a paragraph's indent ${d["padding-inline-start"]}`);
   const margin = margins(d, 0, fontSize);
   if (!margin) left.push("a paragraph's margins");
-  const dir = /\bdir\s*=\s*"?(ltr|rtl|auto)\b/i.exec(attrs)?.[1].toLowerCase();
+  const dir = directionOf(attrs, /^(ltr|rtl|auto)$/);
   const other = Object.keys(d).filter((name) => !P_STYLES.has(name) && !name.startsWith("margin") && !(cell && (name === "font-size" || name === "color")));
-  if (other.length || attributeNames(attrs).some((name) => name !== "dir") || (/\bdir\s*=/.test(attrs) && !dir)) left.push("a paragraph with attributes of its own");
+  if (other.length || attributeNames(attrs).some((name) => name !== "dir") || (attributesOf(attrs).has("dir") && !dir)) left.push("a paragraph with attributes of its own");
   const children = runs(inner);
   // An empty paragraph is nothing; one with only a line break, a line of its height.
   if (!children.length && ![...tokens(inner)].some(({ kind, name }) => kind === "open" && name === "br")) return undefined;
@@ -477,8 +483,8 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
   const marker = d["list-style-type"]?.toLowerCase();
   const markers = marker !== undefined && marker !== (tag === "ol" ? "decimal" : "disc") ? marker : undefined;
   if (markers !== undefined && !(LIST_MARKERS as readonly string[]).includes(markers)) left.push(`a list's markers ${marker}`);
-  const direction = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(attrs)?.[1].toLowerCase();
-  if (/\bdir\s*=/i.test(attrs) && !direction) left.push("a list's direction");
+  const direction = directionOf(attrs);
+  if (attributesOf(attrs).has("dir") && !direction) left.push("a list's direction");
   if (Object.keys(d).some((name) => !["padding-left", "padding", "list-style-type"].includes(name) && !name.startsWith("margin")) || attributeNames(attrs).some((name) => name !== "dir" && (name !== "start" || tag !== "ol"))) left.push("a list with attributes of its own");
   const written = tag === "ol" ? attributesOf(attrs).get("start") : undefined;
   const start = /^\s*\+?(\d+)/.exec(written ?? "")?.[1];
@@ -528,7 +534,7 @@ function readList(tag: string, attrs: string, inner: string, runs: (html: string
     }
     const li = declarations(styleOf(itemAttrs));
     // The direction it's in: its own, its list's, or what its list is in.
-    const dir = /\bdir\s*=\s*"?(ltr|rtl)\b/i.exec(itemAttrs)?.[1].toLowerCase();
+    const dir = directionOf(itemAttrs);
     const here = dir ?? inherited;
     if (Object.keys(li).some((name) => !["margin-top", "text-align", "list-style-type"].includes(name)) || attributeNames(itemAttrs).some((name) => name !== "dir")) left.push("a list item with attributes of its own");
     // Its words and the lists in it, in their order.
