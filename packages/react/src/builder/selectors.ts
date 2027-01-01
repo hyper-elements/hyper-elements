@@ -41,6 +41,8 @@ interface Compound {
 interface Part extends Compound {
   before?: Part;
   join: string;
+  /** Whether it stands for one that can't be read. */
+  unread?: boolean;
   /** What its rule shows, where it's the last. */
   shows: number;
 }
@@ -54,6 +56,8 @@ const HOLDS: Record<string, (value: string, of: string) => boolean> = {
   "|=": (value, of) => value === of || value.startsWith(`${of}-`),
 };
 
+/** Attributes whose values HTML has in any case: `[align=center]` is `align="CENTER"` too. */
+const LOOSE = /^(accept|accept-charset|align|alink|axis|bgcolor|charset|checked|clear|codetype|color|compact|declare|defer|dir|direction|disabled|enctype|face|frame|hreflang|http-equiv|lang|language|link|media|method|multiple|nohref|noresize|noshade|nowrap|readonly|rel|rev|rules|scope|scrolling|selected|shape|target|text|type|valign|valuetype|vlink)$/i;
 /** What a selector is made of: what joins two parts, a class, an id or a name (with escapes), an attribute, a pseudo-class or element. */
 const PIECE =
   /( ?[>+~,] ?| )|([.#]?)((?:[\w\u0080-\uffff-]|\\(?:[\da-f]{1,6} ?|[^]))+|\*)|\[ ?([\w-]+) ?(?:([~*|^$]?=) ?("[^"]*"|'[^']*'|[^\s\]"']+) ?([is])? ?)?\]|(::?)([\w-]+)(?:(\()([^()]*)\))?/iy;
@@ -73,7 +77,8 @@ function closingAt(text: string, from: number): number {
 /** A list's selectors, each by its last part. One that can't be read, or what's asked that can't (`:hover`, `:nth-child(2n)`), is taken as so. */
 function selectorsOf(list: string, shows: number): Part[] {
   const out: Part[] = [];
-  const text = list.replace(/\s+/g, " ").trim();
+  // (An `@import` before the first rule is no selector.)
+  const text = list.replace(/^\s*@[^]*;/, "").replace(/("[^"]*"|'[^']*')|\s+/g, (_, quoted?: string) => quoted ?? " ").trim();
   let part: Part = { asks: [], join: "", shows };
   let drawn = false;
   const end = () => {
@@ -89,7 +94,8 @@ function selectorsOf(list: string, shows: number): Part[] {
     // (One with brackets in its own, as `:not(:nth-child(2))`, is read past.)
     if (pseudo && inner === undefined && text[at] === "(") at = closingAt(text, at);
     if (!at) {
-      part = { asks: [], join: "", shows };
+      part = { asks: [], join: "", shows, unread: true };
+      drawn = false;
       break;
     }
     const sort = pseudo?.toLowerCase();
@@ -101,7 +107,7 @@ function selectorsOf(list: string, shows: number): Part[] {
     else if (sign) part.asks.push(sign === "#" ? { attr: "id", how: "=", value: unescape(name) } : { attr: "class", how: "~=", value: unescape(name) });
     else if (name) part.name = name === "*" ? undefined : unescape(name).toLowerCase();
     else if (attr) {
-      const loose = flag?.toLowerCase() === "i";
+      const loose = flag ? flag.toLowerCase() === "i" : LOOSE.test(attr);
       const sought = value?.replace(/^(["'])([^]*)\1$/, "$2");
       part.asks.push({ attr: attr.toLowerCase(), how, value: loose ? sought.toLowerCase() : sought, loose });
     } else if (colons === "::" || /^(before|after|first-l(ine|etter))$/.test(sort!)) drawn = true;
@@ -109,7 +115,7 @@ function selectorsOf(list: string, shows: number): Part[] {
     else if (inner && /^(not|is|where|matches|(-webkit-|-moz-)any)$/.test(sort!)) {
       const any = selectorsOf(inner, 0);
       // (Of one that asks what's around it, or what can't be told, neither is known.)
-      if (!any.some(({ before }) => before) && !/:/.test(inner)) part.asks.push({ in: any, not: sort === "not" });
+      if (!any.some(({ before, unread }) => before || unread) && !/:/.test(inner)) part.asks.push({ in: any, not: sort === "not" });
     }
   }
   end();
@@ -145,9 +151,11 @@ interface Place {
   body?: Place;
 }
 const NONE: Set<Part> = new Set();
-/** What Elements draws around an HTML block, and the element it's straight in. */
-const AROUND = /^(html|body|main|div|table|tbody|tr|td)$/;
+/** What Elements draws around an HTML block (and Gmail beside it, a `u`), and the element it's straight in. */
+const AROUND = /^(html|body|main|section|div|table|tbody|tr|td|u)$/;
 const PARENT = "div";
+/** The attributes those have. */
+const WRITTEN = /^(role|aria-.*|lang|dir|style|width|align|valign|border|cellpadding|cellspacing|bgcolor|background|xmlns.*)$/;
 
 /** Markup with each start tag marked with what its own stylesheets show of it somewhere (`showsOf` reads it). */
 export function marked(html: string): string {
@@ -155,22 +163,35 @@ export function marked(html: string): string {
   if (!lasts.length) return html;
   // Each part by what an element has to have for it: a class, an id, another attribute or a name, or nothing ("").
   const under = new Map<string, Part[]>();
-  let ids: Set<string> | undefined;
-  /** Whether what's around the block can be a part: its elements are, by name; an id that's not in the markup can be there. */
-  const outside = ({ name, asks }: Part, parent: boolean) =>
+  /** The markup's attributes by name, and its ids. */
+  let given: Set<string> | undefined;
+  const has = (what: string) => {
+    if (!given) {
+      given = new Set();
+      for (const { kind, attrs } of tokens(html)) if (kind === "open") for (const [name, value] of attributesOf(attrs)) given.add(name).add(name === "id" ? `#${value}` : name);
+    }
+    return given.has(what);
+  };
+  /** Whether what's around the block can be a part: its elements are, by name and the attributes they have, with no class; an id or an attribute the markup hasn't can be there (Outlook's `data-ogsc`), and its place. */
+  const outside = ({ name, asks }: Compound, parent: boolean): boolean =>
     (!name || (parent ? name === PARENT : AROUND.test(name))) &&
-    asks.every((ask) => "attr" in ask && ask.attr === "id" && ask.how === "=" && !(ids ??= new Set([...html.matchAll(/\sid\s*=\s*["']?([^\s"'>]+)/gi)].map(([, id]) => id))).has(ask.value!));
+    asks.every((ask) => {
+      if ("place" in ask) return true;
+      if ("in" in ask) return ask.not ? !parent || !ask.in.some((each) => !each.asks.length && outside(each, true)) : ask.in.some((each) => outside(each, parent));
+      return WRITTEN.test(ask.attr) || (ask.attr !== "class" && !has(ask.attr === "id" && ask.how === "=" ? `#${ask.value}` : ask.attr));
+    });
   const around: Place = { is: new Set(), within: new Set(), count: 0, last: NONE, earlier: NONE };
   for (const last of lasts) {
     const parts: Part[] = [];
-    for (let part: Part | undefined = last; part; part = part.before) parts.unshift(part);
+    for (let part: Part | undefined = last; part; part = part.before) parts.push(part);
+    parts.reverse();
     let so = true;
     for (const part of parts) {
       const key = part.asks.find((ask): ask is Asked => "attr" in ask);
       const by = key ? (key.how === "~=" && key.attr === "class" && !key.loose ? `.${key.value}` : `[${key.attr}`) : (part.name ?? "");
       if (!under.has(by)) under.set(by, []);
       under.get(by)!.push(part);
-      so &&= part !== last && !/[+~]/.test(part.join);
+      so &&= part !== last && (!/[+~]/.test(part.join) || part.before!.name === "u");
       if (so && outside(part, true)) around.is.add(part);
       so &&= outside(part, false);
       if (so) around.within.add(part);
@@ -182,7 +203,8 @@ export function marked(html: string): string {
     return (
       (!sought || name === sought) &&
       asks.every((ask) => {
-        asked++;
+        // (Past what's asked in all, what's shown is no longer by what's asked.)
+        if (asked++ > MOST) return false;
         if ("place" in ask) return place === ask.place;
         if ("in" in ask) return ask.in.some((each) => is(each, name, attrs, classes, place)) !== ask.not;
         const given = attrs.get(ask.attr);
@@ -246,7 +268,7 @@ export function marked(html: string): string {
     }
     const after = start + 1 + name.length;
     if (shows) {
-      out += `${html.slice(at, after)} ${MARK}=${shows}`;
+      out += `${html.slice(at, after)} ${MARK}=${shows} `;
       at = after;
     }
   }
@@ -254,7 +276,7 @@ export function marked(html: string): string {
 }
 
 /** What's `marked` without its marks: a tag that never ends is words, its mark too. */
-export const unmarked = (markup: string): string => markup.replace(/ \u0001=\d+/g, "");
+export const unmarked = (markup: string): string => markup.replace(/ \u0001=\d+ /g, "");
 
 /** Whether markup's stylesheets show an element somewhere, over what would keep it out of sight, by its attributes in `marked` markup. */
 export const showsOf = (attrs: Attrs, by: Shows): boolean => (Number(attrs.get(MARK) ?? 0) & BITS[by]) > 0;

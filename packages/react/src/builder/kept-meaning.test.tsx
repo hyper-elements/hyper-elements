@@ -438,7 +438,7 @@ describe("what isn't shown stays that way, and a list its number", () => {
     const plain = async (html: string) => (await render(fromDesign(text(html), { displayMode: "email" }).element)).text;
     const link = (name: string, attrs = "") => `<a ${attrs} style="display:none" href="https://shop.test/${name}">${name}</a>`;
     const html = (selector: string) =>
-      `<style>@media(max-width:600px){${selector}{display:inline!important}}</style><p>Receipt</p><div class="promo" id="top">${link("child", 'class="m"')}<p>${link("deep", 'data-kind="sale"')}</p><b>x</b>${link("next", 'title="A &amp; B"')}<i>y</i>${link("later")}</div><div class="other">${link("stray", 'class="m off"')}</div>`;
+      `<style>@media(max-width:600px){${selector}{display:inline!important}}</style><p>Receipt</p><div class="promo" id="top">${link("child", 'class="m"')}<p>${link("deep", 'data-kind="sale"')}</p><b>x</b>${link("next", 'title="A &amp; B"')}<i>y</i>${link("later")}</div><div class="other" align="CENTER">${link("stray", 'class="m off"')}</div>`;
     const cases: Array<[selector: string, shown: string[]]> = [
       [".promo > a", ["child", "next", "later"]],
       [".promo a", ["child", "deep", "next", "later"]],
@@ -460,12 +460,25 @@ describe("what isn't shown stays that way, and a list its number", () => {
       [".other > a, .promo p a", ["deep", "stray"]],
       [".promo > .m, .other .none", ["child"]],
       ["a::before", []],
+      // What mail apps put around an email, and what Elements does.
+      ["[data-ogsc] .off", ["stray"]],
+      ["u ~ div .off", ["stray"]],
+      ["body:not(.plain) .off", ["stray"]],
+      ['[role="article"] .off', ["stray"]],
+      ["html[dir=rtl] .off", ["stray"]],
+      [".ExternalClass .off", []],
+      // Values HTML has in any case, one that can't be read in a `:not()`, and an `@import` before the first rule.
+      ["div[align=center] > .off", ["stray"]],
+      ["a[data-kind=SALE]", []],
+      ['.off:not([title="a\\"b"])', ["stray"]],
+      ['@import url("https://fonts.test/a?w=4;7");.off', ["stray"]],
     ];
     for (const [selector, shown] of cases) {
       const out = await plain(html(selector));
       expect(["child", "deep", "next", "later", "stray"].filter((name) => out.includes(`https://shop.test/${name}`)), selector).toEqual(shown);
       expect(["child", "deep", "next", "later", "stray"].filter((name) => out.includes(name)), selector).toEqual(shown);
     }
+    expect(await plain('<style>*{font-size:16px}.m{display:block!important}</style><div style="display:none"><svg/></div><p>Paid <a/class="m" style="display:none" href="https://shop.test/u">View</a></p>')).toContain("Paid View (https://shop.test/u)");
     // Nothing of how it's read is in the text, where a tag never ends either.
     for (const end of ['<a class="m', "<b", "<a/"]) expect(await plain(`<style>*{display:block!important}</style><p>Receipt</p>${end}`), end).not.toContain("\u0001");
     // What can't be told from the markup is taken as so: no words that a phone shows are lost.
@@ -537,6 +550,8 @@ describe("what isn't shown stays that way, and a list its number", () => {
       `<blockquote><style>${many("a~")}a{display:block!important}</style>${'<a href="#x" hidden>x</a>'.repeat(4000)}</blockquote>`,
       `<blockquote><style>${many("div ")}a{display:block!important}</style>${"<div>".repeat(3000)}<a href="#x" hidden>x</a></blockquote>`,
       `<blockquote><style>${Array.from({ length: 3000 }, (_, i) => `.a .b${i},a+a:not(.x${i})`).join()}{display:block!important}</style>${'<a href="#x" class="a b1" hidden>x</a>'.repeat(3000)}</blockquote>`,
+      `<blockquote><style>${"[x~=b]".repeat(10000)}{display:block!important}</style><i x="${"a ".repeat(17000)}b">x</i></blockquote>`,
+      `<blockquote><style>${many(">")}{display:block!important}</style>x</blockquote>`,
       `<blockquote><style>a${many(":not(")}{display:block!important}</style><a href="#x" hidden>x</a></blockquote>`,
       `<blockquote><style>.a{${many(" font:")}}</style><a href="#x">x</a></blockquote>`,
       `<blockquote><a href="#x" style="font-size:${many("0")}5">x</a></blockquote>`,

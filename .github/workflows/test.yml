@@ -300,14 +300,14 @@ jobs:
       # 748,100 bytes (14,251 more: 748,076 measured) for a link read as a Button only where its whole style is one's,
       # an element with nothing in it kept, directions in any quoting, a link's URL in plain text only where a browser
       # shows it, on desktops or by a stylesheet on phones, and badly nested markup read in one pass.
-      # 752,700 bytes (4,600 more: 752,665 measured) for a stylesheet's whole selector read there, as a browser matches it:
+      # 753,900 bytes (5,800 more: 753,874 measured) for a stylesheet's whole selector read there, as a browser matches it:
       # what an element's in and beside, `:not()`, attributes and lists.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=752700
+          MAX_SIZE=753900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
