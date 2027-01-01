@@ -108,8 +108,8 @@ function selectorsOf(list: string, shows: number): Part[] {
     else if (name) part.name = name === "*" ? undefined : unescape(name).toLowerCase();
     else if (attr) {
       const loose = flag ? flag.toLowerCase() === "i" : LOOSE.test(attr);
-      const sought = value?.replace(/^(["'])([^]*)\1$/, "$2");
-      part.asks.push({ attr: attr.toLowerCase(), how, value: loose ? sought.toLowerCase() : sought, loose });
+      const sought: string | undefined = value?.replace(/^(["'])([^]*)\1$/, "$2");
+      part.asks.push({ attr: attr.toLowerCase(), how, value: loose ? sought?.toLowerCase() : sought, loose });
     } else if (colons === "::" || /^(before|after|first-l(ine|etter))$/.test(sort!)) drawn = true;
     else if (sort === "first-child" || (sort === "nth-child" && /^ ?\d+ ?$/.test(inner))) part.asks.push({ place: sort === "nth-child" ? Number(inner) : 1 });
     else if (inner && /^(not|is|where|matches|(-webkit-|-moz-)any)$/.test(sort!)) {

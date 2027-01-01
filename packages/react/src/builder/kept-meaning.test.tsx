@@ -470,6 +470,9 @@ describe("what isn't shown stays that way, and a list its number", () => {
       // Values HTML has in any case, one that can't be read in a `:not()`, and an `@import` before the first rule.
       ["div[align=center] > .off", ["stray"]],
       ["a[data-kind=SALE]", []],
+      ["div[align] > .off", ["stray"]],
+      [".off:not([align])", ["stray"]],
+      ["a[target]", []],
       ['.off:not([title="a\\"b"])', ["stray"]],
       ['@import url("https://fonts.test/a?w=4;7");.off', ["stray"]],
     ];
