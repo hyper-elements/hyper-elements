@@ -440,6 +440,7 @@ describe("what isn't shown stays that way, and a list its number", () => {
     const phones = (css: string) => `<style>@media (max-width:600px){.mobile{${css}}}</style>`;
     for (const html of [
       `${phones("display:block!important;visibility:visible!important")}<div class="mobile" style="display:none;visibility:hidden">${link()}</div>`,
+      `<style>@media (max-width:600px){[class~="max-sm:block"]{display:block!important}}</style><div class="hidden max-sm:block" style="display:none">${link()}</div>`,
       `${phones("opacity:1!important")}<div class="mobile" style="opacity:0">${link()}</div>`,
       `<p style="visibility:hidden">Hidden<hr>${link()}`,
       `<table><thead style="visibility:hidden"><tr><th>Hidden<tbody><tr><td>${link()}</table>`,
@@ -467,6 +468,7 @@ describe("what isn't shown stays that way, and a list its number", () => {
       `<div style="opacity:0"><span style="opacity:1;visibility:visible">${link()}</span></div>`,
       ...["visibility:hidden", "opacity:0", "font-size:0"].map((style) => `${phones("visibility:visible!important;opacity:1!important;font-size:16px!important")}<div class="mobile" style="${style}!important">${link()}</div>`),
       ...["font-size:inherit", "font-size:100%", "font-size:1em", "font:0/20px Arial"].map((size) => `<style>a{${size}}</style><div style="font-size:0">${link()}</div>`),
+      `<style>a{font-size:0%!important}</style>${link("font-size:0")}`,
       `<style>a[x-apple-data-detectors]{font-size:inherit!important}p:first-child{font-size:16px}</style>${link("font-size:0")}<div style="font-size:0">${link()}</div>`,
       `<a name="top" style="display:none"><div style="display:none">Secret ${link()} more</div><p>Go</p>`,
       `<a name="top"><div style="display:none">Secret ${link()} more</div><p>Go</p>`,
@@ -487,6 +489,11 @@ describe("what isn't shown stays that way, and a list its number", () => {
       `<p>${many("<b>")}${many("</p>")}`,
       `<blockquote><a href="#x" style="opacity:${many("0")}x">x</a></blockquote>`,
       `<blockquote><style>${many(".a")}{display:block!important}</style>x</blockquote>`,
+      `<blockquote><style>[${many("a")}{display:block!important}</style>x</blockquote>`,
+      `<blockquote><style>${Array.from({ length: 4000 }, (_, i) => `[data-item-${i}]`).join()}{font-size:14px!important}</style><a href="#x">x</a>${"<br>".repeat(8000)}</blockquote>`,
+      `<blockquote><style>${Array.from({ length: 4000 }, (_, i) => `[class*=a${i}]`).join()}{visibility:visible!important}</style>${'<b class="x">x</b>'.repeat(3000)}<a href="#x">x</a></blockquote>`,
+      `<blockquote><style>.a{${many(" font:")}}</style><a href="#x">x</a></blockquote>`,
+      `<blockquote><a href="#x" style="font-size:${many("0")}5">x</a></blockquote>`,
       `<p><a href="#x" style="padding:1px;background:${many("gradient(")}">x</a></p>`,
       `<p><a href="#x" style="padding:1px;background:linear-gradient(${many("rgb(")})">x</a></p>`,
     ]) {

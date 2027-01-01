@@ -35,12 +35,20 @@ const SEEN = {
   visibility: /^\s*visibility\s*:\s*visible\s*!\s*important/i,
   opacity: /^\s*opacity\s*:\s*(?=[0.]*[1-9])[\d.]+%?\s*!\s*important/i,
   // (A size of its own: one in em, or what it's in has, is none in an element of none.)
-  around: /^\s*font-size\s*:\s*(?:[\d.]+(?:em|ex|ch|%)|inherit|unset|smaller|larger)\s*!/i,
-  size: /^\s*font(?:-size)?\s*:(?:.*?[\s:])?(?:(?=[0.]*[1-9])[\d.]+(?:px|pt|pc|in|cm|mm|q|rem|vw|vh|vmin|vmax)|(?:calc|clamp|min|max)\(|(?:(?:x{1,3}-)?(?:small|large)|medium)(?![\w-]))/is,
+  around: /^\s*font-size\s*:\s*(?:(?=[0.]*[1-9])[\d.]+(?:em|ex|ch|%)|inherit|unset|smaller|larger)\s*!/i,
+  size: /^\s*font(?:-size)?\s*:(?:.*?[\s:])?(?:(?=[0.]*[1-9])[\d.]+(?:px|pt|pc|in|cm|mm|q|rem|vw|vh|vmin|vmax)|(?:calc|clamp|min|max|var)\(|(?:(?:x{1,3}-)?(?:small|large)|medium)(?![\w-]))/is,
 };
-/** A selector's pseudo-classes, which are taken as so, and its attributes but a class, which an element has or not. */
-const ASKED = /(^|[\s>+~])?(?:::?[\w-]+(?:\([^()]*\))?|\[(?!\s*class\b)\s*([\w-]*)[^[\]]*\])/gi;
+/** A selector's pseudo-classes, which are taken as so, and its attributes: one but a class's is asked of an element as there or not. */
+const ASKED = /(^|[\s>+~])?(?:::?[\w-]+(?:\([^()]*\))?|\[([^[\]]*)\])/g;
 const HAS = "--has-";
+const asked = (selector: string) =>
+  selector.replace(ASKED, (whole: string, start?: string, attribute?: string) => {
+    if (attribute !== undefined && /^\s*class\s*[~*|^$]?=/i.test(attribute)) return whole;
+    const name = attribute === undefined ? "" : (/^\s*([\w-]*)/.exec(attribute)?.[1] ?? "").toLowerCase();
+    return (start === undefined ? "" : `${start}*`) + (name && `#${HAS}${name}`);
+  });
+/** How many rules are read for one class, id, attribute or name, and how much each asks: with more, each is taken as an element's with it, not to ask each of them of each element. */
+const MOST = 50;
 /** Whether an element's own style says a property with `!important`, which no stylesheet changes. */
 const firm = (style: string, property: string) => new RegExp(`(?:^|;)\\s*${property}\\s*:[^;]*!\\s*important`, "i").test(style);
 
@@ -57,20 +65,34 @@ function shownBy(html: string, by: keyof typeof SEEN, strong = false): (name: st
       const at = rule.lastIndexOf("{");
       if (at < 0 || !rule.slice(at + 1).split(";").some((each) => SEEN[by].test(each) && (!strong || /!\s*important/i.test(each)))) continue;
       for (const selector of rule.slice(rule.lastIndexOf("{", at - 1) + 1, at).split(",")) {
-        const [last, element = "*", parts = ""] = LAST.exec(selector.replace(ASKED, (_, start?: string, has?: string) => (start === undefined ? "" : `${start}*`) + (has ? `#${HAS}${has.toLowerCase()}` : "")).trim()) ?? [];
+        const [last, element = "*", parts = ""] = LAST.exec(asked(selector).trim()) ?? [];
         const needed = [...parts.matchAll(/([.#])([\w-]+)|\[\s*class\s*([~*|^$]?)=\s*["']?([^"'\]]*)["']?\s*\]/gi)];
         const named = element === "*" ? undefined : element.toLowerCase();
-        const sign = needed.find(([, mark, sought]) => mark && !sought.startsWith(HAS));
-        const held = needed.find(([, , , how]) => how === "~");
-        const key = sign ? sign[1] + sign[2] : held ? `.${held[4].trim()}` : (named ?? "");
+        // (What it's found under is the element's already.)
+        const under = needed.find(([, mark, sought, how]) => (mark ? !sought.startsWith(HAS) : how === "~")) ?? needed.find(([, mark]) => mark);
+        const key = under ? (under[1] ?? ".") + (under[2] ?? under[4].trim()) : (named ?? "");
         if (!rules.has(key)) rules.set(key, new Map());
-        rules.get(key)!.set(last ?? "", (name, attrs) =>
-          (!named || name === named) && needed.every(([, mark, sought, how, value]) => (mark === "#" ? (sought.startsWith(HAS) ? attrs.has(sought.slice(HAS.length)) : attrs.get("id") === sought) : HOLDS[mark ? "~" : how](attrs.get("class") ?? "", mark ? sought : value.trim()))));
+        const same = rules.get(key)!;
+        if (same.size < MOST && needed.length < MOST)
+          same.set(last ?? "", (name, attrs) =>
+            (!named || name === named) &&
+            needed.every((each) => {
+              const [, mark, sought, how, value] = each;
+              if (each === under) return true;
+              if (mark === "#") return sought.startsWith(HAS) ? attrs.has(sought.slice(HAS.length)) : attrs.get("id") === sought;
+              return HOLDS[mark ? "~" : how](attrs.get("class") ?? "", mark ? sought : value.trim());
+            })
+          );
+        else same.set("", () => true);
       }
     }
   }
-  return (name, attrs) =>
-    rules.size > 0 && ["", name, `#${attrs.get("id") ?? ""}`, ...(attrs.get("class") ?? "").split(/\s+/).map((each) => `.${each}`)].some((key) => [...(rules.get(key)?.values() ?? [])].some((of) => of(name, attrs)));
+  return (name, attrs) => {
+    if (!rules.size) return false;
+    const keys = ["", name, `#${attrs.get("id") ?? ""}`, ...[...attrs.keys()].map((each) => `#${HAS}${each}`), ...(attrs.get("class") ?? "").split(/\s+/).map((each) => `.${each}`)];
+    for (const key of keys) for (const of of rules.get(key)?.values() ?? []) if (of(name, attrs)) return true;
+    return false;
+  };
 }
 
 /** What keeps words out of sight in their place, as what they're in says (`display: none` is withoutHidden()'s). */
