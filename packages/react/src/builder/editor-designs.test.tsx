@@ -650,6 +650,8 @@ describe("rich text the editor's export writes otherwise than its nodes", () => 
       for (const text of ["{% if vip %}Hi{% endif %} 5 > 4", '{% if a == "x" %}Hi{% endif %}', "{{name}} & co"]) {
         expect((await readSavedAndReopened(cellHolding({ text }))).report, text).toEqual([]);
       }
+      // Typed as rich text, whose quotes are written as entities.
+      expect((await readSavedAndReopened(cellHolding({ textJson: lexical([words('{% if a == "x" %}Hi{% endif %}')]), text: undefined }))).report).toEqual([]);
       // One of the editor's is a MergeTag, written as it is; the same typed beside it isn't.
       const logic = "{% if total > 100 %}";
       const cell = (typed: unknown[]) => fromDesign(cellHolding({ textJson: lexical(typed), text: undefined }), { displayMode: "email" });
@@ -1062,6 +1064,47 @@ describe("run styles the editor saves: a text shadow, data- attributes, a size i
   });
 });
 
+describe("styled links, icons and right-to-left items, as the editor saved them", () => {
+  // Saved by the builder's editor after an edit in each tool: its text tool's markup, its paragraph tool's rich text.
+  const design = JSON.parse(readFileSync(join(__dirname, "__fixtures__/designs/styled-links.builder-editor.json"), "utf8"));
+  const only = (id: string) => ({ ...design, body: { ...design.body, rows: design.body.rows.filter((row: { id: string }) => row.id === `row-${id}`) } });
+  const types = (id: string) => (read(only(id)).root.children[0].children as Array<{ type: string }>).map((node) => node.type);
+  const drawn = async (id: string) => render(fromDesign(only(id)).element as ReactElement);
+
+  it("a link styled as a button is a Button, the editor's direction on its paragraph or not", () => {
+    for (const id of ["text-button", "paragraph-button"]) {
+      expect(types(id), id).toEqual(["Text", "Button"]);
+      expect(read(only(id)).root.children[0].children[1], id).toMatchObject({ props: { href: { href: "https://shop.test/", target: "_blank" } }, style: { backgroundColor: "#0879a1", color: "#ffffff", padding: { top: 12, right: 24, bottom: 12, left: 24 }, borderRadius: 4, lineHeight: 1.4 }, children: ["Shop now"] });
+    }
+  });
+
+  it("one as wide as its column, not seen, or in another direction stays as it's drawn", async () => {
+    for (const [id, kept] of [["text-full-width", "width: 100%"], ["paragraph-full-width", "width:100%"], ["text-no-size", "font-size: 0px"], ["text-not-visible", "visibility: hidden"], ["text-rtl-button", 'dir="rtl"'], ["paragraph-rtl-button", 'dir="rtl"']] as const) {
+      expect(types(id), id).toEqual(["Text", "Html"]);
+      expect((await drawn(id)).html, id).toContain(kept);
+    }
+    for (const id of ["text-no-size", "text-not-visible"]) expect((await drawn(id)).text, id).not.toContain("https://shop.test/");
+  });
+
+  it("an icon's element and a list item's direction stay", async () => {
+    expect((await drawn("text-icon")).html).toContain('<span class="fa fa-check" data-state="paid"');
+    expect((await drawn("text-rtl-list")).html.match(/<(li|td|p)[^>]* dir="rtl"/g)).toHaveLength(2);
+  });
+
+  it("is drawn the same once it's saved and reopened", async () => {
+    /** Each element with words of its own (and each link and cell that draws a box), as it's drawn. */
+    const shown = (html: string) => html.slice(html.indexOf("<body")).match(/<(?:a|p|span|ol|li|h\d)\b[^>]*>|<td[^>]*bgcolor[^>]*>/g);
+    for (const { id } of design.body.rows as Array<{ id: string }>) {
+      // A right-to-left Text aligned left is written without its alignment, and reads back aligned right.
+      if (id === "row-paragraph-rtl-button") continue;
+      const first = fromDesign(only(id.slice(4))).element;
+      const [opened, again] = await Promise.all([first, fromDesign(toDesign(first).design).element].map((element) => render(element as ReactElement)));
+      expect(shown(again!.html), id).toEqual(shown(opened!.html));
+      expect(again!.text, id).toBe(opened!.text);
+    }
+  });
+});
+
 describe("a link drawn as a button, alone in its paragraph", () => {
   const BUTTON = "display: inline-block; padding: 12px 24px; background-color: #0879a1; color: #ffffff; border-radius: 4px; text-decoration: none; font-weight: bold";
   const link = (style: string, text = "Shop now") => ({ type: "extended-link", version: 1, format: "", indent: 0, direction: null, url: "https://shop.test/", target: "_blank", rel: null, style, children: [words(text)] });
@@ -1086,6 +1129,12 @@ describe("a link drawn as a button, alone in its paragraph", () => {
     // Drawn as a button: its padding and background on its cell, which classic Outlook draws.
     const { html } = await render(fromDesign(tool(paragraph([link(BUTTON)]))).element as ReactElement);
     expect(html).toMatch(/<td align="center" bgcolor="#0879a1" style="background-color:#0879a1;border-radius:4px;mso-padding-alt:12px 24px"><a href="https:\/\/shop.test\/"/);
+  });
+
+  it("is a Button where the editor says its paragraph's direction, its block's own", () => {
+    const ltr = { ...paragraph([{ ...link(BUTTON), direction: "ltr" }]), direction: "ltr" };
+    expect(read(tool(ltr)).root.children).toEqual([{ id: "tx", ...shopNow() }]);
+    expect(read(tool({ ...ltr, direction: "rtl" })).root.children[0].type).toBe("Html");
   });
 
   it("among other paragraphs, a Button between them; one with words beside it an Html block of its own; what a Button doesn't hold said", () => {
@@ -1135,6 +1184,13 @@ describe("a link drawn as a button, alone in its paragraph", () => {
     // A merge tag is words.
     const tagged = read(tool(paragraph([{ ...link(BUTTON), children: [words("{{cta}}")] }])));
     expect(tagged.root.children[0]).toMatchObject({ type: "Button", children: [{ type: "MergeTag", props: { name: "cta" } }] });
+  });
+
+  it("has its paragraph's line height, where it has one of its own", () => {
+    const made = toolOf("paragraph");
+    delete made.values.textJson;
+    made.values.text = `<p style="line-height:200%"><a href="https://shop.test/" style="${BUTTON}">Shop now</a></p>`;
+    expect(read(holding(made)).root.children[0]).toMatchObject({ type: "Button", style: { lineHeight: 2 } });
   });
 
   it("isn't one where the link draws no box, or its paragraph holds what isn't its link's", () => {

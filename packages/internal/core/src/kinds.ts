@@ -1001,6 +1001,22 @@ export type LineHeightInput = number | `${number}px` | `${number}%` | "normal";
 /** One shadow: its offsets and blur in px, and its color (black where it's not given). */
 const SHADOW_LENGTH = new RegExp(`^${NUMBER}(px)?$`);
 
+/** What's between a value's commas, but those inside a color's parentheses (rgb(0, 0, 0)). */
+function betweenCommas(value: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  let depth = 0;
+  for (let at = 0; at < value.length; at++) {
+    if (value[at] === "(") depth++;
+    else if (value[at] === ")") depth = Math.max(0, depth - 1);
+    else if (value[at] === "," && !depth) {
+      out.push(value.slice(from, at));
+      from = at + 1;
+    }
+  }
+  return [...out, value.slice(from)];
+}
+
 /**
  * A text shadow as CSS writes one: two or three lengths in px (its offsets and blur) and a color, before or after
  * them, several separated by commas; or "none". Held as CSS writes it, each length in px.
@@ -1016,9 +1032,8 @@ export function textShadow(): Kind<string, string> {
       const value = input.trim();
       if (value === "none") return ok(value);
       const shadows: string[] = [];
-      // Commas inside a color's parentheses (rgb(0, 0, 0)) aren't between shadows.
-      for (const shadow of value.split(/,(?![^(]*\))/)) {
-        const parts = shadow.trim().match(/[a-z]+\([^)]*\)|[^\s]+/gi) ?? [];
+      for (const shadow of betweenCommas(value)) {
+        const parts = shadow.trim().match(/[a-z]+\([^()]*\)|[^\s]+/gi) ?? [];
         const lengths = parts.filter((part) => SHADOW_LENGTH.test(part));
         const colors = parts.filter((part) => !SHADOW_LENGTH.test(part));
         const colorFirst = colors.length === 1 && parts[0] === colors[0];

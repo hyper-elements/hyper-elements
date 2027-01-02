@@ -191,7 +191,8 @@ jobs:
       # MergeTag's tag, a block's, a Row's and a Section's displayCondition, a Span's text shadow, attributes, size in em
       # or % and pre-wrap, a custom element's data-version, a TableCell's Text, Heading and List blocks with its gap, the
       # service tags kept as written in plain text, and where a tag with a > in a quoted value ends.
-      # 478,200 bytes (32,132 more: 478,148 measured) for checking a design past its errors, each with its location and cause,
+      # 446,500 bytes (377 more: 446,393 measured) for a text shadow's layers and colors read in one pass.
+      # 478,600 bytes (32,132 more: 478,525 measured) for checking a design past its errors, each with its location and cause,
       # render()'s errors: "omit", an id on every box, children counted as given, and a capture of data.
       - name: Check main entry bundle size
         run: |
@@ -199,7 +200,7 @@ jobs:
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=478200
+          MAX_SIZE=478600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -316,14 +317,19 @@ jobs:
       # written: a list's marker and direction, merge tags in other syntaxes, display conditions, a run's text shadow,
       # attributes, relative size and pre-wrap, a paragraph that's a link drawn as a button, a design read in one of its
       # languages, a table cell's blocks, an HTML block's plain text, and what the builder can't hold of these, said.
-      # 755,000 bytes (21,110 more: 754,935 measured) for the checking it shares with the main entry, the body's id read and
+      # 748,100 bytes (14,251 more: 748,076 measured) for a link read as a Button only where its whole style is one's,
+      # an element with nothing in it kept, directions in any quoting, a link's URL in plain text only where a browser
+      # shows it, on desktops or by a stylesheet on phones, and badly nested markup read in one pass.
+      # 753,900 bytes (5,800 more: 753,875 measured) for a stylesheet's whole selector read there, as a browser matches it:
+      # what an element's in and beside, `:not()`, attributes and lists.
+      # 775,100 bytes (21,124 more: 774,999 measured) for the checking it shares with the main entry, the body's id read and
       # written as the root's, and the field of each of fromDesign()'s issues about one value.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=755000
+          MAX_SIZE=775100
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -358,12 +364,13 @@ jobs:
       # 273,700 bytes (273,634 measured) with main's plugin diagnostics for an Email's pictures.
       # 273,800 bytes (273,703 measured) for a node's own text styles on phones, where only its parent's change there.
       # 280,800 bytes (280,706 measured) for an Email's pictures linked where assets.url says, in the checking it shares.
+      # 281,200 bytes (281,083 measured) with main's text shadow read in one pass, in the checking it shares.
       - name: Check /inspect bundle size
         run: |
           BUNDLE="packages/react/dist/inspect.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/inspect.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=280800
+          MAX_SIZE=281200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/inspect bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

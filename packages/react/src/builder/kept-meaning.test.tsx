@@ -196,7 +196,7 @@ describe("a paragraph read as a Button", () => {
   });
 
   it("keeps its size and its place on phones, and saves them", () => {
-    const values = { text: `<p>Hi</p>${link("left")}`, fontSize: "16px", _override: { mobile: { fontSize: "24px", textAlign: "right" } } };
+    const values = { text: `<p>Hi</p>${link("left").replace(' style="text-align:left"', "")}`, fontSize: "16px", _override: { mobile: { fontSize: "24px", textAlign: "right" } } };
     const { element } = fromDesign(holding({ type: "text", values }));
     expect(tree(element).children[0].children[1]).toMatchObject({ type: "Button", mobile: { fontSize: 24, alignSelf: "end" } });
     expect(tools(toDesign(element).design)[1]).toMatchObject({ type: "button", values: { _override: { mobile: { fontSize: "24px", textAlign: "right" } } } });
@@ -249,8 +249,11 @@ describe("a Button's side where text runs right to left", () => {
 
   it("is the one a paragraph of a link drawn as a button gives, not the side its direction starts on", () => {
     const linked = (values: object) => ({ type: "text", values: { text: '<p><a href="https://x.test" style="display:inline-block;padding:10px 20px">Go</a></p>', textDirection: "rtl", ...values } });
-    const read = fromDesign(holding(linked({ textAlign: "left" }), linked({ textAlign: "right" })), { displayMode: "web" }).element;
-    expect(alignments(read).map(([side]) => side)).toEqual(["left", "right"]);
+    const design = holding(linked({ textAlign: "left" }), linked({ textAlign: "right" }));
+    // Its words' direction is the design's: in one that isn't, it's markup.
+    expect(tools(toDesign(fromDesign(design, { displayMode: "web" }).element).design).map(({ type }) => type)).not.toContain("button");
+    (design.body.values as Record<string, unknown>).textDirection = "rtl";
+    expect(alignments(fromDesign(design, { displayMode: "web" }).element).map(([side]) => side)).toEqual(["left", "right"]);
   });
 });
 
@@ -307,7 +310,7 @@ describe("what isn't shown stays that way, and a list its number", () => {
 
   it("a link drawn as a box that isn't visible isn't a Button", async () => {
     const link = (style: string) => `<p><a href="https://shop.test/sale" style="display:inline-block;padding:8px;${style}">Draft sale</a></p>`;
-    for (const style of ["visibility:hidden", "visibility:collapse", "opacity:0"]) {
+    for (const style of ["visibility:hidden", "visibility:collapse", "opacity:0", "font-size:0px", "font-size:0", "max-height:0;overflow:hidden"]) {
       expect((await render(fromDesign(text(link(style)), { displayMode: "web" }).element)).html, style).toContain(style);
     }
     for (const style of ["visibility:visible", "opacity:0.9", ""]) expect(JSON.stringify(collectTemplate(fromDesign(text(link(style)), { displayMode: "web" }).element).document!.root), style).toContain('"Button"');
@@ -317,8 +320,12 @@ describe("what isn't shown stays that way, and a list its number", () => {
     const root = (html: string) => JSON.stringify(collectTemplate(fromDesign(text(html), { displayMode: "web" }).element).document!.root);
     const box = (style: string) => `<a href="https://shop.test" style="padding:12px 24px;background-color:#0879a1;${style}">Shop now</a>`;
     expect(root(`<p>${box("display:inline-block")}</p>`)).toContain('"Button"');
+    // A direction that's its block's already (the editor writes one on each paragraph), and sizes that limit nothing.
+    for (const html of [`<p dir="ltr">${box("display:inline-block")}</p>`, `<p>${box("display:inline-block;width:auto;min-width:0;max-width:100%;box-shadow:0 1px 2px #000")}</p>`]) expect(root(html), html).toContain('"Button"');
     for (const html of [
       `<p>${box("display:block;text-align:center")}</p>`,
+      ...["flex", "inline-flex", "table"].map((display) => `<p>${box(`display:${display}`)}</p>`),
+      ...["width:100%", "min-width:200px", "max-width:80px", "height:60px", "position:absolute", "float:right", "border-top:10px solid #0879a1", "border-width:10px", "padding:.8em 1.6em", "border-radius:50%", "line-height:3em 1", "transform:scale(2)", "background-image:url(https://x.test/a.png)", "font:700 20px Arial", "color:inherit"].map((style) => `<p>${box(`display:inline-block;${style}`)}</p>`),
       `<h2>${box("display:inline-block")}</h2>`,
       `<p style="background-color:#f4f4f4">${box("display:inline-block")}</p>`,
       `<p style="padding-inline-start:40px">${box("display:inline-block")}</p>`,
@@ -326,6 +333,237 @@ describe("what isn't shown stays that way, and a list its number", () => {
     ]) {
       expect(root(html), html).toContain('"Html"');
       expect(root(html), html).not.toContain('"Button"');
+    }
+  });
+
+  it("a link whose color, edge or lines a Button would draw otherwise stays markup", () => {
+    const button = (style: string, words = "Learn more", around = "") => {
+      const html = `<p${around}><a href="https://shop.test" style="display:inline-block;padding:12px 24px;${style}">${words}</a></p>`;
+      const block = (collectTemplate(fromDesign(text(html), { displayMode: "web" }).element).document!.root as unknown as { children: Array<{ type: string; style?: Record<string, unknown> }> }).children[0]!;
+      return block.type === "Button" ? block.style : block.type;
+    };
+    for (const style of [
+      // Colors a Button doesn't read: it would be drawn in its own.
+      ...["hsl(220, 15%, 20%)", "rgb(20 30 40)", "var(--ink)", "inherit", "currentcolor", "initial"].flatMap((color) => [`background-color:#f3f4f6;color:${color}`, `color:#111111;background-color:${color}`]),
+      "color:#111;border:2px solid #111;border-top:none",
+      "color:#111;border:2px solid #111;border-width:0",
+      "color:#111;box-shadow:inset 0 0 0 2px #111",
+      "color:#111;outline:2px solid #111",
+      "color:#111;box-shadow:0 0 0 2px #111",
+      "color:#111;border:0;background-color:rgba(0,0,0,0);box-shadow:0 0 0 2px #111",
+      "background-color:#0879a1;color:#fff;opacity:.5",
+    ]) expect(button(style), style).toBe("Html");
+    for (const words of ["Shop<br>today", "<strong>Shop<br></strong>today"]) expect(button("background-color:#0879a1;color:#fff", words), words).toBe("Html");
+    expect(button("background-color:#0879a1", '<span style="color:rgb(255 255 255)">Shop</span>')).toBe("Html");
+    expect(button("background-color:#0879a1", '<span style="color:#ffffff">Shop</span>')).toMatchObject({ backgroundColor: "#0879a1" });
+    expect(button("background-color:#0879a1;color:#fff", "Shop<br>today", ' style="text-align:center"')).toMatchObject({ backgroundColor: "#0879a1" });
+    expect(button("background-color:#0879a1;color:#fff", "Shop<br>")).toMatchObject({ backgroundColor: "#0879a1" });
+    // Its background is the last one said, and prefixed or plain ways to say what it has are the same.
+    expect(button("background:#ffffff;background-color:#000000;color:#ffffff")).toMatchObject({ backgroundColor: "#000000", color: "#ffffff" });
+    expect(button("background-color:#000000;background:#ffffff;color:#111111")).toMatchObject({ backgroundColor: "#ffffff" });
+    expect(button("background:#0879a1;color:#fff;-webkit-border-radius:4px;-moz-border-radius:4px;border-radius:4px;letter-spacing:normal;outline:none;text-shadow:none")).toMatchObject({ borderRadius: 4 });
+  });
+
+  it("a link drawn as a box keeps its own line height, and on phones what its paragraph says over the tool's", () => {
+    const made = (html: string, phone?: object) => {
+      const design = text(html) as { body: { rows: Array<{ columns: Array<{ contents: Array<{ values: Record<string, unknown> }> }> }> } };
+      if (phone) design.body.rows[0]!.columns[0]!.contents[0]!.values._override = { mobile: phone };
+      return (collectTemplate(fromDesign(design, { displayMode: "web" }).element).document!.root as unknown as { children: Array<{ type: string; style: object; mobile?: object }> }).children[0]!;
+    };
+    const link = '<a href="https://shop.test" style="display:inline-block;padding:0 24px;background-color:#0879a1;LINE">Shop now</a>';
+    expect(made(`<p style="line-height:140%">${link.replace("LINE", "line-height:44px")}</p>`, { lineHeight: "200%" })).toMatchObject({ type: "Button", style: { lineHeight: "44px" } });
+    const own = made(`<p style="line-height:140%;text-align:center">${link.replace("LINE", "")}</p>`, { lineHeight: "200%", textAlign: "left" });
+    expect(own).toMatchObject({ type: "Button", style: { lineHeight: 1.4, alignSelf: "center" } });
+    expect(own.mobile).toBeUndefined();
+    expect(JSON.stringify(made(`<p>${link.replace("LINE", "font-family:inherit")}</p>`))).not.toContain("inherit");
+    // A percentage is the text's size's, whatever size its link is; a multiple is the link's.
+    for (const [line, height] of [["140%", "22.4px"], ["1.4", 1.4]]) expect(made(`<p style="line-height:${line}">${link.replace("LINE", "font-size:20px")}</p>`), String(line)).toMatchObject({ style: { fontSize: 20, lineHeight: height } });
+  });
+
+  it("an element with a class and nothing in it, as an icon's is, stays", async () => {
+    for (const icon of ['<span class="fa fa-check" data-state="paid"></span>', '<i class="fa fa-check"></i>', '<b><span class="fa fa-check"></span></b>']) {
+      for (const html of [`<p>Status: ${icon}</p>`, `<p>${icon}</p>`, `<ul><li>Status: ${icon}</li></ul>`]) {
+        const { element, report } = fromDesign(text(html), { displayMode: "web" });
+        expect((await render(element)).html, html).toContain('class="fa fa-check"');
+        expect(report.join(), html).toContain("an element with attributes and nothing in it");
+      }
+    }
+    // One with no attributes draws nothing: it's left out.
+    expect(fromDesign(text("<p>Status<span></span></p>"), { displayMode: "web" }).report).toEqual([]);
+  });
+
+  it("a direction is read however it's quoted, and not from another attribute", async () => {
+    const opened = async (html: string) => (await render(fromDesign(text(html), { displayMode: "web" }).element)).html;
+    for (const dir of [`dir='rtl'`, `dir="rtl"`, "dir=rtl", "DIR = 'RTL'"]) {
+      for (const html of [`<ol style='list-style-type:lower-alpha'><li ${dir}>x</li></ol>`, `<ul ${dir}><li>x</li></ul>`, `<p ${dir}>x</p>`]) expect(await opened(html), html).toMatch(/dir="rtl"/);
+    }
+    expect(await opened(`<ul><li data-dir="rtl">x</li></ul>`)).not.toMatch(/ dir="rtl"/);
+  });
+
+  it("the plain text has what a phone's stylesheet shows, however its rule is written, and no URL of a link that isn't seen", async () => {
+    const plain = async (html: string) => (await render(fromDesign(text(html), { displayMode: "email" }).element)).text;
+    const phone = (selector: string) => `<style>@media(max-width:600px){/* phones */${selector}{display:block!important}}</style><p>Receipt</p><div><a class="mobile" style="display:none" href="https://shop.test/u">Unsubscribe</a></div>`;
+    for (const selector of [".mobile", ".mobile,.phone", ".phone, .mobile", "a.mobile", "div .mobile", 'a[class="mobile"]', "a[class~=mobile]", "div > a", ".wide, a", "a:not(.wide)", '[class*="mob"]', '[class^="mob"]']) expect(await plain(phone(selector)), selector).toContain("Unsubscribe (https://shop.test/u)");
+    for (const selector of [".phone", ".phone, .wide", ".mobile .phone", "a.mobile.wide", "#m", "td", ".mobile td", ".wrap .mobile", '[class$="mob"]']) expect(await plain(phone(selector)), selector).not.toContain("Unsubscribe");
+    expect(await plain(phone(".mobile").replace("(max-width:600px)", "(width <= 600px)"))).toContain("Unsubscribe (https://shop.test/u)");
+    // Its own `!important` is over a stylesheet's.
+    expect(await plain(phone(".mobile").replace("display:none", "display:none!important"))).not.toContain("Unsubscribe");
+    // No room under an image, and a size of its own inside: both are seen. A hidden paragraph ends where the next starts.
+    for (const inside of ['<img src="https://shop.test/a.png" alt="Buy">', '<span style="font-size:14px">Buy</span>']) expect(await plain(`<blockquote><a href="https://shop.test/buy" style="font-size:0">${inside}</a></blockquote>`), inside).toContain("(https://shop.test/buy)");
+    expect(await plain('<blockquote><p style="visibility:hidden">a<p>b <a href="https://shop.test/go">Go</a></blockquote>')).toContain("Go (https://shop.test/go)");
+    // So does a cell, an item or a row whose end isn't written; one with a table or a list in it ends after it.
+    for (const html of [
+      '<table><tr><td style="visibility:hidden">N/A<td>GO</tr></table>',
+      '<table><tr><td style="visibility:hidden">N/A</tr><tr><td>GO</table>',
+      '<table><tr><td style="visibility:hidden">N/A</table>GO',
+      '<table><tr style="visibility:hidden"><td>N/A<tr><td>GO</table>',
+      '<blockquote><ul><li style="visibility:hidden">N/A<li>GO</ul></blockquote>',
+      '<blockquote><ul><li style="visibility:hidden">N/A</ul>GO</blockquote>',
+      '<blockquote><a style="opacity:0" href="https://shop.test/no">No GO</blockquote>',
+      '<blockquote><div><span style="opacity:0">N/A</div>GO</blockquote>',
+      '<blockquote><div style="visibility:hidden"><div>HID</div><br>HID</div>GO</blockquote>',
+      '<blockquote style="visibility:hidden">HID <a style="visibility:visible" href="https://shop.test/go">Go</a></blockquote>',
+      '<table><tr><td style="visibility:hidden"><table><tr><td>HID</td></tr></table>HID</td><td>GO</td></tr></table>',
+    ]) {
+      const shown = await plain(html.replace("GO", '<a href="https://shop.test/go">Go</a>').replaceAll("HID", '<a href="https://shop.test/no">No</a>'));
+      expect(shown, html).toContain("Go (https://shop.test/go)");
+      expect(shown, html).not.toContain("shop.test/no");
+    }
+    const old = '<a href="https://shop.test/old" style="display:inline-block;padding:8px;';
+    for (const html of [`<p>${old}visibility:hidden">Expired</a></p>`, `<p>${old}opacity:0">Expired</a></p>`, `<p>${old}font-size:0">Expired</a></p>`, `<blockquote style="visibility:hidden"><b>${old}">Expired</a></b></blockquote>`]) expect(await plain(html), html).not.toContain("shop.test/old");
+    expect(await plain(`<blockquote><i style="opacity:0">x</i> ${old}">Current</a></blockquote>`)).toContain("Current (https://shop.test/old)");
+  });
+
+  it("a phone's stylesheet shows in the plain text what its whole selector is of, and no other hidden link", async () => {
+    const plain = async (html: string) => (await render(fromDesign(text(html), { displayMode: "email" }).element)).text;
+    const link = (name: string, attrs = "") => `<a ${attrs} style="display:none" href="https://shop.test/${name}">${name}</a>`;
+    const html = (selector: string) =>
+      `<style>@media(max-width:600px){${selector}{display:inline!important}}</style><p>Receipt</p><div class="promo" id="top">${link("child", 'class="m"')}<p>${link("deep", 'data-kind="sale"')}</p><b>x</b>${link("next", 'title="A &amp; B"')}<i>y</i>${link("later")}</div><div class="other" align="CENTER">${link("stray", 'class="m off"')}</div>`;
+    const cases: Array<[selector: string, shown: string[]]> = [
+      [".promo > a", ["child", "next", "later"]],
+      [".promo a", ["child", "deep", "next", "later"]],
+      ["#top p a", ["deep"]],
+      [".promo > p > a", ["deep"]],
+      [".other > .promo a", []],
+      [".promo b + a", ["next"]],
+      [".promo b ~ a", ["next", "later"]],
+      [".promo + div a", ["stray"]],
+      [".other ~ div a", []],
+      ["a:not(.m)", ["deep", "next", "later"]],
+      [".promo a:not(.m, [data-kind])", ["next", "later"]],
+      ["div:not(.promo) > a", ["stray"]],
+      [":is(.other, .none) a", ["stray"]],
+      ["a:first-child", ["child", "deep", "stray"]],
+      ['.promo [data-kind="sale"]', ["deep"]],
+      ['.other [data-kind="sale"]', []],
+      ['a[title="A & B"]', ["next"]],
+      [".other > a, .promo p a", ["deep", "stray"]],
+      [".promo > .m, .other .none", ["child"]],
+      ["a::before", []],
+      // What mail apps put around an email, and what Elements does.
+      ["[data-ogsc] .off", ["stray"]],
+      ["u ~ div .off", ["stray"]],
+      ["body:not(.plain) .off", ["stray"]],
+      ['[role="article"] .off', ["stray"]],
+      ["html[dir=rtl] .off", ["stray"]],
+      [".ExternalClass .off", []],
+      // Values HTML has in any case, one that can't be read in a `:not()`, and an `@import` before the first rule.
+      ["div[align=center] > .off", ["stray"]],
+      ["a[data-kind=SALE]", []],
+      ["div[align] > .off", ["stray"]],
+      [".off:not([align])", ["stray"]],
+      ["a[target]", []],
+      ['.off:not([title="a\\"b"])', ["stray"]],
+      ['@import url("https://fonts.test/a?w=4;7");.off', ["stray"]],
+    ];
+    for (const [selector, shown] of cases) {
+      const out = await plain(html(selector));
+      expect(["child", "deep", "next", "later", "stray"].filter((name) => out.includes(`https://shop.test/${name}`)), selector).toEqual(shown);
+      expect(["child", "deep", "next", "later", "stray"].filter((name) => out.includes(name)), selector).toEqual(shown);
+    }
+    expect(await plain('<style>*{font-size:16px}.m{display:block!important}</style><div style="display:none"><svg/></div><p>Paid <a/class="m" style="display:none" href="https://shop.test/u">View</a></p>')).toContain("Paid View (https://shop.test/u)");
+    // Nothing of how it's read is in the text, where a tag never ends either.
+    for (const end of ['<a class="m', "<b", "<a/"]) expect(await plain(`<style>*{display:block!important}</style><p>Receipt</p>${end}`), end).not.toContain("\u0001");
+    // What can't be told from the markup is taken as so: no words that a phone shows are lost.
+    for (const selector of [".promo a:nth-of-type(7)", ".promo:hover a"]) expect(await plain(html(selector)), selector).toContain("https://shop.test/child");
+    expect(await plain(html(".promo a:nth-of-type(7)"))).not.toContain("stray");
+  });
+
+  it("the plain text has the URL of each link that's seen, and of no other", async () => {
+    const plain = async (html: string) => (await render(fromDesign(text(`<blockquote>${html}</blockquote>`), { displayMode: "web" }).element)).text;
+    const link = (style = "", words = "Go") => `<a href="https://shop.test/u"${style && ` style="${style}"`}>${words}</a>`;
+    const phones = (css: string) => `<style>@media (max-width:600px){.mobile{${css}}}</style>`;
+    for (const html of [
+      `${phones("display:block!important;visibility:visible!important")}<div class="mobile" style="display:none;visibility:hidden">${link()}</div>`,
+      `<style>@media (max-width:600px){[class~="max-sm:block"]{display:block!important}}</style><div class="hidden max-sm:block" style="display:none">${link()}</div>`,
+      `<style>@media (max-width:600px){[class~="max-[600px]:block"]{display:block!important}}</style><div class="max-[600px]:block" style="display:none">${link()}</div>`,
+      `${phones("opacity:1!important")}<div class="mobile" style="opacity:0">${link()}</div>`,
+      `<p style="visibility:hidden">Hidden<hr>${link()}`,
+      `<table><thead style="visibility:hidden"><tr><th>Hidden<tbody><tr><td>${link()}</table>`,
+      `<table><thead style="display:none"><tr><th>Hidden<tbody><tr><td>${link()}</table>`,
+      `<div style="visibility:hidden">${link("", '<span style="visibility:visible">Go</span>')}</div>`,
+      `<div style="font-size:0">${link("font-size:14px")}</div>`,
+      `<p title="style='opacity:0'">${link()}</p>`,
+      `<div style="font-size:0">${link("font:bold 14px Arial,sans-serif")}</div>`,
+      `<div style="font-size:0"><font size="3">${link()}</font></div>`,
+      `<style>.col{font-size:14px}</style><div style="font-size:0"><div class="col">${link()}</div></div>`,
+      `<span style="opacity:0"><svg width="1"></svg></span> ${link()}`,
+      link("", '<svg width="80" height="20"><text y="15">Go</text></svg>'),
+      `<div style="font-size:0">${link("font:14px -apple-system")}</div>`,
+      ...["display:none", "opacity:0", "visibility:hidden"].map((style) => `<a name="top" style="${style}"/><p>${link()}</p><p>Order total</p>`),
+      `${phones("font-size:inherit!important")}<div>${link('font-size:0" class="mobile')}</div>`,
+      `<svg style="visibility:hidden" width="0"><defs></defs></svg>${link()}`,
+      `${phones("display:block!important;font-size:16px!important")}<div class="mobile" style="display:none;font-size:0;line-height:0">${link()}</div>`,
+    ]) expect(await plain(html), html).toContain("Go (https://shop.test/u)");
+    for (const html of [
+      `${phones("display:block!important")}<div class="mobile" style="display:none;visibility:hidden">${link()}</div>`,
+      `<p style="visibility:hidden"><del>$50</del> ${link()}</p>`,
+      link("font-size:0", '<span style="font-size:0px">Go</span>'),
+      link("font-size:0", '<span style="font-size:2em">Go</span>'),
+      link("", '<span style="visibility:hidden">Go</span>'),
+      `<div style="opacity:0"><span style="opacity:1;visibility:visible">${link()}</span></div>`,
+      ...["visibility:hidden", "opacity:0", "font-size:0"].map((style) => `${phones("visibility:visible!important;opacity:1!important;font-size:16px!important")}<div class="mobile" style="${style}!important">${link()}</div>`),
+      ...["font-size:inherit", "font-size:100%", "font-size:1em", "font:0/20px Arial"].map((size) => `<style>a{${size}}</style><div style="font-size:0">${link()}</div>`),
+      `<style>a{font-size:0%!important}</style>${link("font-size:0")}`,
+      `<style>a[x-apple-data-detectors]{font-size:inherit!important}p:first-child{font-size:16px}</style>${link("font-size:0")}<div style="font-size:0">${link()}</div>`,
+      `<a name="top" style="display:none"><div style="display:none">Secret ${link()} more</div><p>Go</p>`,
+      `<a name="top"><div style="display:none">Secret ${link()} more</div><p>Go</p>`,
+    ]) {
+      expect(await plain(html), html).toContain("Go");
+      expect(await plain(html), html).not.toContain("shop.test");
+    }
+  });
+
+  it("large, badly formed text opens in a moment", () => {
+    const many = (piece: string) => piece.repeat(Math.ceil(100_000 / piece.length));
+    for (const html of [
+      `<p><span style="text-shadow:${many(",")}">x</span></p>`,
+      `<p><span style="text-shadow:${many("a( ")}">x</span></p>`,
+      many("<div>") + many("<td><tr>"),
+      many("<div>") + many("<li></li><li>"),
+      `<span>${many("<div>")}${many("</span>")}`,
+      `<p>${many("<b>")}${many("</p>")}`,
+      `<blockquote><a href="#x" style="opacity:${many("0")}x">x</a></blockquote>`,
+      `<blockquote><style>${many(".a")}{display:block!important}</style>x</blockquote>`,
+      `<blockquote><style>[${many("a")}{display:block!important}</style>x</blockquote>`,
+      `<blockquote><style>${Array.from({ length: 4000 }, (_, i) => `[data-item-${i}]`).join()}{font-size:14px!important}</style><a href="#x">x</a>${"<br>".repeat(8000)}</blockquote>`,
+      `<blockquote><style>${Array.from({ length: 4000 }, (_, i) => `[class*=a${i}]`).join()}{visibility:visible!important}</style>${'<b class="x">x</b>'.repeat(3000)}<a href="#x">x</a></blockquote>`,
+      `<blockquote><style>.a.b{font-size:14px}</style><b class="${many("a ")}">x</b><a href="#x">x</a></blockquote>`,
+      `<blockquote><style>${Array.from({ length: 50 }, (_, i) => `${".a".repeat(48)}.b${i}`).join()}{font-size:14px}</style>${"<b class=a>x</b>".repeat(6000)}<a href="#x">x</a></blockquote>`,
+      `<blockquote><style>${many("a~")}a{display:block!important}</style>${'<a href="#x" hidden>x</a>'.repeat(4000)}</blockquote>`,
+      `<blockquote><style>${many("div ")}a{display:block!important}</style>${"<div>".repeat(3000)}<a href="#x" hidden>x</a></blockquote>`,
+      `<blockquote><style>${Array.from({ length: 3000 }, (_, i) => `.a .b${i},a+a:not(.x${i})`).join()}{display:block!important}</style>${'<a href="#x" class="a b1" hidden>x</a>'.repeat(3000)}</blockquote>`,
+      `<blockquote><style>${"[x~=b]".repeat(10000)}{display:block!important}</style><i x="${"a ".repeat(17000)}b">x</i></blockquote>`,
+      `<blockquote><style>${many(">")}{display:block!important}</style>x</blockquote>`,
+      `<blockquote><style>a${many(":not(")}{display:block!important}</style><a href="#x" hidden>x</a></blockquote>`,
+      `<blockquote><style>.a{${many(" font:")}}</style><a href="#x">x</a></blockquote>`,
+      `<blockquote><a href="#x" style="font-size:${many("0")}5">x</a></blockquote>`,
+      `<p><a href="#x" style="padding:1px;background:${many("gradient(")}">x</a></p>`,
+      `<p><a href="#x" style="padding:1px;background:linear-gradient(${many("rgb(")})">x</a></p>`,
+    ]) {
+      const started = performance.now();
+      fromDesign(text(html), { displayMode: "web" });
+      expect(performance.now() - started, html.slice(0, 60)).toBeLessThan(1000);
     }
   });
 
