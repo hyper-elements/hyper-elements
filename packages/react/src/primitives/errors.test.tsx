@@ -366,10 +366,12 @@ describe("what isn't an element's own error", () => {
       ]) {
         expect((await render(snapshot(given), { errors: "omit" })).html).toBe((await render(given, { errors: "omit" })).html);
       }
-      // (Corners, and a group that would be them without what's wrong in it.)
-      for (const card of [{ topLeft: wrong, bottomRight: 20 }, { topLeft: 8, bottom: wrong }]) {
-        const given = themed({ radii: { card } }, { style: { borderRadius: token("radii.card") } });
-        for (const design of [given, snapshot(given)]) expect((await render(design, { errors: "omit" })).text).toBe("HEAD");
+      // (Corners, and groups that would be a token without what's wrong in them, alone and over the theme's own.)
+      for (const card of [{ topLeft: wrong, bottomRight: 20 }, { topLeft: wrong }, { topLeft: 8, bottom: wrong }, { small: wrong }, { $token: "radii.pill", x: wrong }]) {
+        for (const theme of [{ radii: { card } }, { radii: { card: 8, pill: 4 }, formats: { email: { radii: { card } } } }]) {
+          const given = themed(theme, { style: { borderRadius: token("radii.card") } });
+          expect((await render(snapshot(given), { errors: "omit" })).html).toBe((await render(given, { errors: "omit" })).html);
+        }
       }
       // A theme's tokens are each their own, whatever they're called.
       const tokens = snapshot(

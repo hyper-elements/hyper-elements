@@ -326,9 +326,10 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const unwritten = new Set<string>();
   const settled = (read: Node) => {
     let root = read;
+    const drawn = ownBody !== undefined && inMarkup.has(ownBody) ? inHtmlOf(read) : new Set<string>();
     // An element in the markup that's written has the body's id, which gives way to it too: known once it's read, as
     // not every text keeps its elements (a table cell's, a button's).
-    if (ownBody !== undefined && inMarkup.has(ownBody) && inHtmlOf(read).has(ownBody)) {
+    if (ownBody !== undefined && inMarkup.has(ownBody) && [ownBody, valid(ownBody)].some((id) => drawn.has(id))) {
       const { id: _, ...rest } = read;
       root = rest as Node;
       given.splice(0, given.length, ...given.filter(([where]) => where !== "body"));

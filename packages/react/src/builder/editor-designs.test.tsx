@@ -2568,6 +2568,9 @@ describe("the root's id", () => {
     const stripped = fromDesign(digit, { toSafeHtml: (html) => html.replace(' id="9intro"', "") });
     expect((stripped.element.props as { id?: string }).id).toBe("id-9intro");
     expect(stripped.issues.filter(({ path }) => path === "body").map(({ message }) => message)).toEqual([expect.stringContaining('it\'s "id-9intro"')]);
+    // Nor is it kept where the markup that's written has what it would be renamed to.
+    const accented = JSON.parse(JSON.stringify(digit).replaceAll("9intro", "café")) as typeof digit;
+    expect((fromDesign(accented, { toSafeHtml: (html) => html.replaceAll("é", "") }).element.props as { id?: string }).id).toBeUndefined();
     // An id like it that an author gave the root is the root's.
     expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
   });
