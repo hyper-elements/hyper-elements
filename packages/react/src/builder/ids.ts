@@ -5,6 +5,8 @@ import { linkedText } from "./plain-text";
 import { obj } from "./reading";
 import { note } from "./report";
 import { writtenId } from "./table";
+import { richText, shownOf, type TextToolName } from "./text";
+import { textJsonHtml } from "./text-json";
 
 /** Where an item's id and its anchor are in its values: what a line about one says is its field. */
 const FIELD = { id: "_meta.htmlID", anchor: "anchor" } as const;
@@ -106,13 +108,13 @@ const NO_ELEMENTS = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|(<(script|style|textarea|ti
 /** The ids of the elements a browser makes of markup, which a link can go to. */
 const elementIds = (html: string): string[] => markupIds(html.replace(NO_ELEMENTS, (_, open?: string) => open ?? ""));
 
-/** The ids of a rich text's own elements (`textJson`: a `custom_node`'s attributes), which are in no markup until it's written. */
+/** The ids a rich text gives its elements (`textJson`: a `custom_node`'s attributes, a link's own), which are in no markup until it's written. */
 export function richTextIds(textJson: string): string[] {
-  if (!textJson.includes('"attributes"')) return [];
+  if (!/"(?:attributes|customAttrs)"/.test(textJson)) return [];
   const ids: string[] = [];
   try {
     JSON.parse(textJson, (key, held) => {
-      if (key === "attributes" && typeof obj(held).id === "string" && obj(held).id.trim()) ids.push(obj(held).id);
+      if (key === "attributes" || key === "customAttrs") for (const [name, id] of Object.entries(obj(held))) if (name.toLowerCase() === "id" && typeof id === "string" && id.trim()) ids.push(id);
       return held;
     });
   } catch {
@@ -121,13 +123,24 @@ export function richTextIds(textJson: string): string[] {
   return ids;
 }
 
+const TEXT_TOOLS: ReadonlySet<unknown> = new Set<TextToolName>(["text", "paragraph", "heading", "button"]);
+
+/** The ids a text's rich text draws, where the text read is its rich text (a table cell's too, with no `tool`): not one its `text` is read in place of. */
+function richIdsIn(values: Values, tool?: unknown): string[] {
+  const { text, textJson } = values;
+  if (typeof textJson !== "string" || !richTextIds(textJson).length) return [];
+  if (tool !== undefined) return TEXT_TOOLS.has(tool) ? elementIds(richText(values, tool as TextToolName, "ltr").html) : [];
+  const { html } = textJsonHtml(textJson, "ltr");
+  return typeof text === "string" && shownOf(text) !== shownOf(html) ? [] : elementIds(html);
+}
+
 /** The ids in the markup of an item's own values. */
 function idsIn(values: Values): string[] {
   const ids: string[] = [];
   const stack: unknown[] = Object.entries(values).flatMap(([key, held]) => (key === "_meta" ? [] : [held])).reverse();
   while (stack.length) {
     const held = stack.pop();
-    if (typeof held === "string") ids.push(...elementIds(held), ...richTextIds(held));
+    if (typeof held === "string") ids.push(...elementIds(held));
     else if (held && typeof held === "object") stack.push(...Object.values(held).reverse());
   }
   return ids;
@@ -161,6 +174,11 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const bodyValues = obj(body.values);
   const bodyMeta = obj(bodyValues._meta);
   const items: Array<[string, Values, { whose: string; field: string }?]> = [["body", bodyValues]];
+  /** The ids each item's rich text draws. */
+  const rich = new Map<Values, string[]>();
+  const withRich = (values: Values, ids: string[]) => {
+    if (ids.length) rich.set(values, [...(rich.get(values) ?? []), ...ids]);
+  };
   /** The parts of its tables a design doesn't draw: nothing in them is in the template. */
   const undrawn = new Set<unknown>();
   /** A table's rows and cells it draws (readTable() reads the same), each by the id it gives itself. */
@@ -173,6 +191,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
       }
       arr(table[part]).map(obj).forEach((row, r) => {
         items.push([where, tableItem(row), { whose: `its ${kind} ${r + 1}'s`, field: `table.${part}[${r}].id` }]);
+        arr(row.cells).forEach((cell) => withRich(values, richIdsIn(obj(cell))));
         arr(row.cells).forEach((cell, c) => items.push([where, tableItem(obj(cell)), { whose: `its ${kind} ${r + 1}'s cell ${c + 1}'s`, field: `table.${part}[${r}].cells[${c}].id` }]));
       });
     }
@@ -186,6 +205,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
           const where = `${part}[${r}].columns[${c}].contents[${i}]`;
           const values = obj(obj(content).values);
           items.push([where, values]);
+          withRich(values, richIdsIn(values, obj(content).type ?? ""));
           if (obj(content).type === "table") inTable(where, values);
         });
       });
@@ -197,7 +217,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const referred = new Set<string>();
   const reserved = new Set<string>();
   /** The ids in the markup it draws. */
-  const inMarkup = new Set<string>();
+  const inMarkup = new Set<string>([...rich.values()].flat());
   const stack: Array<[unknown, string, boolean, boolean?]> = [[design, "", false]];
   while (stack.length) {
     const [value, key, meta, out] = stack.pop()!;
@@ -207,9 +227,8 @@ export function designIds(design: Values, report: string[]): DesignIds {
       if (meta) continue;
       for (const text of new Set([value, unescaped(value)])) for (const match of text.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
       for (const id of markupIds(value)) reserved.add(id.trim());
-      const rich = key === "textJson" ? richTextIds(value) : [];
-      for (const id of rich) reserved.add(id.trim());
-      if (!out) for (const id of [...elementIds(value), ...rich]) inMarkup.add(id);
+      if (key === "textJson") for (const id of richTextIds(value)) reserved.add(id.trim());
+      if (!out) for (const id of elementIds(value)) inMarkup.add(id);
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta", out || undrawn.has(held)]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
@@ -243,7 +262,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     if (values === bodyValues) continue;
     const [id, name] = [kept(values), named(values.anchor)];
     if (id && name && id !== name && before.has(id) && !before.has(name)) copies.set(copy(values), { where, id, name, mark: `#${copies.size}` });
-    for (const held of [id, name, ...(inMarkup.size ? idsIn(values) : [])]) if (held) before.add(held);
+    for (const held of [id, name, ...(inMarkup.size ? idsIn(values) : []), ...(rich.get(values) ?? [])]) if (held) before.add(held);
   }
   const own = (values: Values): string | undefined => (copies.has(copy(values)) ? undefined : kept(values));
   const anchor = (values: Values) => named(values.anchor);

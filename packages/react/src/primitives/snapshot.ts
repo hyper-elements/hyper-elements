@@ -93,6 +93,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
+/** The sides of a box: a value with one of them wrong (`{ top: NaN, left: 20 }`) is wrong as a whole, as reading it says. */
+const SIDES = new Set(["top", "right", "bottom", "left"]);
+/** Where the root's own values are, but a theme's tokens, which are each a value of its own whatever they're called. */
+const ROOT_VALUE = /^root\.(?!children\b|theme\.(?:formats\.\w+\.)?(?!elements\b|components\b|styles\b|formats\b))/;
+
 /**
  * A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. With `deep`, a
  * value nested past the limit is that code instead (a fragment's `fragment/too-deep`).
@@ -111,11 +116,14 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, 
     return out;
   } else if (depth < MAX_DEPTH && isPlainObject(value)) {
     const out: { [key: string]: Json } = {};
-    for (const key of Object.keys(value)) {
+    const keys = Object.keys(value);
+    const found = problems.length;
+    for (const key of keys) {
       const item = owned(value[key], `${path}.${key}`, problems, depth + 1, deep);
       if (item !== undefined) out[key] = item;
     }
-    return out;
+    // The root is read past what's wrong in it: a box without its wrong side would be another box.
+    return problems.length > found && keys.every((key) => SIDES.has(key)) && ROOT_VALUE.test(path) ? undefined : out;
   }
   if (deep && depth >= MAX_DEPTH && (Array.isArray(value) || isPlainObject(value))) {
     problems.push({ code: deep, severity: "error", message: TOO_DEEP, path });

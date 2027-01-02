@@ -2528,6 +2528,18 @@ describe("the root's id", () => {
     expect(reopened(rich).ids).toEqual([]);
     rich.body.values._meta.htmlID = "u_body";
     expect(reopened(rich).ids).toEqual([]);
+    // An id in rich text that isn't read, as the text's `text` is in its place, takes no one's: the body keeps it.
+    const stale = JSON.parse(lexical([{ type: "custom_node", version: 1, tagName: "span", text: "Old", attributes: { id: "newsletter" } }]));
+    for (const [type, text, ids] of [
+      ["text", "<p>New</p>", [["Email", "newsletter"]]],
+      ["heading", "New", [["Email", "newsletter"]]],
+      ["paragraph", "<p>Old</p>", []],
+    ] as const) {
+      const design = holding({ type, values: { text, textJson: JSON.stringify(stale) } });
+      design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#newsletter">Top</a></p>' } });
+      (design.body.values as { _meta: object })._meta = { htmlID: "newsletter", htmlClassNames: "u_body" };
+      expect(reopened(design).ids, type).toEqual(ids);
+    }
     // An id like it that an author gave the root is the root's.
     expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
   });

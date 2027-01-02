@@ -328,6 +328,35 @@ describe("what isn't an element's own error", () => {
     }
   });
 
+  it("a box of the root's with a side a snapshot can't hold is left out whole, as the design's is", async () => {
+    const themed = (theme: object) => (
+      <Email theme={theme as never}>
+        <Text>Invoice</Text>
+      </Email>
+    );
+    for (const wrong of [NaN, () => 1] as never[]) {
+      for (const given of [
+        <Document margin={{ top: wrong, left: 20 }}>
+          <Text>Invoice</Text>
+        </Document>,
+        <Email style={{ padding: { top: wrong, left: 20 } }}>
+          <Text>Invoice</Text>
+        </Email>,
+        themed({ elements: { Text: { padding: { top: wrong, left: 33 }, color: "#123456" } } }),
+        themed({ elements: { Text: { mobile: { padding: { top: wrong, left: 33 }, fontSize: 11 } } } }),
+      ]) {
+        expect((await render(snapshot(given), { errors: "omit" })).html).toBe((await render(given, { errors: "omit" })).html);
+      }
+      // A theme's tokens are each their own, whatever they're called.
+      const tokens = snapshot(
+        <Email theme={{ spacing: { top: wrong, left: 33 } }}>
+          <Text style={{ padding: { left: token("spacing.left") } }}>Invoice</Text>
+        </Email>
+      );
+      expect(codes(validate(tokens).diagnostics)).toEqual([["jsx/value", "root.theme.spacing.top"]]);
+    }
+  });
+
   it("a token that refers to a broken one is said once, with its cause, where the theme has another root's format", () => {
     const theme = { colors: { a: "zzz", b: token("colors.a") }, formats: { page: { colors: { c: "#ffffff" } } } } as never;
     const found = validate(<Email theme={theme}><Text>Hi</Text></Email>).diagnostics.filter((d) => d.severity === "error");
