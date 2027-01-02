@@ -51,7 +51,8 @@ export function hasErrors(diagnostics: readonly Diagnostic[]): boolean {
 
 /**
  * The plugins a template is checked with, and what the CLI says about them: `diagnostics` always, `ran` only where core
- * ran the plugins' checks (a template without errors), such as which copy of lint checked it.
+ * ran the plugins' checks, such as which copy of lint checked it: a template without errors, or (with an Elements that
+ * checks what's left once the elements with errors are left out) one with lint's findings.
  */
 export interface PluginsFor {
   plugins: unknown[];
@@ -59,9 +60,13 @@ export interface PluginsFor {
   ran: Diagnostic[];
 }
 
+/** Lint's findings: only @hyper-elements/lint writes these codes. */
+const LINTED = /^(?:email|page)\/lint-/;
+
 /** What Elements found, then what the CLI says about the plugins it ran with. */
 export function withPluginNotes(diagnostics: readonly Diagnostic[], { diagnostics: notes, ran }: Pick<PluginsFor, "diagnostics" | "ran">): Diagnostic[] {
-  return [...diagnostics, ...notes, ...(hasErrors(diagnostics) ? [] : ran)];
+  const checked = !hasErrors(diagnostics) || diagnostics.some((d) => LINTED.test(d.code));
+  return [...diagnostics, ...notes, ...(checked ? ran : [])];
 }
 
 /** An ElementsError (from any copy of Elements): its diagnostics. */

@@ -10,6 +10,7 @@ import { readHidden } from "./hide";
 import { intoMarkup, outOfMarkup, paragraphs, repainted } from "./paint";
 import { htmlProps } from "./plain-text";
 import { boxOf, defined, make, obj, phoneText, placed, startOf, str, textStyle, ZERO, type Context } from "./reading";
+import { oneStyle } from "./read-runs";
 import { isMultiple, readText, richText, sayRichText, type TextToolName, withoutOwnMargin, withParagraphMargin } from "./text";
 import { buttonLink } from "./button-link";
 
@@ -94,12 +95,12 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
   const paints = (key: string) => key in painted || Object.keys(intoMarkup({ [key]: values[key] }).values).length === 0;
   /** What its markup can't hold, said: its links' style, its values on phones, its hidden properties. */
   const sayMarkupLoses = () => {
-    if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out");
-    const lost = [...Object.keys(phoneText(values)).map((key) => `${key} on phones`), ...Object.keys(hidden.style).filter((key) => !paints(key))];
-    if (lost.length) context.say(`its ${lost.join(", ")} aren't kept in its markup: left out`);
+    if (Object.keys(links.style ?? {}).length || links.hover) context.say("its links' style isn't kept in its markup: left out", undefined, "linkStyle");
+    for (const key of Object.keys(mobile)) context.say(`its ${key} on phones isn't kept in its markup: left out`, undefined, `_override.mobile.${key}`);
+    for (const key of Object.keys(hidden.style)) if (!paints(key)) context.say(`its ${key} isn't kept in its markup: left out`, undefined, key);
   };
   if (left.length && !byBlock) {
-    context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup");
+    context.say(`its text has what a ${type} doesn't hold (${[...new Set(left)].join(", ")}): it's an Html block of its markup`, "builder/markup", oneStyle(left));
     sayMarkupLoses();
     return [placed(make("Html", { id, props: htmlProps(markup(context.safe(withParagraphMargin(rich.html, "margin:0")), values, level, paint), context.document) }), containerPadding, undefined, phonePadding, visibility, context)];
   }
@@ -117,13 +118,13 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     if (byBlock && button) {
       context.say(`its text's ${ordinal(i + 1)} block, a paragraph, holds only a link drawn as a button: it's a Button`, "builder/written-otherwise");
       if (button.gradient) context.say(`its text's ${ordinal(i + 1)} block's link has a gradient background (${button.gradient}): its Button's is its first color, ${String(button.node.style!.backgroundColor)}`, "builder/written-otherwise");
-      if (button.lost.length) context.say(`its text's ${ordinal(i + 1)} block's link has what a Button doesn't hold (${button.lost.join(", ")}): left out`, "builder/left-out");
+      if (button.lost.length) context.say(`its text's ${ordinal(i + 1)} block's link has what a Button doesn't hold (${button.lost.join(", ")}): left out`, "builder/left-out", oneStyle(button.lost));
       return { node: several ? button.node : { ...button.node, id }, space: { top: above, bottom: below } as Partial<Sides>, html: false, box: true };
     }
     if (byBlock && unread.length) {
       // Its markup (its indent in it), its margins around it.
       const which = part.node.type === "List" ? "list" : part.node.type === "Heading" ? "heading" : "paragraph";
-      context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup");
+      context.say(`its text's ${ordinal(i + 1)} block, a ${which}, has what a ${part.node.type === "List" ? "List" : type} doesn't hold (${[...new Set(unread)].join(", ")}): that block is an Html block of its markup`, "builder/markup", oneStyle(unread));
       // Its margins, where they're read, are the space around it: none of its own in its markup.
       const { html: plainBlock, at } = part.block!;
       const block = repaints ? repainted(plainBlock, paragraphs(html.slice(0, at)), rich.html) : plainBlock;

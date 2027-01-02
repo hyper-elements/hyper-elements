@@ -132,7 +132,7 @@ const lintFailed = (diagnostics: readonly Diagnostic[]) => diagnostics.some((d) 
  */
 export function decideRules(
   rules: TemplateRules,
-  context: { id: string; root: RootName; format?: string; validated: readonly Diagnostic[]; laidOut: ResolvedNode | null; pictures?: readonly PictureTree[] }
+  context: { id: string; root: RootName; format?: string; validated: readonly Diagnostic[]; laidOut: ResolvedNode | null; at?(path: string): string; pictures?: readonly PictureTree[] }
 ): { results: RuleResult[]; diagnostics: Diagnostic[]; raised: Set<Diagnostic> } {
   const results: RuleResult[] = [];
   const raised = new Set<Diagnostic>();
@@ -169,12 +169,12 @@ export function decideRules(
     extra.push(...found);
   }
   if (rules.links && context.laidOut) {
-    const found = linkProblems(rules.links, context.laidOut, context.id);
+    const found = linkProblems(rules.links, context.laidOut, context.id, context.at);
     results.push({ rule: "links", source: "template", ...(context.format ? { format: context.format } : {}), status: found.some((d) => d.severity === "error") ? "failed" : "passed", diagnostics: found });
     extra.push(...found);
   }
   if (rules.images?.domains && context.laidOut) {
-    const found = imageProblems(rules.images.domains, context.laidOut, context.id, context.pictures);
+    const found = imageProblems(rules.images.domains, context.laidOut, context.id, context.pictures, context.at);
     results.push({ rule: "images", source: "template", ...(context.format ? { format: context.format } : {}), status: found.length ? "failed" : "passed", diagnostics: found });
     extra.push(...found);
   }
@@ -207,9 +207,10 @@ function linksOf(node: ResolvedNode, out: Array<{ href: string; path: string }> 
   return out;
 }
 
-export function linkProblems(rules: LinkRules, root: ResolvedNode, id: string): Diagnostic[] {
+/** `at` says a place in the laid-out tree as the template's. */
+export function linkProblems(rules: LinkRules, root: ResolvedNode, id: string, at = (path: string) => path): Diagnostic[] {
   const out: Diagnostic[] = [];
-  const fail = (code: string, message: string, path: string) => out.push({ code, severity: "error", message: `${message} (required by ${id})`, path });
+  const fail = (code: string, message: string, path: string) => out.push({ code, severity: "error", message: `${message} (required by ${id})`, path: at(path) });
   for (const { href, path } of linksOf(root)) {
     const tagged = SERVICE_TAG.test(href);
     if (tagged && rules.tags === "deny") {
@@ -222,7 +223,7 @@ export function linkProblems(rules: LinkRules, root: ResolvedNode, id: string): 
         address.kind === "tagged-host"
           ? `${JSON.stringify(href)} goes where a sending service's tag says: where it goes is decided by the service that fills it, not checked by ${id}'s link rules`
           : `${JSON.stringify(href)} holds a sending service's tag: ${id} checks what's written of it, and the service that fills the tag the rest`;
-      out.push({ code: "template/link-tag", severity: "info", message, path });
+      out.push({ code: "template/link-tag", severity: "info", message, path: at(path) });
     }
     if (address.kind === "tagged-host") continue;
     if (address.kind === "relative") {
@@ -290,23 +291,23 @@ export interface PictureTree {
  * An Email's picture loads from where render() hosts its file (render() checks that host), and what's drawn in it
  * loads as written: those are checked.
  */
-export function imageProblems(domains: readonly string[], root: ResolvedNode, id: string, pictures: readonly PictureTree[] = []): Diagnostic[] {
+export function imageProblems(domains: readonly string[], root: ResolvedNode, id: string, pictures: readonly PictureTree[] = [], at = (path: string) => path): Diagnostic[] {
   const out: Diagnostic[] = [];
   const list = domains.join(", ");
-  const fail = (message: string, path: string) => out.push({ code: "template/image-domain", severity: "error", message: `${message} (required by ${id})`, path });
+  const fail = (message: string, path: string, place: (path: string) => string) => out.push({ code: "template/image-domain", severity: "error", message: `${message} (required by ${id})`, path: place(path) });
   const files = new Set(pictures.map((picture) => `${picture.laidOut}.props.src`));
-  const images = [...imagesOf(root).filter((image) => !files.has(image.path)), ...pictures.flatMap((picture) => imagesOf(picture.root).map((image) => ({ ...image, path: picture.at(image.path) })))];
-  for (const { src, path, youtube } of images) {
+  const images = [...imagesOf(root).filter((image) => !files.has(image.path)).map((image) => ({ ...image, place: at })), ...pictures.flatMap((picture) => imagesOf(picture.root).map((image) => ({ ...image, place: (path: string) => picture.at(path) })))];
+  for (const { src, path, youtube, place } of images) {
     const address = readAddress(src);
     if (youtube) {
-      if (!domains.some((domain) => hostMatches("img.youtube.com", domain))) fail(`This YouTube video has no thumbnail of its own, so it shows YouTube's, from img.youtube.com, which isn't one of ${id}'s image domains (${list}): give it a thumbnail`, path);
+      if (!domains.some((domain) => hostMatches("img.youtube.com", domain))) fail(`This YouTube video has no thumbnail of its own, so it shows YouTube's, from img.youtube.com, which isn't one of ${id}'s image domains (${list}): give it a thumbnail`, path, place);
     } else if (address.kind === "host") {
-      if (address.credentials) fail(`${JSON.stringify(src)} carries credentials (user@host): ${id}'s images load from ${list}`, path);
-      else if (!domains.some((domain) => hostMatches(address.host, domain))) fail(`An image from ${address.host} isn't from one of ${id}'s image domains (${list})`, path);
-    } else if (address.kind === "tagged-host") fail(`${JSON.stringify(src)} loads from where a sending service's tag says, which can't be checked: ${id}'s images load from ${list}`, path);
-    else if (address.kind === "scheme") fail(`A ${address.scheme}: image isn't loaded from one of ${id}'s image domains (${list})`, path);
-    else if (address.kind === "relative") fail(`${JSON.stringify(src)} isn't an absolute URL: ${id}'s images load from ${list}`, path);
-    else fail(`${JSON.stringify(src)} isn't a URL`, path);
+      if (address.credentials) fail(`${JSON.stringify(src)} carries credentials (user@host): ${id}'s images load from ${list}`, path, place);
+      else if (!domains.some((domain) => hostMatches(address.host, domain))) fail(`An image from ${address.host} isn't from one of ${id}'s image domains (${list})`, path, place);
+    } else if (address.kind === "tagged-host") fail(`${JSON.stringify(src)} loads from where a sending service's tag says, which can't be checked: ${id}'s images load from ${list}`, path, place);
+    else if (address.kind === "scheme") fail(`A ${address.scheme}: image isn't loaded from one of ${id}'s image domains (${list})`, path, place);
+    else if (address.kind === "relative") fail(`${JSON.stringify(src)} isn't an absolute URL: ${id}'s images load from ${list}`, path, place);
+    else fail(`${JSON.stringify(src)} isn't a URL`, path, place);
   }
   return out;
 }

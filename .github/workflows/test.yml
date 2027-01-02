@@ -158,6 +158,15 @@ jobs:
       # its image domains at render(), and assets.baseUrl read as a browser reads it.
       # 397,500 bytes (397,462 measured) for the two together: an Html block's markup closed at its end and the rest
       # from 352,900 bytes on, and the pictures and an Svg's groups from 374,700 bytes on.
+      # 415,400 bytes (17,900 more: 415,313 measured) for what an editor needs of the library: validate() going on past
+      # errors and render(…, { errors: "omit" }) leaving out what has them, with each diagnostic's cause; each one's
+      # location as data, and paths that count children as given; a theme's problems where they're written;
+      # captureFragment() from data; each length's units and the papers as data; ids on every box.
+      # 418,800 bytes (3,416 more: 418,729 measured) for going on past text where an element goes, the cause of what a
+      # later stage finds once an element is left out, children counted as given past a slot and the same in every entry,
+      # and captureFragment() of data held to a fragment's limits.
+      # 419,400 bytes (655 more: 419,384 measured) for captureFragment() refusing JSX inside data, and a node whose type
+      # isn't text, with the place it's at.
       # 397,600 bytes (71 more: 397,533 measured) for an image's size refused where it isn't finite, and named as it is.
       # 387,150 bytes (2,361 more: 387,087 measured) for the warning where padding leaves no room for content.
       # 388,300 bytes (1,188 more: 388,275 measured) for a Page image's height attribute, and its Link kept in its parent.
@@ -185,7 +194,9 @@ jobs:
       # or % and pre-wrap, a custom element's data-version, a TableCell's Text, Heading and List blocks with its gap, the
       # service tags kept as written in plain text, and where a tag with a > in a quoted value ends.
       # 446,500 bytes (377 more: 446,393 measured) for a text shadow's layers and colors read in one pass.
-      # 535,400 bytes (88,900 more than 446,500: 535,194 measured) for a Page's styles: Box, the CSS value kinds that
+      # 480,500 bytes (34,081 more: 480,474 measured) for checking a design past its errors, each with its location and cause,
+      # render()'s errors: "omit", an id on every box, children counted as given, and a capture of data.
+      # 569,400 bytes (88,900 more than 480,500: 569,289 measured) for a Page's styles: Box, the CSS value kinds that
       # check each page style (calc() typed as CSS types it; quotes, nesting, grid lines and tracks bounded), their
       # serializer, and the flex and grid layout model (CSS grid's placement and track sizing, border overrides).
       - name: Check main entry bundle size
@@ -194,7 +205,7 @@ jobs:
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=535400
+          MAX_SIZE=569400
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -273,8 +284,16 @@ jobs:
       # Elements and the fixes to the pictures after testing, which the builder's copy of core writes too.
       # 628,300 bytes (628,261 measured) for the two together: reading a design as the builder's editor shows it
       # and the rest from 592,800 bytes on, and the pictures and each web font's `weights` from 591,700 bytes on.
+      # 637,300 bytes (9,000 more: 637,259 measured) for the main entry's checking past errors, locations and causes,
+      # a theme's problems where they're written, the units as data and ids on every box, which the builder's copy of
+      # core has too, and the body's id read and written as the root's. 638,800 bytes (1,500 more: 638,709 measured)
+      # for the field of each of fromDesign()'s issues about one value.
       # 628,700 bytes (628,666 measured) for an embedder's own link type keeping its URL's merge tag, and a heading's or
-      # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
+      # a table cell's text compared with its rich text by which words each link is on (405 bytes more than 628,261).
+      # 639,200 bytes (639,114 measured) for the two together.
+      # 641,700 bytes (2,532 more: 641,646 measured) for what the main entry's checking gained with its 418,800, which
+      # the builder's copy of core has too, the body's id kept apart from the ids in it, and what's left out of a column
+      # said at it, with its field.
       # 628,800 bytes (71 more: 628,703 measured) for the main entry's refusing of an image's size that isn't finite.
       # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
       # builder's copy of core has too.
@@ -307,7 +326,9 @@ jobs:
       # shows it, on desktops or by a stylesheet on phones, and badly nested markup read in one pass.
       # 753,900 bytes (5,800 more: 753,875 measured) for a stylesheet's whole selector read there, as a browser matches it:
       # what an element's in and beside, `:not()`, attributes and lists.
-      # 846,100 bytes (92,200 more than 753,900: 846,043 measured) for a Page's styles in the core and writers it shares
+      # 777,000 bytes (23,001 more: 776,876 measured) for the checking it shares with the main entry, the body's id read and
+      # written as the root's, and the field of each of fromDesign()'s issues about one value.
+      # 869,200 bytes (92,200 more than 777,000: 869,052 measured) for a Page's styles in the core and writers it shares
       # (Box, their CSS value kinds and serializer, the flex and grid layout model), and a Page's values given to the
       # builder as the px they come to, or left out and said.
       - name: Check /builder bundle size
@@ -315,7 +336,7 @@ jobs:
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=846100
+          MAX_SIZE=869200
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -341,6 +362,35 @@ jobs:
             exit 1
           fi
           echo "✅ /template bundle within budget"
+
+      # What each root takes, and what a design holds (/inspect, dist/inspect.js): describeElements() and inspect(), with
+      # the definitions and validation it reaches, and no React (it reads JSX with the main entry's collecting render):
+      # about 253.5KB unminified ESM. 253,600 bytes (253,492 measured). 255,500 bytes (1,909 more: 255,401 measured) for
+      # what the main entry's checking gained with its 418,800, and nodes listed where their author gave them.
+      # 273,600 bytes (273,510 measured) for the definitions and checking it shares with the main entry's 450,200.
+      # 273,700 bytes (273,634 measured) with main's plugin diagnostics for an Email's pictures.
+      # 273,800 bytes (273,703 measured) for a node's own text styles on phones, where only its parent's change there.
+      # 280,800 bytes (280,706 measured) for an Email's pictures linked where assets.url says, in the checking it shares.
+      # 281,200 bytes (281,165 measured) with main's text shadow read in one pass, in the checking it shares.
+      # 363,900 bytes (82,665 more than 281,200: 363,830 measured) for a Page's styles in the definitions and checking it
+      # shares with the main entry: Box, the CSS value kinds that check each page style, and the layout model they reach.
+      - name: Check /inspect bundle size
+        run: |
+          BUNDLE="packages/react/dist/inspect.js"
+          test -s "$BUNDLE" && test -s "packages/react/dist/inspect.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
+          SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
+          MAX_SIZE=363900
+          echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
+          if [ "$SIZE" -gt "$MAX_SIZE" ]; then
+            echo "::error::/inspect bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
+            exit 1
+          fi
+          echo "✅ /inspect bundle within budget"
+
+      # /inspect loads no React: it imports nothing, a bundle of describeElements() alone holds no React, and it loads
+      # under React Server Components' react-server condition (scripts/inspect-without-react.mjs).
+      - name: /inspect without React
+        run: pnpm --filter @hyper-elements/react test:inspect-without-react
 
       # The email client checks and previews (@hyper-elements/email-clients, dist/index.js):
       # about 60.3KB unminified ESM (0.4.1 added preview widths and computers; previews of HTML given as a string, and

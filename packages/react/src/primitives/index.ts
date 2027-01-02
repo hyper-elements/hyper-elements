@@ -110,10 +110,10 @@ export {
 export { component, type ComponentSpec, type CustomComponent } from "./custom";
 export { defineTheme, extendTheme, token } from "./theme";
 export type { Alias, ComponentTheme, ElementTheme, Register, StyleName, Theme, ThemeInput, ThemeStyle, Token, TokenPath, TokenPaths, TokenRefs, Tokenized, VariantName, VariantProp } from "./theme";
-export { captureFragment, readFragment, slotMark, snapshot, type CapturedNode, type FragmentCapture, type Snapshot, type SnapshotOptions } from "./snapshot";
-export { outline, prepare, render, validate, type RenderOptions, type RenderResult, type ResolvedNode, type TemplateUsed, type ValidateOptions, type ValidationResult } from "./render";
+export { captureFragment, readFragment, slotMark, snapshot, type CapturedNode, type FragmentCapture, type FragmentChild, type FragmentData, type Snapshot, type SnapshotOptions } from "./snapshot";
+export { outline, prepare, render, validate, type OmittedElement, type RenderOptions, type RenderResult, type ResolvedNode, type TemplateUsed, type ValidateOptions, type ValidationResult } from "./render";
 export { BLOCK_MAP_VERSION, ElementsError, formatDiagnostics, PLUGIN_API } from "@hyper-elements/core";
-export type { BlockMap, BlockMapEntry, Diagnostic, ElementsPlugin, PluginDiagnostic, PluginInput, PluginNode, PluginOutput, PluginsOption, Severity } from "@hyper-elements/core";
+export type { BlockMap, BlockMapEntry, Diagnostic, DiagnosticCause, DiagnosticLocation, ElementsPlugin, PluginDiagnostic, PluginInput, PluginNode, PluginOutput, PluginsOption, Severity } from "@hyper-elements/core";
 // An Email's pictures: render()'s assets, and drawing one render() returned to draw (an editor's preview).
 export { drawPicture } from "@hyper-elements/core";
 export type { DisplayCondition, DrawnPicture, EmailAssets, EmailAssetsOption, EmailAssetsUrlOption, EmailPicture, PictureDrawer, PictureToDraw, PictureUrl, RenderedFile } from "@hyper-elements/core";

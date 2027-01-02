@@ -170,15 +170,18 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
   };
 }
 
-/** What writes no element of its own, so has no place in the block map: a line break, a merge tag (its markup is the template's), a page number. */
-const UNMAPPED = new Set(["LineBreak", "MergeTag", "PageNumber"]);
+/**
+ * What writes no element of its own, so has no place in the block map: a line break; a merge tag (its markup is the
+ * template's) and a page number, but where it has an id, the span that has it.
+ */
+const unmapped = (node: ResolvedNode) => node.type === "LineBreak" || ((node.type === "MergeTag" || node.type === "PageNumber") && !node.id);
 
 function write(node: ResolvedNode, place: Place, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode): Html {
   const component = COMPONENTS[node.type];
   if (!component) throw new Error(`[Elements] The page exporter can't render a ${node.type}`);
   // Page styles first, in the element's opening tag as written; then its block mark, just after the tag name.
   const html = withPageStyles(component(propsOf(node, place, placement, options, root)), node);
-  return UNMAPPED.has(node.type) ? html : markBlock(html, node);
+  return unmapped(node) ? html : markBlock(html, node);
 }
 
 /**

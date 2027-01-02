@@ -596,7 +596,7 @@ describe("an edit this adapter's review found lost", () => {
     );
     Object.assign(values, { text: "<marquee>Sale</marquee>", textDirection: "rtl", _override: { mobile: { fontSize: "12px" } } });
     const back = fromDesign(design);
-    expect(back.report).toEqual([expect.stringContaining("it's an Html block of its markup"), expect.stringContaining("its fontSize on phones aren't kept in its markup")]);
+    expect(back.report).toEqual([expect.stringContaining("it's an Html block of its markup"), expect.stringContaining("its fontSize on phones isn't kept in its markup")]);
     const [html] = tree(back.element).children as Node[];
     expect(String((html.type === "Html" ? html : (html.children![0] as Node)).props!.html)).toMatch(/^<h2 dir="rtl" style="margin:0;[^"]*"><marquee>Sale<\/marquee><\/h2>$/);
   });

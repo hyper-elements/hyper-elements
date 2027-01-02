@@ -61,9 +61,9 @@ export interface ImageResult {
  * template's snapshot is drawn `strict`, and the measured rules its template requires are decided here.
  */
 export async function renderImage(element: ReactElement | Snapshot, options: ImageOptions = {}): Promise<ImageResult> {
-  const { context, diagnostics, found, pending, strict } = canvasFor(element, options);
+  const { context, diagnostics, found, pending, strict, said } = canvasFor(element, options);
   const { layout, sizes } = await measure(context, { strict, scale: options.scale ?? 1 });
-  const all = [...diagnostics, ...found, ...layout.diagnostics];
+  const all = [...diagnostics, ...said([...found, ...layout.diagnostics])];
   decide(pending, all);
   if (all.some((d) => d.severity === "error")) throw new ElementsError(all);
   const { root } = context;
@@ -82,9 +82,9 @@ export async function renderImage(element: ReactElement | Snapshot, options: Ima
  * for a design it can't read; the measured findings are in `diagnostics`.
  */
 export async function layoutImage(element: ReactElement | Snapshot, options: Omit<ImageOptions, "format"> = {}): Promise<ImageLayout> {
-  const { context, diagnostics, found, strict } = canvasFor(element, options);
+  const { context, diagnostics, found, strict, said } = canvasFor(element, options);
   const { layout } = await measure(context, { strict, scale: options.scale ?? 1 });
-  return { ...layout, diagnostics: [...diagnostics, ...found, ...layout.diagnostics] };
+  return { ...layout, diagnostics: [...diagnostics, ...said([...found, ...layout.diagnostics])] };
 }
 
 /**
@@ -93,20 +93,20 @@ export async function layoutImage(element: ReactElement | Snapshot, options: Omi
  * measured and drawn strict, whatever its rules.
  */
 function canvasFor(element: ReactElement | Snapshot, options: Omit<ImageOptions, "format">) {
-  const { root, diagnostics, pending } = canvasOf(element);
+  const { root, diagnostics, pending, said } = canvasOf(element);
   const strict = options.strict === true || pending.template !== undefined;
-  return { ...readied(root, diagnostics, options, strict), pending };
+  return { ...readied(root, diagnostics, options, strict, false, said), pending, said };
 }
 
 /** A laid-out Canvas read with its fonts and images, ready to measure (canvasFor's, and each of an Email's pictures'). */
 /** `used`: say a font face with no file only where text names its family (an Email's picture: its file isn't drawn else). */
-function readied(root: ResolvedNode, diagnostics: Diagnostic[], options: Omit<ImageOptions, "format">, strict: boolean, used = false) {
+function readied(root: ResolvedNode, diagnostics: Diagnostic[], options: Omit<ImageOptions, "format">, strict: boolean, used = false, said: Said = (found) => [...found]) {
   const found: Diagnostic[] = [];
   const fonts = fontsOf(root, options.fonts ?? [], found, strict, used ? textFamilies(root) : undefined);
   const images = imageSources(root, options.images ?? {}, found);
   // What can't be drawn at all stops it here (an image with no file, no font at all); what strict makes an error is
   // measured with the rest, so every finding is said at once.
-  if (found.some((d) => d.severity === "error" && (d.code === "image/image" || d.path === "root"))) throw new ElementsError([...diagnostics, ...found]);
+  if (found.some((d) => d.severity === "error" && (d.code === "image/image" || d.path === "root"))) throw new ElementsError([...diagnostics, ...said(found)]);
   found.push(...missingFaces(root, fonts, strict));
   const families = new Set(fonts.map((font) => font.family.toLowerCase()));
   return { context: { root, fonts, families, fallback: fonts[0]?.family ?? "", image: (src: string) => images.get(src) }, diagnostics, found, strict };
@@ -202,6 +202,9 @@ const ofEmailImages = (d: Diagnostic): Diagnostic => ({ ...d, message: d.message
 
 /** Given to prepare(): this entry decides a template's measured rules, so they're handed over, not refused. */
 const DECIDES = Symbol.for("hyper-elements.decides-measured");
+/** Given to prepare(): what's found on the tree it lays out, said where the template has it (its children as given), with its `location`. */
+const FOUND = Symbol.for("hyper-elements.found-in-layout");
+type Said = (found: readonly Diagnostic[]) => Diagnostic[];
 
 /**
  * A snapshot's or a template design's template, and the measured rules it requires that its check left undecided:
@@ -257,17 +260,17 @@ export function templateAssets(element: ReactElement | Snapshot): TemplateAssets
 }
 
 /** The Canvas a template is, with prepare()'s diagnostics and what its template left to decide; a template with errors, or another root, throws. */
-function canvasOf(element: ReactElement | Snapshot, given?: ReturnType<typeof prepare>): { root: ResolvedNode; diagnostics: Diagnostic[]; pending: Pending } {
-  const prepared = (given ?? prepare(element, { [DECIDES]: true } as never)) as ReturnType<typeof prepare> & { [DECIDES]?: Array<{ rule: string; format?: string }> };
+function canvasOf(element: ReactElement | Snapshot, given?: ReturnType<typeof prepare>): { root: ResolvedNode; diagnostics: Diagnostic[]; pending: Pending; said: Said } {
+  const prepared = (given ?? prepare(element, { [DECIDES]: true, [FOUND]: true } as never)) as ReturnType<typeof prepare> & { [FOUND]?: Said; [DECIDES]?: Array<{ rule: string; format?: string }> };
   const { root, diagnostics, layout } = prepared;
   const pending: Pending = { rules: [...(prepared[DECIDES] ?? [])], ...(prepared.template ? { template: prepared.template } : {}) };
   readable(layout, "image");
   if (!root) throw new ElementsError(diagnostics);
   if (root.type !== "Canvas") {
-    throw new ElementsError([...diagnostics, { code: "image/root", severity: "error", message: `Image output is a Canvas's: this template is a ${root.type}`, path: "root" }]);
+    throw new ElementsError([...diagnostics, { code: "image/root", severity: "error", message: `Image output is a Canvas's: this template is a ${root.type}`, path: "root", location: { indexes: [] } }]);
   }
   // What prepare() says of fit is the HTML preview's (its largest size); the image measures it.
-  return { root, diagnostics: diagnostics.filter((d) => !(d.code === "web/degraded" && /\.props\.fit$/.test(d.path))), pending };
+  return { root, diagnostics: diagnostics.filter((d) => !(d.code === "web/degraded" && /\.props\.fit$/.test(d.path))), pending, said: prepared[FOUND] ?? ((found) => [...found]) };
 }
 
 /**

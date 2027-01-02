@@ -10,11 +10,12 @@ type Props = { node: ResolvedNode; options: { mergeTag?: (name: string) => strin
 
 /**
  * A tag of its own is written with `own`. The default `{{name}}` is text. Write a service's syntax as given, with the
- * name escaped for text and attributes alike. Only a tag hidden at a breakpoint needs a span to carry the hiding rule.
+ * name escaped for text and attributes alike. Only a tag
+ * hidden at a breakpoint or with an id needs a span, to carry the hiding rule or the id.
  */
 export function mergeTag({ node, options }: Props, hidden: { class?: string; style?: Style }, own: (tag: string) => string) {
   const given = node.props.tag;
   const name = node.props.name as string;
   const tag = raw(typeof given === "string" ? own(given) : options.mergeTag ? options.mergeTag(escapeAttr(name)) : `{{${escapeText(name)}}}`);
-  return hidden.class ? h("span", hidden, tag) : tag;
+  return hidden.class || node.id ? h("span", { id: node.id, ...hidden }, tag) : tag;
 }

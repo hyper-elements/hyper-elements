@@ -24,7 +24,7 @@ export const ProductCard = defineElement({
     soldOut: prop.boolean({ label: "Sold out", default: false }),
   },
   render: ({ name, photo, href, price, accent, size, soldOut }) => (
-    <Column id="card" style={{ gap: 8 }}>
+    <Column style={{ gap: 8 }}>
       <Image src={photo} alt={name} />
       <Heading level={3} style={{ fontSize: size === "large" ? 22 : 16 }}>
         {name}

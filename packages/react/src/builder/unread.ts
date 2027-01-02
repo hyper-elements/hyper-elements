@@ -8,6 +8,7 @@ import { BodyDefaults, ColumnDefaults, RowDefaults } from "./tool-defaults";
 import type { Values } from "./read-values";
 import { HIDDEN } from "./manifest";
 import { same } from "./reading";
+import type { Say } from "./report";
 
 /** What draws nothing: the editor's own flags, and the earlier adapter's payload (`_elements`); and an anchor, read as its item's id (ids.ts). */
 const NOTHING = ["_meta", "_styleGuide", "_elements", "selectable", "draggable", "duplicatable", "deletable", "hideable", "locked", "synced", "sync", "suggestions", "ai_banner", "hideDesktop", "hideMobile", "_override", "anchor"];
@@ -83,7 +84,7 @@ const WHAT_IN: Record<string, Record<string, string>> = {
 };
 
 /** Says each value of the item (by its tool, `paragraph` a text's) that isn't read, and draws something. */
-export function sayUnread(tool: string, values: Values, defaults: Values | undefined, say: (message: string) => void): void {
+export function sayUnread(tool: string, values: Values, defaults: Values | undefined, say: Say): void {
   const read = READ[tool === "paragraph" ? "text" : tool];
   if (!read) return;
   const hidden = (HIDDEN[tool === "text" ? "paragraph" : tool] ?? []).map((entry) => entry.key);
@@ -92,19 +93,19 @@ export function sayUnread(tool: string, values: Values, defaults: Values | undef
   for (const [key, value] of Object.entries(values)) {
     if (known.has(key) || (tool === "body" && key.startsWith("popup")) || empty(value) || (Object.hasOwn(given, key) && same(value, given[key]))) continue;
     const what = WHAT_IN[tool]?.[key] ?? (Object.hasOwn(WHAT, key) ? WHAT[key] : key === "_languages" ? translations(value) : undefined);
-    say(what ? `its ${what}` : `its ${key} ${JSON.stringify(value) ?? ""} isn't read: left out`);
+    say(what ? `its ${what}` : `its ${key} ${JSON.stringify(value) ?? ""} isn't read: left out`, undefined, key);
   }
   const override = values._override && typeof values._override === "object" ? (values._override as Values) : {};
   const phone = override.mobile && typeof override.mobile === "object" ? (override.mobile as Values) : {};
   const phoneKnown = new Set([...read.phone, ...hidden]);
   for (const [key, value] of Object.entries(phone)) {
     if (phoneKnown.has(key) || empty(value) || same(value, values[key])) continue;
-    say(`its ${key} on phones ${JSON.stringify(value) ?? ""} isn't read: left out`);
+    say(`its ${key} on phones ${JSON.stringify(value) ?? ""} isn't read: left out`, undefined, `_override.mobile.${key}`);
   }
   for (const device of Object.keys(override)) {
     if (device === "mobile" || device === "desktop") continue;
-    if (!empty(override[device])) say(`its settings for ${device === "tablet" ? "tablets" : JSON.stringify(device)} aren't read: left out`);
+    if (!empty(override[device])) say(`its settings for ${device === "tablet" ? "tablets" : JSON.stringify(device)} aren't read: left out`, undefined, `_override.${device}`);
   }
   const desktop = override.desktop && typeof override.desktop === "object" ? Object.keys(override.desktop as Values).filter((key) => key !== "hideDesktop" && !empty((override.desktop as Values)[key])) : [];
-  if (desktop.length) say(`its settings for desktop windows (${desktop.join(", ")}) aren't read: left out`);
+  if (desktop.length) say(`its settings for desktop windows (${desktop.join(", ")}) aren't read: left out`, undefined, desktop.length === 1 ? `_override.desktop.${desktop[0]}` : undefined);
 }

@@ -45,6 +45,75 @@ A `Page` takes CSS's own layout, with typed styles. Templates that use none of i
 - The builder (`toDesign()`) draws a Box as an HTML block of its own markup, and says which page styles its tools have
   no place for.
 
+### For editors: every problem in one call, where each one is, and an id on every box
+
+- `validate()` checks every stage and returns everything wrong. Before, it stopped at the first stage with an error,
+  so a design with a wrong prop had its layout unchecked. An element with an error is left out of the later stages,
+  with what's inside it, and a problem that comes only from leaving it out says so in its new `cause`
+  (`{ code, path }`, the error it follows from), whichever stage finds it: an email `Layer` without the `Image` whose
+  prop is wrong. Plugins' checks (lint's, the email clients') run on what's left, where before they didn't run on a
+  design with errors; an error on the root still stops them, and their findings have no `cause`.
+- `render()` returns every diagnostic `validate()` gives, in the same order, so one call is enough. A Document's and
+  a Canvas's `pdf/unsupported` and `image/unsupported`, which only `validate()` gave, are in `render()`'s too.
+- `render(design, { errors: "omit" })` draws a design that has errors: each element with an error is left out, with
+  what's inside it, and `omitted` lists them (`path`, `type`, `id`, and the error that left it out as `cause`). The
+  errors are in `diagnostics`. On the root, only the value that has an error is left out. Text where an element goes
+  (straight in a `Section`) is left out alone too, and isn't in `omitted`, which lists elements. `omitted` has the
+  outermost elements only: one with an error inside another that's left out goes with it, its error in `diagnostics`
+  (where leaving one out is what gives the one around it its error, both are listed).
+  HTML in an element's text (`<Text>Hello <b>you</b></Text>`) leaves out that element, and two custom elements made with
+  one type leave out every element of that type; a `snapshot()` of either is written the same way. A design that is a
+  template (`template()`) is still rejected whole, for an error in what fills its slots too: its rules are
+  checked on the whole design, and one written without a part of it hasn't passed them. Without the option
+  (`errors: "throw"`), `render()` still rejects a design with errors.
+- Each diagnostic has a `location` beside `path`: the element's `indexes`, counting children as the design gives
+  them, the custom elements' renders it's in (`within`), and the `key` and `property` it's about (a style key with a
+  dot in it, `"a.b"`, is one step). Paths count children as given in every stage, as reading did: a blank or a `null`
+  before an element no longer moves the paths of its layout's or its output's diagnostics. In JSX a `null`, `false` or
+  blank, and each text beside another, counts too, as does what's in a list or a Fragment, each in its place; what a
+  component of your own renders counts as rendered, nothing where it renders nothing. `renderPdf()`'s and `renderImage()`'s findings are at the same
+  places, with a `location`. HTML in an element's text (`jsx/markup`) is at the element, no longer at `jsx`.
+- A diagnostic is at the entry its author wrote. A token a root's format sets that doesn't resolve is at
+  `root.theme.formats.page.colors.muted`, not `root.theme.colors.muted`, and a style that uses it has a `cause`
+  pointing there; so does a token that refers to it, and a style that uses one whose own value
+  isn't one a theme takes. An attribute a `Link` can't write is at its own key,
+  `props.attrs.href`.
+- `captureFragment()` also takes data, `{ type, props, children }` or a list of them, as an editor holds a design,
+  and gives the capture JSX gives: text joined, blanks dropped, `id`, `style` and `hidden` out of props, an `Html`
+  block's text as its markup, `Document.Page` as a `DocumentPage`. A node may have its own keys (`id`, `style`, …) beside its
+  type, as a capture's nodes do, so those can be captured again. Where joining or dropping moved a child, the capture
+  keeps where it was given (`given`), so diagnostics, their `location` and `inspect()` count children as the data gave
+  them, in the content and in what follows it in the design. JSX inside data (`[<Text>a</Text>]`) is a `TypeError` that
+  says where it is and to put the elements in a Fragment, and so is a node whose `type` isn't text.
+- A fragment deeper than 64 levels is `fragment/too-deep` and one over 8 MiB is `fragment/too-large`, where both
+  were `jsx/fragment`. The depth's message names the fragment, not the whole path to the limit. `readFragment()` throws
+  them; `captureFragment()` of data past a limit captures nothing (`aborted`) and has the error in its `diagnostics`.
+- Every element that draws a box writes its `id` there. The root's goes on its own box, not on `<body>`, which some
+  email clients drop: an Email's on the article that holds it, a Page's, a Document's and a Canvas's on their
+  `<main>`. A `MergeTag` and a `PageNumber` with an id are in a span that has it (without one they're written as
+  before), and an email `Layer`'s `Image` has its id on the cell it's the background of. A custom element's render
+  gets its `id` (`context.id`), which goes on the outer box of what it renders; before, it was left out. **Breaking**
+  for CSS and links that use an id the render gives that box, where the element has one too: the render's is left out,
+  with an `id/dropped` note, so they go to the element's id. In an Email, a `Canvas` and an `Svg` are pictures: their own
+  id is written, and what's inside them has none in the HTML.
+- `render()`'s `blockMap` has an entry for each of those, at the element its id is on: the root, merge tags and page
+  numbers with ids, an `Svg`'s shapes and groups, and an email `Layer`'s `Image`. An Email `Section`'s entry is at its
+  cell, which has its id, rather than its row.
+- `toDesign()` writes the root's id as the builder body's, and `fromDesign()` reads it back. Before, `report` said the
+  body's id was left out. The root's id is one no row, column or tool is numbered as, and where an element has the id
+  every builder body has (`u_body`), the body takes `u_body_2`. A body's id that a row, column or block has too stays
+  theirs, and `report` says so. `fromDesign()` gives the root that id only where
+  something refers to it and nothing else in the design has it, so a link to `#u_body` still goes to the element an
+  author gave it to, in a design saved before too.
+- `describeElements()` says more of what the library does, as data: `limits` (a fragment's depth and size, each with
+  its code), `names` (what an `id` and a custom element's type accept), `tags` and `rootTags` (`Document.Page` is a
+  `DocumentPage`, and which tag is which root), `papers` (each size's physical size and its pixels), `phones` (an
+  Email's phone styles end at its width plus 20, a Page's breakpoint is 480), and each length property's `units` and
+  what a bare number is (`bare`). Each element says whether it draws a `box`: a `LineBreak` and a `PageBreak` don't.
+- `describeElements()` and the `/inspect` entry load without React, and under the `react-server` condition: a bundle
+  that imports only `describeElements()` holds no React. `inspect()` of JSX uses the main entry's collecting render,
+  where the main entry is loaded; a snapshot needs nothing else.
+
 ### More of a builder design, in Elements
 
 - A `List` takes a `marker`, as CSS's `list-style-type`: `disc`, `circle`, `square`, `decimal`, `lower-alpha`,
@@ -112,8 +181,9 @@ A `Page` takes CSS's own layout, with typed styles. Templates that use none of i
   `defineElement()` throws on a prop named `data-version`, or `displayCondition`, which is every block's own.
 - A `TableCell` holds `Text`, `Heading` and `List` blocks in place of its text, stacked with its `gap` (a new style),
   each in its own alignment, size and direction, in every root: an Email stacks them in a table in the cell, which
-  classic Outlook draws. A cell holds text and inline elements, or blocks, never both: one that mixes them is
-  `children/not-allowed`, saying to put its text in a `Text`. An `Image` goes beside either, and a `gap` on a cell of
+  classic Outlook draws. A cell holds text and inline elements, or blocks, never both: in one that mixes them,
+  text is `children/text-not-allowed` and an inline element `children/not-allowed`, each saying to put it in a `Text`
+  (0.5.19 gave the second code for both). An `Image` goes beside either, and a `gap` on a cell of
   text is `style/ignored`. Plain text writes a cell's blocks on its line, with a space between them.
   `describeElements()` lists them in each description's `children.blocks`, so `INSPECT_VERSION` is 3.
   `fromDesign()` reads a table cell's paragraphs, lists and headings into them, where it read them as lines of the
@@ -178,7 +248,14 @@ A `Page` takes CSS's own layout, with typed styles. Templates that use none of i
 - `fromDesign()` returns `issues` beside `report`: the same lines, in the same order, as data. Each has a `code`
   (`builder/left-out`, `builder/block-left-out`, `builder/link-unset`, `builder/written-otherwise` or
   `builder/markup`), its `path` in the design or in the element read, the `id` of the row, column or tool it's about,
-  and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`.
+  and its `message`. More codes may come in a minor release: treat one you don't know as `builder/left-out`. A line
+  about one value has its `field`, the value's name where the design holds it: a key of the tool's, column's or row's
+  values (`letterSpacing`, `_override.mobile.letterSpacing` for its value on phones), the CSS property where it's one
+  style in a text (`filter`), or, in the element read, the node's part and name (`style.letterSpacing`,
+  `props.href`). Two values of one block are two issues with the same code and path and fields of their own, and one
+  value in each of two columns is at each column's path (`rows[0].columns[1]`), where a line about a column's value
+  was at its row's. The values a text kept as an `Html` block loses (its size on phones) are a line each, where one line
+  listed them, and its background, border, padding or other box styles on phones are said too.
 - A tab is a tab character, a run in the code format is its words, and a line break last in a paragraph, heading or
   list item is an empty line, as the editor's export draws them. Before, the tab or the code run made the tool an
   `Html` block, and that line break drew nothing. `toDesign()` writes a `LineBreak` last in a `Text`, cell or list item
@@ -196,7 +273,7 @@ A `Page` takes CSS's own layout, with typed styles. Templates that use none of i
   `Column` with the tool's `id`, its padding, its phone padding and where it's hidden, each paragraph in it with only
   its own spacing, as it reads an HTML or a table tool. Before, each paragraph was a block of its own, the id on the
   first and the tool's padding split between them. What's drawn is the same.
-- A paragraph of it that a `Text` doesn't hold (a `text-shadow`, a class of its own) is an `Html` block of that
+- A paragraph of it that a `Text` doesn't hold (a `filter`, a class of its own) is an `Html` block of that
   paragraph's markup only, and `report` says which one, with the code `builder/markup`. Before, the whole tool was one
   `Html` block. Where no paragraph of it is read, it still is. An element with paragraphs in it (a table's cells, a
   styled box) is kept whole. A background, a border, padding or corners the tool's paragraphs share are drawn on that
@@ -216,7 +293,7 @@ A `Page` takes CSS's own layout, with typed styles. Templates that use none of i
   column, tool or tag in an `Html` block's markup with that very id or anchor. Where nothing written holds an id or an anchor (an empty paragraph's),
   `report` says links to it go nowhere. A block's id is on the box its padding is in (a `Column` around an `Image` or
   a `Button`), where the editor writes it, so a selector on it matches that box. Before, it was on the block, inside
-  that padding. `report` says the body's own id is left out: a root has no id.
+  that padding. The body's own id is the root's, which every output now writes (see above).
 - A paragraph or a heading in a text tool keeps the line height, the alignment and the size it sets itself on phones,
   where the tool has others there, as the editor draws it. A heading that sets none has its share of the text's phone
   size, and its line height too where that's a percentage; one without a unit (`1.5`) goes by its own size. Before,

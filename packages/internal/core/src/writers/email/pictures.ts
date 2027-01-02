@@ -87,6 +87,7 @@ export interface EmailPicture {
 
 /**
  * Where a picture's file is: called while the HTML is written, once for each picture (by its hash), with what it is.
+ * With `errors: "omit"`, or for a design that's then refused, that may be one the HTML doesn't have in the end.
  * It returns the URL its Image links to: http or https, a `blob:` URL, a path, or a `data:image/…` URI. For
  * `toDesign()`, a hosted address or a `data:image/…` URI: the Unlayer builder runs in a frame on another site, which
  * can't load a `blob:` URL of your page.

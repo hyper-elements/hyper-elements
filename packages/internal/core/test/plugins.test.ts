@@ -183,13 +183,18 @@ describe("plugins", () => {
     expect(() => validateTemplate(email([text("x")]), { plugins: {} as never })).toThrow(TypeError);
   });
 
-  it("doesn't run check on a template with errors", () => {
-    let ran = false;
-    const p = plugin("p", { check: () => ((ran = true), []) });
-    const broken = email([{ type: "Text", style: { nope: 1 }, children: ["x"] }]);
-    expect(validateTemplate(broken, { plugins: [p] }).valid).toBe(false);
-    expect(ran).toBe(false);
+  it("doesn't run check on a template with errors: validating runs it on the template without the elements that have them", () => {
+    const seen: number[] = [];
+    const p = plugin("p", { check: (tree) => (seen.push(tree.root.children.length), []) });
+    const broken = email([{ type: "Text", style: { nope: 1 }, children: ["x"] }, text("y")]);
     expect(prepareTemplate(broken, { plugins: [p] }).resolved).toBe(null);
+    expect(seen).toEqual([]);
+    expect(validateTemplate(broken, { plugins: [p] }).valid).toBe(false);
+    expect(seen).toEqual([1]);
+    // An error on the root's own values isn't left out with it: check doesn't run.
+    seen.length = 0;
+    expect(validateTemplate({ root: { type: "Email", style: { nope: 1 }, children: [text("y")] } }, { plugins: [p] }).valid).toBe(false);
+    expect(seen).toEqual([]);
   });
 
   it("keeps a plugin's message as text: markup in it adds nothing to the output", () => {

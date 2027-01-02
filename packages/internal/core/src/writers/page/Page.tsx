@@ -31,7 +31,7 @@ export const Page: Component = ({ node: root, style, rtl, render, options }) => 
   const spans = (node: ResolvedNode) => node.type === "Section" || node.type === "Box";
   if (!nodes.some(spans)) {
     return (
-      <Main class={tokens} phone={phone} style={[{ maxWidth: width, margin: "0 auto" }, stack, wrap, textDeclarations(root.text, undefined)]}>
+      <Main id={root.id} class={tokens} phone={phone} style={[{ maxWidth: width, margin: "0 auto" }, stack, wrap, textDeclarations(root.text, undefined)]}>
         {content(nodes)}
       </Main>
     );
@@ -47,7 +47,7 @@ export const Page: Component = ({ node: root, style, rtl, render, options }) => 
     else parts.push([node]);
   }
   return (
-    <Main class={tokens} phone={phone} style={[stack, wrap, textDeclarations(root.text, undefined)]}>
+    <Main id={root.id} class={tokens} phone={phone} style={[stack, wrap, textDeclarations(root.text, undefined)]}>
       {parts.map((part) =>
         Array.isArray(part) ? (
           <div class={hidingClasses(runHidden(part))} phone={phone} style={[{ width: "100%", maxWidth: width, margin: "0 auto" }, stack]}>

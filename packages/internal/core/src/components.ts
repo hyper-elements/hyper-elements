@@ -459,6 +459,7 @@ export const LineBreak = defineComponent({
   style: {},
   children: {},
   sizing: "none",
+  nodeless: true,
   targets: { email: {}, web: {} },
 });
 

@@ -14,6 +14,8 @@ import { isSlot, isStoredSlot, preflight, type BrandMap, type ResolvedSlot } fro
 export const TEMPLATE_RECORD = Symbol.for("hyper-elements.template");
 /** Asked of prepare(): an Email's pictures, each laid out as the Canvas it's drawn as, with where it is. */
 const PLACES = Symbol.for("hyper-elements.email-picture-places");
+/** Asked of prepare(): what's found on the tree it lays out, said where the template has it (its children as given). */
+const FOUND = Symbol.for("hyper-elements.found-in-layout");
 
 
 /** A format: a Canvas's size (and its pixels per px), or a Document's page. */
@@ -109,14 +111,15 @@ export function build(definition: Definition, values: Record<string, unknown>, f
   const checked = validate(snap, { plugins: pluginsOf(context.rules) });
   const own: Diagnostic[] = [];
   if (!checked.valid) return { snapshot: snap, design: checked.diagnostics, own, rules: [] };
-  const prepared = prepare(snap, { [PLACES]: true } as never) as ReturnType<typeof prepare> & { [PLACES]?: PictureTree[] };
+  const prepared = prepare(snap, { [PLACES]: true, [FOUND]: true } as never) as ReturnType<typeof prepare> & { [PLACES]?: PictureTree[]; [FOUND]?: (found: readonly Diagnostic[]) => Diagnostic[] };
   const { root } = prepared;
   if (!root) return { snapshot: snap, design: checked.diagnostics, own, rules: [] };
   const pictures = prepared[PLACES] ?? [];
+  const at = (path: string) => prepared[FOUND]?.([error("", "", path)])[0]?.path ?? path;
   if (root.type !== definition.root) own.push(error("template/root", `${definition.id} is a ${definition.root}: its render returned a ${root.type}`, "root"));
   if (format !== undefined) own.push(...formatProblems(definition, format, root));
-  own.push(...bindingProblems(definition, values, [{ root, at: (path) => path }, ...pictures], new Set(context.slots.map((slot) => slot.path))));
-  const decided = decideRules(context.rules, { id: definition.id, root: definition.root, ...(format !== undefined ? { format } : {}), validated: checked.diagnostics, laidOut: root, pictures });
+  own.push(...bindingProblems(definition, values, [{ root, at }, ...pictures], new Set(context.slots.map((slot) => slot.path))));
+  const decided = decideRules(context.rules, { id: definition.id, root: definition.root, ...(format !== undefined ? { format } : {}), validated: checked.diagnostics, laidOut: root, at, pictures });
   own.push(...decided.diagnostics);
   return { snapshot: snap, design: checked.diagnostics.filter((d) => !decided.raised.has(d)), own, root, ...(pictures.length ? { pictures } : {}), rules: decided.results };
 }
