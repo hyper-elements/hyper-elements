@@ -178,13 +178,18 @@ jobs:
       # picture's hash leaving out what no picture draws (ids, alts, where links go), its findings keeping their ids and fields.
       # 426,600 bytes (426,488 measured) for the two together: the text, link, Html block and Image fixes beside an Email's
       # pictures.
+      # 446,100 bytes (19,528 more: 446,016 measured) for more of a builder design: a List's marker and direction, a
+      # MergeTag's tag, a block's, a Row's and a Section's displayCondition, a Span's text shadow, attributes, size in em
+      # or % and pre-wrap, a custom element's data-version, a TableCell's Text, Heading and List blocks with its gap, the
+      # service tags kept as written in plain text, and where a tag with a > in a quoted value ends.
+      # 446,500 bytes (377 more: 446,393 measured) for a text shadow's layers and colors read in one pass.
       - name: Check main entry bundle size
         run: |
           BUNDLE="packages/react/dist/primitives.js"
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=426600
+          MAX_SIZE=446500
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -288,12 +293,21 @@ jobs:
       # 601,500 bytes (601,190 measured) for the same as the main entry's: main's changes beside an Email's pictures, and
       # a picture's hash leaving out what no picture draws, in the writers it shares.
       # 671,600 bytes (671,438 measured) for the same as the main entry's: the two together.
+      # 733,900 bytes (62,344 more: 733,825 measured) for more of a builder design, the main entry's part above read and
+      # written: a list's marker and direction, merge tags in other syntaxes, display conditions, a run's text shadow,
+      # attributes, relative size and pre-wrap, a paragraph that's a link drawn as a button, a design read in one of its
+      # languages, a table cell's blocks, an HTML block's plain text, and what the builder can't hold of these, said.
+      # 748,100 bytes (14,251 more: 748,076 measured) for a link read as a Button only where its whole style is one's,
+      # an element with nothing in it kept, directions in any quoting, a link's URL in plain text only where a browser
+      # shows it, on desktops or by a stylesheet on phones, and badly nested markup read in one pass.
+      # 753,900 bytes (5,800 more: 753,875 measured) for a stylesheet's whole selector read there, as a browser matches it:
+      # what an element's in and beside, `:not()`, attributes and lists.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=671600
+          MAX_SIZE=753900
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"

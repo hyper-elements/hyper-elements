@@ -50,6 +50,15 @@ export const ok = (
   </Email>
 );
 
+// A display condition: the sending service's tags around a block, and an editor's data.
+export const conditioned = (
+  <Section displayCondition={{ before: "{% if vip %}", after: "{% endif %}", label: "VIP", description: "VIPs only", type: "segment" }}>
+    <Text displayCondition={{ before: "{{#member}}", after: "{{/member}}" }}>x</Text>
+  </Section>
+);
+// @ts-expect-error a display condition has its tags after it too
+export const halfCondition = <Text displayCondition={{ before: "{% if vip %}" }}>x</Text>;
+
 // @ts-expect-error compat is what Elements 0.2's components' lowering gave the writers, not a prop of a template
 export const noCompat = <Text compat={{ className: "mine" }}>Words</Text>;
 

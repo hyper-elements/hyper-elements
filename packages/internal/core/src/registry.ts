@@ -13,6 +13,15 @@ import { placementStyle } from "./styles";
 /** A namespace, a dot, a capitalized name: "acme.ProductCard". Built-in types never look like this. */
 export const CUSTOM_TYPE = /^[a-z][a-z0-9-]*\.[A-Z][A-Za-z0-9]*$/;
 
+/** The version of a custom element an editor saved it at: a custom element takes it, and leaves it out. */
+export const CUSTOM_VERSION = "data-version";
+
+/** Names a custom element's prop can't have, and why. */
+const RESERVED_PROPS: Record<string, string> = {
+  [CUSTOM_VERSION]: "it's the version an editor saves a custom element at, which every custom element takes and leaves out",
+  displayCondition: "it's every block's own (the sending service's tags written around it in an Email), not one of its props",
+};
+
 /** Props that always have a value: required ones, and ones with a default (see `prop`). */
 type RequiredOrDefaulted<P extends PropSpecs> = {
   [K in keyof P]: Exclude<P[K]["required"], undefined> extends true ? K : [P[K]["default"]] extends [undefined] ? never : K;
@@ -59,6 +68,9 @@ export interface CustomComponentSpec<P extends PropSpecs> {
 export function defineCustomComponent<const P extends PropSpecs>(spec: CustomComponentSpec<P>): CustomDefinition<P> {
   if (!CUSTOM_TYPE.test(spec.type)) {
     throw new Error(`[Elements] An element's type is a namespace, a dot and a capitalized name ("acme.ProductCard"), not ${JSON.stringify(spec.type)}`);
+  }
+  for (const [name, why] of Object.entries(RESERVED_PROPS)) {
+    if (spec.props && Object.prototype.hasOwnProperty.call(spec.props, name)) throw new Error(`[Elements] ${spec.type} can't have a prop named "${name}": ${why}`);
   }
   const section = spec.placement === "section";
   const props = ownSpecs(spec.props);

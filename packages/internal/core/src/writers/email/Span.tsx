@@ -16,13 +16,29 @@ export const Span: Component = ({ node, style, mobile, parent, inherited, flat, 
   const raised = Tag !== "span";
   const run = runText(node, parent, inherited, flat);
   const own = style.lineHeight !== undefined && run.some(([property]) => property === "line-height");
+  // A class of its own (in its attrs) beside its phone and hiding classes, as a Link's.
+  const { class: ownClass, ...attributes } = (node.props.attrs ?? {}) as Record<string, string>;
   return (
     <Tag
       id={node.id}
-      class={hidden.class}
+      class={[hidden.class, ownClass]}
+      {...attributes}
       // Raised or lowered, it keeps no line height on phones either, unless it sets one (its own, by its size there).
       phone={!raised || style.lineHeight !== undefined || mobile.lineHeight !== undefined ? phoneText : phoneText.filter(([property]) => property !== "line-height")}
-      style={[run, { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, lineHeight: raised && style.lineHeight === undefined ? "0" : undefined, msoLineHeightRule: own ? "exactly" : undefined }, hidden.style]}
+      style={[
+        run,
+        {
+          textDecoration: style.textDecoration,
+          backgroundColor: style.backgroundColor,
+          textShadow: style.textShadow,
+          // Pre-wrap: its text's spaces and line breaks are written to show as they are (text()); a client that reads
+          // this shows its tabs too.
+          whiteSpace: style.whiteSpace,
+          lineHeight: raised && style.lineHeight === undefined ? "0" : undefined,
+          msoLineHeightRule: own ? "exactly" : undefined,
+        },
+        hidden.style,
+      ]}
     >
       {text()}
     </Tag>

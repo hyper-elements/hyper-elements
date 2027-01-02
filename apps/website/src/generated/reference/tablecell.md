@@ -2,12 +2,12 @@
 "title": "TableCell"
 "group": "Parts"
 "order": 33
-"summary": "A cell of a TableRow: text, and images. Its width sets its column's."
+"summary": "A cell of a TableRow: its text, or its blocks stacked with its gap. Its width sets its column's."
 ---
 
-A cell of a TableRow: text, and images. Its width sets its column's.
+A cell of a TableRow: its text, or its blocks stacked with its gap. Its width sets its column's.
 
-Holds: text; PageNumber, Span, Link, LineBreak, MergeTag, Image.
+Holds: text; PageNumber, Span, Link, LineBreak, MergeTag, Image; or Text, Heading, List blocks, stacked with its gap (never beside text or inline elements).
 
 Props:
 - `colSpan`: an integer from 1 (default `1`). How many columns it spans.
@@ -29,5 +29,6 @@ Props:
 - `border`: *border* (Border)
 - `width`: a length (a number of px, %) (Size). Its column's width (of a cell spanning one column).
 - `verticalAlign`: one of "top", "middle", "bottom" (Layout)
+- `gap`: a length (a number of px) (Spacing). Space between its blocks, where it holds Text, Heading and List blocks.
 
 `style.mobile` (on phones): `fontSize`, `lineHeight`, `letterSpacing`, `textAlign`, `padding`, `border`.

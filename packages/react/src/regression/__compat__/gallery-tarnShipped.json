@@ -243,6 +243,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "Shipped 5 November\n\nPACKED IN STRAW,\nAND ON ITS WAY.\n\nRowan wrapped your three pieces this morning. They’re with Parcelforce now, and should reach you on Monday 9 November.\n\nOrdered\n2 Nov\n\nPacked\n5 Nov\n\nOn its way\n5 Nov\n\nDelivered\nMon 9 Nov\n\nFollow your parcel (https://tarn.example/orders/TC-20418/track)\n\nIn the box\n\nTea bowls, celadon\n\nA pair, 9 cm across\n\n£64.00\n\nServing bowl, ash white\n\n24 cm across\n\n£58.00\n\nPouring jug, tenmoku\n\nHolds 600 ml\n\n£46.00\n\nSubtotal\n\n£168.00\n\nDelivery, tracked\n\n£7.50\n\nPaid\n\n£175.50\n\nDelivering to\n\nAda Whitlock\n14 Rookery Lane, Didsbury\nManchester M20 6RG\n\nPaid with\n\nVisa ending 0417\non 2 November 2026\n\nEvery piece is stoneware, thrown by hand, so yours will differ a little from the ones in the photographs. The bowls are happy in the dishwasher; the jug would rather be washed by hand.",
+           "textOf": "f3b1ce3f",
            "_override": {
             "mobile": {
              "containerPadding": "20px 0px 0px"

@@ -34,9 +34,9 @@ import { Fragment, h, raw, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeText, inheritedText, phoneTextIn, styleAttr, type PhoneText } from "../shared/css";
+import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type PhoneText } from "../shared/css";
 import { fontFaces } from "../shared/fonts";
-import { emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
+import { displayCondition, emailPhoneWidth, emailWidth, shown, type EmailOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
 import { roomIn, type Room } from "../shared/proportion";
 import { Button } from "./Button";
@@ -60,7 +60,8 @@ import { Table } from "./Table";
 import { TableCell } from "./TableCell";
 import { TableRow } from "./TableRow";
 import { Video } from "./Video";
-import { phoneRun, phoneText, writesLine } from "./styles";
+import { asWritten, phoneRun, phoneText, writesLine } from "./styles";
+import { relativeSize } from "../../kinds";
 
 export type { EmailOptions } from "./context";
 
@@ -104,17 +105,26 @@ interface Place {
   flat?: boolean;
   /** The parent's text runs right to left. */
   rtl: boolean;
+  /** `false`: the parent writes its display condition. */
+  condition?: false;
+  /** Inside a Span with `whiteSpace: "pre-wrap"`: its text's spaces and line breaks are written to show as they are. */
+  preWrap?: boolean;
 }
 
 /** What a node's component gets. */
 function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartOptions): Props {
-  const mobileText = phoneTextIn(node, place.mobile);
+  const mobileText = mobileTextOf(node, place.mobile, place.parent);
+  // Inside text, CSS carries the text's phone styles down to its runs: a run writes only its own. A size relative to
+  // the text's is written in px, so it's the run's own on phones too.
+  const ownText = mobileTextOf(node, {});
+  if (mobileText.fontSize !== undefined && (relativeSize(node.style.fontSize) !== undefined || relativeSize(node.mobile?.fontSize) !== undefined)) ownText.fontSize = mobileText.fontSize;
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
   const flat = place.inline && !!place.flat;
   const raised = node.style.verticalAlign === "super" || node.style.verticalAlign === "sub";
   const flatInside = place.inline && (raised && node.style.lineHeight === undefined ? true : flat && !writesLine(node, place.parent, flat));
+  const preWrap = node.style.whiteSpace === undefined ? !!place.preWrap : node.style.whiteSpace === "pre-wrap";
   const inside = roomIn(node, place.parent, place.room);
-  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, room: inside, flat: flatInside, rtl }, options);
+  const render: Props["render"] = (child, how = {}) => write(child, { parent: node, fill: how.fill ?? false, mobile: mobileText, inline: how.inline ?? false, room: inside, flat: flatInside, rtl, condition: how.condition, preWrap }, options);
   return {
     node,
     style: node.style,
@@ -125,9 +135,9 @@ function propsOf(node: ResolvedNode, place: Place, options: EmailOptions & PartO
     inline: place.inline,
     room: place.room,
     flat,
-    phoneText: place.inline ? phoneRun(node, phoneTextIn(node, {}), mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
-    phoneTextOf: (child) => phoneText(child, phoneTextIn(child, mobileText)),
-    text: () => <>{node.children.map((child) => (typeof child === "string" ? child : render(child, { inline: true })))}</>,
+    phoneText: place.inline ? phoneRun(node, ownText, mobileText, place.parent, place.mobile, flat) : phoneText(node, mobileText),
+    phoneTextOf: (child) => phoneText(child, mobileTextOf(child, mobileText, node)),
+    text: () => <>{node.children.map((child) => (typeof child !== "string" ? render(child, { inline: true }) : preWrap ? asWritten(child) : child))}</>,
     rtl,
     render,
     options,
@@ -147,7 +157,9 @@ function write(node: ResolvedNode, place: Place, options: EmailOptions & PartOpt
   }
   const component = BLOCKS[node.type];
   if (!component) throw new Error(`[Elements] The email exporter can't render a ${node.type} here (in a ${place.parent.type})`);
-  return markBlock(component(propsOf(node, place, options)), node);
+  const html = markBlock(component(propsOf(node, place, options)), node);
+  // A Section writes its own, around the row of the body table it is (text can't go between rows).
+  return place.condition === false || node.type === "Section" ? html : displayCondition(node, html);
 }
 
 export interface EmailHtml {

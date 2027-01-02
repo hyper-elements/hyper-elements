@@ -54,6 +54,14 @@ export const readRadius = (value: unknown): Json | undefined => {
 };
 /** The builder's alignment (left, center, right) as Elements' (start, center, end); undefined for anything else. */
 export const alignOf = (value: unknown) => (typeof value === "string" && Object.hasOwn(ALIGN, value) ? ALIGN[value] : undefined);
+/** The side a direction's text starts on. */
+export const startOf = (dir: Json | undefined) => (dir === "rtl" ? "right" : "left");
+/** The place across a stack that's on an alignment's side: a Page's or a Document's stack starts on its right where its text runs right to left. */
+export const placeAcross = (align: unknown, { mode, dir }: Pick<Context, "mode" | "dir">) => {
+  const place = alignOf(align);
+  if (place === undefined || place === "center" || mode === "email" || dir !== "rtl") return place;
+  return place === "start" ? "end" : "start";
+};
 export const defined = (record: Record<string, Json | undefined>) => Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined)) as Record<string, Json>;
 
 /** A node with its parts, empty ones left out. */
@@ -70,13 +78,17 @@ export function make(type: string, parts: { id?: string; props?: Record<string, 
 export const boxOf = (hidden: HiddenParts) => ["backgroundColor", "border", "borderRadius", "width", "maxWidth", "padding"].some((key) => key in hidden.style);
 
 /** A block in its place: a Column around it with the place's padding and alignment, where it has either, and its id. */
-export function placed(node: Node, padding: Sides | undefined, align: string | undefined, phonePadding: Sides | undefined, hiddenOn: Node["hidden"]): Node {
-  const alignItems = align && align !== "left" ? alignOf(align) : undefined;
+export function placed(node: Node, padding: Sides | undefined, align: string | undefined, phonePadding: Sides | undefined, hiddenOn: Node["hidden"], context: Pick<Context, "mode" | "dir">): Node {
+  // Its side, where that isn't the one the design's text starts on, which is its place with none.
+  // (An Email's `start` is its text's side, the right where that runs right to left: the left is its text's alignment.)
+  const across = align && align !== startOf(context.dir) ? placeAcross(align, context) : undefined;
+  const textAlign = across === "start" && context.mode === "email" ? "left" : undefined;
+  const alignItems = textAlign ? undefined : across;
   const visible = !hiddenOn || (!hiddenOn.mobile && !hiddenOn.desktop);
-  if (!some(padding) && !alignItems && !phonePadding) return visible ? node : { ...node, hidden: { ...node.hidden, ...hiddenOn } };
+  if (!some(padding) && !across && !phonePadding) return visible ? node : { ...node, hidden: { ...node.hidden, ...hiddenOn } };
   // Its id is the Column's, the box the builder writes it on (its padding in it), where a selector finds it.
   const { id, ...inner } = node;
-  return make("Column", { id, style: defined({ padding: some(padding), alignItems }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: hiddenOn, children: [inner] });
+  return make("Column", { id, style: defined({ padding: some(padding), alignItems, textAlign }), mobile: phonePadding ? { padding: phonePadding } : undefined, hidden: hiddenOn, children: [inner] });
 }
 
 /** A block's text styles from its fields, those it takes anyway left out. */

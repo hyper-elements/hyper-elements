@@ -3,13 +3,14 @@
  * most Latin text's, so text is never thought longer than it is, and only what looks clearly too big is said.
  */
 import { horizontalFrame, type ResolvedNode } from "../../resolve";
+import { mergeTagText } from "./merge-tag";
 
 /** A character's average width, in ems. */
 export const CHARACTER = 0.45;
 
 /** The characters a node's text runs hold. */
 export const characters = (node: ResolvedNode): number =>
-  node.children.reduce((sum: number, child) => sum + (typeof child === "string" ? child.length : child.type === "MergeTag" ? String(child.props.name ?? "").length + 4 : characters(child)), 0);
+  node.children.reduce((sum: number, child) => sum + (typeof child === "string" ? child.length : child.type === "MergeTag" ? mergeTagText(child.props).length : characters(child)), 0);
 
 /** A node's width on one line: its own where it's known, else its text's (an image's in it), its padding and border. With `phone`, a phone's width of that much room. */
 function widthOf(node: ResolvedNode, phone?: number): number {

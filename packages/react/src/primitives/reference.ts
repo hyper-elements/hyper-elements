@@ -102,7 +102,8 @@ function component(c: ComponentDescription, all: ComponentDescription[], named: 
     return other ? placed(other) : [name(type)];
   };
   const holds = [...new Set([...c.children.categories.flatMap(inCategory), ...c.children.types.flatMap(typed)])];
-  const children = [c.children.text ? "text" : "", holds.join(", ")].filter(Boolean).join("; ");
+  const blocks = c.children.blocks.length ? `or ${c.children.blocks.map(typed).flat().join(", ")} blocks, stacked with its gap (never beside text or inline elements)` : "";
+  const children = [c.children.text ? "text" : "", holds.join(", "), blocks].filter(Boolean).join("; ");
   const props = c.properties.filter((p) => p.path.startsWith("props."));
   const style = c.properties.filter((p) => p.path.startsWith("style."));
   const hover = c.properties.filter((p) => p.path.startsWith("hover.")).map((p) => `\`${p.path.slice(6)}\``);
@@ -144,6 +145,7 @@ export function primitivesReference(): string {
     "- `style={{ mobile: { … } }}`: style overrides on phones, in an `Email` or a `Page`, for the styles listed under \"`style.mobile`\".",
     "- `style={{ hover: { … } }}`: styles on hover, for the ones listed under \"`style.hover`\".",
     "- `hidden={{ mobile: true }}` or `hidden={{ desktop: true }}`: shown on one only.",
+    "- `displayCondition={{ before, after }}`: on a block, a `Row` or a `Section` of an `Email`, the sending service's tags written around it as they are (`{% if vip %}` and `{% endif %}`), with no markup. Its `label`, `description` and `type` are an editor's. Other roots leave it out.",
     "- `id`: an id of your own, written into the HTML.",
     "",
     "## Values",
@@ -217,6 +219,7 @@ function line(c: ComponentDescription, named: Map<string, string>): string {
   const hover = of("hover.").map((p) => p.path.slice(6));
   const phone = hasPhones(c) ? of("style.").filter((p) => p.mobile).map((p) => p.path.slice(6)) : [];
   const holds = [c.children.text ? "text" : "", ...c.children.categories.map((category) => CATEGORY[category] ?? category), ...c.children.types.map(name)].filter(Boolean);
+  if (c.children.blocks.length) holds.push(`or ${c.children.blocks.map(name).join(", ")} blocks`);
   const parts = [
     `${c.description.replace(/\.$/, "")}.`,
     guideRootsNote(c),
@@ -338,7 +341,7 @@ function guide(example: string): string {
     "- `Image src={{ src, width, height }}` (the file's size in px) with `alt`; `style.width` sets the size shown.",
     "- An image's `src` is a public `https` URL the reader's email client can fetch: the project's own (its CDN, its other templates, its site) or one the person gives you. Never make one up: `example.com`, a guessed path or a file on this computer shows as a broken image. Where the design needs an image that doesn't exist yet, use a placeholder that loads, at the image's size: `https://placehold.co/1200x600/png?text=Product+screenshot` (width x height in px). Then tell the person which images to replace. A `data:` URI works in a Page, Document or Canvas, but Gmail doesn't show one in an Email.",
     "- Lists: `<List type=\"number\">` of `ListItem`s. Tables: a `Table` of `TableRow`s (`header` on the first) of `TableCell`s, with `cellPadding` and `rowBorder` in the Table's `style`.",
-    "- Phones: `style={{ fontSize: 24, mobile: { fontSize: 20 } }}` (the styles listed under \"Phones\", where `text` is fontSize, lineHeight, letterSpacing and textAlign), `hidden={{ mobile: true }}`; in an Email or a Page. Hover: `style={{ hover: { backgroundColor: \"#374151\" } }}` (those under \"Hover\").",
+    "- Phones: `style={{ fontSize: 24, mobile: { fontSize: 20 } }}` (the styles listed under \"Phones\", where `text` is fontSize, lineHeight, letterSpacing and textAlign), `hidden={{ mobile: true }}`; in an Email or a Page. An Email's block, Row or Section takes `displayCondition={{ before: \"{% if vip %}\", after: \"{% endif %}\" }}`, written around it. Hover: `style={{ hover: { backgroundColor: \"#374151\" } }}` (those under \"Hover\").",
     "- `await render(element)` gives `{ html, text, diagnostics }`; errors throw an `ElementsError` with the same `diagnostics`. `validate(element)` runs the checks without rendering; `outline(element)` prints the laid-out design (each block, its width, its text).",
     "- Templates (fixed parts, typed fields and checks): `@hyper-elements/react/template`.",
     "- Email clients: `@hyper-elements/email-clients`. `validate(email, { plugins: [await emailClients()] })` adds what classic Outlook, Gmail, Apple Mail and others remove or change, naming its `clients`, with a `fix` (without it, one note: `email/more-checks`). To test an email in them, `await renderInEmailClients(email)` gives a preview per client: HTML that shows the email as that client does, in Chromium. It takes any other HTML email too.",

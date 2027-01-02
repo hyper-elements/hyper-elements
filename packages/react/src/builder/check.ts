@@ -66,7 +66,7 @@ function checkNode(node: Node, path: string, report: string[], inText = false): 
         // In text, its words as a Span; elsewhere (around an image), what it holds, in its place.
         report.push(`${path}: its ${key} ${JSON.stringify(value)} isn't one Elements writes: ${inText ? "its words" : "what it holds"} without it`);
         const children = checkChildren(node.children ?? [], path, report, true);
-        return inText ? { type: "Span", children } : children;
+        return inText ? { type: "Span", children } : heldBy(out, children);
       }
       report.push(`${path}: its ${part === "props" ? "" : `${part} `}${key} ${JSON.stringify(value)}${parsed && !parsed.ok ? ` (${parsed.message})` : ""} isn't one a ${node.type} takes: left out`);
     }
@@ -75,6 +75,18 @@ function checkNode(node: Node, path: string, report: string[], inText = false): 
   }
   if (node.children) out.children = checkChildren(node.children, path, report, holdsText(node.type));
   return out;
+}
+
+/**
+ * What a Link that's left out held, with what the Link had for it: its display condition (or it's shown to everyone),
+ * where it's hidden, and its id. On the one node it held, else on a Column around them.
+ */
+function heldBy({ id, hidden, displayCondition }: Node, children: Child[]): Child[] {
+  const own = { ...(id ? { id } : {}), ...(hidden ? { hidden } : {}), ...(displayCondition ? { displayCondition } : {}) };
+  if (!children.length || !Object.keys(own).length) return children;
+  const [only] = children;
+  const free = children.length === 1 && typeof only !== "string" && Object.keys(own).every((key) => only[key as keyof typeof own] === undefined);
+  return [free ? { ...(only as Node), ...own } : { type: "Column", ...own, children }];
 }
 
 function checkChildren(children: Child[], path: string, report: string[], inText: boolean): Child[] {

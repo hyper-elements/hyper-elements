@@ -89,7 +89,7 @@ export function closing(html: string, tag: string, from: number): { start: numbe
 
 /** Tags the browser opens again in what follows, where another's end closed them. */
 const FORMATTING = new Set(["a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u"]);
-const INLINE = new Set([...FORMATTING, "span", "sup", "sub"]);
+export const INLINE = new Set([...FORMATTING, "span", "sup", "sub"]);
 
 /**
  * Why markup can't be read a block at a time, or undefined where it can: a tag or a comment that never ends, an element
@@ -126,12 +126,20 @@ export function tangled(html: string): string | undefined {
 
 /** What a paragraph ends before, where its own end isn't written. */
 const ENDS_PARAGRAPH = /^(p|div|ul|ol|h[1-6]|table|blockquote|section|article|header|footer|hr|pre|form|center|dl)$/;
-/** What a list item, a cell or a row ends before, where its own end isn't written, and what it's looked for in. */
-const ENDS: Record<string, [ended: RegExp, within: RegExp]> = { li: [/^li$/, /^[uo]l$/], td: [/^t[dh]$/, /^table$/], th: [/^t[dh]$/, /^table$/], tr: [/^tr$/, /^table$/] };
+const CELLS = ["td", "th"];
+const ROWS = ["thead", "tbody", "tfoot"];
+/** What a link, a list item, a cell, a row or a group of them ends before, where its own end isn't written, and what it's looked for in. */
+const ENDS: Record<string, [ended: string[], within: string[]]> = {
+  a: [["a"], ["table"]],
+  li: [["li"], ["ul", "ol"]],
+  ...Object.fromEntries(CELLS.map((name) => [name, [CELLS, ["table"]]])),
+  tr: [["tr"], ["table"]],
+  ...Object.fromEntries(ROWS.map((name) => [name, [ROWS, ["table"]]])),
+};
 /** One declaration of `display`, with a value a browser takes. */
 const DISPLAY = /^\s*display\s*:\s*(none|contents|(?:inline-)?(?:block|flex|grid|table)|inline|flow-root|list-item|table-(?:row|cell|column|caption|(?:row|column|header|footer)-group)|-webkit-(?:inline-)?(?:box|flex)|(?:inline|block)\s+(?:flow|flow-root|flex|grid|table)|initial|inherit|unset|revert)\s*(!\s*important\s*)?$/i;
-/** Whether a browser hides an element with these attributes: its style's `display` that wins (the last, or the last `!important` one), over `hidden`. */
-function unseen(attrs: Map<string, string>): boolean {
+/** Whether a browser hides an element with these attributes: its style's `display` that wins (the last, or the last `!important` one), over `hidden`. "always" where no stylesheet shows it: its own is `!important`. */
+function unseen(attrs: Map<string, string>): boolean | "always" {
   let display: string | undefined;
   let strong = false;
   for (const declaration of (attrs.get("style") ?? "").replace(/\/\*[\s\S]*?(?:\*\/|$)/g, " ").split(";")) {
@@ -140,39 +148,94 @@ function unseen(attrs: Map<string, string>): boolean {
     display = value.toLowerCase();
     strong ||= !!important;
   }
-  return display === undefined ? attrs.has("hidden") : display === "none";
+  return display === undefined ? attrs.has("hidden") : display === "none" && (strong ? "always" : true);
 }
 
-/** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). */
-export function withoutHidden(html: string, left: string[]): string {
+/** The elements open at a place in markup, as a browser has them: one whose end isn't written ends where it ends it. */
+export class Open {
+  private names: string[] = [];
+  /** Where each name is open, and where a block is, the deepest last: none is looked for among them all, however deep they are. */
+  private places = new Map<string, number[]>();
+  private blocks: number[] = [];
+  /** `ended` is called with how many are open still, where some end; `left`, with where a link was that ends with a block in it still open. */
+  constructor(
+    private ended: (depth: number) => void,
+    private left: (at: number) => void
+  ) {}
+  get depth() {
+    return this.names.length;
+  }
+  /** How deep the last open one of a name is (-1 for none). */
+  last(name: string): number {
+    return deepest(this.places.get(name));
+  }
+  private end(depth: number) {
+    for (const name of this.names.splice(depth)) this.places.get(name)?.pop();
+    while (this.blocks.length && deepest(this.blocks) >= depth) this.blocks.pop();
+    this.ended(depth);
+  }
+  /** What a start tag ends. */
+  before(name: string) {
+    const paragraph = this.last("p");
+    if (ENDS_PARAGRAPH.test(name) && paragraph >= 0 && deepest(this.blocks) <= paragraph) this.end(paragraph);
+    if (!Object.hasOwn(ENDS, name)) return;
+    const [ended, within] = ENDS[name].map((names) => Math.max(...names.map((each) => this.last(each))));
+    if (ended <= within) return;
+    if (name !== "a" || deepest(this.blocks) <= ended) return this.end(ended);
+    // A link with a block in it ends, but the block doesn't.
+    this.places.get(name)!.pop();
+    this.names[ended] = "";
+    this.left(ended);
+  }
+  start(name: string) {
+    if (!this.places.has(name)) this.places.set(name, []);
+    this.places.get(name)!.push(this.depth);
+    if (!INLINE.has(name)) this.blocks.push(this.depth);
+    this.names.push(name);
+  }
+  /** What an end tag ends: an inline element's, none past a block in it. */
+  close(name: string) {
+    const at = this.last(name);
+    if (at >= 0 && (!INLINE.has(name) || deepest(this.blocks) <= at)) this.end(at);
+  }
+}
+const deepest = (depths: number[] | undefined) => (depths?.length ? depths[depths.length - 1] : -1);
+
+/** Markup without the elements the browser doesn't show (`hidden`, `display:none`), with what's in them; each is said in `left` (but a line break). One that's `shown`, by a stylesheet somewhere, is kept. */
+export function withoutHidden(html: string, left: string[], shown: (attrs: Map<string, string>) => boolean = () => false): string {
   let out = "";
-  const open: string[] = [];
   /** How deep the hidden element is, where what's next is in one. */
   let hidden = -1;
-  const end = (depth: number) => {
-    open.length = depth;
-    if (hidden >= depth) hidden = -1;
-  };
+  /** How deep the first one hidden too is in a hidden link, which can end before it. */
+  let inner = -1;
+  const open = new Open(
+    (depth) => {
+      if (hidden >= depth) hidden = -1;
+      if (inner >= depth) inner = -1;
+    },
+    (at) => {
+      if (hidden !== at) return;
+      hidden = inner;
+      inner = -1;
+    }
+  );
   for (const { kind, name, attrs, start, end: until, odd } of tokens(html)) {
     let kept = hidden < 0;
     if (kind === "open" && !odd) {
-      const paragraph = open.lastIndexOf("p");
-      if (ENDS_PARAGRAPH.test(name) && paragraph >= 0 && open.slice(paragraph + 1).every((inner) => INLINE.has(inner))) end(paragraph);
-      const [ended, within] = (Object.hasOwn(ENDS, name) && ENDS[name]) || [];
-      for (let i = open.length - 1; ended && i >= 0 && !within!.test(open[i]); i--) {
-        if (!ended.test(open[i])) continue;
-        end(i);
-        break;
+      open.before(name);
+      const own = hidden < 0 || (inner < 0 && hidden === open.last("a")) ? attributesOf(attrs) : undefined;
+      const never = own && unseen(own);
+      const hides = !!never && (never === "always" || !shown(own!));
+      if (hides && hidden < 0 && name !== "br") left.push(`<${name}>`);
+      if (!VOID.has(name)) {
+        if (hides && hidden < 0) hidden = open.depth;
+        else if (hides) inner = open.depth;
+        open.start(name);
       }
-      const hides = hidden < 0 && unseen(attributesOf(attrs));
-      if (hides && name !== "br") left.push(`<${name}>`);
-      if (!VOID.has(name)) open.push(name);
-      if (hides && !VOID.has(name)) hidden = open.length - 1;
       kept = hidden < 0 && !hides;
     } else if (kind === "close") {
-      const at = open.lastIndexOf(name);
-      const own = hidden === at;
-      if (at >= 0 && !(INLINE.has(name) && open.slice(at + 1).some((inner) => !INLINE.has(inner)))) end(at);
+      const own = hidden === open.last(name);
+      open.close(name);
       kept = hidden < 0 && (kept || !own);
     }
     if (kept) out += html.slice(start, until);

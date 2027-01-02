@@ -12,6 +12,7 @@ import { readRadius } from "./reading";
 import { readBlock, type Context, type Slot } from "./blocks";
 import { readHidden } from "./hide";
 import { sayUnread } from "./unread";
+import { conditioned, readCondition } from "./condition";
 import { readBorder } from "./values";
 
 const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -140,6 +141,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   }
   sayUnread("row", obj(row.values), undefined, say);
   arr(row.columns).forEach((column, c) => sayUnread("column", obj(obj(column).values), undefined, at.context(`${where}.columns[${c}]`).say));
+  const condition = readCondition(values.displayCondition, say);
   const rowHidden = readHidden("row", "Row", values, say);
   const { border: sectionBorder, ...rowOwn } = rowHidden.style;
   const alignItems = typeof values.alignItems === "string" && Object.hasOwn(ALIGN_ITEMS, values.alignItems) ? ALIGN_ITEMS[values.alignItems] : undefined;
@@ -201,10 +203,14 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   /** The content in the row's band (a Section, or in a header or footer a box), hidden where the row is. */
   const banded = (nodes: Node[]): Node[] => {
     const visibility = hiddenOn(values);
-    if (!band) return visibility ? nodes.map((node) => ({ ...node, hidden: { ...node.hidden, ...visibility } })) : nodes;
+    if (!band) {
+      // Its display condition on its Row or its box, else on a band around its blocks: a row of the builder's, as it was.
+      const shown = visibility ? nodes.map((node) => ({ ...node, hidden: { ...node.hidden, ...visibility } })) : nodes;
+      return conditioned(shown, condition, at.part ? "Column" : "Section", (node) => node.type === "Row" || node.type === "Column", say);
+    }
     const id = idOf(values);
     const style = defined({ backgroundColor: color(values.backgroundColor), border: sectionBorder, padding: some(padding) });
-    return [{ type: at.part ? "Column" : "Section", ...(id ? { id } : {}), style, ...(phonePadding ? { mobile: { padding: phonePadding } } : {}), ...(visibility ? { hidden: visibility } : {}), children: nodes }];
+    return [{ type: at.part ? "Column" : "Section", ...(id ? { id } : {}), style, ...(phonePadding ? { mobile: { padding: phonePadding } } : {}), ...(visibility ? { hidden: visibility } : {}), ...(condition ? { displayCondition: condition } : {}), children: nodes }];
   };
 
   if (!layout && contents[0].some((node) => node.type === "PageBreak")) {

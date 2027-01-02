@@ -1657,6 +1657,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "WHAT THE FREE TIER HOLDS\n\n10 GB\n\nof storage\n\n1 bn\n\nrow reads a month\n\n3\n\nbranches to try ideas on",
+           "textOf": "d0d04d7f",
            "_override": {
             "mobile": {
              "containerPadding": "36px 48px 0px"

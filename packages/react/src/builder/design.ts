@@ -5,6 +5,7 @@
  * it's the design Elements 0.2's renderToJson() wrote for the same parts, which designs saved in the builder since
  * then hold.
  */
+import type { DisplayCondition } from "@hyper-elements/core";
 import type { Given } from "./spacing";
 import {
   BodyDefaults,
@@ -33,6 +34,8 @@ export type Tool = "heading" | "paragraph" | "button" | "image" | "divider" | "m
 export interface Hiding {
   hideOnMobile?: boolean;
   hideOnDesktop?: boolean;
+  /** Its display condition (`values.displayCondition`), not a hiding: what the email service shows it on. */
+  displayCondition?: DisplayCondition;
 }
 
 /** A block: its tool, where it's hidden, and its values, merged over the tool's defaults. */
@@ -209,6 +212,7 @@ function content(block: Block, next: (key: string) => number): { type: string; v
   const values = {
     containerPadding: "10px",
     ...copy(TOOLS[block.tool]),
+    ...(block.hiding.displayCondition ? { displayCondition: { ...block.hiding.displayCondition } } : {}),
     ...(Object.keys(override).length ? { _override: override } : {}),
     _meta: { htmlID: `${base}_${next(base)}`, htmlClassNames: base },
     ...EDITABLE,

@@ -53,6 +53,10 @@ function structure(node: ResolvedNode, d: Diagnostics): void {
   if (node.type === "Layer") {
     const shape = layerShape(node);
     if ("problem" in shape) d.error("email/layer", shape.problem, shape.path, id);
+    // Its Image is the background of the Layer's cell, which holds what's over it: its condition would hide that too.
+    else if (shape.base.displayCondition) {
+      d.warning("email/unsupported", "A Layer's Image is drawn as its background in an email, so its display condition is left out: put the condition on the Layer", `${shape.base.path}.displayCondition`, shape.base.id);
+    }
     // Where its image is hidden on phones, it's as tall as what's over it there, as on a page.
     else if (node.style.height === undefined && !shape.base.hidden?.mobile) {
       d.add("email/layer-phone", "info", "On phones, the email keeps this Layer's height and cuts its image at the sides (a page scales it): give the Layer a height to draw both the same", `${path}.style.height`, id);
