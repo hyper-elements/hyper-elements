@@ -1570,7 +1570,7 @@ describe("a TableCell holding Text, Heading and List blocks", () => {
   it("refuses text or an inline element beside them, saying to put it in a Text; takes an Image; says a gap a cell of words doesn't use", () => {
     const mixed = validateTemplate(table([cellOf(["Words ", { type: "Span", children: ["run"] }, { type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));
     expect(mixed.diagnostics).toEqual([
-      expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[0]", message: expect.stringContaining("A TableCell holds text and inline elements, or Text, Heading and List blocks, not both: put this text in a Text") }),
+      expect.objectContaining({ code: "children/text-not-allowed", path: "root.children[0].children[0].children[0].children[0]", message: expect.stringContaining("A TableCell holds text and inline elements, or Text, Heading and List blocks, not both: put this text in a Text") }),
       expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[1]", message: expect.stringContaining("put this Span in a Text") }),
     ]);
     const image = render(table([cellOf([{ type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));

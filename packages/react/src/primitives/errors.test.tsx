@@ -5,7 +5,7 @@
  */
 import React, { type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { Canvas, Column, defineElement, Document, Email, Heading, Html, Image, Layer, Page, render, Row, Section, snapshot, Text, validate, type Diagnostic } from "./index";
+import { Canvas, Column, defineElement, Document, Email, Heading, Html, Image, Layer, Page, render, Row, Section, snapshot, Table, TableCell, TableRow, Text, token, validate, type Diagnostic } from "./index";
 import { template } from "../template";
 import { gallery } from "./examples/gallery";
 import { stress } from "./examples/stress";
@@ -277,5 +277,60 @@ describe("one call for output and every diagnostic", () => {
     const rendered = (await render(template)).diagnostics;
     // validate()'s, then what only the written output shows.
     expect(rendered.slice(0, validated.length)).toEqual(validated);
+  });
+});
+
+describe("what isn't an element's own error", () => {
+  const codes = (found: readonly Diagnostic[]) => found.filter((d) => d.severity === "error").map((d) => [d.code, d.path]);
+  const wrongColor = { color: "not a color" } as object;
+
+  it("text beside a TableCell's blocks is left out alone, and the rest is checked and drawn", async () => {
+    const mixed = (
+      <Email>
+        <Table>
+          <TableRow>
+            <TableCell>
+              Stray
+              <Text>Keep</Text>
+            </TableCell>
+          </TableRow>
+        </Table>
+        <Text style={wrongColor}>Wrong</Text>
+        <Text>Good</Text>
+      </Email>
+    );
+    const stray = ["children/text-not-allowed", "root.children[0].children[0].children[0].children[0]"];
+    expect(codes(validate(mixed).diagnostics)).toEqual([stray, ["style/invalid", "root.children[1].style.color"]]);
+    const { text, omitted } = await render(mixed, { errors: "omit" });
+    expect(text).toBe("Keep\n\nGood");
+    expect(omitted!.map(({ path }) => path)).toEqual(["root.children[1]"]);
+  });
+
+  it("a snapshot is read past a wrong value on its root and HTML where an element goes, as the design is", async () => {
+    for (const given of [
+      <Email style={{ color: () => "red" } as object}>
+        <Text style={wrongColor}>Wrong</Text>
+        <Text>Good</Text>
+      </Email>,
+      <Page>
+        <div>Stray</div>
+        <Text style={wrongColor}>Wrong</Text>
+        <Text>Good</Text>
+      </Page>,
+    ]) {
+      const snap = snapshot(given);
+      expect(codes(validate(snap).diagnostics).map(([, path]) => path)).toEqual(codes(validate(given).diagnostics).map(([, path]) => path));
+      expect(codes(validate(snap).diagnostics)).toHaveLength(2);
+      const written = await render(snap, { errors: "omit" });
+      expect(written.text).toBe("Good");
+      expect(written.omitted).toEqual((await render(given, { errors: "omit" })).omitted);
+      await expect(render(snap)).rejects.toThrow("2 errors");
+    }
+  });
+
+  it("a token that refers to a broken one is said once, with its cause, where the theme has another root's format", () => {
+    const theme = { colors: { a: "zzz", b: token("colors.a") }, formats: { page: { colors: { c: "#ffffff" } } } } as never;
+    const found = validate(<Email theme={theme}><Text>Hi</Text></Email>).diagnostics.filter((d) => d.severity === "error");
+    expect(found.map(({ path, cause }) => [path, cause?.path])).toEqual([["root.theme.colors.a", undefined], ["root.theme.colors.b", "root.theme.colors.a"]]);
   });
 });

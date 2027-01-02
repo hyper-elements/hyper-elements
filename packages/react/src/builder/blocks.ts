@@ -38,7 +38,7 @@ function link(value: unknown, say: Context["say"], field: string, what = "its li
   if (!read) return undefined;
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
   // (A double quote in a tag is encoded in the URL already.)
-  if (escapedTags(href.replace(/%22/g, '"')).length) say(`${what} ${ESCAPED}`, "builder/written-otherwise");
+  if (escapedTags(href.replace(/%22/g, '"')).length) say(`${what} ${ESCAPED}`, "builder/written-otherwise", field);
   const given = obj(value);
   const target = str(obj(given.values).target) || str(obj(given.attrs).target) || ("url" in given ? str(given.target) : undefined);
   // ("_self" is where a link opens with no target.)

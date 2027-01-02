@@ -192,7 +192,7 @@ jobs:
       # or % and pre-wrap, a custom element's data-version, a TableCell's Text, Heading and List blocks with its gap, the
       # service tags kept as written in plain text, and where a tag with a > in a quoted value ends.
       # 446,500 bytes (377 more: 446,393 measured) for a text shadow's layers and colors read in one pass.
-      # 478,600 bytes (32,132 more: 478,525 measured) for checking a design past its errors, each with its location and cause,
+      # 478,700 bytes (32,259 more: 478,652 measured) for checking a design past its errors, each with its location and cause,
       # render()'s errors: "omit", an id on every box, children counted as given, and a capture of data.
       - name: Check main entry bundle size
         run: |
@@ -200,7 +200,7 @@ jobs:
           # A bundle that wasn't built (or came out empty) fails here rather than passing the checks below.
           test -s "$BUNDLE" && test -s "packages/react/dist/primitives.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=478600
+          MAX_SIZE=478700
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::Main entry bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -289,7 +289,6 @@ jobs:
       # 641,700 bytes (2,532 more: 641,646 measured) for what the main entry's checking gained with its 418,800, which
       # the builder's copy of core has too, the body's id kept apart from the ids in it, and what's left out of a column
       # said at it, with its field.
-      # a table cell's text compared with its rich text by which words each link is on (405 bytes more).
       # 628,800 bytes (71 more: 628,703 measured) for the main entry's refusing of an image's size that isn't finite.
       # 593,900 bytes (2,374 more: 593,848 measured) for the warning where padding leaves no room for content, which the
       # builder's copy of core has too.
@@ -322,14 +321,14 @@ jobs:
       # shows it, on desktops or by a stylesheet on phones, and badly nested markup read in one pass.
       # 753,900 bytes (5,800 more: 753,875 measured) for a stylesheet's whole selector read there, as a browser matches it:
       # what an element's in and beside, `:not()`, attributes and lists.
-      # 775,100 bytes (21,124 more: 774,999 measured) for the checking it shares with the main entry, the body's id read and
+      # 775,600 bytes (21,693 more: 775,568 measured) for the checking it shares with the main entry, the body's id read and
       # written as the root's, and the field of each of fromDesign()'s issues about one value.
       - name: Check /builder bundle size
         run: |
           BUNDLE="packages/react/dist/builder.js"
           test -s "$BUNDLE" && test -s "packages/react/dist/builder.cjs" || { echo "::error::$BUNDLE wasn't built"; exit 1; }
           SIZE=$(wc -c < "$BUNDLE" | tr -d ' ')
-          MAX_SIZE=775100
+          MAX_SIZE=775600
           echo "Size: $SIZE bytes (budget: $MAX_SIZE bytes)"
           if [ "$SIZE" -gt "$MAX_SIZE" ]; then
             echo "::error::/builder bundle size $SIZE exceeds budget of $MAX_SIZE bytes"
@@ -364,7 +363,7 @@ jobs:
       # 273,700 bytes (273,634 measured) with main's plugin diagnostics for an Email's pictures.
       # 273,800 bytes (273,703 measured) for a node's own text styles on phones, where only its parent's change there.
       # 280,800 bytes (280,706 measured) for an Email's pictures linked where assets.url says, in the checking it shares.
-      # 281,200 bytes (281,083 measured) with main's text shadow read in one pass, in the checking it shares.
+      # 281,200 bytes (281,165 measured) with main's text shadow read in one pass, in the checking it shares.
       - name: Check /inspect bundle size
         run: |
           BUNDLE="packages/react/dist/inspect.js"

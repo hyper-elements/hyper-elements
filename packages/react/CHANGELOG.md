@@ -140,8 +140,9 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
   `defineElement()` throws on a prop named `data-version`, or `displayCondition`, which is every block's own.
 - A `TableCell` holds `Text`, `Heading` and `List` blocks in place of its text, stacked with its `gap` (a new style),
   each in its own alignment, size and direction, in every root: an Email stacks them in a table in the cell, which
-  classic Outlook draws. A cell holds text and inline elements, or blocks, never both: one that mixes them is
-  `children/not-allowed`, saying to put its text in a `Text`. An `Image` goes beside either, and a `gap` on a cell of
+  classic Outlook draws. A cell holds text and inline elements, or blocks, never both: in one that mixes them,
+  text is `children/text-not-allowed` and an inline element `children/not-allowed`, each saying to put it in a `Text`
+  (0.5.19 gave the second code for both). An `Image` goes beside either, and a `gap` on a cell of
   text is `style/ignored`. Plain text writes a cell's blocks on its line, with a space between them.
   `describeElements()` lists them in each description's `children.blocks`, so `INSPECT_VERSION` is 3.
   `fromDesign()` reads a table cell's paragraphs, lists and headings into them, where it read them as lines of the

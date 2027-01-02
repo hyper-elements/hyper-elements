@@ -118,7 +118,7 @@ export function textTool(tool: "paragraph" | "heading", given: Values, context: 
     if (byBlock && button) {
       context.say(`its text's ${ordinal(i + 1)} block, a paragraph, holds only a link drawn as a button: it's a Button`, "builder/written-otherwise");
       if (button.gradient) context.say(`its text's ${ordinal(i + 1)} block's link has a gradient background (${button.gradient}): its Button's is its first color, ${String(button.node.style!.backgroundColor)}`, "builder/written-otherwise");
-      if (button.lost.length) context.say(`its text's ${ordinal(i + 1)} block's link has what a Button doesn't hold (${button.lost.join(", ")}): left out`, "builder/left-out");
+      if (button.lost.length) context.say(`its text's ${ordinal(i + 1)} block's link has what a Button doesn't hold (${button.lost.join(", ")}): left out`, "builder/left-out", oneStyle(button.lost));
       return { node: several ? button.node : { ...button.node, id }, space: { top: above, bottom: below } as Partial<Sides>, html: false, box: true };
     }
     if (byBlock && unread.length) {

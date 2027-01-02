@@ -132,7 +132,7 @@ const lintFailed = (diagnostics: readonly Diagnostic[]) => diagnostics.some((d) 
  */
 export function decideRules(
   rules: TemplateRules,
-  context: { id: string; root: RootName; format?: string; validated: readonly Diagnostic[]; laidOut: ResolvedNode | null; pictures?: readonly PictureTree[] }
+  context: { id: string; root: RootName; format?: string; validated: readonly Diagnostic[]; laidOut: ResolvedNode | null; at?(path: string): string; pictures?: readonly PictureTree[] }
 ): { results: RuleResult[]; diagnostics: Diagnostic[]; raised: Set<Diagnostic> } {
   const results: RuleResult[] = [];
   const raised = new Set<Diagnostic>();
@@ -169,12 +169,12 @@ export function decideRules(
     extra.push(...found);
   }
   if (rules.links && context.laidOut) {
-    const found = linkProblems(rules.links, context.laidOut, context.id);
+    const found = linkProblems(rules.links, context.laidOut, context.id, context.at);
     results.push({ rule: "links", source: "template", ...(context.format ? { format: context.format } : {}), status: found.some((d) => d.severity === "error") ? "failed" : "passed", diagnostics: found });
     extra.push(...found);
   }
   if (rules.images?.domains && context.laidOut) {
-    const found = imageProblems(rules.images.domains, context.laidOut, context.id, context.pictures);
+    const found = imageProblems(rules.images.domains, context.laidOut, context.id, context.pictures, context.at);
     results.push({ rule: "images", source: "template", ...(context.format ? { format: context.format } : {}), status: found.length ? "failed" : "passed", diagnostics: found });
     extra.push(...found);
   }
@@ -207,10 +207,12 @@ function linksOf(node: ResolvedNode, out: Array<{ href: string; path: string }> 
   return out;
 }
 
-export function linkProblems(rules: LinkRules, root: ResolvedNode, id: string): Diagnostic[] {
+/** `at` says a place in the laid-out tree as the template's. */
+export function linkProblems(rules: LinkRules, root: ResolvedNode, id: string, at = (path: string) => path): Diagnostic[] {
   const out: Diagnostic[] = [];
   const fail = (code: string, message: string, path: string) => out.push({ code, severity: "error", message: `${message} (required by ${id})`, path });
-  for (const { href, path } of linksOf(root)) {
+  for (const { href, path: laid } of linksOf(root)) {
+    const path = at(laid);
     const tagged = SERVICE_TAG.test(href);
     if (tagged && rules.tags === "deny") {
       fail("template/link-tag", `${JSON.stringify(href)} holds a sending service's tag, which ${id} refuses: its URL can't be checked until the service fills it`, path);
@@ -290,12 +292,12 @@ export interface PictureTree {
  * An Email's picture loads from where render() hosts its file (render() checks that host), and what's drawn in it
  * loads as written: those are checked.
  */
-export function imageProblems(domains: readonly string[], root: ResolvedNode, id: string, pictures: readonly PictureTree[] = []): Diagnostic[] {
+export function imageProblems(domains: readonly string[], root: ResolvedNode, id: string, pictures: readonly PictureTree[] = [], at = (path: string) => path): Diagnostic[] {
   const out: Diagnostic[] = [];
   const list = domains.join(", ");
   const fail = (message: string, path: string) => out.push({ code: "template/image-domain", severity: "error", message: `${message} (required by ${id})`, path });
   const files = new Set(pictures.map((picture) => `${picture.laidOut}.props.src`));
-  const images = [...imagesOf(root).filter((image) => !files.has(image.path)), ...pictures.flatMap((picture) => imagesOf(picture.root).map((image) => ({ ...image, path: picture.at(image.path) })))];
+  const images = [...imagesOf(root).filter((image) => !files.has(image.path)).map((image) => ({ ...image, path: at(image.path) })), ...pictures.flatMap((picture) => imagesOf(picture.root).map((image) => ({ ...image, path: picture.at(image.path) })))];
   for (const { src, path, youtube } of images) {
     const address = readAddress(src);
     if (youtube) {

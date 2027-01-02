@@ -386,9 +386,9 @@ export function readTheme(input: unknown, at: string, rootType: string, context:
   // Each token said where it's written: a format's own, where the root's format sets it.
   const written = (path: string) => (isObject(format) && holds(format as Record<string, Json>, path) ? `${at}.formats.${family}.${path}` : `${at}.${path}`);
   WRITTEN_AT.set(theme, written);
-  const leftOut = wrong.map(({ code, path }) => ({ token: path.slice(at.length + 1).replace(new RegExp(`^formats\\.${family}\\.`), ""), code, path })).filter(({ token }) => (TOKEN_GROUPS as readonly string[]).includes(token.split(".")[0]!));
-  if (leftOut.length) LEFT_OUT.set(theme, leftOut);
-  const check = (data: ThemeData, where: (path: string) => string) => {
+  const check = (data: ThemeData, under: string | undefined, where: (path: string) => string) => {
+    const leftOut = wrong.map(({ code, path }) => ({ token: path.slice(at.length + 1).replace(new RegExp(`^formats\\.${under}\\.`), ""), code, path })).filter(({ token }) => (TOKEN_GROUPS as readonly string[]).includes(token.split(".")[0]!));
+    if (leftOut.length) LEFT_OUT.set(data, leftOut);
     const environment = ThemeEnvironment.of(data, at);
     for (const path of environment.paths()) {
       const resolved = environment.resolve(path);
@@ -397,10 +397,10 @@ export function readTheme(input: unknown, at: string, rootType: string, context:
       if (!resolved.ok) d.error(resolved.code, resolved.message, where(path), undefined, cause ? { cause } : undefined);
     }
   };
-  check(theme, written);
+  check(theme, family, written);
   for (const [other, overrides] of Object.entries(formats ?? {})) {
     if (other === family || !isObject(overrides)) continue;
-    check(mergeTheme(rest as Json, overrides) as ThemeData, (path) => (holds(overrides, path) ? `${at}.formats.${other}.${path}` : `${at}.${path}`));
+    check(mergeTheme(rest as Json, overrides) as ThemeData, other, (path) => (holds(overrides, path) ? `${at}.formats.${other}.${path}` : `${at}.${path}`));
   }
   return theme;
 }

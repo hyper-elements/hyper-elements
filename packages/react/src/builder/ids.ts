@@ -106,13 +106,28 @@ const NO_ELEMENTS = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|(<(script|style|textarea|ti
 /** The ids of the elements a browser makes of markup, which a link can go to. */
 const elementIds = (html: string): string[] => markupIds(html.replace(NO_ELEMENTS, (_, open?: string) => open ?? ""));
 
+/** The ids of a rich text's own elements (`textJson`: a `custom_node`'s attributes), which are in no markup until it's written. */
+export function richTextIds(textJson: string): string[] {
+  if (!textJson.includes('"attributes"')) return [];
+  const ids: string[] = [];
+  try {
+    JSON.parse(textJson, (key, held) => {
+      if (key === "attributes" && typeof obj(held).id === "string" && obj(held).id.trim()) ids.push(obj(held).id);
+      return held;
+    });
+  } catch {
+    // Not JSON: it's read as no rich text.
+  }
+  return ids;
+}
+
 /** The ids in the markup of an item's own values. */
 function idsIn(values: Values): string[] {
   const ids: string[] = [];
   const stack: unknown[] = Object.entries(values).flatMap(([key, held]) => (key === "_meta" ? [] : [held])).reverse();
   while (stack.length) {
     const held = stack.pop();
-    if (typeof held === "string") ids.push(...elementIds(held));
+    if (typeof held === "string") ids.push(...elementIds(held), ...richTextIds(held));
     else if (held && typeof held === "object") stack.push(...Object.values(held).reverse());
   }
   return ids;
@@ -192,7 +207,9 @@ export function designIds(design: Values, report: string[]): DesignIds {
       if (meta) continue;
       for (const text of new Set([value, unescaped(value)])) for (const match of text.matchAll(/(?<![\w-])u_[\w-]+/g)) referred.add(match[0]);
       for (const id of markupIds(value)) reserved.add(id.trim());
-      if (!out) for (const id of elementIds(value)) inMarkup.add(id);
+      const rich = key === "textJson" ? richTextIds(value) : [];
+      for (const id of rich) reserved.add(id.trim());
+      if (!out) for (const id of [...elementIds(value), ...rich]) inMarkup.add(id);
     } else if (value && typeof value === "object") for (const [name, held] of Object.entries(value)) stack.push([held, name, meta || name === "_meta", out || undrawn.has(held)]);
   }
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);

@@ -509,15 +509,16 @@ export function snapshot(element: React.ReactElement, options: SnapshotOptions =
   const leaveOut = leftOut(top[0], wrong);
   const markup = new Set([...wrong.values()].flat());
   const root = captureNode(top[0], "root", diagnostics);
-  // An error on an element of the design's own leaves it out where the design is written without what has errors.
-  const onElement = new Set<Diagnostic>();
+  // An error on an element of the design's own leaves it out where the design is written without what has errors. One on
+  // the root's own values, or HTML where an element goes, leaves out only that: the rest is read either way.
+  const readPast = new Set<Diagnostic>();
   for (const d of diagnostics) {
     if (d.severity !== "error") continue;
     const path = markup.has(d) ? undefined : elementOf(d.path);
     if (path) leaveOut.push({ path, cause: { code: d.code, path: d.path } });
-    if (path || (markup.has(d) && leaveOut.some((each) => each.cause.code === d.code && each.cause.path === d.path))) onElement.add(d);
+    if (d.code === "jsx/markup" || d.path.startsWith("root") || (markup.has(d) && leaveOut.some((each) => each.cause.code === d.code && each.cause.path === d.path))) readPast.add(d);
   }
-  const stops = (d: Diagnostic) => d.severity === "error" && !onElement.has(d);
+  const stops = (d: Diagnostic) => d.severity === "error" && !readPast.has(d);
   // Each slot's content captured once, on its own.
   const fragments = new Map<string, FragmentCapture>();
   for (const [slot, given] of Object.entries(options.fragments ?? {})) {

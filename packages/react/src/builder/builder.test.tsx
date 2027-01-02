@@ -134,8 +134,9 @@ describe("toDesign", () => {
 
     it("are each its own after a blank child, which counts in a picture's path", () => {
       const sized = (width: number) => <Canvas width={width} height={40} alt={String(width)} />;
-      const { design } = toDesign(<Email>{null}{sized(40)}{false}<Column>{null}{sized(60)}</Column></Email>, { assets: { url: ({ width }) => `https://images.example.com/${width}.png` } });
+      const { design, report } = toDesign(<Email>{null}{sized(40)}{false}<Column>{null}{sized(60)}</Column></Email>, { assets: { url: ({ width }) => `https://images.example.com/${width}.png` } });
       expect(blocks(design).filter((content) => content.type === "image").map((image) => (image.values.src as { url: string }).url)).toEqual(["https://images.example.com/40.png", "https://images.example.com/60.png"]);
+      expect(report.filter((line) => line.includes("is a picture")).map((line) => line.split(":")[0])).toEqual(["root.children[1]", "root.children[3].children[1]"]);
     });
 
     it("are refused where assets.url gives an address render() refuses, each at its place", () => {

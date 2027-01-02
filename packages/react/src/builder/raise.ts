@@ -88,12 +88,11 @@ export interface RaiseOptions {
 function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; src: string; width: number; height: number }>, linkedByUrl: boolean, report: string[], nothing: WeakSet<Node>): Set<string> {
   const byPath = new Map(pictures.map((picture) => [picture.path, picture]));
   const placed = new Set<string>();
-  const visit = (node: Node, path: string, given: string) => {
+  const visit = (node: Node, given: string) => {
     node.children?.forEach((child, index, children) => {
       if (typeof child === "string") return;
-      const at = `${path}.children[${index}]`;
       const inTemplate = `${given}.children[${givenIndex(children, index)}]`;
-      if (child.type !== "Canvas" && child.type !== "Svg") return visit(child, at, inTemplate);
+      if (child.type !== "Canvas" && child.type !== "Svg") return visit(child, inTemplate);
       const picture = byPath.get(inTemplate);
       if (!picture) {
         // One of no size draws nothing: left where it is (what's after it keeps its place), and out of the design.
@@ -110,10 +109,10 @@ function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; na
         ...(child.displayCondition ? { displayCondition: child.displayCondition } : {}),
       };
       placed.add(inTemplate);
-      report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${linkedByUrl ? "where assets.url says" : `${picture.name}, which render() returns`}), edited in code`);
+      report.push(`${inTemplate}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${linkedByUrl ? "where assets.url says" : `${picture.name}, which render() returns`}), edited in code`);
     });
   };
-  visit(root, "root", "root");
+  visit(root, "root");
   return placed;
 }
 

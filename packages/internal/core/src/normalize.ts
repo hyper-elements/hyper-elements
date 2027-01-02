@@ -704,7 +704,7 @@ function withBlocks(children: Child[], places: string[], definition: ComponentDe
     if (typeof child === "string" || (!isBlock(child) && !types.includes(child.type))) {
       const what = typeof child === "string" ? "this text" : `this ${child.type}`;
       d.error(
-        "children/not-allowed",
+        typeof child === "string" ? "children/text-not-allowed" : "children/not-allowed",
         seeing(`A ${definition.type} holds text and inline elements, or ${listed(blocks)} blocks, not both: put ${what} in a Text, beside its other blocks`, definition.type),
         places[index],
         typeof child === "string" ? id : child.id

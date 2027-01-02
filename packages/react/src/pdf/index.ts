@@ -84,7 +84,7 @@ function documentOf(element: ReactElement | Snapshot): { root: ResolvedNode; dia
   readable(layout, "pdf");
   if (!root) throw new ElementsError(diagnostics);
   if (root.type !== "Document") {
-    throw new ElementsError([...diagnostics, { code: "pdf/root", severity: "error", message: `PDF output is a Document's: this template is a ${root.type}`, path: "root" }]);
+    throw new ElementsError([...diagnostics, { code: "pdf/root", severity: "error", message: `PDF output is a Document's: this template is a ${root.type}`, path: "root", location: { indexes: [] } }]);
   }
   return { root, diagnostics, said: prepared[FOUND] ?? ((found) => [...found]) };
 }

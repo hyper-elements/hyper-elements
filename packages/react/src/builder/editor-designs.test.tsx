@@ -2393,6 +2393,13 @@ describe("the report as data", () => {
     // Two styles in a text: one line, about the block, so of no one value.
     paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "filter: blur(1px); mix-blend-mode: multiply;" }]);
     expect(fromDesign(holding(paragraph)).issues).toEqual([expect.not.objectContaining({ field: expect.anything() })]);
+    // A style of a link drawn as a button that a Button doesn't hold, and the link of each item of a menu.
+    const drawn = toolOf("paragraph");
+    delete drawn.values.textJson;
+    drawn.values.text = '<p><a href="https://example.com" style="background-color:#000;color:#fff;padding:10px;transition:all 1s">Buy</a></p>';
+    expect(fromDesign(holding(drawn)).issues).toContainEqual(expect.objectContaining({ code: "builder/left-out", path: at, field: "transition" }));
+    const menu: Tool = { type: "menu", values: { menu: { items: ["a", "b"].map((key) => ({ key, text: key, link: `https://example.com/{{${key}|default:'x'}}` })) } } };
+    expect(fromDesign(holding(menu)).issues.map(({ code, field }) => [code, field])).toEqual([0, 1].map((i) => ["builder/written-otherwise", `menu.items[${i}].link`]));
     // What the markup of a text kept as an Html block can't hold: each value on a line of its own, whether all of the
     // text is that block or one paragraph of it is.
     const lost = (tool: string, text: string, values: object) => {
@@ -2506,6 +2513,21 @@ describe("the root's id", () => {
     ).design;
     expect(numbered(markup)[0]).toBe("u_body_2");
     expect(reopened(markup).ids).toEqual([]);
+    // And one in a text's rich text, which no markup shows.
+    const rich = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_body">Jump</Link>
+        </Text>
+        <Text>
+          <Span attrs={{ id: "u_body" }}>Target</Span>
+        </Text>
+      </Email>
+    ).design;
+    expect(numbered(rich)[0]).toBe("u_body_2");
+    expect(reopened(rich).ids).toEqual([]);
+    rich.body.values._meta.htmlID = "u_body";
+    expect(reopened(rich).ids).toEqual([]);
     // An id like it that an author gave the root is the root's.
     expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
   });

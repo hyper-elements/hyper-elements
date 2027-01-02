@@ -24,7 +24,7 @@ import {
   VideoDefaults,
 } from "./tool-defaults";
 import { merge } from "./hide";
-import { defaultBodyId, markupIds } from "./ids";
+import { defaultBodyId, markupIds, richTextIds } from "./ids";
 import type { Values } from "./values";
 
 /** The builder's tools toDesign() writes blocks as, by their type in the design. */
@@ -178,9 +178,9 @@ export function writeParts(body: Body): Design {
   return design;
 }
 
-/** The ids in what's given (an item's `_meta.htmlID`, a table's rows' and cells' `id`, one in an html tool's markup). */
+/** The ids in what's given (an item's `_meta.htmlID`, a table's rows' and cells' `id`, one in an html tool's markup or a rich text). */
 function idsIn(value: unknown, ids = new Set<string>()): Set<string> {
-  if (typeof value === "string") for (const id of markupIds(value)) ids.add(id.trim());
+  if (typeof value === "string") for (const id of [...markupIds(value), ...richTextIds(value)]) ids.add(id.trim());
   else if (Array.isArray(value)) for (const held of value) idsIn(held, ids);
   else if (value && typeof value === "object")
     for (const [key, held] of Object.entries(value)) {

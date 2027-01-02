@@ -267,7 +267,7 @@ function canvasOf(element: ReactElement | Snapshot, given?: ReturnType<typeof pr
   readable(layout, "image");
   if (!root) throw new ElementsError(diagnostics);
   if (root.type !== "Canvas") {
-    throw new ElementsError([...diagnostics, { code: "image/root", severity: "error", message: `Image output is a Canvas's: this template is a ${root.type}`, path: "root" }]);
+    throw new ElementsError([...diagnostics, { code: "image/root", severity: "error", message: `Image output is a Canvas's: this template is a ${root.type}`, path: "root", location: { indexes: [] } }]);
   }
   // What prepare() says of fit is the HTML preview's (its largest size); the image measures it.
   return { root, diagnostics: diagnostics.filter((d) => !(d.code === "web/degraded" && /\.props\.fit$/.test(d.path))), pending, said: prepared[FOUND] ?? ((found) => [...found]) };
