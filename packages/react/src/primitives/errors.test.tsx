@@ -366,7 +366,11 @@ describe("what isn't an element's own error", () => {
       ]) {
         expect((await render(snapshot(given), { errors: "omit" })).html).toBe((await render(given, { errors: "omit" })).html);
       }
-      expect((await render(snapshot(themed({ radii: { card: { topLeft: wrong, bottomRight: 20 } } }, { style: { borderRadius: token("radii.card") } })), { errors: "omit" })).text).toBe("HEAD");
+      // (Corners, and a group that would be them without what's wrong in it.)
+      for (const card of [{ topLeft: wrong, bottomRight: 20 }, { topLeft: 8, bottom: wrong }]) {
+        const given = themed({ radii: { card } }, { style: { borderRadius: token("radii.card") } });
+        for (const design of [given, snapshot(given)]) expect((await render(design, { errors: "omit" })).text).toBe("HEAD");
+      }
       // A theme's tokens are each their own, whatever they're called.
       const tokens = snapshot(
         <Email theme={{ spacing: { top: wrong, left: 33 } }}>
@@ -378,10 +382,15 @@ describe("what isn't an element's own error", () => {
   });
 
   it("a theme with long names nested past the limit is read in a moment", () => {
-    let deep: object = { a: 1 };
-    for (let i = 0; i < 70; i++) deep = { g: deep };
-    for (const group of ["radii", "fonts", "colors"]) {
-      const theme = { [group]: { [`x${`.${group}.`.repeat(20_000)}`]: deep } } as never;
+    const chain = (): object => {
+      let deep: object = { a: 1 };
+      for (let i = 0; i < 70; i++) deep = { g: deep };
+      return deep;
+    };
+    // One name with its group's in it many times, and one that's long, each over many values past the limit.
+    const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`k${i}`, chain()]));
+    for (const group of ["radii", "fonts", "colors", "styles", "elements"]) {
+      const theme = { [group]: { [`x${`.${group}.`.repeat(10_000)}`]: many, ["a".repeat(80_000)]: many } } as never;
       const from = process.cpuUsage();
       snapshot(<Email theme={theme}><Text>x</Text></Email>);
       const { user, system } = process.cpuUsage(from);

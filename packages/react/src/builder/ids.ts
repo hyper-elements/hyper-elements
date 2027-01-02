@@ -271,8 +271,8 @@ export function designIds(design: Values, report: string[]): DesignIds {
   // The one a body has by default (the builder's, or toDesign()'s in its place) is only where something refers to it too.
   const bodyId = text(bodyMeta.htmlID);
   const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
-  const elsewhere: boolean = bodyId !== undefined && ((!VALID.test(bodyId) && inMarkup.has(bodyId)) || items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId));
-  const ownBody: string | undefined = bodyId && (elsewhere || (byDefault && !referred.has(bodyId))) ? undefined : bodyId;
+  const elsewhere: boolean = bodyId !== undefined && items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId);
+  let ownBody: string | undefined = bodyId && (elsewhere || (byDefault && !referred.has(bodyId))) ? undefined : bodyId;
   const givesWay = () => {
     if (!byDefault) note(report, "body", `its id ${JSON.stringify(bodyId)} is also a row's, a column's or a block's: that one keeps it, and the design's links to it go there`, undefined, FIELD.id);
   };
@@ -299,6 +299,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     const name = anchor(values);
     return (id === undefined ? undefined : valid(id)) ?? (name === undefined ? undefined : valid(name));
   };
+  let bodyChanges: (() => void) | undefined;
   /** Each item's id in the template: where it is, whether it's its anchor, and the id. */
   const given: Array<[string, string, string, string]> = [];
   for (const [where, values, part] of items) {
@@ -311,7 +312,10 @@ export function designIds(design: Values, report: string[]): DesignIds {
     if (held) given.push([where, `${whose} ${kept ? "id" : "anchor"}`, held, field[kept ? "id" : "anchor"]]);
     for (const [what, given] of [["id", id], ["anchor", kept ? undefined : name]] as const) {
       if (given === undefined || VALID.test(given)) continue;
-      note(report, where, `${whose} ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(valid(given))}, and the design's links to it are too`, "builder/written-otherwise", field[what]);
+      const changes = () => note(report, where, `${whose} ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(valid(given))}, and the design's links to it are too`, "builder/written-otherwise", field[what]);
+      // The body's may give way to an element in markup, known once the design is read.
+      if (values === bodyValues && inMarkup.has(given)) bodyChanges = changes;
+      else changes();
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
     if (name && kept && name !== kept) {
@@ -329,7 +333,8 @@ export function designIds(design: Values, report: string[]): DesignIds {
       root = rest as Node;
       given.splice(0, given.length, ...given.filter(([where]) => where !== "body"));
       givesWay();
-    }
+      ownBody = undefined;
+    } else bodyChanges?.();
     if (!copies.size) return root;
     // The first place of each id, in the order the design has them, in an Html block's markup too.
     const first = new Map<string, number>();

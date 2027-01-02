@@ -93,32 +93,40 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-/** The root's own values, which are read past what's wrong in them: not its children's. */
-const OF_ROOT = /^root\.(?!children\b)/;
-/** What holds values of their own (the root's props and styles, a theme's groups, its elements' styles): each is read, or left out, alone. */
-const HOLDS = new RegExp(
-  [
-    "^root\\.(?:props|mobile|hover|attrs|style(?:\\.(?:mobile|hover))?",
-    "theme(?:\\.formats(?:\\.\\w+)?)?(?:\\.(?:styles|elements|components))?",
-    "theme\\.(?:formats\\.\\w+\\.)?(?:styles\\.[\\w-]+|(?:elements|components)\\.\\w+(?:\\.variants(?:\\.[\\w-]+)?|\\.by(?:\\.\\w+(?:\\.[^.]+)?)?)?)(?:\\.style)?(?:\\.(?:mobile|hover))?)$",
-  ].join("|")
-);
-/** A theme's tokens, each a value of its own in groups of any depth. */
-const TOKENS = /^root\.theme\.(?:formats\.\w+\.)?(?!formats\b|styles\b|elements\b|components\b)/;
-/** A radius token, which is a number or a shape's corners: a token that's an object is one of these. */
-const RADII = /^root\.theme\.(?:formats\.\w+\.)?radii\./;
-const CORNER = /^(?:top|bottom)(?:Left|Right)$/;
 /**
- * Whether what's wrong in a value leaves out all of it, as reading it does: one of the root's that's read as one (a
- * box, a border, a font). `{ top: NaN, left: 20 }` without its top would be another box.
+ * The places in the root that hold values of their own, by what each of their keys is ("*" any other): what's wrong in
+ * one leaves out only it, and the rest is read. Anywhere else is a value, left out whole as reading it does: a box
+ * (`{ top: NaN, left: 20 }`) without its top would be another box. Followed down with the value, never by its path.
  */
-const readWhole = (path: string, value: object) => OF_ROOT.test(path) && !HOLDS.test(path) && (!TOKENS.test(path) || Array.isArray(value) || (RADII.test(path) && Object.keys(value).every((key) => CORNER.test(key))));
+const PLACES: Record<string, Readonly<Record<string, string>>> = {
+  root: { props: "values", attrs: "values", style: "block", mobile: "values", hover: "values", theme: "theme" },
+  values: {},
+  block: { style: "block", mobile: "values", hover: "values" },
+  theme: { formats: "formats", styles: "blocks", elements: "elements", components: "elements", radii: "radii", "*": "tokens" },
+  formats: { "*": "theme" },
+  blocks: { "*": "block" },
+  elements: { "*": "element" },
+  element: { style: "block", mobile: "values", hover: "values", variants: "blocks", by: "by" },
+  by: { "*": "blocks" },
+  tokens: { "*": "tokens" },
+  radii: { "*": "radius" },
+  // A radius token is a number or a shape's corners, a value: any other object is a group of them.
+  radius: { "*": "radius" },
+};
+/** What a key of a place is; none outside the root, whose elements are each left out whole. */
+const placeIn = (place: string | undefined, key: string): string | undefined => {
+  const keys = place && Object.hasOwn(PLACES, place) ? PLACES[place] : undefined;
+  return place && ((keys && (Object.hasOwn(keys, key) ? keys[key] : keys["*"])) ?? "value");
+};
+const CORNER = /^(?:top|bottom)(?:Left|Right)$/;
+/** Whether what's wrong in a value leaves out all of it, from what's left of it: corners alone would be a radius it isn't. */
+const isValue = (place: string | undefined, left: object) => place === "value" || (place !== undefined && (Array.isArray(left) || (place === "radius" && Object.keys(left).every((key) => CORNER.test(key)))));
 
 /**
  * A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. With `deep`, a
  * value nested past the limit is that code instead (a fragment's `fragment/too-deep`).
  */
-function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, deep?: string): Json | undefined {
+function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, deep?: string, place?: string): Json | undefined {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") {
     if (Number.isFinite(value)) return value;
@@ -127,18 +135,18 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, 
     const out: Json[] = [];
     const found = problems.length;
     for (let i = 0; i < value.length; i++) {
-      const item = owned(value[i], `${path}[${i}]`, problems, depth + 1, deep);
+      const item = owned(value[i], `${path}[${i}]`, problems, depth + 1, deep, place && "value");
       out.push(item === undefined ? null : item);
     }
-    return problems.length > found && readWhole(path, value) ? undefined : out;
+    return problems.length > found && isValue(place, out) ? undefined : out;
   } else if (depth < MAX_DEPTH && isPlainObject(value)) {
     const out: { [key: string]: Json } = {};
     const found = problems.length;
     for (const key of Object.keys(value)) {
-      const item = owned(value[key], `${path}.${key}`, problems, depth + 1, deep);
+      const item = owned(value[key], `${path}.${key}`, problems, depth + 1, deep, placeIn(place, key));
       if (item !== undefined) out[key] = item;
     }
-    return problems.length > found && readWhole(path, value) ? undefined : out;
+    return problems.length > found && isValue(place, out) ? undefined : out;
   }
   if (deep && depth >= MAX_DEPTH && (Array.isArray(value) || isPlainObject(value))) {
     problems.push({ code: deep, severity: "error", message: TOO_DEEP, path });
@@ -160,7 +168,7 @@ function captureNode(node: JsonNode, at: string, problems: Diagnostic[], level?:
   const out = { type: node.type, children: [] } as unknown as CapturedNode;
   for (const key of Object.keys(node)) {
     if (key === "type" || key === "children") continue;
-    const value = owned(node[key], `${at}.${key}`, problems, level, level === undefined ? undefined : FRAGMENT_LIMITS.tooDeep);
+    const value = owned(node[key], `${at}.${key}`, problems, level, level === undefined ? undefined : FRAGMENT_LIMITS.tooDeep, at === "root" ? placeIn("root", key) : undefined);
     if (value !== undefined) (out as unknown as Record<string, Json>)[key] = value;
   }
   out.children = captureNodes(node.children, `${at}.children`, problems, level === undefined ? undefined : level + 1);

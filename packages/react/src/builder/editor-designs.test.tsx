@@ -2565,6 +2565,9 @@ describe("the root's id", () => {
     const digit = holding({ type: "html", values: { html: '<div id="9intro">Target</div><a href="#9intro">Go</a>' } });
     (digit.body.values as { _meta: object })._meta = { htmlID: "9intro", htmlClassNames: "u_body" };
     expect(fromDesign(digit).issues.filter(({ path }) => path === "body").map(({ message }) => message)).toEqual([expect.stringContaining("that one keeps it")]);
+    const stripped = fromDesign(digit, { toSafeHtml: (html) => html.replace(' id="9intro"', "") });
+    expect((stripped.element.props as { id?: string }).id).toBe("id-9intro");
+    expect(stripped.issues.filter(({ path }) => path === "body").map(({ message }) => message)).toEqual([expect.stringContaining('it\'s "id-9intro"')]);
     // An id like it that an author gave the root is the root's.
     expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
   });
