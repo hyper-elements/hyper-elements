@@ -192,7 +192,7 @@ jobs:
       # or % and pre-wrap, a custom element's data-version, a TableCell's Text, Heading and List blocks with its gap, the
       # service tags kept as written in plain text, and where a tag with a > in a quoted value ends.
       # 446,500 bytes (377 more: 446,393 measured) for a text shadow's layers and colors read in one pass.
-      # 480,500 bytes (34,082 more: 480,475 measured) for checking a design past its errors, each with its location and cause,
+      # 480,500 bytes (34,081 more: 480,474 measured) for checking a design past its errors, each with its location and cause,
       # render()'s errors: "omit", an id on every box, children counted as given, and a capture of data.
       - name: Check main entry bundle size
         run: |
@@ -321,7 +321,7 @@ jobs:
       # shows it, on desktops or by a stylesheet on phones, and badly nested markup read in one pass.
       # 753,900 bytes (5,800 more: 753,875 measured) for a stylesheet's whole selector read there, as a browser matches it:
       # what an element's in and beside, `:not()`, attributes and lists.
-      # 777,000 bytes (23,024 more: 776,899 measured) for the checking it shares with the main entry, the body's id read and
+      # 777,000 bytes (23,001 more: 776,876 measured) for the checking it shares with the main entry, the body's id read and
       # written as the root's, and the field of each of fromDesign()'s issues about one value.
       - name: Check /builder bundle size
         run: |

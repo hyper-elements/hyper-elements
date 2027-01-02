@@ -102,12 +102,13 @@ const PLACES: Record<string, Readonly<Record<string, string>>> = {
   root: { props: "values", attrs: "values", style: "block", mobile: "values", hover: "values", theme: "theme" },
   values: {},
   block: { style: "block", mobile: "values", hover: "values" },
-  theme: { formats: "formats", styles: "blocks", elements: "elements", components: "elements", radii: "radii", "*": "tokens" },
+  theme: { formats: "formats", styles: "blocks", elements: "elements", components: "elements", radii: "radii", "*": "group" },
   formats: { "*": "theme" },
   blocks: { "*": "block" },
   elements: { "*": "element" },
   element: { style: "block", mobile: "values", hover: "values", variants: "blocks", by: "by" },
   by: { "*": "blocks" },
+  group: { "*": "tokens" },
   tokens: { "*": "tokens" },
   radii: { "*": "radius" },
   // A radius token is a number or a shape's corners, a value: any other object is a group of them.
@@ -122,12 +123,12 @@ const placeIn = (place: string | undefined, key: string): string | undefined => 
 const CORNER = /^(?:top|bottom)(?:Left|Right)$/;
 const isCorners = (value: object) => Object.keys(value).length > 0 && Object.keys(value).every((key) => CORNER.test(key));
 /** What a value with something wrong in it is without that, as reading it has it: nothing where it's one value. */
-function without(place: string | undefined, value: object, left: Json): Json | undefined {
+function without(place: string | undefined, value: object, left: { [key: string]: Json }): Json | undefined {
   if (place === undefined) return left;
-  if (place === "value" || Array.isArray(value) || (place === "radius" && isCorners(value))) return undefined;
+  if (place === "value" || (place === "radius" && isCorners(value))) return undefined;
   // A group that only what's wrong in it kept from being a token is still a group, of none.
-  const token = typeof left === "object" && left !== null && ((place === "radius" && isCorners(left)) || ((place === "radius" || place === "tokens") && "$token" in left));
-  return token ? {} : left;
+  const reference = (place === "radius" || place === "tokens") && Object.keys(left).length === 1 && typeof left.$token === "string";
+  return reference || (place === "radius" && isCorners(left)) ? {} : left;
 }
 
 /**
@@ -146,7 +147,7 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, 
       const item = owned(value[i], `${path}[${i}]`, problems, depth + 1, deep, place && "value");
       out.push(item === undefined ? null : item);
     }
-    return problems.length > found ? without(place, value, out) : out;
+    return problems.length > found && place ? undefined : out;
   } else if (depth < MAX_DEPTH && isPlainObject(value)) {
     const out: { [key: string]: Json } = {};
     const found = problems.length;

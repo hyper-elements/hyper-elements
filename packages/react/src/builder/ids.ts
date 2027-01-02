@@ -314,7 +314,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
       if (given === undefined || VALID.test(given)) continue;
       const changes = () => note(report, where, `${whose} ${what} ${JSON.stringify(given)} isn't one a template takes (a letter, then letters, digits, - and _): it's ${JSON.stringify(valid(given))}, and the design's links to it are too`, "builder/written-otherwise", field[what]);
       // The body's may give way to an element in markup, known once the design is read.
-      if (values === bodyValues && inMarkup.has(given)) bodyChanges = changes;
+      if (values === bodyValues) bodyChanges = changes;
       else changes();
     }
     // An anchor beside an id of its own (the builder writes both): links to it go to that id.
@@ -326,13 +326,17 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const unwritten = new Set<string>();
   const settled = (read: Node) => {
     let root = read;
-    const drawn = ownBody !== undefined && inMarkup.has(ownBody) ? inHtmlOf(read) : new Set<string>();
+    const drawn = ownBody !== undefined ? inHtmlOf(read) : undefined;
     // An element in the markup that's written has the body's id, which gives way to it too: known once it's read, as
     // not every text keeps its elements (a table cell's, a button's).
-    if (ownBody !== undefined && inMarkup.has(ownBody) && [ownBody, valid(ownBody)].some((id) => drawn.has(id))) {
+    const taken = ownBody !== undefined && drawn?.has(ownBody);
+    // (Or what it's renamed to, by a sanitizer: links to it go there all the same.)
+    if (taken || (ownBody !== undefined && drawn?.has(valid(ownBody)))) {
       const { id: _, ...rest } = read;
       root = rest as Node;
       given.splice(0, given.length, ...given.filter(([where]) => where !== "body"));
+    }
+    if (taken) {
       givesWay();
       ownBody = undefined;
     } else bodyChanges?.();

@@ -373,6 +373,13 @@ describe("what isn't an element's own error", () => {
           expect((await render(snapshot(given), { errors: "omit" })).html).toBe((await render(given, { errors: "omit" })).html);
         }
       }
+      // (One beside a group's `$token`, which is no token there, is kept.)
+      for (const colors of [{ other: "#000000", brand: { $token: "colors.other", primary: "#123456", bad: wrong } }, { $token: "colors.a", brand: { primary: "#123456", bad: wrong } }]) {
+        const given = themed({ colors }, { style: { color: token("colors.brand.primary") } });
+        const { html } = await render(snapshot(given), { errors: "omit" });
+        expect(html).toContain("#123456");
+        expect(html).toBe((await render(given, { errors: "omit" })).html);
+      }
       // A theme's tokens are each their own, whatever they're called.
       const tokens = snapshot(
         <Email theme={{ spacing: { top: wrong, left: 33 } }}>
