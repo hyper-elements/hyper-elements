@@ -158,7 +158,7 @@ Each takes `label`, and optionally a `description`, `required: true` or a `defau
 
 ### On each instance
 
-Beside its own props, an instance takes `id`, `hidden`, and `style={{ flex }}` for its share of a Row. Its `flex` and `hidden` go onto the element it renders. It takes no `variant` or named styles: apply those in what it renders.
+Beside its own props, an instance takes `id`, `hidden`, and `style={{ flex }}` for its share of a Row. Its `id`, `flex` and `hidden` go onto the element it renders: `<ProductCard id="first" />` writes `id="first"` on the card's outer box, and its render gets the id as `context.id`. An id the render gives that box itself is left out, with an `id/dropped` note. It takes no `variant` or named styles: apply those in what it renders.
 
 It also takes `data-version`, the version an editor saved it at, and leaves it out: `render` isn't given it, and it changes nothing that's drawn. So `data-version` can't be the name of a prop of yours (`defineElement()` throws on it), nor can `displayCondition`, which every block takes in an Email.
 

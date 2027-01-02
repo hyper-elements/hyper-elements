@@ -9,7 +9,7 @@
  * the builder's table doesn't draw as it is in an Email or a Page, is an HTML block of the new engine's own markup,
  * and said.
  */
-import { checkAssetsOption, pageBox, phoneWidth, prepareTemplate, type DisplayCondition, type EmailAssets, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
+import { checkAssetsOption, givenIndex, pageBox, phoneWidth, prepareTemplate, type DisplayCondition, type EmailAssets, type Json, type Node, type ResolvedNode } from "@hyper-elements/core";
 import type React from "react";
 import { collectTemplate, snapshotData } from "../primitives/collect";
 import { add, boxesRow, boxRowOf, builderId, gapOf, hasBox, hiddenWhere, hiding, linesOf, nested, nests, padding, rowOf, TEXT_FOLDED, TOO_LONG, within, ZERO, type Child, type Sides, type Writer } from "./columns";
@@ -82,18 +82,18 @@ export interface RaiseOptions {
 
 /**
  * Each of an Email's pictures (a Canvas, an Svg on its own) put in the template as the Image of its file render()
- * writes, where the template has it: the builder's image tool takes it, or a block it's in drawn as HTML links its
+ * writes, where the template has it (a picture's path counts children as given; the layout's, as they are): the builder's image tool takes it, or a block it's in drawn as HTML links its
  * file. Returns the places of those put in (what's in a custom element isn't in the template: its block links them).
  */
 function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; name: string; src: string; width: number; height: number }>, linkedByUrl: boolean, report: string[], nothing: WeakSet<Node>): Set<string> {
   const byPath = new Map(pictures.map((picture) => [picture.path, picture]));
   const placed = new Set<string>();
-  const visit = (node: Node, path: string) => {
-    node.children?.forEach((child, index) => {
+  const visit = (node: Node, given: string) => {
+    node.children?.forEach((child, index, children) => {
       if (typeof child === "string") return;
-      const at = `${path}.children[${index}]`;
-      if (child.type !== "Canvas" && child.type !== "Svg") return visit(child, at);
-      const picture = byPath.get(at);
+      const inTemplate = `${given}.children[${givenIndex(children, index)}]`;
+      if (child.type !== "Canvas" && child.type !== "Svg") return visit(child, inTemplate);
+      const picture = byPath.get(inTemplate);
       if (!picture) {
         // One of no size draws nothing: left where it is (what's after it keeps its place), and out of the design.
         nothing.add(child);
@@ -108,8 +108,8 @@ function picturesAsImages(root: Node, pictures: ReadonlyArray<{ path: string; na
         ...(child.hidden ? { hidden: child.hidden } : {}),
         ...(child.displayCondition ? { displayCondition: child.displayCondition } : {}),
       };
-      placed.add(at);
-      report.push(`${at}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${linkedByUrl ? "where assets.url says" : `${picture.name}, which render() returns`}), edited in code`);
+      placed.add(inTemplate);
+      report.push(`${inTemplate}: a ${child.type} in an Email is a picture: it goes to the builder as an image of its file (${linkedByUrl ? "where assets.url says" : `${picture.name}, which render() returns`}), edited in code`);
     });
   };
   visit(root, "root");
@@ -511,16 +511,18 @@ export function raise(element: React.ReactElement, options: RaiseOptions = {}): 
   };
   // Its title, the builder's accessibility title (which its export writes as the page's <title>).
   const title = typeof root.props?.title === "string" && root.props.title ? { accessibilityTitle: root.props.title } : {};
+  // Its id, the body's.
+  const id = root.id ? { id: root.id } : {};
   // A Document's margin: the builder has one for every side (design.ts), the template's sides kept where they differ.
   const margin = root.type === "Document" ? { margin: cssSides((root.props?.margin as Sides | undefined) ?? DOCUMENT_MARGIN) } : {};
   // No background is none (the builder's own default is a grey).
   const bodyHidden = { ...hiddenOf("body", root, ["props.margin"]), ...margin, ...title, backgroundColor: (style.backgroundColor as string | undefined) ?? "" };
   if (root.type === "Document") {
     const paper = { documentSize: (root.props?.size as string | undefined) ?? "A4", documentOrientation: (root.props?.orientation as string | undefined) ?? "portrait" };
-    return { body: { root: root.type, fields: { ...common, ...paper }, values: bodyHidden, rows: body, headers, footers }, report };
+    return { body: { root: root.type, fields: { ...common, ...paper }, ...id, values: bodyHidden, rows: body, headers, footers }, report };
   }
   const previewText = root.type === "Email" && root.props?.previewText ? { previewText: String(root.props.previewText) } : {};
-  return { body: { root: root.type, fields: common, ...previewText, values: bodyHidden, rows: body }, report };
+  return { body: { root: root.type, fields: common, ...previewText, ...id, values: bodyHidden, rows: body }, report };
 }
 
 /** The places of the Images a Layer in a laid-out node draws as its background, those with a display condition. */

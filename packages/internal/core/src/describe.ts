@@ -7,7 +7,7 @@ import { CONDITIONS, type ConditionName } from "./conditions";
 import { registryOf, type ComponentsOption, type Registry } from "./registry";
 import { styleGroup } from "./styles";
 import { ROOT_NAMES, type Category, type ComponentDefinition, type RootName, type StyleGroup, type Support, type SupportByTarget, type Target } from "./define";
-import type { EditorKind, JsonSchema } from "./kinds";
+import type { EditorKind, JsonSchema, Kind } from "./kinds";
 import type { Json } from "./model";
 
 export interface PropertyDescription {
@@ -30,6 +30,13 @@ export interface PropertyDescription {
   /** A style's group ("Typography", "Spacing", …); props have none. */
   group?: StyleGroup;
   schema: JsonSchema;
+  /**
+   * Where its value is a length (or holds lengths: a padding's sides, a border's width): the units a length may be
+   * written in as text (`["px", "%"]`), as `schema`'s patterns read them.
+   */
+  units?: string[];
+  /** With `units`: what a bare number stands for, `"px"` or `"multiple"` (of the font size, a line height's); null where it's text only. */
+  bare?: "px" | "multiple" | null;
 }
 
 export interface ComponentDescription {
@@ -43,6 +50,12 @@ export interface ComponentDescription {
   targets: Target[];
   /** The roots it may go in: those whose output it renders to, whose children reach it, and that it's declared for. */
   roots: RootName[];
+  /**
+   * Whether it draws a node of its own, which its `id` is written on in every HTML output (and a block map has an entry
+   * for): false for a LineBreak and a PageBreak. An Email's Canvas and Svg are pictures there (PNG files), so what's
+   * inside one has no HTML, no id and no entry: only the picture's own is written.
+   */
+  box: boolean;
   /** Editor groups: the paths each shows, or the composite editor and the paths it covers. */
   groups: Array<{ title: string; paths: readonly string[]; composite?: string }>;
 }
@@ -144,6 +157,11 @@ export function componentRoots(definition: ComponentDefinition, options?: Compon
     .map((root) => root.type as RootName);
 }
 
+/** A kind's units, as a property's description gives them. */
+function unitsOf(kind: Kind): { units?: string[]; bare?: "px" | "multiple" | null } {
+  return kind.units ? { units: [...kind.units.units], bare: kind.units.bare } : {};
+}
+
 function describe(definition: ComponentDefinition, registry: Registry, reach: Map<string, Set<string>>): ComponentDescription {
   const roots = componentRoots(definition, registry, reach);
   const within = (declared: readonly RootName[] | undefined) => (declared ? roots.filter((root) => declared.includes(root)) : roots);
@@ -164,6 +182,7 @@ function describe(definition: ComponentDefinition, registry: Registry, reach: Ma
       mobile: false,
       roots: within(spec.roots),
       schema: spec.kind.jsonSchema(),
+      ...unitsOf(spec.kind),
     });
   }
   const defaults = (definition.defaultStyle ?? {}) as Record<string, Json>;
@@ -189,6 +208,7 @@ function describe(definition: ComponentDefinition, registry: Registry, reach: Ma
       roots: within(spec.roots),
       ...(group ? { group } : {}),
       schema: spec.kind.jsonSchema(),
+      ...unitsOf(spec.kind),
     };
     properties.push({ path: `style.${key}`, ...base, ...(defaults[key] !== undefined ? { default: defaults[key] } : {}) });
     if (hover.has(key)) properties.push({ path: `hover.${key}`, ...base, label: `${spec.label} on hover`, mobile: false });
@@ -202,6 +222,7 @@ function describe(definition: ComponentDefinition, registry: Registry, reach: Ma
     children: { text: !!definition.children.text, categories: definition.children.categories ?? [], types: definition.children.types ?? [], blocks: definition.children.blocks ?? [] },
     targets: Object.keys(definition.targets) as Target[],
     roots,
+    box: !definition.nodeless,
     groups: (definition.editor?.groups ?? []).map((group) =>
       "composite" in group ? { title: group.title, paths: group.composite.covers, composite: group.composite.editor } : { title: group.title, paths: group.paths }
     ),

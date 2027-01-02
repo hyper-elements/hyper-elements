@@ -2,7 +2,7 @@
 import type { Json, Node } from "@hyper-elements/core";
 import { ALIGN, color, fontWeight, font, letterSpacing, lineHeight as legacyLineHeight, px, some, type Sides, type Values } from "./read-values";
 import type { HiddenParts } from "./hide";
-import type { ReportCode } from "./report";
+import type { Say } from "./report";
 
 /** Where a block is, as today's image writer works out its room: the body, its row and column, the column's share. */
 export interface Slot {
@@ -25,7 +25,8 @@ export interface Context {
   /** A design's markup through the app's sanitizer (fromDesign()'s `toSafeHtml`), where it gave one. */
   safe(html: string): string;
   document: boolean;
-  say(message: string, code?: ReportCode): void;
+  /** Says a line of the report about the block: its code where it has one, and the value it's about where it's one. */
+  say: Say;
   /** A row's, column's or block's id in the template, from its values (ids.ts). */
   id(values: Values): string | undefined;
 }

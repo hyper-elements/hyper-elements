@@ -1234,7 +1234,8 @@ describe("email HTML", () => {
             render(layer(children, style));
             return [];
           } catch (error) {
-            return (error as { diagnostics: Array<{ code: string; path: string; message: string }> }).diagnostics.filter((d) => d.code === "email/layer").map((d) => [d.path, d.message]);
+            // What follows from leaving out the Image (checking goes on past it) has a cause.
+            return (error as { diagnostics: Array<{ code: string; path: string; message: string; cause?: unknown }> }).diagnostics.filter((d) => d.code === "email/layer" && !d.cause).map((d) => [d.path, d.message]);
           }
         })();
       expect(problems([image(), over, over])).toEqual([["root.children[0]", "In an email, a Layer is an Image with one child over it (drawn as the image's background); this one has 3 children"]]);
@@ -1244,6 +1245,14 @@ describe("email HTML", () => {
         ["root.children[0].children[0].props.src", "In an email, a Layer is as tall as its Image, which needs its file's width and height (src={{ src, width, height }}); or give the Layer a height"],
       ]);
       expect(problems([image({ width: "100%" }, "https://example.com/hero.jpg"), over], { height: 200 })).toEqual([]);
+      // The Image left out, its Layer has a Column alone: that follows from the Image's error, and says so.
+      try {
+        render(layer([image({ width: 200 }), over]));
+      } catch (error) {
+        expect((error as { diagnostics: Array<{ code: string; path: string; cause?: unknown }> }).diagnostics.filter((d) => d.cause)).toEqual([
+          expect.objectContaining({ code: "email/layer", path: "root.children[0]", cause: { code: "email/layer", path: "root.children[0].children[0].style.width" } }),
+        ]);
+      }
     });
   });
 
@@ -1514,7 +1523,7 @@ describe("a Span's run styles: a size relative to its text's, a text shadow, mor
     expect(body).toContain('<span class="brand" data-foo="bar" style="text-shadow:1px 1px 2px #000">shadowed</span>');
     const refused = validateTemplate(email([{ type: "Text", children: [{ type: "Span", props: { attrs: { onclick: "x()" } }, style: { textShadow: "1px 1px red; color: blue", fontSize: "1rem" }, children: ["x"] }] }])).diagnostics;
     expect(refused.map((d) => [d.code, d.path])).toEqual([
-      ["prop/invalid", "root.children[0].children[0].props.attrs"],
+      ["prop/invalid", "root.children[0].children[0].props.attrs.onclick"],
       ["style/invalid", "root.children[0].children[0].style.textShadow"],
       ["style/invalid", "root.children[0].children[0].style.fontSize"],
     ]);
@@ -1561,7 +1570,7 @@ describe("a TableCell holding Text, Heading and List blocks", () => {
   it("refuses text or an inline element beside them, saying to put it in a Text; takes an Image; says a gap a cell of words doesn't use", () => {
     const mixed = validateTemplate(table([cellOf(["Words ", { type: "Span", children: ["run"] }, { type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));
     expect(mixed.diagnostics).toEqual([
-      expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[0]", message: expect.stringContaining("A TableCell holds text and inline elements, or Text, Heading and List blocks, not both: put this text in a Text") }),
+      expect.objectContaining({ code: "children/text-not-allowed", path: "root.children[0].children[0].children[0].children[0]", message: expect.stringContaining("A TableCell holds text and inline elements, or Text, Heading and List blocks, not both: put this text in a Text") }),
       expect.objectContaining({ code: "children/not-allowed", path: "root.children[0].children[0].children[0].children[1]", message: expect.stringContaining("put this Span in a Text") }),
     ]);
     const image = render(table([cellOf([{ type: "Text", children: ["Block"] }, { type: "Image", props: { src: { src: "https://example.test/a.png", width: 10, height: 10 }, alt: "" } }])]));

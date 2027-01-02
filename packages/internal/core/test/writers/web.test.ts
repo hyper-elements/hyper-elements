@@ -490,6 +490,11 @@ describe("web HTML", () => {
     expect(body).toMatch(/>Hi <span class="[^"]+">x&lt;5<\/span><\/p>/);
   });
 
+  it("puts a MergeTag's id and its hiding on one span", () => {
+    const { body } = web(page([{ type: "Text", children: ["Hi ", { type: "MergeTag", id: "name", props: { name: "first" }, hidden: { mobile: true } }] }]));
+    expect(body).toMatch(/>Hi <span id="name" class="[^"]+">{{first}}<\/span><\/p>/);
+  });
+
   it("writes a list's marker as its list-style-type and its direction as dir", () => {
     const { body } = web(
       page([

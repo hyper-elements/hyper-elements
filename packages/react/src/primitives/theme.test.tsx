@@ -522,7 +522,8 @@ describe("checks a theme makes no mistake it would keep quiet", () => {
   it("checks the references of every root's formats, not only this root's", () => {
     const theme = defineTheme({ colors: { primary: "#ff0000", link: "{colors.primary}" }, formats: { page: { colors: { link: "{colors.nope}" } }, document: { colors: { primary: "#000000" } } } });
     expect(errors(<Email theme={theme}><Text>a</Text></Email>).map((d) => [d.code, d.path])).toEqual([["theme/missing-token", "root.theme.formats.page.colors.link"]]);
-    expect(errors(<Page theme={theme}><Text>a</Text></Page>).map((d) => [d.code, d.path])).toEqual([["theme/missing-token", "root.theme.colors.link"]]);
+    // Said where it's written: the page format's link, which a Page reads in place of the theme's own.
+    expect(errors(<Page theme={theme}><Text>a</Text></Page>).map((d) => [d.code, d.path])).toEqual([["theme/missing-token", "root.theme.formats.page.colors.link"]]);
   });
 
   it("refuses a `by` value its prop never has, with the one meant", () => {

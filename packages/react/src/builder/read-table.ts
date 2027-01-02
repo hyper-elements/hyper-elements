@@ -15,6 +15,7 @@ import { append } from "./read-runs";
 import { border as readBorderSides, color, font, fontWeight, hidden as hiddenOn, ESCAPED, keptTag, px, sides, tagChanged, tagInAttribute, type Sides, type Values } from "./read-values";
 import { defined, lineHeight, make, obj, placed, same, str, textStyle, unless, ZERO, type Context } from "./reading";
 import { holdsWords, opaque } from "./table";
+import { oneStyle } from "./read-runs";
 import { readText, shownOf } from "./text";
 import { LONG_TAG, textJsonHtml, withoutMarked } from "./text-json";
 
@@ -65,8 +66,8 @@ export function readTable(values: Values, context: Context): Node[] {
   const footers = values.enableFooter === true ? rows(data.footers) : [];
   // Elements prints a Document's header and footer on every page a table runs to. (Only a document has pages: the
   // builder's email and web modes have no such field, and keep it on, so one left off in a document is no matter there.)
-  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
-  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise");
+  if (context.document && headers.length && values.repeatHeaderOnEachPage === false) context.say("its header not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise", "repeatHeaderOnEachPage");
+  if (context.document && footers.length && values.repeatFooterOnEachPage === false) context.say("its footer not repeated on each page isn't something a Table holds: it's printed on every page the table runs to", "builder/written-otherwise", "repeatFooterOnEachPage");
 
   // The content's fields are the Table's text styles: what its cells take, unless their row or they say otherwise.
   const own = {
@@ -166,7 +167,7 @@ export function readTable(values: Values, context: Context): Node[] {
     // Its gap, where toDesign() wrote its blocks.
     const writtenGap = px(cell.gap);
     const { parts, left } = readText(context.safe(read.marked ?? read.html), { weight: part.text.fontWeight, pages: context.document, fontSize: part.text.fontSize, lineHeight: part.text.lineHeight, cell: true, tags: read.tags, dir: context.dir, ...(writtenGap === undefined ? {} : { listIndent: 24 }) });
-    if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`);
+    if (left.length) context.say(`a table cell's text has what a TableCell doesn't hold (${[...new Set(left)].join(", ")}): left out`, undefined, oneStyle(left));
     // (A merge tag in its words is a MergeTag, written as it is; a cell holds no Html block for one that can't be.)
     if (tagInAttribute(read.html)) context.say(`a table cell's link ${ESCAPED}`, "builder/written-otherwise");
     if (tagChanged(withoutMarked(read.marked ?? read.html))) context.say(`a table cell's text ${ESCAPED}`, "builder/written-otherwise");

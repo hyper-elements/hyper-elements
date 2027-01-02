@@ -7,7 +7,8 @@ import { JSDOM } from "jsdom";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
-import { Button, Column, Document, Email, Heading, Html, LineBreak, Link, List, ListItem, MergeTag, render, Row, Section, Span, Table, TableCell, TableRow, Text } from "../primitives";
+import type { Node } from "@hyper-elements/core";
+import { Button, Column, Document, Email, Heading, Html, LineBreak, Link, List, ListItem, MergeTag, PageHeader, render, Row, Section, Span, Table, TableCell, TableRow, Text } from "../primitives";
 import { collectTemplate } from "../primitives/collect";
 import { checkTemplate } from "./check";
 import { fromDesign, toDesign } from "./index";
@@ -1943,6 +1944,25 @@ describe("a design's ids, where the editor writes them", () => {
     expect(idsIn(read(design).root)[0]).not.toEqual(["Heading", expect.anything()]);
   });
 
+  it("a copied block's anchor that's the body's id too is the block's, and the body gives way", () => {
+    const design = written();
+    const [heading, button, paragraph] = contents(design);
+    design.body.values._meta = { htmlID: "annual", htmlClassNames: "u_body" };
+    heading.values._meta.htmlID = "plan";
+    paragraph.values._meta.htmlID = "plan";
+    paragraph.values.anchor = "annual";
+    button.values.href = { name: "web", values: { href: "#annual" } };
+    const out = read(design);
+    expect(out.root.id).toBeUndefined();
+    expect(idsIn(out.root).slice(0, 3)).toEqual([
+      ["Heading", "plan"],
+      ["Button", "bt"],
+      ["Text", "annual"],
+    ]);
+    expect(JSON.stringify(out.root)).toContain('"#annual"');
+    expect(out.report.join()).toContain('its id "annual" is also a row\'s, a column\'s or a block\'s');
+  });
+
   it("a copy with the same anchor too keeps links to it on the first block", () => {
     const design = written();
     const [heading, button, paragraph] = contents(design);
@@ -2246,12 +2266,17 @@ describe("a design's ids, where the editor writes them", () => {
     expect(read(design).report).toEqual(['rows[0].columns[0].contents[4]: its anchor "details" is on nothing that\'s written: left out, and links to it go nowhere']);
   });
 
-  it("says a body's own id is left out: a root has none", () => {
+  it("keeps a body's own id as its root's, and the one the builder numbers only where something refers to it", () => {
     const design = written();
     design.body.values._meta = { htmlID: "page", htmlClassNames: "u_body" };
-    expect(read(design).report).toEqual(['body: its id "page" isn\'t written: a root has no id in Elements: left out']);
+    expect(read(design).report).toEqual([]);
+    expect(read(design).root.id).toBe("page");
     design.body.values._meta.htmlID = "u_body";
     expect(read(design).report).toEqual([]);
+    expect(read(design).root.id).toBeUndefined();
+    // One a template doesn't take is changed into one it does.
+    design.body.values._meta.htmlID = "9 page";
+    expect(read(design).root.id).toBe("id-9-page");
   });
 });
 
@@ -2309,7 +2334,7 @@ describe("the report as data", () => {
     delete (design as { body?: unknown }).body;
     expect(fromDesign(design).issues).toEqual([{ code: "builder/left-out", path: "", message: "the design has no body: an empty template" }]);
     const out = fromDesign(holding(tool));
-    expect(out.issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0].contents[0]", id: tool.values._meta.htmlID, message: "its translations (fr) aren't read: only its own text is" }]);
+    expect(out.issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0].contents[0]", id: tool.values._meta.htmlID, field: "_languages", message: "its translations (fr) aren't read: only its own text is" }]);
   });
 
   it("a line about what a template doesn't take of what's read: its place in the element, and the id of the node it's in", () => {
@@ -2317,7 +2342,95 @@ describe("the report as data", () => {
     tool.type = "text";
     delete tool.values.textJson;
     tool.values.text = '<p>Read <a href="javascript:alert(1)">this</a></p>';
-    expect(fromDesign(holding(tool)).issues).toEqual([{ code: "builder/left-out", path: "root.children[0].children[1]", id: "tx", message: expect.stringContaining("javascript:alert(1)") }]);
+    // Its field is the node's part and name.
+    expect(fromDesign(holding(tool)).issues).toEqual([{ code: "builder/left-out", path: "root.children[0].children[1]", id: "tx", field: "props.href", message: expect.stringContaining("javascript:alert(1)") }]);
+  });
+
+  it("a field on a line about one value: two values of one block are two issues of the same code and path, told apart by their fields", () => {
+    const shadowed = (first: string, second: string) => {
+      const button = toolOf("button");
+      button.values[first] = first === "textShadow" ? "1px 1px 2px #000" : "0 0 2px #000";
+      button.values[second] = second === "textShadow" ? "1px 1px 2px #000" : "0 0 2px #000";
+      return fromDesign(holding(button)).issues.map(({ code, path, field }) => ({ code, path, field }));
+    };
+    const at = "rows[0].columns[0].contents[0]";
+    expect(shadowed("textShadow", "boxShadow")).toEqual([
+      { code: "builder/left-out", path: at, field: "textShadow" },
+      { code: "builder/left-out", path: at, field: "boxShadow" },
+    ]);
+    // In the other order, each is known by its field alone, not by where it is in the list or by its message.
+    expect(shadowed("boxShadow", "textShadow")).toEqual([
+      { code: "builder/left-out", path: at, field: "boxShadow" },
+      { code: "builder/left-out", path: at, field: "textShadow" },
+    ]);
+    // A value on phones, where the design holds it.
+    const phone = toolOf("button");
+    phone.values._override = { mobile: { textShadow: "1px 1px red" } };
+    expect(fromDesign(holding(phone)).issues).toEqual([expect.objectContaining({ path: at, field: "_override.mobile.textShadow" })]);
+    // A row's own value.
+    const row = written();
+    row.body.rows[0].values.textShadow = "1px 1px red";
+    expect(fromDesign(row).issues).toEqual([expect.objectContaining({ path: "rows[0]", field: "textShadow" })]);
+    // A column's own value: its column, not its row, so one value in each of two columns is two issues told apart.
+    const columned = written();
+    const [only] = columned.body.rows;
+    const columnOf = (id: string, values: object) => ({ ...only.columns[0], values: { ...only.columns[0].values, _meta: { htmlID: id, htmlClassNames: "u_column" }, ...values } });
+    columned.body.rows = [{ ...only, cells: [1, 1], columns: [columnOf("u_column_1", { borderRadius: "4em" }), columnOf("u_column_2", { borderRadius: "2em", minWidth: "wide", _override: { mobile: { minWidth: "wider" } } })] }];
+    expect(fromDesign(columned).issues.map(({ code, path, id, field }) => [code, path, id, field])).toEqual([
+      ["builder/left-out", "rows[0].columns[0]", "u_column_1", "borderRadius"],
+      ["builder/left-out", "rows[0].columns[1]", "u_column_2", "minWidth"],
+      ["builder/left-out", "rows[0].columns[1]", "u_column_2", "_override.mobile.minWidth"],
+      ["builder/left-out", "rows[0].columns[1]", "u_column_2", "borderRadius"],
+    ]);
+    // A row of one column says it at the column too.
+    const single = written();
+    single.body.rows[0].columns[0].values = { ...single.body.rows[0].columns[0].values, borderRadius: "4em" };
+    expect(fromDesign(single).issues).toEqual([{ code: "builder/left-out", path: "rows[0].columns[0]", id: single.body.rows[0].columns[0].values._meta.htmlID, field: "borderRadius", message: 'its border radius "4em" isn\'t one Elements draws: left out' }]);
+    // A style in a text, which makes the text an Html block of its markup: the CSS property.
+    const paragraph = toolOf("paragraph");
+    paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "filter: blur(1px);" }]);
+    expect(fromDesign(holding(paragraph)).issues).toEqual([expect.objectContaining({ code: "builder/markup", path: at, field: "filter" })]);
+    // Two styles in a text: one line, about the block, so of no one value.
+    paragraph.values.textJson = lexical([{ ...words("Shadowed"), style: "filter: blur(1px); mix-blend-mode: multiply;" }]);
+    expect(fromDesign(holding(paragraph)).issues).toEqual([expect.not.objectContaining({ field: expect.anything() })]);
+    // A style of a link drawn as a button that a Button doesn't hold, and the link of each item of a menu.
+    const drawn = toolOf("paragraph");
+    delete drawn.values.textJson;
+    drawn.values.text = '<p><a href="https://example.com" style="background-color:#000;color:#fff;padding:10px;transition:all 1s">Buy</a></p>';
+    expect(fromDesign(holding(drawn)).issues).toContainEqual(expect.objectContaining({ code: "builder/left-out", path: at, field: "transition" }));
+    const menu: Tool = { type: "menu", values: { menu: { items: ["a", "b"].map((key) => ({ key, text: key, link: `https://example.com/{{${key}|default:'x'}}` })) } } };
+    expect(fromDesign(holding(menu)).issues.map(({ code, field }) => [code, field])).toEqual([0, 1].map((i) => ["builder/written-otherwise", `menu.items[${i}].link`]));
+    // What the markup of a text kept as an Html block can't hold: each value on a line of its own, whether all of the
+    // text is that block or one paragraph of it is.
+    const lost = (tool: string, text: string, values: object) => {
+      const kept = toolOf(tool);
+      delete kept.values.textJson;
+      Object.assign(kept.values, { text }, values);
+      return fromDesign(holding(kept)).issues.filter(({ message }) => message.includes("kept in its markup")).map(({ code, path, field }) => [code, path, field]);
+    };
+    const phoneSize = { _override: { mobile: { fontSize: "14px" } } };
+    for (const [tool, text] of [["heading", "{% if vip %}Hi{% endif %}"], ["paragraph", "<p>{% if vip %}Hi{% endif %}</p>"], ["paragraph", '<p>One</p><p class="x">Two</p>']] as const) {
+      expect(lost(tool, text, phoneSize)).toEqual([["builder/left-out", at, "_override.mobile.fontSize"]]);
+      expect(lost(tool, text, { _override: { mobile: { fontSize: "14px", lineHeight: "150%", backgroundColor: "#ff0000" } } })).toEqual([
+        ["builder/left-out", at, "_override.mobile.fontSize"],
+        ["builder/left-out", at, "_override.mobile.lineHeight"],
+        ["builder/left-out", at, "_override.mobile.backgroundColor"],
+      ]);
+    }
+    // Not a value its markup does hold; one it can't on desktops is known by its own key.
+    expect(lost("heading", "{% if vip %}Hi{% endif %}", { backgroundColor: "#ff0000" })).toEqual([]);
+    expect(lost("paragraph", "<ul><li>{% if vip %}Hi{% endif %}</li></ul>", { indent: "30px" })).toEqual([["builder/left-out", at, "indent"]]);
+    // A value read that the template doesn't take: the node's part and name.
+    const report: string[] = [];
+    checkTemplate({ type: "Email", children: [{ type: "Text", style: { letterSpacing: "wide" }, mobile: { letterSpacing: "wide" }, children: ["Hi"] }] }, report);
+    expect(issuesOf(report, {}, () => undefined).map(({ path, field }) => ({ path, field }))).toEqual([
+      { path: "root.children[0]", field: "style.letterSpacing" },
+      { path: "root.children[0]", field: "mobile.letterSpacing" },
+    ]);
+    // A whole block, and the whole design: none.
+    const image = holding({ type: "image", values: { src: { url: "" }, _meta: { htmlID: "u_content_image_1" } } });
+    expect(fromDesign(image).issues).toEqual([expect.not.objectContaining({ field: expect.anything() })]);
+    expect(fromDesign(written(), { name: "my-email" }).issues).toEqual([expect.not.objectContaining({ field: expect.anything() })]);
   });
 
   it("every line of the designs saved in the builder, the same as report's", () => {
@@ -2328,11 +2441,196 @@ describe("the report as data", () => {
         const out = fromDesign(design, { displayMode });
         expect(out.issues.map(line), file).toEqual(out.report);
         for (const issue of out.issues) {
+          if ("field" in issue) expect(issue.field, file).toMatch(/\S/);
           expect(["builder/left-out", "builder/block-left-out", "builder/link-unset", "builder/written-otherwise", "builder/markup"], file).toContain(issue.code);
           expect(issue.path === "" || /^(root|body|rows|headers|footers)\b/.test(issue.path), `${file}: ${issue.path}`).toBe(true);
         }
       }
     }
+  });
+});
+
+describe("the root's id", () => {
+  it("is the body's id in the builder's design, and read back from it", () => {
+    const design = toDesign(
+      <Email id="newsletter">
+        <Text>Hi</Text>
+      </Email>
+    );
+    expect(design.design.body.values._meta).toEqual({ htmlID: "newsletter", htmlClassNames: "u_body" });
+    expect(read(design.design).root.id).toBe("newsletter");
+    // None is the builder's own.
+    expect(toDesign(<Email><Text>Hi</Text></Email>).design.body.values._meta.htmlID).toBe("u_body");
+  });
+
+  /** Each id in the design, the body's first. */
+  const numbered = (design: unknown) => {
+    const { body } = design as { body: Record<string, any> };
+    const item = (held: any): string[] => [held.values._meta.htmlID, ...(held.columns ?? held.contents ?? []).flatMap(item)];
+    return [body.values._meta.htmlID, ...["headers", "rows", "footers"].flatMap((part) => (body[part] ?? []).flatMap(item))] as string[];
+  };
+  /** A template saved as the builder's design and opened again: each element's id, the root's too, and its links. */
+  const reopened = (design: unknown) => {
+    const { root, issues } = { ...read(design), issues: fromDesign(design).issues };
+    const ids: Array<[string, string]> = [];
+    const links: string[] = [];
+    const visit = (node: Node) => {
+      if (node.id) ids.push([node.type, node.id]);
+      if (typeof node.props?.href === "string") links.push(node.props.href);
+      for (const child of node.children ?? []) if (typeof child !== "string") visit(child);
+    };
+    visit(root);
+    return { ids, links, issues };
+  };
+
+  it("leaves u_body to the element a template gave it to: the body has the first after it that's free", () => {
+    for (const taken of [[], ["u_body_2"]]) {
+      const { design } = toDesign(
+        <Email>
+          <Text>
+            <Link href="#u_body">Jump</Link>
+          </Text>
+          <Text id="u_body">Target</Text>
+          {taken.map((id) => (
+            <Text id={id} key={id}>
+              Another
+            </Text>
+          ))}
+        </Email>
+      );
+      const ids = numbered(design);
+      expect(ids[0]).toBe(taken.length ? "u_body_3" : "u_body_2");
+      expect(new Set(ids).size).toBe(ids.length);
+      // Saved and opened again: the link goes to its target, and the root has no id it wasn't given.
+      expect(reopened(design)).toEqual({ ids: ["u_body", ...taken].map((id) => ["Text", id]), links: ["#u_body"], issues: [] });
+      expect(reopened(toDesign(fromDesign(design).element).design)).toEqual(reopened(design));
+    }
+    // One in an Html block's markup is taken too.
+    const markup = toDesign(
+      <Email>
+        <Html html='<h2 id="u_body">Target</h2><a href="#u_body">Jump</a>' />
+      </Email>
+    ).design;
+    expect(numbered(markup)[0]).toBe("u_body_2");
+    expect(reopened(markup).ids).toEqual([]);
+    // And one in a text's rich text, which no markup shows.
+    const rich = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_body">Jump</Link>
+        </Text>
+        <Text>
+          <Span attrs={{ id: "u_body" }}>Target</Span>
+        </Text>
+      </Email>
+    ).design;
+    expect(numbered(rich)[0]).toBe("u_body_2");
+    expect(reopened(rich).ids).toEqual([]);
+    rich.body.values._meta.htmlID = "u_body";
+    expect(reopened(rich).ids).toEqual([]);
+    // An id in rich text that isn't read, as the text's `text` is in its place, takes no one's: the body keeps it.
+    const stale = JSON.parse(lexical([{ type: "custom_node", version: 1, tagName: "span", text: "Old", attributes: { id: "newsletter" } }]));
+    for (const [type, text, ids] of [
+      ["text", "<p>New</p>", [["Email", "newsletter"]]],
+      ["heading", "New", [["Email", "newsletter"]]],
+      ["paragraph", "<p>Old</p>", []],
+    ] as const) {
+      const design = holding({ type, values: { text, textJson: JSON.stringify(stale) } });
+      design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#newsletter">Top</a></p>' } });
+      (design.body.values as { _meta: object })._meta = { htmlID: "newsletter", htmlClassNames: "u_body" };
+      expect(reopened(design).ids, type).toEqual(ids);
+    }
+    // Nor one a table cell or a button doesn't keep.
+    const shop = JSON.parse(lexical([{ type: "link", version: 1, url: "https://example.com/", customAttrs: { id: "newsletter" }, children: [words("Shop")] }]));
+    const named = { root: { ...shop.root, children: [{ ...shop.root.children[0], children: [{ type: "custom_node", version: 1, tagName: "span", text: "Old", attributes: { id: "newsletter" } }] }] } };
+    const cell = (textJson: object) => ({ type: "table", values: { columns: 1, enableHeader: false, table: { headers: [], footers: [], rows: [{ cells: [{ textJson: JSON.stringify(textJson), width: 100 }], height: 20 }] } } });
+    for (const tool of [cell(shop), cell(named), { type: "button", values: { href: { name: "web", values: { href: "https://example.com", target: "_blank" } }, textJson: JSON.stringify(named) } }]) {
+      const design = holding(tool as unknown as Tool);
+      design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#newsletter">Top</a></p>' } });
+      (design.body.values as { _meta: object })._meta = { htmlID: "newsletter", htmlClassNames: "u_body" };
+      expect(reopened(design)).toMatchObject({ ids: [["Email", "newsletter"]], links: expect.arrayContaining(["#newsletter"]) });
+    }
+    // A link to an id in rich text goes there, not to a later block with that anchor.
+    const pricing = holding({ type: "paragraph", values: { textJson: JSON.stringify(stale).replaceAll("newsletter", "pricing") } });
+    pricing.body.rows[0].columns[0].contents.push(
+      { type: "text", values: { text: "<p>One</p>", _meta: { htmlID: "cta" } } },
+      { type: "text", values: { text: "<p>Two</p>", anchor: "pricing", _meta: { htmlID: "cta" } } },
+      { type: "text", values: { text: '<p><a href="#pricing">Go</a></p>' } }
+    );
+    expect(reopened(pricing).links).toEqual(["#pricing"]);
+    // Nor to another than that block, where the rich text is a cell's, which drops it.
+    pricing.body.rows[0].columns[0].contents[0] = cell(JSON.parse(JSON.stringify(shop).replaceAll("newsletter", "pricing"))) as unknown as Tool;
+    expect(reopened(pricing)).toMatchObject({ ids: [["Text", "cta"], ["Text", "pricing"]], links: expect.arrayContaining(["#pricing"]) });
+    // The body's id, where it isn't one a template takes: said once, as what it is.
+    const digit = holding({ type: "html", values: { html: '<div id="9intro">Target</div><a href="#9intro">Go</a>' } });
+    (digit.body.values as { _meta: object })._meta = { htmlID: "9intro", htmlClassNames: "u_body" };
+    expect(fromDesign(digit).issues.filter(({ path }) => path === "body").map(({ message }) => message)).toEqual([expect.stringContaining("that one keeps it")]);
+    const stripped = fromDesign(digit, { toSafeHtml: (html) => html.replace(' id="9intro"', "") });
+    expect((stripped.element.props as { id?: string }).id).toBe("id-9intro");
+    expect(stripped.issues.filter(({ path }) => path === "body").map(({ message }) => message)).toEqual([expect.stringContaining('it\'s "id-9intro"')]);
+    // Nor is it kept where the markup that's written has what it would be renamed to: links to it go there.
+    for (const id of ["café", "caf"]) {
+      const accented = JSON.parse(JSON.stringify(digit).replace('"htmlID":"9intro"', `"htmlID":"${id}"`).replace('id=\\"9intro', 'id=\\"café').replace("#9intro", `#${encodeURIComponent(id)}`)) as typeof digit;
+      const { element, issues, code } = fromDesign(accented, { toSafeHtml: (html) => html.replaceAll("é", "") });
+      expect([(element.props as { id?: string }).id, issues.filter(({ path }) => path === "body").length], id).toEqual([undefined, 1]);
+      expect(code, id).toMatch(/#caf[^%\w]/);
+    }
+    // An id like it that an author gave the root is the root's.
+    expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
+  });
+
+  it("numbers nothing as the root's id: a link to it goes to the root, opened again", () => {
+    const { design } = toDesign(
+      <Email id="u_row_1">
+        <Text>
+          <Link href="#u_row_1">To the top</Link>
+        </Text>
+      </Email>
+    );
+    const ids = numbered(design);
+    expect(ids.slice(0, 2)).toEqual(["u_row_1", "u_row_2"]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(reopened(design)).toEqual({ ids: [["Email", "u_row_1"]], links: ["#u_row_1"], issues: [] });
+    // A Document's header and footer rows too.
+    const paper = toDesign(
+      <Document id="u_header_1">
+        <PageHeader>
+          <Text>Top</Text>
+        </PageHeader>
+        <Text>Body</Text>
+      </Document>
+    ).design;
+    expect(new Set(numbered(paper)).size).toBe(numbered(paper).length);
+    expect(numbered(paper)).toContain("u_header_2");
+  });
+
+  it("opens a design whose body already has u_body beside an element of that id: links go to the element", () => {
+    const { design } = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_body">Jump</Link>
+        </Text>
+        <Text id="u_body">Target</Text>
+      </Email>
+    );
+    // As saved before the body's id gave way to it.
+    design.body.values._meta.htmlID = "u_body";
+    expect(numbered(design).filter((id) => id === "u_body")).toHaveLength(2);
+    expect(reopened(design)).toEqual({ ids: [["Text", "u_body"]], links: ["#u_body"], issues: [] });
+    // An element's anchor is its id, so it's kept the same way.
+    const anchored = toDesign(
+      <Email>
+        <Text>
+          <Link href="#u_body">Jump</Link>
+        </Text>
+        <Text>Target</Text>
+      </Email>
+    ).design;
+    anchored.body.rows[0].columns[0].contents[1].values.anchor = "u_body";
+    expect(reopened(anchored)).toEqual({ ids: [["Text", "u_body"]], links: ["#u_body"], issues: [] });
+    // Where nothing else has it, a link to it goes to the root, as in the builder.
+    delete anchored.body.rows[0].columns[0].contents[1].values.anchor;
+    expect(reopened(anchored)).toEqual({ ids: [["Email", "u_body"]], links: ["#u_body"], issues: [] });
   });
 });
 

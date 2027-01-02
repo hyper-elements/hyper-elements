@@ -11,6 +11,7 @@ import { object, text } from "./kinds";
 import { CUSTOM_TYPE, CUSTOM_VERSION, isCustom, propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
 import { a, nearest, show } from "./nearest";
 import { COMPONENTS } from "./components";
+import { givenIndex, setGivenIndex } from "./given";
 import { aliasHint, holdsToken, readScope, readTheme, resolveValue, scopePaths, themedStyle, themeNames, ThemeEnvironment, type Problem, type ThemeData } from "./theme";
 
 export interface CheckResult {
@@ -26,8 +27,9 @@ type InheritedKey = keyof typeof BODY_ROLES;
 const INHERITED = Object.keys(BODY_ROLES) as InheritedKey[];
 /** The components that take `tokens`: a scope over what they hold. */
 const SCOPES = new Set(["Section", "Row", "Column", "Grid"]);
-/** An id is written into HTML ids and CSS selectors. */
-const ID = /^[A-Za-z][A-Za-z0-9_-]*$/;
+/** What an id accepts: it's written into HTML ids and CSS selectors. */
+export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const ID = ID_PATTERN;
 /** A template field's path: a name, then `[index]` into a list or `.name` into an object (`stories[1].image`). */
 export const FIELD_PATH = /^[A-Za-z_][A-Za-z0-9_]*(?:\[(?:0|[1-9][0-9]*)\]|\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 
@@ -502,13 +504,13 @@ function readProps(input: unknown, definition: ComponentDefinition, path: string
     if (context?.mode === "authored" && holdsToken(value)) {
       const problems: Problem[] = [];
       given = resolveValue(value, context.environment, spec.kind.name, false, problems);
-      for (const problem of problems) d.error(problem.code, problem.message, `${path}.${key}${problem.at}`, id);
+      for (const problem of problems) d.error(problem.code, problem.message, `${path}.${key}${problem.at}`, id, problem.cause ? { cause: problem.cause } : undefined);
       if (problems.length) continue;
     }
     const parsed = spec.kind.parse(given);
     if (parsed.ok) {
       if (!spec.kind.empty?.(parsed.value)) out[key] = parsed.value;
-    } else d.error("prop/invalid", `${key}: ${parsed.message}${aliasHint(value)}`, `${path}.${key}`, id);
+    } else d.error("prop/invalid", `${key}: ${parsed.message}${aliasHint(value)}`, `${path}.${key}${parsed.at ?? ""}`, id);
   }
   for (const [key, spec] of Object.entries(definition.props)) {
     if (spec.required && !(key in out) && !(isObject(input) && input[key] !== undefined)) {
@@ -595,7 +597,7 @@ function readStyles(
     }
     const parsed = spec.kind.parse(value);
     if (parsed.ok) out[key] = parsed.value;
-    else d.error(`${what}/invalid`, `${key}: ${parsed.message}${aliasHint(value)}`, at(key), id);
+    else d.error(`${what}/invalid`, `${key}: ${parsed.message}${aliasHint(value)}`, `${at(key)}${parsed.at ?? ""}`, id);
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -659,14 +661,16 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
   // Where each child read is (text run together: where its first part is).
   const places: string[] = [];
   input.forEach((child, index) => {
-    const at = `${path}[${index}]`;
+    // Counted as given: a child read again (a document read already) keeps the index it was first given at.
+    const given = givenIndex(input, index);
+    const at = `${path}[${given}]`;
     if (typeof child === "string") {
       if (!child) return;
       if (definition.children.text) {
         const last = out[out.length - 1];
         if (typeof last === "string") out[out.length - 1] = last + child;
         else {
-          out.push(child);
+          setGivenIndex(out, out.push(child) - 1, given);
           places.push(at);
         }
       } else if (child.trim()) {
@@ -680,7 +684,7 @@ function readChildren(input: unknown, definition: ComponentDefinition, path: str
     if (definition.type === "Document" && (node.type === "PageHeader" || node.type === "PageFooter") && out.some((other) => typeof other !== "string" && other.type === node.type)) {
       d.error("children/one-only", `A Document has one ${node.type}, drawn on every page: this is a second (put what both hold in one)`, at, node.id);
     }
-    out.push(node);
+    setGivenIndex(out, out.push(node) - 1, given);
     places.push(at);
   });
   return withBlocks(out, places, definition, id, d);
@@ -700,14 +704,14 @@ function withBlocks(children: Child[], places: string[], definition: ComponentDe
     if (typeof child === "string" || (!isBlock(child) && !types.includes(child.type))) {
       const what = typeof child === "string" ? "this text" : `this ${child.type}`;
       d.error(
-        "children/not-allowed",
+        typeof child === "string" ? "children/text-not-allowed" : "children/not-allowed",
         seeing(`A ${definition.type} holds text and inline elements, or ${listed(blocks)} blocks, not both: put ${what} in a Text, beside its other blocks`, definition.type),
         places[index],
         typeof child === "string" ? id : child.id
       );
       return;
     }
-    kept.push(child);
+    setGivenIndex(kept, kept.push(child) - 1, givenIndex(children, index));
   });
   return kept;
 }
