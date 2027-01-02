@@ -7,7 +7,7 @@
 import { defineComponent, prop, type PropSpecs, type SupportByTarget } from "./define";
 import { color, length, number, svgTransform, text } from "./kinds";
 import { ROOT_DEFAULT_STYLE, ROOT_PROPS, ROOT_STYLE, SURFACE_ROLES, TEXT_EDITOR } from "./roots";
-import { boxStyle, css, layoutStyle, pick, placementStyle } from "./styles";
+import { boxStyle, css, layoutStyle, PAGE_BLOCK, pick, placementStyle } from "./styles";
 
 /** Drawn as the image itself, and into a picture in an Email (a Canvas's, an Svg's and its shapes'). */
 const DRAWN: SupportByTarget = { web: { level: "full", source: "writer" }, email: { level: "full", source: "writer" } };
@@ -69,6 +69,7 @@ export const Svg = defineComponent({
     title: prop(text({ maxLength: 200 }), { support: DRAWN, label: "Title", description: "What it shows, read out by screen readers." }),
   },
   style: {
+    ...PAGE_BLOCK,
     ...pick(boxStyle, "padding", "backgroundColor", "border", "borderRadius"),
     ...placementStyle,
     // In an Email, a picture as wide as its drawing: a share of a Row isn't drawn.

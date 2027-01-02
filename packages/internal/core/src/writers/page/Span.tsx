@@ -11,11 +11,13 @@ import type { Component } from "./context";
 const TAGS: Record<string, string> = { super: "sup", sub: "sub" };
 
 export const Span: Component = ({ node, style, inherited, classes, children }) => {
-  const Tag = TAGS[style.verticalAlign as string] ?? "span";
+  // On a Page, `as` gives it its meaning (strong, em, code…); raised or lowered, it's a sup or a sub.
+  const raisedTag = TAGS[style.verticalAlign as string];
+  const Tag = (node.props.as as string | undefined) ?? raisedTag ?? "span";
   // A size relative to its text's as written, so it follows that text's phone size too, and a line height with it.
   const relative = relativeSize(style.fontSize) !== undefined;
   const height = style.lineHeight === undefined ? "0" : style.lineHeight === "normal" || relative ? String(style.lineHeight) : px(node.text.lineHeightPx);
-  const raised = Tag !== "span" ? height : undefined;
+  const raised = raisedTag !== undefined ? height : undefined;
   const text = textDeclarations(node.text, inherited)
     .filter(([property]) => raised === undefined || property !== "line-height")
     .map(([property, value]): Declarations[number] => [property, property === "font-size" && relative ? String(style.fontSize) : value]);
@@ -26,7 +28,11 @@ export const Span: Component = ({ node, style, inherited, classes, children }) =
       id={node.id}
       class={[classes(), own]}
       {...attributes}
-      style={[text, { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, textShadow: style.textShadow, whiteSpace: style.whiteSpace, lineHeight: raised }]}
+      style={[
+        text,
+        // Written as another element (`as`), a raised or lowered run says so itself: only a sup or a sub is raised by its tag.
+        { textDecoration: style.textDecoration, backgroundColor: style.backgroundColor, textShadow: style.textShadow, whiteSpace: style.whiteSpace, lineHeight: raised, verticalAlign: raisedTag && Tag !== raisedTag ? style.verticalAlign : undefined },
+      ]}
     >
       {children()}
     </Tag>

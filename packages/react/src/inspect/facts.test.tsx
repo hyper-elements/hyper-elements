@@ -147,12 +147,15 @@ describe("describeElements(): units", () => {
   });
 
   it("takes a length in each unit it gives, a bare number as it says, and no other unit", () => {
-    const shown = (key: string, value: unknown) => validate(<Page><Column style={{ [key]: value }}><Text>x</Text></Column></Page>).diagnostics.filter((d) => d.code === "style/invalid");
+    // `units` are what every root takes: an Email takes no more. A Page takes more where `onPage` says so.
+    const shown = (key: string, value: unknown, Root: typeof Email | typeof Page = Email) => validate(<Root><Column style={{ [key]: value }}><Text>x</Text></Column></Root>).diagnostics.filter((d) => d.code === "style/invalid");
     for (const key of ["width", "maxWidth", "padding", "borderRadius"]) {
-      const { units, bare } = style("Column", key);
+      const { units, bare, onPage } = style("Column", key);
       for (const unit of units!) expect(shown(key, `12${unit}`), `${key} ${unit}`).toEqual([]);
       expect(shown(key, 12).length === 0, `${key} bare`).toBe(bare !== null);
       for (const other of ["em", "rem", "pt", "%", "px"].filter((unit) => !units!.includes(unit))) expect(shown(key, `12${other}`).length, `${key} ${other}`).toBeGreaterThan(0);
+      expect(onPage, key).toBeDefined();
+      expect(shown(key, "1.5rem", Page), `${key} rem on a Page`).toEqual([]);
     }
     // A line height's bare number is a multiple of the font size: written as it's given, unitless.
     expect(style("Text", "lineHeight").bare).toBe("multiple");

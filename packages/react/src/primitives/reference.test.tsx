@@ -81,19 +81,17 @@ describe("GUIDE.md, REFERENCE.md and the skill", () => {
   });
 
   it("keeps the guide short enough to read whole before writing a design", () => {
-    // Raised by what themes took (their section, and the design's theme): 20,000 and 22,000 before. Then by the
-    // command line's line beside the render example: 22,500 and 24,500 before. The skill's by what an agent does
-    // before writing (install the package, compare the guide's id): 24,750 before. Both by where an image's src comes
-    // from (agents made one up, and the email showed broken images): 22,800 and 25,500 before. Then by the line
-    // pointing to templates: 23,400 and 26,100 before. Then by what a Canvas and an Svg are in an email (a linked
-    // PNG, render()'s assets: a Canvas's alt, a Link around one, an Image's background where it doesn't load): 23,520
-    // before. Then by an Svg's groups and transforms (G, and each shape's transform): 23,640 and 26,220 before. A
-    // MergeTag's label and sample and a Span's line height (53 characters in each) fit under these. Then by a List's
-    // marker and dir (117 characters in each): 24,000 and 26,600 before. Then by a MergeTag's tag (48): 24,100 and
-    // 26,710 before. Then by a display condition (129): 24,150 and 26,760 before. Then by a Span's run styles (182):
-    // 24,280 and 26,890 before. Then by a TableCell's blocks (64): 24,460 and 27,070 before.
-    expect(read("GUIDE.md").length).toBeLessThan(24_520);
-    expect(read(SKILL).length).toBeLessThan(27_130);
+    // Raised by what themes took (their section, and the design's theme): 20,000 and 22,000 before. Raised again by
+    // a Page's styles (the Pages section, and each element's page style groups): 22,500 and 24,500 before. Then by the
+    // command line's line beside the render example: 26,500 and 28,500 before. The skill's by what an agent does
+    // before writing (install the package, compare the guide's id), and both by where an image's src comes from (agents
+    // made one up, and the email showed broken images): 26,750 and 28,750 before. Then by the line pointing to
+    // templates: 27,400 and 30,000 before. Then by what a Canvas and an Svg are in an email, and an Svg's groups and
+    // transforms: 27,520 and 30,120 before. A MergeTag's label and sample and a Span's line height (53 characters
+    // in each) fit under these. Then by a List's marker and dir, a MergeTag's tag, a display condition, a Span's run
+    // styles and a TableCell's blocks (520 and 530 characters): 28,000 and 30,620 before.
+    expect(read("GUIDE.md").length).toBeLessThan(28_520);
+    expect(read(SKILL).length).toBeLessThan(31_150);
   });
 });
 

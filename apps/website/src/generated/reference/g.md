@@ -1,7 +1,7 @@
 ---
 "title": "G"
 "group": "Shapes"
-"order": 40
+"order": 41
 "summary": "Shapes (and groups) moved, turned or scaled together, in its Svg: its transform applies to all it holds, each shape's own inside it."
 ---
 
