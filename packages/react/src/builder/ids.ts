@@ -146,6 +146,13 @@ function idsIn(values: Values): string[] {
   return ids;
 }
 
+/** The ids of the elements in the Html blocks of a template. */
+function inHtmlOf(node: Node, ids = new Set<string>()): Set<string> {
+  if (node.type === "Html" && typeof node.props?.html === "string") for (const id of elementIds(node.props.html)) ids.add(id);
+  for (const child of node.children ?? []) if (typeof child !== "string") inHtmlOf(child, ids);
+  return ids;
+}
+
 /** A table's row or cell as an item: its id its own, none that starts with `u_`, which the builder doesn't write there. */
 export const tableItem = (part: Values): Values => (typeof part.id === "string" && writtenId(part.id.trim()) ? { _meta: { htmlID: part.id } } : {});
 
@@ -179,6 +186,8 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const withRich = (values: Values, ids: string[]) => {
     if (ids.length) rich.set(values, [...(rich.get(values) ?? []), ...ids]);
   };
+  /** The ids an item's markup and its rich text draw. */
+  const drawnIn = (values: Values) => [...idsIn(values), ...(rich.get(values) ?? [])];
   /** The parts of its tables a design doesn't draw: nothing in them is in the template. */
   const undrawn = new Set<unknown>();
   /** A table's rows and cells it draws (readTable() reads the same), each by the id it gives itself. */
@@ -262,7 +271,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
     if (values === bodyValues) continue;
     const [id, name] = [kept(values), named(values.anchor)];
     if (id && name && id !== name && before.has(id) && !before.has(name)) copies.set(copy(values), { where, id, name, mark: `#${copies.size}` });
-    for (const held of [id, name, ...(inMarkup.size ? idsIn(values) : []), ...(rich.get(values) ?? [])]) if (held) before.add(held);
+    for (const held of [id, name, ...(inMarkup.size ? drawnIn(values) : [])]) if (held) before.add(held);
   }
   const own = (values: Values): string | undefined => (copies.has(copy(values)) ? undefined : kept(values));
   const anchor = (values: Values) => named(values.anchor);
@@ -270,9 +279,12 @@ export function designIds(design: Values, report: string[]): DesignIds {
   // The one a body has by default (the builder's, or toDesign()'s in its place) is only where something refers to it too.
   const bodyId = text(bodyMeta.htmlID);
   const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
-  const elsewhere: boolean = bodyId !== undefined && (inMarkup.has(bodyId) || items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId));
+  const elsewhere: boolean = bodyId !== undefined && items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId);
   const ownBody: string | undefined = bodyId && (elsewhere || (byDefault && !referred.has(bodyId))) ? undefined : bodyId;
-  if (elsewhere && !byDefault) note(report, "body", `its id ${JSON.stringify(bodyId)} is also a row's, a column's or a block's: that one keeps it, and the design's links to it go there`, undefined, FIELD.id);
+  const givesWay = () => {
+    if (!byDefault) note(report, "body", `its id ${JSON.stringify(bodyId)} is also a row's, a column's or a block's: that one keeps it, and the design's links to it go there`, undefined, FIELD.id);
+  };
+  if (elsewhere) givesWay();
   if (ownBody) reserved.add(ownBody);
   const taken = new Set([...reserved].filter((id) => VALID.test(id)));
   /** Each id a template doesn't take, by the one it does: what it takes of it, or `id` where that's nothing (`登録`). */
@@ -316,7 +328,16 @@ export function designIds(design: Values, report: string[]): DesignIds {
   }
   /** The copies on nothing that's written, by their values. */
   const unwritten = new Set<string>();
-  const settled = (root: Node) => {
+  const settled = (read: Node) => {
+    let root = read;
+    // An element in the markup that's written has the body's id, which gives way to it too: known once it's read, as
+    // not every text keeps its elements (a table cell's, a button's).
+    if (ownBody !== undefined && inMarkup.has(ownBody) && inHtmlOf(read).has(ownBody)) {
+      const { id: _, ...rest } = read;
+      root = rest as Node;
+      given.splice(0, given.length, ...given.filter(([where]) => where !== "body"));
+      givesWay();
+    }
     if (!copies.size) return root;
     // The first place of each id, in the order the design has them, in an Html block's markup too.
     const first = new Map<string, number>();
@@ -364,10 +385,9 @@ export function designIds(design: Values, report: string[]): DesignIds {
    */
   const links = (root: Node) => {
     const held = new Set<string>();
-    const inHtml = new Set<string>();
+    const inHtml = inHtmlOf(root);
     const collect = (node: Node) => {
       if (node.id !== undefined) held.add(node.id);
-      if (node.type === "Html" && typeof node.props?.html === "string") for (const id of elementIds(node.props.html)) inHtml.add(id);
       for (const child of node.children ?? []) if (typeof child !== "string") collect(child);
     };
     collect(root);
@@ -381,7 +401,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
       for (const [, values] of items) {
         const id = of(values);
         if (id !== undefined && written(id, values)) for (const name of [values.anchor, obj(values._meta).htmlID]) claim(name, id);
-        if (markup) for (const id of idsIn(values)) if (inHtml.has(id)) claim(id, id);
+        if (markup) for (const id of drawnIn(values)) if (inHtml.has(id)) claim(id, id);
       }
     };
     claims((id, values) => held.has(id) && !unwritten.has(copy(values)));

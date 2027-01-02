@@ -2540,6 +2540,24 @@ describe("the root's id", () => {
       (design.body.values as { _meta: object })._meta = { htmlID: "newsletter", htmlClassNames: "u_body" };
       expect(reopened(design).ids, type).toEqual(ids);
     }
+    // Nor one a table cell or a button doesn't keep.
+    const shop = JSON.parse(lexical([{ type: "link", version: 1, url: "https://example.com/", customAttrs: { id: "newsletter" }, children: [words("Shop")] }]));
+    const named = { root: { ...shop.root, children: [{ ...shop.root.children[0], children: [{ type: "custom_node", version: 1, tagName: "span", text: "Old", attributes: { id: "newsletter" } }] }] } };
+    const cell = (textJson: object) => ({ type: "table", values: { columns: 1, enableHeader: false, table: { headers: [], footers: [], rows: [{ cells: [{ textJson: JSON.stringify(textJson), width: 100 }], height: 20 }] } } });
+    for (const tool of [cell(shop), cell(named), { type: "button", values: { href: { name: "web", values: { href: "https://example.com", target: "_blank" } }, textJson: JSON.stringify(named) } }]) {
+      const design = holding(tool as unknown as Tool);
+      design.body.rows[0].columns[0].contents.push({ type: "text", values: { text: '<p><a href="#newsletter">Top</a></p>' } });
+      (design.body.values as { _meta: object })._meta = { htmlID: "newsletter", htmlClassNames: "u_body" };
+      expect(reopened(design)).toMatchObject({ ids: [["Email", "newsletter"]], links: expect.arrayContaining(["#newsletter"]) });
+    }
+    // A link to an id in rich text goes there, not to a later block with that anchor.
+    const pricing = holding({ type: "paragraph", values: { textJson: JSON.stringify(stale).replaceAll("newsletter", "pricing") } });
+    pricing.body.rows[0].columns[0].contents.push(
+      { type: "text", values: { text: "<p>One</p>", _meta: { htmlID: "cta" } } },
+      { type: "text", values: { text: "<p>Two</p>", anchor: "pricing", _meta: { htmlID: "cta" } } },
+      { type: "text", values: { text: '<p><a href="#pricing">Go</a></p>' } }
+    );
+    expect(reopened(pricing).links).toEqual(["#pricing"]);
     // An id like it that an author gave the root is the root's.
     expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
   });

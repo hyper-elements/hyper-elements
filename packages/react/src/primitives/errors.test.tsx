@@ -329,9 +329,10 @@ describe("what isn't an element's own error", () => {
   });
 
   it("a box of the root's with a side a snapshot can't hold is left out whole, as the design's is", async () => {
-    const themed = (theme: object) => (
+    const themed = (theme: object, props: object = {}) => (
       <Email theme={theme as never}>
-        <Text>Invoice</Text>
+        <Heading level={2}>Head</Heading>
+        <Text {...props}>Invoice</Text>
       </Email>
     );
     for (const wrong of [NaN, () => 1] as never[]) {
@@ -339,9 +340,22 @@ describe("what isn't an element's own error", () => {
         <Document margin={{ top: wrong, left: 20 }}>
           <Text>Invoice</Text>
         </Document>,
-        <Email style={{ padding: { top: wrong, left: 20 } }}>
+        <Canvas width={200} height={100} alt="" style={{ padding: { top: wrong, left: 20 } }}>
+          <Text>Invoice</Text>
+        </Canvas>,
+        // Each of a root's own styles is its own, and a border or a font is one value.
+        <Page style={{ width: wrong, color: "#123456" } as never}>
+          <Text>Invoice</Text>
+        </Page>,
+        <Email fonts={[{ family: "Inter", src: "https://example.com/inter.woff2", weight: wrong }]}>
           <Text>Invoice</Text>
         </Email>,
+        themed({ elements: { Text: { border: { width: wrong, style: "dashed", color: "#ff0000" } } } }),
+        themed({ elements: { Text: { borderRadius: { topLeft: wrong, bottomRight: 20 }, backgroundColor: "#eeeeee" } } }),
+        // Variants, named styles and a prop's values are each their own, whatever they're called.
+        themed({ elements: { Text: { variants: { left: { color: "#123456" }, right: { color: wrong } } } } }, { variant: "left" }),
+        themed({ styles: { top: { color: wrong }, "bottom-left": { color: "#123456", padding: { top: wrong, left: 4 } } } }, { style: { apply: ["bottom-left"] } }),
+        themed({ elements: { Heading: { by: { level: { 1: { color: wrong }, 2: { color: "#123456", fontSize: 31 } } } } } }),
         themed({ elements: { Text: { padding: { top: wrong, left: 33 }, color: "#123456" } } }),
         themed({ elements: { Text: { mobile: { padding: { top: wrong, left: 33 }, fontSize: 11 } } } }),
       ]) {

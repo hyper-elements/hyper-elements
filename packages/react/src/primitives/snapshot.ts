@@ -93,10 +93,25 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-/** The sides of a box: a value with one of them wrong (`{ top: NaN, left: 20 }`) is wrong as a whole, as reading it says. */
-const SIDES = new Set(["top", "right", "bottom", "left"]);
-/** Where the root's own values are, but a theme's tokens, which are each a value of its own whatever they're called. */
-const ROOT_VALUE = /^root\.(?!children\b|theme\.(?:formats\.\w+\.)?(?!elements\b|components\b|styles\b|formats\b))/;
+/** The root's own values, which are read past what's wrong in them: not its children's. */
+const OF_ROOT = /^root\.(?!children\b)/;
+/** What holds values of their own (the root's props and styles, a theme's groups, its elements' styles): each is read, or left out, alone. */
+const HOLDS = new RegExp(
+  [
+    "^root\\.(?:props|style|mobile|hover|attrs",
+    "theme(?:\\.formats(?:\\.\\w+)?)?(?:\\.(?:styles|elements|components))?",
+    "theme\\.(?:formats\\.\\w+\\.)?(?:styles\\.[\\w-]+|(?:elements|components)\\.\\w+(?:\\.variants(?:\\.[\\w-]+)?|\\.by(?:\\.\\w+(?:\\.[^.]+)?)?)?)(?:\\.(?:style|mobile|hover))?)$",
+  ].join("|")
+);
+/** A theme's tokens, each a value of its own in groups of any depth. */
+const TOKENS = /^root\.theme\.(?:formats\.\w+\.)?(?!formats\b|styles\b|elements\b|components\b)/;
+/** A token that's an object, by its group and a key it has: a shape's corners, a font. */
+const TOKEN_OBJECT = /\.radii\..*\.(?:top|bottom)(?:Left|Right)$|\.fonts\..*\.(?:family|src)$/;
+/**
+ * Whether what's wrong in a value leaves out all of it, as reading it does: one of the root's that's read as one (a
+ * box, a border, a font). `{ top: NaN, left: 20 }` without its top would be another box.
+ */
+const readWhole = (path: string, value: object) => OF_ROOT.test(path) && !HOLDS.test(path) && (!TOKENS.test(path) || Array.isArray(value) || Object.keys(value).some((key) => TOKEN_OBJECT.test(`${path}.${key}`)));
 
 /**
  * A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. With `deep`, a
@@ -109,21 +124,20 @@ function owned(value: unknown, path: string, problems: Diagnostic[], depth = 0, 
   } else if (value === undefined) return undefined;
   else if (depth < MAX_DEPTH && Array.isArray(value)) {
     const out: Json[] = [];
+    const found = problems.length;
     for (let i = 0; i < value.length; i++) {
       const item = owned(value[i], `${path}[${i}]`, problems, depth + 1, deep);
       out.push(item === undefined ? null : item);
     }
-    return out;
+    return problems.length > found && readWhole(path, value) ? undefined : out;
   } else if (depth < MAX_DEPTH && isPlainObject(value)) {
     const out: { [key: string]: Json } = {};
-    const keys = Object.keys(value);
     const found = problems.length;
-    for (const key of keys) {
+    for (const key of Object.keys(value)) {
       const item = owned(value[key], `${path}.${key}`, problems, depth + 1, deep);
       if (item !== undefined) out[key] = item;
     }
-    // The root is read past what's wrong in it: a box without its wrong side would be another box.
-    return problems.length > found && keys.every((key) => SIDES.has(key)) && ROOT_VALUE.test(path) ? undefined : out;
+    return problems.length > found && readWhole(path, value) ? undefined : out;
   }
   if (deep && depth >= MAX_DEPTH && (Array.isArray(value) || isPlainObject(value))) {
     problems.push({ code: deep, severity: "error", message: TOO_DEEP, path });
