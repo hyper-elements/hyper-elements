@@ -23,6 +23,7 @@ import {
   prop as defineProp,
   text,
   type CustomDefinition,
+  type DisplayCondition,
   type ExpandProps,
   type InputOf,
   type Json,
@@ -145,11 +146,12 @@ export const prop = {
 /** A prop's value in JSX: a color's, a length's or a font's may be a theme's token, its value where the instance is. */
 type WithTokens<T, P> = { [K in keyof T]: K extends keyof P ? (P[K] extends TakesToken ? T[K] | Token : T[K]) : T[K] };
 
-/** What a custom element takes in JSX: its props, and its place in a Row and its visibility. */
+/** What a custom element takes in JSX: its props, and its place in a Row, its visibility and its display condition. */
 export type CustomProps<P extends PropSpecs> = WithTokens<PropsInput<P>, P> & {
   id?: string;
   style?: { flex?: number | "none" };
   hidden?: { mobile?: boolean; desktop?: boolean };
+  displayCondition?: DisplayCondition;
 };
 
 /** An element of your own, made with `defineElement()`: in JSX, `<PriceBand price={24} />`. */
@@ -176,6 +178,11 @@ export interface ElementSpec<P extends PropSpecs> {
 export interface RenderContext {
   /** The theme's tokens where the instance is, as values: `theme.colors.primary`. Empty without a theme. */
   readonly theme: ThemeValues;
+  /**
+   * The instance's id, where it has one. It goes on the outer box of what the render returns; the ids the render
+   * writes go after it (`card-inner`).
+   */
+  readonly id?: string;
 }
 
 /** A theme's tokens as values, by group. */
@@ -208,7 +215,7 @@ export function defineElement<const P extends PropSpecs>(spec: ElementSpec<P>): 
     props: spec.props,
     placement: spec.placement,
     expand(props, context) {
-      const { nodes, components, diagnostics } = collectNodes(render(props, { theme: ((context as { theme?: unknown }).theme ?? {}) as ThemeValues }));
+      const { nodes, components, diagnostics } = collectNodes(render(props, { theme: ((context as { theme?: unknown }).theme ?? {}) as ThemeValues, ...(typeof context.id === "string" ? { id: context.id } : {}) }));
       for (const used of components) context.register(used);
       // An error stops it; a warning or a note (a deprecated prop) is said at the instance's place.
       if (diagnostics.some((diagnostic) => diagnostic.severity === "error")) throw new Error(formatDiagnostics(diagnostics));

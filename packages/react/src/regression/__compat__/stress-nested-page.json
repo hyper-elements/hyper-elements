@@ -315,7 +315,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "Deck 4\n\nRow B\n\nSeat 2",
+           "textOf": "b7d3fd0b"
           }
          }
         ],
@@ -362,7 +364,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "One car\n\nTwo bikes\n\nOne dog\n\nOne cabin",
+           "textOf": "505b6810"
           }
          }
         ],
@@ -453,6 +457,8 @@
            "duplicatable": true,
            "deletable": true,
            "hideable": true,
+           "text": "[The tide drawn in blue lines under a low sun]\n\nWords over the picture",
+           "textOf": "4a488e9c",
            "_override": {
             "mobile": {
              "containerPadding": "16px 32px 28px"

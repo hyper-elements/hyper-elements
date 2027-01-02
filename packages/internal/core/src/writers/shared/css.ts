@@ -3,6 +3,7 @@
  * as CSS. Shared by every HTML target.
  */
 import type { Border, BorderSide, FontFamily, Insets, LineHeight, Radius } from "../../kinds";
+import { relativeSize } from "../../kinds";
 import type { Json } from "../../model";
 import type { ResolvedNode, ResolvedText } from "../../resolve";
 
@@ -96,7 +97,8 @@ export function lineHeight(value: LineHeight): string {
 const TEXT_CSS: Array<[keyof ResolvedText, string, (value: never) => string]> = [
   ["color", "color", (v: string) => v],
   ["fontFamily", "font-family", fontFamily],
-  ["fontSize", "font-size", px],
+  // (A run's size relative to its text's, on a Page, as written.)
+  ["fontSize", "font-size", (v: number | string) => (typeof v === "number" ? px(v) : v)],
   ["fontWeight", "font-weight", (v: number) => String(v)],
   ["fontStyle", "font-style", (v: string) => v],
   ["lineHeight", "line-height", lineHeight],
@@ -128,6 +130,23 @@ export function phoneTextIn(node: ResolvedNode, above: PhoneText): PhoneText {
   const out: PhoneText = {};
   for (const [key] of TEXT_CSS) if (above[key] !== undefined && node.style[key] === undefined) out[key] = above[key];
   for (const [key] of TEXT_CSS) if (node.mobile?.[key] !== undefined) out[key] = node.mobile[key];
+  return out;
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * The phone text styles of a node's own text (`phoneTextIn()`), a size relative to the text around it in px: of that
+ * text's phone size (its own phone size relative to its desktop one, where the text has none). A desktop size relative
+ * to text with no phone size has none.
+ */
+export function mobileTextOf(node: ResolvedNode, inherited: PhoneText, parent?: ResolvedNode): PhoneText {
+  const out = phoneTextIn(node, inherited);
+  const own = relativeSize(node.mobile?.fontSize);
+  const desktop = relativeSize(node.style.fontSize);
+  const around = inherited.fontSize as number | undefined;
+  if (own !== undefined && parent !== undefined) out.fontSize = round((around ?? parent.text.fontSize) * own);
+  else if (node.mobile?.fontSize === undefined && desktop !== undefined && around !== undefined) out.fontSize = round(around * desktop);
   return out;
 }
 

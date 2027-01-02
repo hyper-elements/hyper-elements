@@ -7,16 +7,20 @@
  */
 import { Button as ButtonDefinition, Menu as MenuDefinition, Social as SocialDefinition, videoParts, type Json, type Node } from "@hyper-elements/core";
 import { ButtonDefaults, DividerDefaults, HeadingDefaults, HtmlDefaults, ImageDefaults, MenuDefaults, ParagraphDefaults, SocialDefaults, TableDefaults, TextDefaults, VideoDefaults } from "./tool-defaults";
-import { parseRuns } from "./read-runs";
+import { oneStyle, parseRuns } from "./read-runs";
 import { readTable } from "./read-table";
-import { color, fontWeight, font, hidden as hiddenOn, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
+import { color, ESCAPED, escapedTags, fontWeight, font, hidden as hiddenOn, keptTag, letterSpacing, px, serviceTag, sides, some, webLink, LINK_TARGETS, type Values } from "./read-values";
 import { contentSlotWidth } from "./image-sizing";
 import { readHidden } from "./hide";
-import { alignOf, defined, make, obj, phoneText, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
+import { htmlProps, linkedText, textOf } from "./plain-text";
+import { alignOf, defined, make, obj, phoneText, placeAcross, placed, readRadius, str, textStyle, unless, type Context, type Slot } from "./reading";
 import { DEEPEST, mergeTags, richText, sayRichText, tooDeep, withParagraphMargin } from "./text";
+import { tokens } from "./tokens";
+import { LONG_TAG, TAG_START } from "./text-json";
 import { textTool } from "./text-tool";
 import type { ReportCode } from "./report";
 import { sayUnread } from "./unread";
+import { conditioned, readCondition } from "./condition";
 import { readBorder } from "./values";
 
 export type { Context, Slot };
@@ -28,11 +32,13 @@ export type { Context, Slot };
  * can't (a class, attributes of its own, a click handler, another target), that's said (as `code`: a button's or a
  * menu item's is then "#") and it's left out.
  */
-function link(value: unknown, say: Context["say"], what = "its link", code?: ReportCode): Json | undefined {
+function link(value: unknown, say: Context["say"], field: string, what = "its link", code?: ReportCode): Json | undefined {
   const read = webLink(value);
-  if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`, code);
+  if (read === undefined) say(`${what} ${JSON.stringify(value) ?? String(typeof value)} holds what a link in Elements can't (a class, attributes or a target of its own, a click handler): left out`, code, field);
   if (!read) return undefined;
   const href = typeof read === "string" ? read : String((read as { href: unknown }).href);
+  // (A double quote in a tag is encoded in the URL already.)
+  if (escapedTags(href.replace(/%22/g, '"')).length) say(`${what} ${ESCAPED}`, "builder/written-otherwise", field);
   const given = obj(value);
   const target = str(obj(given.values).target) || str(obj(given.attrs).target) || ("url" in given ? str(given.target) : undefined);
   // ("_self" is where a link opens with no target.)
@@ -48,10 +54,12 @@ function button(values: Values, context: Context): Node[] {
   const phone = obj(obj(values._override).mobile);
   // Its width on phones: a width of its own; its own size there where it has a width on desktop can't be.
   const phoneWidth = sizeOf(phone.size);
-  if (phone.size !== undefined && phoneWidth === undefined && width !== undefined && obj(phone.size).autoWidth !== false) context.say("its own size on phones, beside a width on desktop, isn't one Elements' Button takes: left out");
-  // Its alignment on phones places the button (today's writers' `.v-text-align`), which a Column's can't on phones.
+  if (phone.size !== undefined && phoneWidth === undefined && width !== undefined && obj(phone.size).autoWidth !== false) context.say("its own size on phones, beside a width on desktop, isn't one Elements' Button takes: left out", undefined, "_override.mobile.size");
+  // Its alignment on phones places the button there (today's writers' `.v-text-align`).
   const phoneAlign = str(phone.textAlign);
-  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) places the button there, which Elements can't: left out`);
+  const moved = phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center");
+  const phonePlace = moved ? placeAcross(phoneAlign, context) : undefined;
+  if (moved && !phonePlace) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements places a button in: left out`, undefined, "_override.mobile.textAlign");
   const style = defined({
     ...textStyle({ ...values, textAlign: undefined, color: undefined }, defaults, context),
     color: unless(base.color, defaults.color),
@@ -63,24 +71,26 @@ function button(values: Values, context: Context): Node[] {
     ...hidden.style,
   });
   const hover = defined({ color: unless(color(colors.hoverColor), base.color), backgroundColor: unless(color(colors.hoverBackgroundColor), base.backgroundColor) });
-  const href = link(values.href, context.say, "its link", "builder/link-unset");
-  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset");
+  const href = link(values.href, context.say, "href", "its link", "builder/link-unset");
+  if (!href && webLink(values.href) === null) context.say('its link is empty in the builder: it\'s "#" until one is set', "builder/link-unset", "href");
   const rich = richText(values, "button", str(values.textDirection) ?? context.dir);
   sayRichText(rich, context.say);
-  const labelHtml = context.safe(rich.html);
+  const labelHtml = context.safe(rich.marked ?? rich.html);
   const label = tooDeep(labelHtml) ? { children: [], left: [`markup nested more than ${DEEPEST} deep`] } : parseRuns(labelHtml, { weight: fontWeight(values.fontWeight) ?? 400, links: false, builder: true });
   if (rich.markup) label.left.push(rich.markup);
-  if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`);
-  tagged(rich.html, "its label", context.say);
+  if (label.left.length) context.say(`its label has what a Button doesn't hold (${[...new Set(label.left)].join(", ")}): left out`, undefined, oneStyle(label.left) ?? "text");
+  // (A merge tag in its words is a MergeTag, written as it is.)
+  const tag = keptTag(rich.html);
+  if (tag) context.say(tag.startsWith(LONG_TAG) ? `its label has ${LONG_TAG}: it's written as its text, escaped` : `its label ${ESCAPED}`, "builder/written-otherwise", "text");
   const { textAlign: _label, ...phoneLabel } = phoneText(values);
-  const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...hidden.mobile };
-  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags) });
-  return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
+  const mobile = { ...phoneLabel, ...phonePadding(values, "padding"), ...(phoneWidth !== undefined && phoneWidth !== width ? { width: phoneWidth } : {}), ...(phonePlace ? { alignSelf: phonePlace } : {}), ...hidden.mobile };
+  const node = make("Button", { id: context.id(values), props: { href: href ?? "#", ...hidden.props }, style, mobile, hover, children: mergeTags(label.children, false, rich.tags, labelHtml.includes(TAG_START)) });
+  return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden }, context)];
 }
 
 /** Says where text holds an email service's tag (<%name%>, {% if %}), which Elements writes escaped: the service can't fill it in. */
-function tagged(text: string, what: string, say: Context["say"]): void {
-  if (serviceTag(text)) say(`${what} has an email service's tag, which the builder's exporters keep as written and Elements writes escaped: the service won't fill it in`, "builder/written-otherwise");
+function tagged(text: string, what: string, say: Context["say"], field?: string): void {
+  if (serviceTag(text)) say(`${what} ${ESCAPED}`, "builder/written-otherwise", field);
 }
 
 /** A button's width (its `size`): px or a share, where it isn't its own size. */
@@ -105,13 +115,13 @@ function image(values: Values, context: Context, slot?: Slot): Node[] {
   const phone = obj(obj(obj(values._override).mobile).src);
   const mobile = defined({ ...(Object.keys(phone).length ? imageWidth({ ...src, ...phone }) : {}), ...hidden.mobile });
   const phoneAlign = str(obj(obj(values._override).mobile).textAlign);
-  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements can place it in there: left out`);
+  if (phoneAlign !== undefined && phoneAlign !== (str(values.textAlign) ?? "center")) context.say(`its alignment on phones (${phoneAlign}) isn't one Elements can place it in there: left out`, undefined, "_override.mobile.textAlign");
   const alt = str(values.altText) ?? "";
   const node = make("Image", { props: defined({ src: asset, ...(alt ? { alt } : {}), ...hidden.props }), style, mobile });
-  const href = link(values.action, context.say);
+  const href = link(values.action, context.say, "action");
   const linked = href ? make("Link", { props: { href }, children: [node] }) : node;
   const withId = context.id(values) ? { ...linked, id: context.id(values) } : linked;
-  return [placed(withId, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
+  return [placed(withId, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden }, context)];
 }
 
 /**
@@ -157,9 +167,9 @@ function divider(values: Values, context: Context): Node[] {
 function menu(values: Values, context: Context): Node[] {
   const defaults = MenuDefinition.defaultStyle as Record<string, Json>;
   const hidden = readHidden("menu", "Menu", values, context.say);
-  const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `its item ${i + 1}'s link`, "builder/link-unset"), empty: webLink(item.link) === null }));
+  const items = (Array.isArray(obj(values.menu).items) ? (obj(values.menu).items as unknown[]) : []).map(obj).map((item, i) => ({ text: str(item.text) ?? "", href: link(item.link, context.say, `menu.items[${i}].link`, `its item ${i + 1}'s link`, "builder/link-unset"), empty: webLink(item.link) === null }));
   if (!items.length || items.some((item) => item.empty)) context.say("a menu item with no link in the builder: it's \"#\" until one is set", "builder/link-unset");
-  for (const item of items) tagged(item.text, "a menu item's text", context.say);
+  items.forEach((item, i) => tagged(item.text, "a menu item's text", context.say, `menu.items[${i}].text`));
   const size = px(values.fontSize ?? "14px");
   const style = defined({
     color: unless(color(values.linkColor), defaults.color),
@@ -175,7 +185,7 @@ function menu(values: Values, context: Context): Node[] {
   const props = defined({ items: items.map((item) => ({ text: item.text, href: item.href ?? "#" })) as Json, separator: str(values.separator) || undefined, layout: values.layout === "vertical" ? "vertical" : undefined, ...hidden.props });
   const phoneSize = px(obj(obj(values._override).mobile).fontSize);
   const node = make("Menu", { id: context.id(values), props, style, mobile: { ...(phoneSize !== undefined && phoneSize !== size ? { fontSize: phoneSize } : {}), ...hidden.mobile } });
-  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
+  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden }, context)];
 }
 
 function social(values: Values, context: Context): Node[] {
@@ -187,11 +197,11 @@ function social(values: Values, context: Context): Node[] {
     return [];
   }
   const iconType = obj(values.icons).iconType;
-  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`, "builder/written-otherwise");
+  if (iconType !== undefined && iconType !== "circle" && iconType !== "rounded" && iconType !== "squared") context.say(`its icon set ${JSON.stringify(iconType)} isn't one a Social has: its circle icons`, "builder/written-otherwise", "icons.iconType");
   const props = defined({ icons: icons.map((icon) => ({ name: String(icon.name), href: str(icon.url) ? String(icon.url) : { href: "" } })) as Json, iconType: iconType === "rounded" || iconType === "squared" ? iconType : undefined, size: unless(px(values.iconSize), 32), ...hidden.props });
   const style = defined({ gap: unless(px(values.spacing), defaults.gap), justifyContent: unless(alignOf(values.align ?? "center"), defaults.justifyContent), ...hidden.style });
   const node = make("Social", { id: context.id(values), props, style, mobile: hidden.mobile });
-  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
+  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden }, context)];
 }
 
 const VIDEO_URLS: Record<string, (id: string) => string> = { youtube: (id) => `https://www.youtube.com/watch?v=${id}`, vimeo: (id) => `https://vimeo.com/${id}` };
@@ -207,13 +217,13 @@ function video(values: Values, context: Context): Node[] {
   // Its picture, where it isn't the one a video of its kind takes anyway.
   const thumbnail: Record<string, Json> = str(value.thumbnail) && value.thumbnail !== videoParts(url)?.thumbnail ? { thumbnail: value.thumbnail as string } : {};
   const node = make("Video", { id: context.id(values), props: { src: url, ...thumbnail, ...hidden.props }, style: hidden.style, mobile: hidden.mobile });
-  return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
+  return [placed(node, sides(values.containerPadding ?? "10px"), str(values.textAlign) ?? "center", sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden }, context)];
 }
 
 /** A radius the builder holds; one Elements doesn't draw is said, and left out. */
-function radiusOf(value: unknown, say: (message: string) => void): Json | undefined {
+function radiusOf(value: unknown, say: Context["say"]): Json | undefined {
   const read = readRadius(value);
-  if (read === undefined && value !== undefined && value !== "") say(`its border radius ${JSON.stringify(value)} isn't one Elements draws: left out`);
+  if (read === undefined && value !== undefined && value !== "") say(`its border radius ${JSON.stringify(value)} isn't one Elements draws: left out`, undefined, "borderRadius");
   return read;
 }
 
@@ -223,17 +233,35 @@ function withoutDefaultLine(html: string): string {
   if (!html.startsWith(DEFAULT_LINE) || !html.endsWith("</div>")) return html;
   const inner = html.slice(DEFAULT_LINE.length, -"</div>".length);
   let depth = 0;
-  for (const [tag] of inner.matchAll(/<\/?div\b/g)) {
-    depth += tag === "</div" ? -1 : 1;
+  for (const { kind, name } of tokens(inner)) {
+    if (name !== "div") continue;
+    depth += kind === "close" ? -1 : 1;
     if (depth < 0) return html;
   }
   return depth === 0 ? inner : html;
 }
 
-function html(values: Values, context: Context): Node[] {
+function html({ textOf: kept, ...values }: Values, context: Context): Node[] {
   const hidden = readHidden("html", "Html", values, context.say);
-  const node = make("Html", { id: context.id(values), props: { html: context.safe(withParagraphMargin(typeof values.html === "string" ? withoutDefaultLine(values.html) : "", "margin:0")), ...hidden.props } });
-  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden })];
+  const given = typeof values.html === "string" ? values.html : "";
+  const written = withParagraphMargin(withoutDefaultLine(given), "margin:0");
+  const markup = context.safe(written);
+  let props: Record<string, Json> = { html: markup, ...hidden.props };
+  // Its plain text is of the HTML it was saved with: HTML edited since has its own.
+  if (kept === textOf(given)) {
+    // `toSafeHtml` may have changed its words or where a link goes: its plain text is the HTML's it's written with.
+    if (markup === written || linkedText(markup) === linkedText(written)) props.text = String(values.text ?? "");
+    else {
+      const { text: _old, ...own } = props;
+      props = { ...own, ...htmlProps(markup, context.document) };
+    }
+  }
+  else if (kept !== undefined) {
+    props = htmlProps(markup, context.document);
+    context.say("its HTML was edited in the builder, and its plain text was the old HTML's: it's the new one's words and links", "builder/written-otherwise");
+  }
+  const node = make("Html", { id: context.id(values), props });
+  return [placed(node, sides(values.containerPadding ?? "10px"), undefined, sides(obj(obj(values._override).mobile).containerPadding), { ...hiddenOn(values), ...hidden.hidden }, context)];
 }
 
 /** Each tool's reader. */
@@ -274,5 +302,7 @@ export function readBlock(type: unknown, values: Values, context: Context, slot?
     return [];
   }
   sayUnread(type as string, values, DEFAULTS.get(type as string), context.say);
-  return read({ ...DEFAULTS.get(type as string), ...values }, context, slot);
+  // Its display condition on what it's read as: the one node, else a Column around them (a text of several paragraphs).
+  const condition = readCondition(values.displayCondition, context.say);
+  return conditioned(read({ ...DEFAULTS.get(type as string), ...values }, context, slot), condition, "Column", () => true, context.say);
 }

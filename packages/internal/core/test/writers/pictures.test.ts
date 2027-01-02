@@ -558,6 +558,18 @@ describe("a picture linked where a host says (assets.url)", () => {
     expect(written.diagnostics).toEqual([]);
   });
 
+  it("asks url once for each picture where elements with errors are left out, which checks the design again", () => {
+    const { asked, url } = linker();
+    let n = 0;
+    const each = (picture: EmailPicture) => `${url(picture)}/${n++}`;
+    // Found once the pictures are cut out: a Layer in an Email is an Image with one thing over it.
+    const broken = { type: "Layer", children: [{ type: "Text", children: ["No image"] }] };
+    const written = renderTemplate(email([broken, moon, card()]), { assets: { url: each }, errors: "omit" });
+    expect(written.omitted?.map(({ path }) => path)).toEqual(["root.children[0]"]);
+    expect(asked.map((p) => p.path)).toEqual(["root.children[1]", "root.children[2]"]);
+    expect(images(written.html).map((img) => img.getAttribute("src"))).toEqual(asked.map((p, at) => `blob:https://editor.example.com/${p.hash}/${at}`));
+  });
+
   it("gives a picture the same hash in every render, whatever draws it, and another picture another", () => {
     const hashes = (template: unknown, draw?: PictureDrawer) => {
       const { asked, url } = linker();

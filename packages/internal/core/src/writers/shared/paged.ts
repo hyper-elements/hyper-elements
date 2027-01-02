@@ -32,6 +32,9 @@ export function pagedSupport(root: ResolvedNode, output: "pdf" | "image"): Diagn
       const shows = output === "pdf" ? "its thumbnail (where its file is given) or its title, linked to it" : "its title";
       d.warning(`${output}/unsupported`, `A Video isn't possible in ${where}: it has no player. It shows ${shows}`, node.path, node.id);
     }
+    if (output === "pdf" && typeof node.style.textShadow === "string" && node.style.textShadow !== "none") {
+      d.warning("pdf/unsupported", "A text shadow isn't possible in a PDF: its text shows without it", `${node.path}.style.textShadow`, node.id);
+    }
     if (node.type === "Html") {
       d.warning(`${output}/unsupported`, `Markup isn't possible in ${where}: it has no browser. The Html block shows its plain text`, node.path, node.id);
     }

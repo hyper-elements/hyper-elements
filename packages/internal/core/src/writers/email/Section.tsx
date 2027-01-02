@@ -4,10 +4,11 @@
  * width inside its padding.
  */
 import { h, NotOutlook } from "../jsx";
+import { markBlock } from "../shared/block-map";
 import { px } from "../shared/css";
-import { emailWidth, phoneFill, type Component } from "./context";
+import { displayCondition, emailWidth, phoneFill, type Component } from "./context";
 import { Stack } from "./layout";
-import { bgcolor, OutlookWidth, Table } from "./markup";
+import { bgcolor, OutlookWidth, ownBorders, Table } from "./markup";
 import { hiding } from "./styles";
 
 type Sides = { top: number; right: number; bottom: number; left: number };
@@ -22,8 +23,8 @@ export const Section: Component = ({ node, style, mobile, parent: root, rtl, ren
     phonePadding && (phonePadding.left !== padding.left || phonePadding.right !== padding.right) ? { paddingLeft: phonePadding.left, paddingRight: phonePadding.right } : undefined;
   const hidden = hiding(node, "table-row");
 
-  const row = (
-    <tr class={hidden.class} style={hidden.style}>
+  // Its block is the cell its id is on.
+  const cell = markBlock(
       <td
         id={node.id}
         align="center"
@@ -45,9 +46,25 @@ export const Section: Component = ({ node, style, mobile, parent: root, rtl, ren
             <Stack node={node} rtl={rtl} render={render} style={{ maxWidth: width }} phone={fill} />
           )}
         </OutlookWidth>
-      </td>
+      </td>,
+    node
+  );
+  const row = (
+    <tr class={hidden.class} style={hidden.style}>
+      {cell}
     </tr>
   );
+  // Its display condition: text can't go between the body table's rows, so the row goes in a table of its own, in a
+  // row and a cell with nothing else, and the condition's tags around that table.
+  const conditioned = node.displayCondition ? (
+    <tr>
+      <td style={{ padding: 0 }}>
+        {displayCondition(node, <Table width="100%" style={{ borderCollapse: ownBorders(style, mobile) }}>{row}</Table>)}
+      </td>
+    </tr>
+  ) : (
+    row
+  );
   // What's hidden on desktop isn't Outlook's at all.
-  return node.hidden?.desktop ? <NotOutlook>{row}</NotOutlook> : row;
+  return node.hidden?.desktop ? <NotOutlook>{conditioned}</NotOutlook> : conditioned;
 };

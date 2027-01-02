@@ -28,7 +28,8 @@ export type EditorKind =
   | "number"
   | "toggle";
 
-export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
+/** A value read, or why it isn't one: `at`, where in the value the problem is, after its own path (".href", "[1]"). */
+export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string; at?: string };
 
 export interface Kind<In = unknown, Out extends Json = Json> {
   readonly name: string;
@@ -39,9 +40,26 @@ export interface Kind<In = unknown, Out extends Json = Json> {
   /** Whether a value it parsed sets nothing (`breakpoints={{}}`): the prop is then left out, as if not given. */
   empty?(value: Out): boolean;
   jsonSchema(): JsonSchema;
+  /**
+   * For a kind whose values are lengths (or hold them: a padding's sides, a border's width): the units a length may be
+   * written in, and what a bare number stands for (`px`, or `multiple`, a multiple of the font size). As data, so an
+   * editor needn't read them out of `jsonSchema()`'s patterns.
+   */
+  readonly units?: LengthUnits;
   /** Type only: what it accepts as input. */
   readonly __in?: In;
 }
+
+/** The units a kind's lengths take: `units`, what a length written as text may end in; `bare`, what a number means. */
+export interface LengthUnits {
+  readonly units: readonly string[];
+  readonly bare: "px" | "multiple" | null;
+}
+
+/** Lengths in px only: a number, or text ending in px. */
+const PX_ONLY: LengthUnits = Object.freeze({ units: Object.freeze(["px"]), bare: "px" as const });
+/** A number of px, and no text. */
+const PX_NUMBER: LengthUnits = Object.freeze({ units: Object.freeze([] as string[]), bare: "px" as const });
 
 export type InputOf<K> = K extends Kind<infer I, Json> ? I : never;
 export type OutputOf<K> = K extends Kind<unknown, infer O> ? O : never;
@@ -56,7 +74,7 @@ export function deepFrozen<T>(value: T): T {
   }
   return value;
 }
-const fail = (message: string): Parsed<never> => ({ ok: false, message });
+const fail = (message: string, at?: string): Parsed<never> => (at ? { ok: false, message, at } : { ok: false, message });
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A kind, frozen: no code that runs after a component uses it can swap its parse(). */
@@ -106,6 +124,8 @@ export function length<const U extends LengthUnit = "px">(
     name: "length",
     editor: "length",
     accepts,
+    // "12" as text is px too, as a number is (readLength), where px is taken.
+    units: Object.freeze({ units, bare: units.includes("px" as U) ? ("px" as const) : null }),
     parse(input) {
       const parsed = readLength(input);
       if (!parsed) return fail(`expected ${accepts}, not ${show(input)}`);
@@ -119,6 +139,35 @@ export function length<const U extends LengthUnit = "px">(
         { type: "string", pattern: `^${NUMBER}(${units.map((u) => (u === "%" ? "%" : u)).join("|")})${units.includes("px" as U) ? "?" : ""}$` },
       ],
     }),
+  });
+}
+
+/** A run's font size as a document holds it: px as a number, or relative to the text around it ("1.5em", "150%"). */
+export type RunFontSize = number | `${number}em` | `${number}%`;
+export type RunFontSizeInput = Px | RunFontSize;
+
+const RELATIVE = new RegExp(`^(${NUMBER})(em|%)$`);
+
+/** A relative font size's factor ("1.5em" and "150%" are 1.5), or undefined for any other value. */
+export function relativeSize(value: unknown): number | undefined {
+  const match = typeof value === "string" ? RELATIVE.exec(value.trim()) : null;
+  return match ? Number(match[1]) / (match[2] === "%" ? 100 : 1) : undefined;
+}
+
+/** A font size of 1px or more, or one relative to the text around it in em or % (more than 0). */
+export function runFontSize(): Kind<RunFontSizeInput, RunFontSize> {
+  const accepts = 'a font size: a number of px, or in em or % of the text around it ("1.5em", "150%")';
+  return kind<RunFontSizeInput, RunFontSize>({
+    name: "length",
+    editor: "length",
+    accepts,
+    units: Object.freeze({ units: Object.freeze(["px", "em", "%"]), bare: "px" as const }),
+    parse(input) {
+      const factor = relativeSize(input);
+      if (factor !== undefined) return factor > 0 ? ok(String(input).trim() as RunFontSize) : fail(`must be more than 0, not ${show(input)}`);
+      return readLength(input)?.unit === "px" ? px(input, 1, "A font size") : fail(`expected ${accepts}, not ${show(input)}`);
+    },
+    jsonSchema: () => ({ anyOf: [{ type: "number", minimum: 1 }, { type: "string", pattern: `^${NUMBER}(px|em|%)?$` }] }),
   });
 }
 
@@ -191,6 +240,7 @@ export function insets(): Kind<InsetsInput, Insets> {
   };
   return kind({
     name: "insets",
+    units: PX_ONLY,
     editor: "insets",
     accepts,
     parse(input) {
@@ -278,6 +328,7 @@ function borderSide(input: unknown): Parsed<BorderSide> {
 export function line(): Kind<string | BorderSideInput, BorderSide> {
   return kind<string | BorderSideInput, BorderSide>({
     name: "line",
+    units: PX_ONLY,
     editor: "border",
     accepts: '"1px solid #ccc" or { width, style, color }',
     parse: (input) => borderSide(input),
@@ -297,6 +348,7 @@ export function line(): Kind<string | BorderSideInput, BorderSide> {
 export function border(): Kind<BorderInput, Border> {
   return kind({
     name: "border",
+    units: PX_ONLY,
     editor: "border",
     accepts: '"1px solid #ccc", { width, style, color } for all sides, or { top, right, bottom, left } with one of those each',
     parse(input) {
@@ -340,6 +392,7 @@ export function radius(): Kind<RadiusInput, Radius> {
   const accepts = "px for every corner, [topLeft, topRight, bottomRight, bottomLeft], or { topLeft, topRight, bottomRight, bottomLeft }";
   return kind<RadiusInput, Radius>({
     name: "radius",
+    units: PX_ONLY,
     editor: "radius",
     accepts,
     parse(input) {
@@ -393,19 +446,44 @@ export function enumOf<const V extends readonly (string | number)[]>(given: V): 
 }
 
 /** Text, at most `maxLength` long; with a `pattern`, text it finds something in (`mismatch` says what's missing). */
-export function text(given: { maxLength?: number; pattern?: RegExp; mismatch?: string } = {}): Kind<string, string> {
+/**
+ * What a value an Email writes as it's given (a MergeTag's tag, a display condition's) can't hold: a `<` that starts a
+ * tag (a letter, `/`, `!` or `?` after it), a `<` last (the start of a tag with what's written after it), or a NUL
+ * (which some readers drop, joining what's around it). A `<` before anything else is text (`{% if x < 5 %}`, `x<5`).
+ */
+export function markupIn(value: string): string | undefined {
+  if (value.includes("\u0000")) return "holds a NUL character";
+  const tag = /<[A-Za-z/!?]/.exec(value);
+  if (tag) return `holds markup: "${tag[0]}" starts a tag`;
+  if (value.endsWith("<")) return 'ends with "<", which starts a tag with what\'s written after it';
+  return undefined;
+}
+/** markupIn() as a JSON Schema pattern: no `<` that starts a tag, none last, no NUL. */
+const NO_MARKUP = String.raw`^(?![\s\S]*<[A-Za-z/!?])(?![\s\S]*<$)[^\u0000]*$`;
+
+/**
+ * Text. `markup: false`: text an Email writes as it's given, which can't hold markup (markupIn()); every other output
+ * escapes it.
+ */
+export function text(given: { maxLength?: number; pattern?: RegExp; mismatch?: string; markup?: false } = {}): Kind<string, string> {
   const options = Object.freeze({ ...given });
   return kind({
     name: "text",
     editor: "text",
-    accepts: "text",
+    accepts: options.markup === false ? "text, no markup" : "text",
     parse(input) {
       if (typeof input !== "string") return fail(`expected text, not ${show(input)}`);
       if (options.maxLength !== undefined && input.length > options.maxLength) return fail(`is longer than ${options.maxLength} characters`);
       if (options.pattern && !options.pattern.test(input)) return fail(options.mismatch ?? `doesn't match ${options.pattern.source}`);
+      const markup = options.markup === false ? markupIn(input) : undefined;
+      if (markup) return fail(`${markup}: it's written as it is, so it can't hold markup`);
       return ok(input);
     },
-    jsonSchema: () => ({ type: "string", ...(options.maxLength !== undefined ? { maxLength: options.maxLength } : {}), ...(options.pattern ? { pattern: options.pattern.source } : {}) }),
+    jsonSchema: () => ({
+      type: "string",
+      ...(options.maxLength !== undefined ? { maxLength: options.maxLength } : {}),
+      ...(options.pattern ? { pattern: options.pattern.source } : options.markup === false ? { pattern: NO_MARKUP } : {}),
+    }),
   });
 }
 
@@ -805,6 +883,7 @@ export function fit(): Kind<FitInput, Fit> {
   const accepts = "{ sizes, maxLines }";
   return kind<FitInput, Fit>({
     name: "fit",
+    units: PX_NUMBER,
     editor: "number",
     accepts,
     parse(input) {
@@ -987,6 +1066,57 @@ export function fontWeight(): Kind<FontWeightInput, number> {
 }
 
 export type LineHeightInput = number | `${number}px` | `${number}%` | "normal";
+/** One shadow: its offsets and blur in px, and its color (black where it's not given). */
+const SHADOW_LENGTH = new RegExp(`^${NUMBER}(px)?$`);
+
+/** What's between a value's commas, but those inside a color's parentheses (rgb(0, 0, 0)). */
+function betweenCommas(value: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  let depth = 0;
+  for (let at = 0; at < value.length; at++) {
+    if (value[at] === "(") depth++;
+    else if (value[at] === ")") depth = Math.max(0, depth - 1);
+    else if (value[at] === "," && !depth) {
+      out.push(value.slice(from, at));
+      from = at + 1;
+    }
+  }
+  return [...out, value.slice(from)];
+}
+
+/**
+ * A text shadow as CSS writes one: two or three lengths in px (its offsets and blur) and a color, before or after
+ * them, several separated by commas; or "none". Held as CSS writes it, each length in px.
+ */
+export function textShadow(): Kind<string, string> {
+  const accepts = 'a text shadow, as CSS writes one ("1px 1px 2px #000000", several separated by commas), or "none"';
+  return kind<string, string>({
+    name: "textShadow",
+    editor: "text",
+    accepts,
+    parse(input) {
+      if (typeof input !== "string") return fail(`expected ${accepts}, not ${show(input)}`);
+      const value = input.trim();
+      if (value === "none") return ok(value);
+      const shadows: string[] = [];
+      for (const shadow of betweenCommas(value)) {
+        const parts = shadow.trim().match(/[a-z]+\([^()]*\)|[^\s]+/gi) ?? [];
+        const lengths = parts.filter((part) => SHADOW_LENGTH.test(part));
+        const colors = parts.filter((part) => !SHADOW_LENGTH.test(part));
+        const colorFirst = colors.length === 1 && parts[0] === colors[0];
+        if (lengths.length < 2 || lengths.length > 3 || colors.length > 1 || (colors.length === 1 && !colorFirst && parts[parts.length - 1] !== colors[0])) return fail(`expected ${accepts}, not ${show(input)}`);
+        if (Number.parseFloat(lengths[2] ?? "0") < 0) return fail(`a shadow's blur can't be less than 0, not ${show(input)}`);
+        const color = colors.length ? parseColor(colors[0]) : ok("#000000");
+        if (!color.ok) return fail(`${show(colors[0])} isn't a color, in ${show(input)}`);
+        shadows.push([...lengths.map((length) => `${Number.parseFloat(length)}px`), color.value].join(" "));
+      }
+      return ok(shadows.join(", "));
+    },
+    jsonSchema: () => ({ type: "string" }),
+  });
+}
+
 /** A multiple of the font size (1.5), or a fixed height in px ("24px"). */
 export type LineHeight = number | `${number}px` | "normal";
 
@@ -994,6 +1124,7 @@ export function lineHeight(): Kind<LineHeightInput, LineHeight> {
   const accepts = 'a multiple of the font size (1.5), a percentage ("150%"), px ("24px") or "normal" (the font\'s own)';
   return kind<LineHeightInput, LineHeight>({
     name: "lineHeight",
+    units: Object.freeze({ units: Object.freeze(["px", "%"]), bare: "multiple" as const }),
     editor: "lineHeight",
     accepts,
     parse(input) {
@@ -1144,7 +1275,8 @@ export function attributes(): Kind<Record<string, string>, Record<string, string
     parse(input) {
       if (!isObject(input)) return fail(`expected ${accepts}, not ${show(input)}`);
       for (const [name, value] of Object.entries(input)) {
-        if (!/^[a-zA-Z_:][\w:.-]*$/.test(name) || /^(on|href$|style$)/i.test(name) || typeof value !== "string") return fail(`${show(name)} isn't an attribute Elements will write, with ${show(value)}`);
+        // Said at the attribute: the key the author wrote.
+        if (!/^[a-zA-Z_:][\w:.-]*$/.test(name) || /^(on|href$|style$)/i.test(name) || typeof value !== "string") return fail(`${show(name)} isn't an attribute Elements will write, with ${show(value)}`, `.${name}`);
       }
       return ok(input as Record<string, string>);
     },
@@ -1160,6 +1292,7 @@ export function breakpoints(): Kind<{ mobile?: number }, { mobile?: number } & {
   const accepts = `{ mobile }: the phone width in px (from ${MIN_PHONE_WIDTH})`;
   return kind<{ mobile?: number }, { mobile?: number } & { [key: string]: Json }>({
     name: "breakpoints",
+    units: PX_NUMBER,
     editor: "number",
     accepts,
     parse(input) {

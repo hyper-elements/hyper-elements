@@ -10,7 +10,7 @@
  * given in `fonts`. A template that needs one it isn't given is an error (an image) or drawn in a standard PDF font (a
  * font), and says so. templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, isFontStylesheet, LAYOUT_VERSION, pdfFamily, reactPdf, thumbnailOf, writeDocument, type Asset, type Font, type FontEntry } from "@hyper-elements/core/pdf";
+import { assetParts, counts, firstNumber, isFontStylesheet, LAYOUT_VERSION, markerOf, markerText, mergeTagText, pdfFamily, reactPdf, thumbnailOf, writeDocument, type Asset, type Font, type FontEntry } from "@hyper-elements/core/pdf";
 import type { FontFace } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
@@ -45,14 +45,14 @@ const FIXED_DATE = new Date(Date.UTC(2026, 0, 1));
 
 /** A Document written as a PDF. Rejects with an `ElementsError` listing the problems if it has errors. */
 export async function renderPdf(element: ReactElement | Snapshot, options: PdfOptions = {}): Promise<PdfResult> {
-  const { root, diagnostics } = documentOf(element);
+  const { root, diagnostics, said } = documentOf(element);
   const found: Diagnostic[] = [];
   const fonts = fontFiles(root, options.fonts ?? [], found);
   const images = imageSources(root, options.images ?? {}, found);
-  if (found.some((d) => d.severity === "error")) throw new ElementsError([...diagnostics, ...found]);
+  if (found.some((d) => d.severity === "error")) throw new ElementsError([...diagnostics, ...said(found)]);
   found.push(...missingFaces(root, fonts, options.fonts ?? []), ...beyondStandard(root, new Set(fonts.map((font) => font.family))));
   const pages = writeDocument(root, { families: new Set(fonts.map((font) => font.family)), fonts, image: (src) => images.get(src), date: options.date ?? FIXED_DATE });
-  return { pdf: await reactPdf(pages), diagnostics: [...diagnostics, ...found] };
+  return { pdf: await reactPdf(pages), diagnostics: [...diagnostics, ...said(found)] };
 }
 
 export interface TemplateAssets {
@@ -73,15 +73,20 @@ export function templateAssets(element: ReactElement | Snapshot): TemplateAssets
   return { fonts: [...facesOf(root)], images: [...new Set(imagesOf(root).map(({ src }) => src))] };
 }
 
+/** Given to prepare(): what's found on the tree it lays out, said where the template has it (its children as given), with its `location`. */
+const FOUND = Symbol.for("hyper-elements.found-in-layout");
+type Said = (found: readonly Diagnostic[]) => Diagnostic[];
+
 /** The Document a template is, with prepare()'s diagnostics; a template with errors, or another root, throws. */
-function documentOf(element: ReactElement | Snapshot): { root: ResolvedNode; diagnostics: Diagnostic[] } {
-  const { root, diagnostics, layout } = prepare(element);
+function documentOf(element: ReactElement | Snapshot): { root: ResolvedNode; diagnostics: Diagnostic[]; said: Said } {
+  const prepared = prepare(element, { [FOUND]: true } as never) as ReturnType<typeof prepare> & { [FOUND]?: Said };
+  const { root, diagnostics, layout } = prepared;
   readable(layout, "pdf");
   if (!root) throw new ElementsError(diagnostics);
   if (root.type !== "Document") {
-    throw new ElementsError([...diagnostics, { code: "pdf/root", severity: "error", message: `PDF output is a Document's: this template is a ${root.type}`, path: "root" }]);
+    throw new ElementsError([...diagnostics, { code: "pdf/root", severity: "error", message: `PDF output is a Document's: this template is a ${root.type}`, path: "root", location: { indexes: [] } }]);
   }
-  return { root, diagnostics };
+  return { root, diagnostics, said: prepared[FOUND] ?? ((found) => [...found]) };
 }
 
 /**
@@ -194,14 +199,23 @@ const drawnInStandard = (char: string) => {
   return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || WIN_ANSI.includes(char) || char === "\n" || char === "\t" || char === "\r";
 };
 
+/** What a node draws in its own font: its words, a MergeTag's tag, a ListItem's marker (its List is `parent`, which it's the `item`th of). */
+function drawnText(node: ResolvedNode, parent: ResolvedNode | undefined, item: number): string {
+  if (node.type === "MergeTag") return mergeTagText(node.props);
+  const words = node.children.filter((child) => typeof child === "string").join("");
+  if (node.type !== "ListItem" || !parent) return words;
+  const marker = markerOf(parent.props);
+  return markerText(marker, counts(marker) ? firstNumber(parent.props) + item : 0) + words;
+}
+
 /** Text drawn in a standard PDF font (no file given for its stack) with characters it can't draw: once a font. */
 function beyondStandard(root: ResolvedNode, families: ReadonlySet<string>): Diagnostic[] {
   const out = new Map<string, Diagnostic>();
-  const visit = (node: ResolvedNode) => {
+  const visit = (node: ResolvedNode, parent?: ResolvedNode, item = 0) => {
     if (node.hidden?.desktop) return;
     const family = pdfFamily(String(node.text.fontFamily), families);
     if (!families.has(family) && !out.has(family)) {
-      const char = node.children.flatMap((child) => (typeof child === "string" ? [...child] : [])).find((c) => !drawnInStandard(c));
+      const char = [...drawnText(node, parent, item)].find((c) => !drawnInStandard(c));
       if (char) {
         out.set(family, {
           code: "pdf/font",
@@ -212,7 +226,8 @@ function beyondStandard(root: ResolvedNode, families: ReadonlySet<string>): Diag
         });
       }
     }
-    for (const child of node.children) if (typeof child !== "string") visit(child);
+    let at = 0;
+    for (const child of node.children) if (typeof child !== "string") visit(child, node, at++);
   };
   visit(root);
   return [...out.values()];

@@ -132,6 +132,13 @@ describe("toDesign", () => {
       ]);
     });
 
+    it("are each its own after a blank child, which counts in a picture's path", () => {
+      const sized = (width: number) => <Canvas width={width} height={40} alt={String(width)} />;
+      const { design, report } = toDesign(<Email>{null}{sized(40)}{false}<Column>{null}{sized(60)}</Column></Email>, { assets: { url: ({ width }) => `https://images.example.com/${width}.png` } });
+      expect(blocks(design).filter((content) => content.type === "image").map((image) => (image.values.src as { url: string }).url)).toEqual(["https://images.example.com/40.png", "https://images.example.com/60.png"]);
+      expect(report.filter((line) => line.includes("is a picture")).map((line) => line.split(":")[0])).toEqual(["root.children[1]", "root.children[3].children[1]"]);
+    });
+
     it("are refused where assets.url gives an address render() refuses, each at its place", () => {
       for (const bad of ["https:/cdn.example.com/a.png", "http:cdn.example.com/a.png", "mailto:art@example.com"]) {
         const convert = () => toDesign(launch, { assets: { url: () => bad } });
@@ -2883,6 +2890,16 @@ describe("a line height", () => {
 });
 
 describe("an Html block", () => {
+  it("with a <div> or </div> in a quoted value is written the same each time it's saved and opened", () => {
+    for (const title of ["</div>", "<div>", "a > b"]) {
+      const htmlOf = (design: any) => design.body.rows[0].columns[0].contents[0].values.html;
+      const first = toDesign(<Email><Html html={`<a title="${title}" href="https://x.test">Words</a>`} /></Email>).design;
+      const second = toDesign(fromDesign(first).element).design;
+      expect(htmlOf(second)).toBe(htmlOf(first));
+      expect(htmlOf(toDesign(fromDesign(second).element).design)).toBe(htmlOf(first));
+    }
+  });
+
   it("takes the text styles around it to the builder, whose HTML block has none", () => {
     const { design } = toDesign(<Email><Column style={{ textAlign: "center", color: "#123456", fontSize: 18 }}><Html html="<b>x</b>" /></Column></Email>);
     const html = blocks(design).find((block) => block.type === "html")!.values.html;

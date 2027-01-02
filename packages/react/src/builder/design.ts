@@ -5,6 +5,7 @@
  * it's the design Elements 0.2's renderToJson() wrote for the same parts, which designs saved in the builder since
  * then hold.
  */
+import type { DisplayCondition } from "@hyper-elements/core";
 import type { Given } from "./spacing";
 import {
   BodyDefaults,
@@ -23,7 +24,7 @@ import {
   VideoDefaults,
 } from "./tool-defaults";
 import { merge } from "./hide";
-import { markupIds } from "./ids";
+import { defaultBodyId, markupIds, richTextIds } from "./ids";
 import type { Values } from "./values";
 
 /** The builder's tools toDesign() writes blocks as, by their type in the design. */
@@ -33,6 +34,8 @@ export type Tool = "heading" | "paragraph" | "button" | "image" | "divider" | "m
 export interface Hiding {
   hideOnMobile?: boolean;
   hideOnDesktop?: boolean;
+  /** Its display condition (`values.displayCondition`), not a hiding: what the email service shows it on. */
+  displayCondition?: DisplayCondition;
 }
 
 /** A block: its tool, where it's hidden, and its values, merged over the tool's defaults. */
@@ -105,6 +108,8 @@ export interface Body {
   fields: BodyFields;
   /** An Email's preview text, the builder's `preheaderText`. */
   previewText?: string;
+  /** The root's id, the body's `_meta.htmlID` (where it has none, the builder's `u_body`: see `defaultBodyId()`). */
+  id?: string;
   values: Values;
   rows: Row[];
   headers?: Row[];
@@ -147,6 +152,9 @@ export function writeParts(body: Body): Design {
   // Each number past the ids the template has (one the builder numbered that the design refers to): its counters too,
   // so neither this nor the builder gives a second item one of them.
   const used = idsIn([body.rows, body.headers, body.footers]);
+  // The root's id is one of them; where it has none, the body's is one nothing in it has, so a link to it goes there.
+  if (body.id !== undefined) used.add(body.id);
+  const bodyId = body.id ?? defaultBodyId(used);
   const counters: Record<string, number> = {};
   const next = (key: string) => {
     let n = counters[key] ?? 0;
@@ -155,7 +163,7 @@ export function writeParts(body: Body): Design {
     return (counters[key] = n);
   };
   const rowsOf = (rows: Row[], kind = "u_row") => rows.map((row) => designRow(row, `${kind}_${next(kind)}`, kind, next));
-  const design: Design = { counters, body: { rows: rowsOf(body.rows), values: merge(bodyValues(body), body.values) }, schemaVersion };
+  const design: Design = { counters, body: { rows: rowsOf(body.rows), values: merge(bodyValues(body, bodyId), body.values) }, schemaVersion };
   if (body.headers && body.footers) {
     // A Document's header and footer: the builder's `headers` and `footers`, rows numbered after the body's.
     design.schemaVersion = Math.max(schemaVersion, DOCUMENT_SCHEMA);
@@ -170,9 +178,9 @@ export function writeParts(body: Body): Design {
   return design;
 }
 
-/** The ids in what's given (an item's `_meta.htmlID`, a table's rows' and cells' `id`, one in an html tool's markup). */
+/** The ids in what's given (an item's `_meta.htmlID`, a table's rows' and cells' `id`, one in an html tool's markup or a rich text). */
 function idsIn(value: unknown, ids = new Set<string>()): Set<string> {
-  if (typeof value === "string") for (const id of markupIds(value)) ids.add(id.trim());
+  if (typeof value === "string") for (const id of [...markupIds(value), ...richTextIds(value)]) ids.add(id.trim());
   else if (Array.isArray(value)) for (const held of value) idsIn(held, ids);
   else if (value && typeof value === "object")
     for (const [key, held] of Object.entries(value)) {
@@ -209,6 +217,7 @@ function content(block: Block, next: (key: string) => number): { type: string; v
   const values = {
     containerPadding: "10px",
     ...copy(TOOLS[block.tool]),
+    ...(block.hiding.displayCondition ? { displayCondition: { ...block.hiding.displayCondition } } : {}),
     ...(Object.keys(override).length ? { _override: override } : {}),
     _meta: { htmlID: `${base}_${next(base)}`, htmlClassNames: base },
     ...EDITABLE,
@@ -217,7 +226,7 @@ function content(block: Block, next: (key: string) => number): { type: string; v
 }
 
 /** The body's values: its fields over the builder's defaults, an Email's preview text, its id. */
-function bodyValues(body: Body): Values {
+function bodyValues(body: Body, htmlID: string): Values {
   const values = withFields(BODY, { ...body.fields, textColor: body.fields.textColor === undefined ? undefined : exportedColor(body.fields.textColor), fontFamily: font(body.fields.fontFamily) });
   // Only ltr, rtl or auto, as in the HTML.
   if ("textDirection" in values) {
@@ -226,7 +235,7 @@ function bodyValues(body: Body): Values {
     else delete values.textDirection;
   }
   if (body.previewText !== undefined) values.preheaderText = body.previewText;
-  values._meta = { htmlID: "u_body", htmlClassNames: "u_body" };
+  values._meta = { htmlID, htmlClassNames: "u_body" };
   return values;
 }
 

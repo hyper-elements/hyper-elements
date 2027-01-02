@@ -51,7 +51,7 @@ export default function A() {
     // Elements reports a node's own problems before its children's: the root's style, then the Section's prop (the
     // CLI passes diagnostics on in the order Elements gives them).
     const expected = [
-      `{"version":1,"command":"check","file":"emails/a.tsx","input":"template","root":"Email","status":"error","outputs":[],"diagnostics":[{"code":"style/unknown","severity":"error","message":${JSON.stringify(messages[0])},"path":"root.style.margin"},{"code":"prop/unknown","severity":"error","message":${JSON.stringify(messages[1])},"path":"root.children[0].props.color"}]}`,
+      `{"version":1,"command":"check","file":"emails/a.tsx","input":"template","root":"Email","status":"error","outputs":[],"diagnostics":[{"code":"style/unknown","severity":"error","message":${JSON.stringify(messages[0])},"path":"root.style.margin","location":{"indexes":[],"key":"style","property":["margin"]}},{"code":"prop/unknown","severity":"error","message":${JSON.stringify(messages[1])},"path":"root.children[0].props.color","location":{"indexes":[0],"key":"props","property":["color"]}}]}`,
       `{"version":1,"command":"check","file":"emails/b.tsx","input":"template","root":null,"status":"error","outputs":[],"diagnostics":[],"error":"Cannot find module './missing'"}`,
       `{"version":1,"command":"check","file":"emails/c.tsx","input":"template","root":null,"status":"skipped","outputs":[],"diagnostics":[{"code":"cli/element-export","severity":"info","message":"Export the component, not an element","path":""}]}`,
       `{"version":1,"summary":{"templates":3,"errors":2,"warnings":0,"skipped":1,"late":[]},"exitCode":1}`,

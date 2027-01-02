@@ -522,7 +522,8 @@ describe("checks a theme makes no mistake it would keep quiet", () => {
   it("checks the references of every root's formats, not only this root's", () => {
     const theme = defineTheme({ colors: { primary: "#ff0000", link: "{colors.primary}" }, formats: { page: { colors: { link: "{colors.nope}" } }, document: { colors: { primary: "#000000" } } } });
     expect(errors(<Email theme={theme}><Text>a</Text></Email>).map((d) => [d.code, d.path])).toEqual([["theme/missing-token", "root.theme.formats.page.colors.link"]]);
-    expect(errors(<Page theme={theme}><Text>a</Text></Page>).map((d) => [d.code, d.path])).toEqual([["theme/missing-token", "root.theme.colors.link"]]);
+    // Said where it's written: the page format's link, which a Page reads in place of the theme's own.
+    expect(errors(<Page theme={theme}><Text>a</Text></Page>).map((d) => [d.code, d.path])).toEqual([["theme/missing-token", "root.theme.formats.page.colors.link"]]);
   });
 
   it("refuses a `by` value its prop never has, with the one meant", () => {
@@ -782,7 +783,7 @@ describe("inspect()", () => {
   it("lists the theme: its tokens, the roles it defines, its named styles and each element's variants", () => {
     const inspected = inspect(<Email theme={brand}><Button href="https://example.com" variant="secondary">a</Button></Email>);
     expect(inspected.version).toBe(INSPECT_VERSION);
-    expect(INSPECT_VERSION).toBe(2);
+    expect(INSPECT_VERSION).toBe(3);
     expect(inspected.theme!.tokens).toContainEqual({ path: "colors.link", group: "colors", value: "#0f766e" });
     expect(inspected.theme!.roles).toEqual(expect.arrayContaining(["colors.background", "colors.foreground", "fonts.body", "colors.primary", "colors.primaryForeground", "fonts.heading", "colors.border"]));
     expect(inspected.theme!.styles).toEqual(["card", "outlined", "h1", "quiet"]);

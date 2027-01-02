@@ -273,11 +273,11 @@ try {
   if (wanted("custom")) {
     steps.customRefused = expect(run(["check", "custom/_refused/huge.tsx", "--no-lint"]), 1);
     steps.customInspect = expect(run(["inspect", "custom/shop.tsx"]), 0);
-    // An id inside a custom element is written after its instance's: "first-card".
-    const shop = await shot("custom/shop", 700, { ids: ["first-card", "second-card"] });
+    // An instance's id is on the outer box of what it renders: "first".
+    const shop = await shot("custom/shop", 700, { ids: ["first", "second"] });
     write(
       "custom-cards.svg",
-      panels("Two product cards side by side, each a photo, a name and a button: the first with a price and an indigo Buy button, the second with a larger name and a gray Sold out button", [{ ...shop, crop: above(shop.crop), marks: [{ box: shop.boxes["first-card"], color: PART, tag: "<ProductCard />" }, { box: shop.boxes["second-card"], color: GAP, tag: "<ProductCard size=\"large\" soldOut />" }] }], { width: 800 })
+      panels("Two product cards side by side, each a photo, a name and a button: the first with a price and an indigo Buy button, the second with a larger name and a gray Sold out button", [{ ...shop, crop: above(shop.crop), marks: [{ box: shop.boxes["first"], color: PART, tag: "<ProductCard />" }, { box: shop.boxes["second"], color: GAP, tag: "<ProductCard size=\"large\" soldOut />" }] }], { width: 800 })
     );
   }
 

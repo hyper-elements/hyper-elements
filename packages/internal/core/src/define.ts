@@ -107,6 +107,11 @@ export interface ChildrenRule {
   categories?: readonly Category[];
   /** These types may be children, whatever their category. */
   types?: readonly string[];
+  /**
+   * Blocks it may hold in place of text and inline elements (a TableCell's Text, Heading and List), stacked with its
+   * gap; never beside text or an inline element. One of `types` (an Image) goes beside either.
+   */
+  blocks?: readonly string[];
 }
 
 export interface TargetSupport {
@@ -169,6 +174,8 @@ export interface ComponentDefinition<P extends PropSpecs = PropSpecs, S extends 
    * content).
    */
   sizing: "stretch" | "shrink" | "none";
+  /** It draws no node of its own (a line break, a page break): its `id` is written nowhere, and it has no place in a block map. */
+  nodeless?: boolean;
   /** A root that has a phone width (Email, Page): `mobile` and `hidden` apply under it. */
   responsive?: boolean;
   /**
@@ -190,6 +197,8 @@ export interface ComponentDefinition<P extends PropSpecs = PropSpecs, S extends 
    */
   roots?: readonly RootName[];
   notAllowed?: { code: string; message: (root: string) => string };
+  /** Props of which it takes exactly one (a MergeTag's name or tag): none is `prop/required`, both `prop/invalid`. */
+  oneOf?: readonly (keyof P & string)[];
   editor?: { groups: readonly EditorGroup[] };
 }
 

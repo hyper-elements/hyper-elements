@@ -3,8 +3,10 @@
  * other output), text in the font a stack names that's given (else the first given), images from their bytes, an
  * Svg's shapes as a drawing. No engine is named here: an engine's adapter draws what this writes (satori.ts).
  */
-import { assetParts, fontStack, htmlText, lineHeightPx, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
+import { assetParts, fontStack, holdsBlocks, htmlText, lineHeightPx, relativeSize, type Asset, type Border, type BorderSide, type Radius, type ResolvedNode } from "../index";
 import type { Block, DrawnCanvas, Font, Picture, Run, Shape, Style } from "./model";
+import { counts, firstNumber, markerOf, markerText, rightToLeftLists } from "../writers/shared/markers";
+import { mergeTagText } from "../writers/shared/merge-tag";
 
 export interface WriteContext {
   /** The font families given, lowercased, and the first (what a stack without one of them is drawn in). */
@@ -47,7 +49,7 @@ export function drawnText(node: ResolvedNode): string[] {
 }
 
 export function writeCanvas(root: ResolvedNode, context: WriteContext): DrawnCanvas {
-  const write = new Writer(context);
+  const write = new Writer(context, rightToLeftLists(root));
   return {
     width: Number(root.props.width),
     height: Number(root.props.height),
@@ -73,7 +75,11 @@ const gap = (node: ResolvedNode): Style => (typeof node.style.gap === "number" ?
 const keyed = <B extends Block>(block: B, key: string): B => ((block.key = key), block);
 
 class Writer {
-  constructor(private readonly context: WriteContext) {}
+  /** `rtl`: the Lists whose markers are on the right. */
+  constructor(
+    private readonly context: WriteContext,
+    private readonly rtl: ReadonlySet<ResolvedNode> = new Set(),
+  ) {}
 
   /** While a fitted node's text is written: its size as resolved, and the size it's drawn at (its runs follow it). */
   private fitting?: { from: number; to: number };
@@ -85,7 +91,9 @@ class Writer {
 
   text(node: ResolvedNode): Style {
     const text = node.text;
-    const size = this.context.sizes?.get(node.path) ?? (this.fitting && text.fontSize === this.fitting.from ? this.fitting.to : undefined);
+    // A run in fitted text at its size, or relative to it ("1.5em"), follows it to the size it's drawn at.
+    const fitted = this.fitting && relativeSize(node.style.fontSize) !== undefined ? Math.round(((text.fontSize * this.fitting.to) / this.fitting.from) * 100) / 100 : undefined;
+    const size = this.context.sizes?.get(node.path) ?? (this.fitting && text.fontSize === this.fitting.from ? this.fitting.to : fitted);
     return {
       color: text.color,
       fontFamily: this.family(String(text.fontFamily)),
@@ -192,19 +200,22 @@ class Writer {
     }
   }
 
-  /** A List: each item a marker (its number, or a bullet) beside its text, a List in it under the text. */
+  /** A List: each item a marker (its number in its style, or its symbol) beside its text, a List in it under the text. */
   list(node: ResolvedNode, placed: Style): Block {
     const indent = typeof node.style.indent === "number" ? node.style.indent : 24;
-    const start = Number(node.props.start ?? 1);
+    const start = firstNumber(node.props);
+    const marker = markerOf(node.props);
+    // Right to left, the marker is on the right, at the item's side of its column.
+    const rtl = this.rtl.has(node);
     return {
       kind: "box",
       style: { display: "flex", flexDirection: "column", ...this.box(node), ...placed, ...gap(node) },
       children: nodes(node).map((item, i): Block => ({
         kind: "box",
         key: item.path,
-        style: { display: "flex", flexDirection: "row" },
+        style: { display: "flex", flexDirection: rtl ? "row-reverse" : "row" },
         children: [
-          { kind: "text", key: `${item.path}/marker`, style: { display: "flex", ...this.text(item), width: px(indent), flexShrink: 0, textAlign: "left" }, runs: [node.props.type === "number" ? `${start + i}.` : "•"] },
+          { kind: "text", key: `${item.path}/marker`, style: { display: "flex", ...this.text(item), width: px(indent), flexShrink: 0, textAlign: rtl ? "right" : "left" }, runs: [markerText(marker, counts(marker) ? start + i : 0)] },
           { kind: "box", key: `${item.path}/content`, style: { display: "flex", flexDirection: "column", flexGrow: 1, flexShrink: 1 }, children: this.itemParts(item) },
         ],
       })),
@@ -253,8 +264,9 @@ class Writer {
             return {
               kind: "box",
               key: cell.path,
-              style: { display: "flex", flexDirection: "column", padding, ...this.box(cell), width: width !== undefined ? px(width) : undefined, flexGrow: width === undefined ? 1 : 0, flexShrink: 0 },
-              children: [keyed(this.paragraph(cell, row.props.header ? { fontWeight: 700 } : {}), `${cell.path}/cell`)],
+              style: { display: "flex", flexDirection: "column", padding, ...this.box(cell), width: width !== undefined ? px(width) : undefined, flexGrow: width === undefined ? 1 : 0, flexShrink: 0, ...(holdsBlocks(cell) ? gap(cell) : {}) },
+              // Its blocks, each in its text styles, the cell's where it sets none; or its words.
+              children: holdsBlocks(cell) ? present(nodes(cell).map((child) => this.block(child, cell))) : [keyed(this.paragraph(cell, row.props.header ? { fontWeight: 700 } : {}), `${cell.path}/cell`)],
             };
           }),
         };
@@ -288,7 +300,7 @@ class Writer {
           case "LineBreak":
             return "\n";
           case "MergeTag":
-            return `{{${child.props.name}}}`;
+            return mergeTagText(child.props);
           case "Image": {
             // An inline Image is a block of its own in the line: keyed, so its box is read.
             const picture = this.image(child, {});
@@ -298,6 +310,8 @@ class Writer {
             const style: Style = { ...this.text(child), textAlign: undefined };
             if (child.style.textDecoration !== undefined) style.textDecoration = String(child.style.textDecoration);
             if (typeof child.style.backgroundColor === "string") style.backgroundColor = child.style.backgroundColor;
+            if (typeof child.style.textShadow === "string" && child.style.textShadow !== "none") style.textShadow = child.style.textShadow;
+            if (child.style.whiteSpace === "pre-wrap") style.whiteSpace = "pre-wrap";
             return { kind: "span", style, runs: this.runs(child) };
           }
         }

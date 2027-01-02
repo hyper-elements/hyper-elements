@@ -1010,7 +1010,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "1\n\nCapsules that turn\n\nX/Y for the scene in front of you, A/B for the room around you. A quarter turn sets them, and they stay put.",
+           "textOf": "85a43940"
           }
          },
          {
@@ -1026,7 +1028,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "2\n\nA hold switch\n\nSlide it and the buttons sleep while the recording carries on: thirty hours on a charge, on a card of up to 1 TB.",
+           "textOf": "e8f28287"
           }
          },
          {
@@ -1042,7 +1046,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "3\n\nOne dial\n\nHeadphone level, menus and markers. It clicks once per step, so you can work it by feel in the dark.",
+           "textOf": "b8704978"
           }
          },
          {
@@ -1058,7 +1064,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "4\n\nRecord, always\n\nIt records in 32-bit float, so there’s no gain to set and nothing to clip. A whisper and a door slam both come home whole.",
+           "textOf": "ada7cb23"
           }
          }
         ],
@@ -1280,7 +1288,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "Recording | 32-bit float, up to 192 kHz\nCapsules | Two cardioids, X/Y or A/B\nInput | 3.5 mm, line or plug-in power\nBattery | 30 hours, USB-C charging\nStorage | microSD, up to 1 TB\nSize | 132 × 68 × 24 mm, 186 g",
+           "textOf": "315d5dd9"
           }
          }
         ],

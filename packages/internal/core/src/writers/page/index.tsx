@@ -8,12 +8,12 @@
  * `layout.tsx` and `styles.tsx` are what they share.
  */
 import type { Diagnostic } from "../../diagnostics";
-import type { ResolvedDocument, ResolvedNode } from "../../resolve";
+import { holdsBlocks, type ResolvedDocument, type ResolvedNode } from "../../resolve";
 import { Fragment, h, withStylesheet, type Html } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeText, inheritedText, phoneTextIn, styleAttr, type Declarations, type PhoneText } from "../shared/css";
+import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type Declarations, type PhoneText } from "../shared/css";
 import { fontFaces, fontStylesheets } from "../shared/fonts";
 import { isNode, type PageOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
@@ -131,7 +131,7 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
   // A Text holds a line, and a Link in one; a TableCell, or a Link on its own, where it has more than pictures, else blocks.
   const line = !!node.definition.children.text && ((node.type !== "Link" && node.type !== "TableCell") || place.inline || !node.children.every(isPicture));
-  const above = phoneTextIn(node, place.above);
+  const above = mobileTextOf(node, place.above, parent);
   const render: Props["render"] = (child, childPlacement) => write(child, { parent: node, rtl, above, inline: line }, childPlacement, options, root);
   return {
     node,
@@ -144,7 +144,7 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
     classes: (pad) => classesFor(node, parent, place.above, pad),
     children: () => {
       // Text and the runs in it; else the nodes it lays out, each placed by its layout.
-      if (node.definition.children.text) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
+      if (node.definition.children.text && !holdsBlocks(node)) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
       const place = (child: ResolvedNode) => (node.type === "Row" ? rowPlacement(child, node) : node.type === "Layer" ? layerPlacement(child) : alignSelf(child, node, rtl));
       return <>{node.children.filter(isNode).map((child) => render(child, place(child)))}</>;
     },
@@ -154,14 +154,17 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
   };
 }
 
-/** What writes no element of its own, so has no place in the block map: a line break, a merge tag (its markup is the template's), a page number. */
-const UNMAPPED = new Set(["LineBreak", "MergeTag", "PageNumber"]);
+/**
+ * What writes no element of its own, so has no place in the block map: a line break; a merge tag (its markup is the
+ * template's) and a page number, but where it has an id, the span that has it.
+ */
+const unmapped = (node: ResolvedNode) => node.type === "LineBreak" || ((node.type === "MergeTag" || node.type === "PageNumber") && !node.id);
 
 function write(node: ResolvedNode, place: Place, placement: Declarations, options: PageOptions & PartOptions, root: ResolvedNode): Html {
   const component = COMPONENTS[node.type];
   if (!component) throw new Error(`[Elements] The page exporter can't render a ${node.type}`);
   const html = component(propsOf(node, place, placement, options, root));
-  return UNMAPPED.has(node.type) ? html : markBlock(html, node);
+  return unmapped(node) ? html : markBlock(html, node);
 }
 
 export function renderPage(resolved: ResolvedDocument, options: PageOptions & PartOptions & { blockMap?: boolean } = {}): PageHtml {

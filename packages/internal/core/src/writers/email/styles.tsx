@@ -4,14 +4,24 @@
  * hiding on phones or desktop.
  */
 import { lineHeightPx, type ResolvedNode, type ResolvedText } from "../../resolve";
-import { rule, type Style } from "../jsx";
-import { fontFamily, px, textDeclarations, textValue, type Declarations, type PhoneText } from "../shared/css";
+import { Fragment, h, raw, rule, type Html, type Style } from "../jsx";
+import { escapeText, fontFamily, px, textDeclarations, textValue, type Declarations, type PhoneText } from "../shared/css";
 
 /** Hidden on phones: a class. Hidden on desktop: inline, and shown on phones by a class (`display` is how it shows). */
 export function hiding(node: Pick<ResolvedNode, "hidden">, display: string): { class?: string; style: Style } {
   if (node.hidden?.mobile) return { class: rule("hiding", "&{display:none!important}"), style: {} };
   if (node.hidden?.desktop) return { class: rule("hiding", `&{display:${display}!important}`), style: { display: "none" } };
   return { style: {} };
+}
+
+/**
+ * Text as `white-space: pre-wrap` shows it, for every client (classic Outlook reads no white-space): each space a
+ * browser would collapse a non-breaking one, and each line break a <br>. A tab stays one, which a client that reads
+ * white-space shows (another shows a space).
+ */
+export function asWritten(text: string): Html {
+  const lines = text.split(/\r\n|\r|\n/);
+  return Fragment({ children: lines.map((line, i) => [i ? h("br", null) : null, raw(escapeText(line).replace(/ (?=[ \t])|^ | $/g, "&nbsp;"))]) });
 }
 
 /** Phone text styles as CSS; the line height in px, as inline, so a larger size gets a taller line. */

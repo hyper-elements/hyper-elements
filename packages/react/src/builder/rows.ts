@@ -12,6 +12,7 @@ import { readRadius } from "./reading";
 import { readBlock, type Context, type Slot } from "./blocks";
 import { readHidden } from "./hide";
 import { sayUnread } from "./unread";
+import { conditioned, readCondition } from "./condition";
 import { readBorder } from "./values";
 
 const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -73,12 +74,13 @@ function phoneOf(columnValues: Values): Record<string, Json> {
   return defined({ padding: sides(phone.padding), border: phone.border === undefined ? undefined : readBorder(phone.border) });
 }
 
-/** A column as a Column: its id, its share, its box and padding, its phone values and hiding. */
-function columnOf(columnValues: Values, children: Node[], share: string | undefined, say: (message: string) => void, id: string | undefined): Node {
+/** A column as a Column: its id, its share, its box and padding, its phone values and hiding. What's left out is said in its own context. */
+function columnOf(columnValues: Values, children: Node[], share: string | undefined, { say, id: idOf }: Context): Node {
+  const id = idOf(columnValues);
   const hidden = readHidden("column", "Column", columnValues, say);
   const phone = { ...phoneOf(columnValues), ...hidden.mobile };
   const radius = readRadius(columnValues.borderRadius);
-  if (radius === undefined && columnValues.borderRadius) say(`a column's border radius ${JSON.stringify(columnValues.borderRadius)} isn't one Elements draws: left out`);
+  if (radius === undefined && columnValues.borderRadius) say(`its border radius ${JSON.stringify(columnValues.borderRadius)} isn't one Elements draws: left out`, undefined, "borderRadius");
   const style = defined({
     width: share,
     padding: some(sides(columnValues.padding) ?? ZERO),
@@ -132,14 +134,15 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   // A value an item doesn't have is its tool's default, as the builder gives it.
   const values = { ...RowDefaults, ...obj(row.values) } as Values;
   const columns = arr(row.columns).map(obj).map((column) => ({ ...column, values: { ...ColumnDefaults, ...obj(column.values) } }));
-  const say = at.context(where).say;
-  const idOf = at.context(where).id;
+  const { say, id: idOf } = at.context(where);
+  const columnAt = (c: number) => at.context(`${where}.columns[${c}]`);
   if (!columns.length) {
     say("a row with no columns: left out", "builder/block-left-out");
     return [];
   }
   sayUnread("row", obj(row.values), undefined, say);
-  arr(row.columns).forEach((column, c) => sayUnread("column", obj(obj(column).values), undefined, at.context(`${where}.columns[${c}]`).say));
+  arr(row.columns).forEach((column, c) => sayUnread("column", obj(obj(column).values), undefined, columnAt(c).say));
+  const condition = readCondition(values.displayCondition, say);
   const rowHidden = readHidden("row", "Row", values, say);
   const { border: sectionBorder, ...rowOwn } = rowHidden.style;
   const alignItems = typeof values.alignItems === "string" && Object.hasOwn(ALIGN_ITEMS, values.alignItems) ? ALIGN_ITEMS[values.alignItems] : undefined;
@@ -167,7 +170,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
       const shares = columns.length > 1 && total > 0 && cells.length === columns.length;
       if (columns.length > 1 && !shares) say("its columns' widths can't be read: they share the row equally", "builder/written-otherwise");
       const id = idOf(values);
-      const children = columns.map((column, c) => columnOf(obj(column.values), blocks[c], shares ? `${Math.round((cells[c] / total) * 10000) / 100}%` : undefined, say, idOf(obj(column.values))));
+      const children = columns.map((column, c) => columnOf(obj(column.values), blocks[c], shares ? `${Math.round((cells[c] / total) * 10000) / 100}%` : undefined, columnAt(c)));
       const row = stretched(children, stacks);
       const mobile = { ...rowHidden.mobile, ...row.mobile, ...(phonePadding && !band ? { padding: phonePadding } : {}) };
       return [
@@ -181,7 +184,7 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
         },
       ];
     }
-    const column = columnOf(obj(columns[0].values), blocks[0], undefined, say, idOf(obj(columns[0].values)));
+    const column = columnOf(obj(columns[0].values), blocks[0], undefined, columnAt(0));
     const space = band ? ZERO : padding;
     // The row's padding on phones, where no band holds it.
     const phone = band ? undefined : phonePadding;
@@ -201,10 +204,14 @@ export function readRow(row: Values, where: string, at: Where): Node[] {
   /** The content in the row's band (a Section, or in a header or footer a box), hidden where the row is. */
   const banded = (nodes: Node[]): Node[] => {
     const visibility = hiddenOn(values);
-    if (!band) return visibility ? nodes.map((node) => ({ ...node, hidden: { ...node.hidden, ...visibility } })) : nodes;
+    if (!band) {
+      // Its display condition on its Row or its box, else on a band around its blocks: a row of the builder's, as it was.
+      const shown = visibility ? nodes.map((node) => ({ ...node, hidden: { ...node.hidden, ...visibility } })) : nodes;
+      return conditioned(shown, condition, at.part ? "Column" : "Section", (node) => node.type === "Row" || node.type === "Column", say);
+    }
     const id = idOf(values);
     const style = defined({ backgroundColor: color(values.backgroundColor), border: sectionBorder, padding: some(padding) });
-    return [{ type: at.part ? "Column" : "Section", ...(id ? { id } : {}), style, ...(phonePadding ? { mobile: { padding: phonePadding } } : {}), ...(visibility ? { hidden: visibility } : {}), children: nodes }];
+    return [{ type: at.part ? "Column" : "Section", ...(id ? { id } : {}), style, ...(phonePadding ? { mobile: { padding: phonePadding } } : {}), ...(visibility ? { hidden: visibility } : {}), ...(condition ? { displayCondition: condition } : {}), children: nodes }];
   };
 
   if (!layout && contents[0].some((node) => node.type === "PageBreak")) {

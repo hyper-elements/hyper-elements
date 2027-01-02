@@ -9,10 +9,14 @@
  * Server Components have no context.
  */
 import React from "react";
-import { checkDocument, CUSTOM_TYPE, Registry, type CheckResult, type CustomDefinition, type Diagnostic } from "@hyper-elements/core";
+import { checkDocument, CUSTOM_TYPE, givenIndex, Registry, setGivenIndex, type CheckResult, type CustomDefinition, type Diagnostic, type DiagnosticCause } from "@hyper-elements/core";
 import { isAsyncComponent, nonce, within } from "../utils/collect";
 import { renderToString } from "../utils/server-renderer";
 import { withRenderScope } from "../utils/render-scope";
+import { BUILT_IN_KEYS, OWN_KEYS, registerCollector, type JsonNode, type PendingRule } from "./collect-data";
+
+export { boundFields, snapshotData, SNAPSHOT, withFields, withFound, type JsonNode, type PendingRule, type SnapshotData } from "./collect-data";
+import { boundFields, snapshotData, withFields } from "./collect-data";
 
 interface Recorded {
   type: string;
@@ -31,32 +35,6 @@ export interface TemplateRequest {
 
 /** A template's own check, on the template object under this symbol: what an entry point given a template design calls. */
 export const TEMPLATE_RECORD = Symbol.for("hyper-elements.template");
-
-/** The brand every copy of Elements recognizes a snapshot by (`snapshot()`): its collected design is under it. */
-export const SNAPSHOT = Symbol.for("hyper-elements.snapshot");
-
-/** A required rule a template's check couldn't decide yet (one measured with fonts): a writer refuses the snapshot. */
-export interface PendingRule {
-  rule: string;
-  format?: string;
-  /** The writer that decides it ("@hyper-elements/react/image's renderImage()"). */
-  decidedBy: string;
-}
-
-/** What a snapshot holds, under `SNAPSHOT`. */
-export interface SnapshotData {
-  collected: CollectedTemplate;
-  template?: { id: string; version: string };
-  pending?: readonly PendingRule[];
-  /** Its template's image domains, where its Email has pictures: render() checks the host their files go under. */
-  imageDomains?: readonly string[];
-}
-
-/** A snapshot's data, where the value is one (from any copy of Elements). */
-export function snapshotData(value: unknown): SnapshotData | undefined {
-  const data = value && typeof value === "object" ? (value as Record<symbol, unknown>)[SNAPSHOT] : undefined;
-  return data && typeof data === "object" && "collected" in data ? (data as SnapshotData) : undefined;
-}
 
 /** What a template object carries under `TEMPLATE_RECORD`: its id, version and formats, and its check. */
 export interface TemplateRecord {
@@ -100,7 +78,7 @@ export function collectingPrimitives(): PrimitiveCollection | undefined {
 
 const MARK = "elements-node";
 
-function marker(collection: PrimitiveCollection, at: number, edge: "o" | "c"): React.ReactElement {
+function marker(collection: PrimitiveCollection, at: number, edge: "o" | "c" | "b"): React.ReactElement {
   return React.createElement(MARK, { key: `${at}${edge}`, "data-n": collection.nonce, "data-i": at, "data-e": edge });
 }
 
@@ -116,7 +94,7 @@ export function registerUsed(collection: PrimitiveCollection, definition: Custom
 export function recordPrimitive(collection: PrimitiveCollection, type: string, props: Record<string, unknown>): React.ReactElement {
   const { children, ...rest } = props;
   const at = collection.recorded.push({ type, props: rest }) - 1;
-  return React.createElement(React.Fragment, null, marker(collection, at, "o"), withoutAsync(children as React.ReactNode, collection), marker(collection, at, "c"));
+  return React.createElement(React.Fragment, null, marker(collection, at, "o"), withPlaces(withoutAsync(children as React.ReactNode, collection), collection), marker(collection, at, "c"));
 }
 
 const PROVIDER = Symbol.for("react.provider");
@@ -160,25 +138,57 @@ function withoutAsync(children: React.ReactNode, collection: PrimitiveCollection
   });
 }
 
+/** Whether a child is one React shows nothing for: diagnostics count it as given all the same. */
+const isBlank = (child: unknown) => child === null || child === undefined || typeof child === "boolean" || child === "";
+
+/** Children in lists and in React's own wrappers, as one list. */
+function flat(children: unknown, out: unknown[] = []): unknown[] {
+  if (Array.isArray(children)) for (const child of children) flat(child, out);
+  else if (React.isValidElement(children) && wraps(children)) flat(childrenOf(children), out);
+  else out.push(children);
+  return out;
+}
+
+/**
+ * One of React's own wrappers with other children in the same places. In development React asks for keys in a list, and
+ * not of children each written on their own (whose list it freezes), nor of an element it has already seen in its place:
+ * the author is asked for what they'd be asked for without this, and for nothing else.
+ */
+function rewrapped(element: React.ReactElement, inside: unknown): React.ReactElement {
+  const each = Array.isArray(inside) && inside.length > 1 && Object.isFrozen(childrenOf(element));
+  const copy = each ? React.cloneElement(element, undefined, ...(inside as React.ReactNode[])) : React.cloneElement(element, undefined, inside as React.ReactNode);
+  const [seen, own] = [element, copy].map((each) => (each as { _store?: { validated?: unknown } })._store);
+  if (seen && own) own.validated = seen.validated;
+  return copy;
+}
+
+/**
+ * A node's children with a mark at each that React shows nothing for: the HTML holds no trace of a null, and diagnostics
+ * count children as given. What a component of the user's own renders is counted as rendered, nothing where it renders
+ * nothing: how many there are isn't known here, so a mark says only how many others there are before it, at least. A
+ * mark takes the blank's place, so no other child moves (useId's ids follow their places).
+ */
+function withPlaces(children: React.ReactNode, collection: PrimitiveCollection): React.ReactNode {
+  const all = flat(children);
+  if (all.length < 2 || !all.some(isBlank)) return children;
+  let [n, before] = [0, 0];
+  const visit = (child: unknown): unknown => {
+    if (Array.isArray(child)) return child.map(visit);
+    if (React.isValidElement(child) && wraps(child)) return rewrapped(child, visit(childrenOf(child)));
+    const key = `${n++}p`;
+    const own = React.isValidElement(child) && typeof child.type !== "string";
+    const out = isBlank(child) ? React.cloneElement(marker(collection, before, "b"), { key }) : child;
+    if (!own) before++;
+    return out;
+  };
+  return visit(children) as React.ReactNode;
+}
+
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
 const unescape = (text: string) => text.replace(/&amp;|&lt;|&gt;|&quot;|&#x27;/g, (entity) => ENTITIES[entity]);
 
-/**
- * Where a node's own keys go: the rest of its JSX props are its semantic props. Phone and hover styles are blocks of its
- * style; a mobile={…} or hover={…} prop is an unknown prop, whose message says so.
- */
-const NODE_KEYS = new Set(["id", "style", "hidden"]);
-/**
- * A built-in's theme props (its variants, a scope's tokens, a root's theme) and the template field it shows. A
- * custom element keeps props of these names: a `field` it declares is its own.
- */
-const THEME_KEYS = new Set(["variant", "tokens", "theme", "field"]);
-
-export interface JsonNode {
-  type: string;
-  [key: string]: unknown;
-  children: Array<JsonNode | string>;
-}
+const NODE_KEYS = OWN_KEYS;
+const THEME_KEYS = BUILT_IN_KEYS;
 
 function toJsonNode({ type, props }: Recorded, diagnostics: Diagnostic[]): JsonNode {
   const node: JsonNode = { type, children: [] };
@@ -199,13 +209,26 @@ function toJsonNode({ type, props }: Recorded, diagnostics: Diagnostic[]): JsonN
   return node;
 }
 
+/** Every built-in's definition, for whether it holds text. */
+const BUILT_INS = new Registry();
+
+/** What React writes between two texts side by side. */
+const BETWEEN_TEXTS = "<!-- -->";
+
 /** The markers and text of a collected render, as JSON nodes; markup that isn't a primitive is reported. */
-function read(html: string, collection: PrimitiveCollection, diagnostics: Diagnostic[]): Array<JsonNode | string> {
-  const pattern = new RegExp(`<${MARK} data-n="${collection.nonce}" data-i="(\\d+)" data-e="([oc])"></${MARK}>`, "g");
+function read(html: string, collection: PrimitiveCollection, diagnostics: Diagnostic[]): { nodes: Array<JsonNode | string>; count: number; marked: Map<JsonNode, Diagnostic[]> } {
+  const pattern = new RegExp(`<${MARK} data-n="${collection.nonce}" data-i="(\\d+)" data-e="([ocb])"></${MARK}>`, "g");
   const top: Array<JsonNode | string> = [];
-  const open: Array<{ node: JsonNode | null; children: Array<JsonNode | string> }> = [{ node: null, children: top }];
+  /** Each node open, with its children so far and how many it was given up to here. */
+  const open: Array<{ node: JsonNode | null; children: Array<JsonNode | string>; count: number; text?: boolean }> = [{ node: null, children: top, count: 0 }];
+  const outermost = open[0];
+  /** Elements that hold text, with markup in it: the words around it can't be told from it, so the element is what's wrong. */
+  const marked = new Map<JsonNode, Diagnostic[]>();
   let last = 0;
-  const text = (between: string) => {
+  const push = (into: (typeof open)[number], child: JsonNode | string) => setGivenIndex(into.children, into.children.push(child) - 1, into.count++);
+  const text = (written: string) => {
+    const texts = written.split(BETWEEN_TEXTS).filter(Boolean);
+    const between = texts.join("");
     if (!between) return;
     const into = open[open.length - 1];
     // What an Html block holds is its markup, as React writes it.
@@ -216,34 +239,54 @@ function read(html: string, collection: PrimitiveCollection, diagnostics: Diagno
     }
     if (/<[a-zA-Z!/]/.test(between)) {
       const where = into.node ? `in a ${into.node.type}` : "around the root";
-      diagnostics.push({
+      const diagnostic: Diagnostic = {
         code: "jsx/markup",
         severity: "error",
         message: `HTML ${where} isn't part of an Elements document: use the primitives (Text, Link, Image, …) instead of ${JSON.stringify(between.slice(0, 60))}. Every element: @hyper-elements/react/GUIDE.md`,
         path: "jsx",
-      });
+      };
+      diagnostics.push(diagnostic);
+      if (into.node && BUILT_INS.get(into.node.type)?.children.text) marked.set(into.node, [...(marked.get(into.node) ?? []), diagnostic]);
+      into.text = false;
+      into.count++;
       return;
     }
-    into.children.push(unescape(between));
+    // Text beside text is one, each counted: React says where one ends and the next starts.
+    for (const each of texts) {
+      const words = unescape(each);
+      if (into.text) {
+        into.children[into.children.length - 1] += words;
+        into.count++;
+      } else push(into, words);
+      into.text = true;
+    }
   };
   for (const match of html.matchAll(pattern)) {
     text(html.slice(last, match.index));
     last = match.index! + match[0].length;
     if (match[2] === "o") {
       const node = toJsonNode(collection.recorded[Number(match[1])], diagnostics);
-      open[open.length - 1].children.push(node);
-      open.push({ node, children: node.children });
-    } else open.pop();
+      const into = open[open.length - 1];
+      push(into, node);
+      into.text = false;
+      open.push({ node, children: node.children, count: 0 });
+    } else if (match[2] === "c") open.pop();
+    else {
+      // A blank, counted. (HTML before it counted as one, however much.)
+      const into = open[open.length - 1];
+      into.count = Math.max(into.count, Number(match[1]));
+      into.count++;
+    }
   }
   text(html.slice(last));
-  return top;
+  return { nodes: top, count: outermost.count, marked };
 }
 
 /**
  * React's own comments in renderToString's output (between text nodes, around Suspense and Activity boundaries).
  * The template's content never holds one: React escapes text and attributes.
  */
-const COMMENTS = /<!--[\s\S]*?-->/g;
+const COMMENTS = /<!--(?! -->)[\s\S]*?-->/g;
 /** What React throws for an async component, or one that suspends outside a <Suspense> (its own words, or its production code's). */
 const ASYNC_ERROR =
   /^(?:Objects are not valid as a React child \(found: \[object Promise\]\)|A component suspended while responding to synchronous input|Minified React error #426\b|Minified React error #31\b.*%5Bobject%20Promise%5D)/;
@@ -303,6 +346,10 @@ export function collectNodes(
   aborted?: boolean;
   /** Templates used as the root, in a render that finished (none from one that didn't: their props may be partial). */
   templates: TemplateRequest[];
+  /** How many children the top level was given, blanks counted. */
+  count: number;
+  /** The errors that leave an element out, by the element: markup in its text, and a type two custom elements have. */
+  wrong: Map<JsonNode, Diagnostic[]>;
 } {
   const diagnostics: Diagnostic[] = [];
   const collection: PrimitiveCollection = { nonce: nonce(), recorded: [], components: new Map(), clashes: new Set() };
@@ -313,7 +360,7 @@ export function collectNodes(
       try {
         // On the shared stack too: a component that renders another template inside this one (toDesign() in a
         // useMemo) renders it with another module of react-dom's, so the hooks after it keep theirs (withBuild).
-        return within(collection, () => renderToString(element));
+        return within(collection, () => renderToString(wraps(element) ? (withPlaces(element, collection) as React.ReactElement) : element));
       } finally {
         frames.pop();
       }
@@ -322,7 +369,7 @@ export function collectNodes(
     // An async component's promise isn't a child React can render; React 18 and 19 say so in their own words.
     if (!ASYNC_ERROR.test(String((error as Error | undefined)?.message))) throw error;
     diagnostics.push({ code: "jsx/async", severity: "error", message: ASYNC_MESSAGE, path: "jsx" });
-    return { nodes: [], components: [...collection.components.values()], diagnostics, aborted: true, templates: [] };
+    return { nodes: [], components: [...collection.components.values()], diagnostics, aborted: true, templates: [], count: 0, wrong: new Map() };
   }
   if (collection.async) diagnostics.push({ code: "jsx/async", severity: "error", message: ASYNC_MESSAGE, path: "jsx" });
   // A Suspense boundary that didn't finish: React wrote its fallback in place of the content. Neither is read.
@@ -332,62 +379,55 @@ export function collectNodes(
     // The same problem in several places is said once.
     if (!diagnostics.some((d) => d.code === diagnostic.code && d.message === diagnostic.message)) diagnostics.push(diagnostic);
   }
-  const nodes = read(done.html.replace(COMMENTS, ""), collection, diagnostics).filter((child) => options.whitespace || typeof child !== "string" || child.trim());
+  const { nodes: all, count, marked: wrong } = read(done.html.replace(COMMENTS, ""), collection, diagnostics);
+  const nodes = options.whitespace ? all : all.filter((child) => typeof child !== "string" || child.trim());
   for (const type of collection.clashes) {
-    diagnostics.push({
+    const diagnostic: Diagnostic = {
       code: "custom/duplicate",
       severity: "error",
       message: `Two different elements made with defineElement() are named ${type}. If defineElement() ran more than once (inside a function or a component, or in a module loaded twice), call it once, at the top of a module; if they're different elements, give each its own type`,
       path: "jsx",
-    });
+    };
+    diagnostics.push(diagnostic);
+    // Which of the two each was made with isn't known once collected: none of them is written.
+    const visit = (node: JsonNode | string) => {
+      if (typeof node === "string") return;
+      if (node.type === type && !wrong.has(node)) wrong.set(node, [diagnostic]);
+      node.children.forEach(visit);
+    };
+    nodes.forEach(visit);
   }
   // A template's request from a render that didn't finish isn't used: what it was given may not be what it would be.
   const templates = done.reasons.length || collection.async ? [] : (collection.templates ?? []);
   // All of it was in a boundary that didn't finish: that says why there's no root.
-  return { nodes, components: [...collection.components.values()], diagnostics, aborted: nodes.length === 0 && done.reasons.length > 0, templates };
+  return { nodes, components: [...collection.components.values()], diagnostics, aborted: nodes.length === 0 && done.reasons.length > 0, templates, count, wrong };
 }
 
 
-/** Whether a tree holds a slot's mark anywhere. */
-export const holdsMark = (node: JsonNode): boolean => node.type === SLOT_MARK || node.children.some((child) => typeof child !== "string" && holdsMark(child));
-
-/** Each bound node's template field, by its path as collected (the paths diagnostics name). */
-export function boundFields(node: JsonNode, path: string, out: Map<string, string>): Map<string, string> {
-  if (typeof node.field === "string") out.set(path, node.field);
-  node.children.forEach((child, index) => typeof child !== "string" && boundFields(child, `${path}.children[${index}]`, out));
+/**
+ * The elements collecting found an error on, as core leaves them out: each path, counting children as given, and its
+ * error. Markup in an element's text is said at the element.
+ */
+export function leftOut(root: JsonNode, wrong: ReadonlyMap<JsonNode, Diagnostic[]>): Array<{ path: string; cause: DiagnosticCause }> {
+  if (!wrong.size) return [];
+  const out: Array<{ path: string; cause: DiagnosticCause }> = [];
+  const visit = (node: JsonNode, path: string) => {
+    const found = wrong.get(node) ?? [];
+    for (const each of found) {
+      if (each.code !== "jsx/markup") continue;
+      each.path = path;
+      if (typeof node.id === "string") each.nodeId = node.id;
+    }
+    const diagnostic = found[0];
+    if (diagnostic && path !== "root") out.push({ path, cause: { code: diagnostic.code, path: diagnostic.path } });
+    node.children.forEach((child, index, children) => typeof child !== "string" && visit(child, `${path}.children[${givenIndex(children, index)}]`));
+  };
+  visit(root, "root");
   return out;
 }
 
-/**
- * Diagnostics with the template field of the node each is about, or of the nearest bound node holding it: a problem in
- * a bound Heading's Span is the headline's too.
- */
-export function withFields(diagnostics: Diagnostic[], fields: ReadonlyMap<string, string> | undefined): Diagnostic[] {
-  if (!fields?.size) return diagnostics;
-  return diagnostics.map((diagnostic) => {
-    if (diagnostic.field !== undefined) return diagnostic;
-    for (let path = diagnostic.path; path; ) {
-      const field = fields.get(path);
-      if (field !== undefined) return { ...diagnostic, field };
-      // Up one step: past a key (".style.color"), an expansion ("(acme.Card)") or a child index.
-      const cut = Math.max(path.lastIndexOf("."), path.lastIndexOf("("));
-      path = cut > 0 ? path.slice(0, cut) : "";
-    }
-    return diagnostic;
-  });
-}
-
-/**
- * What the collecting render's read of a design said, then what core found on the document it read: core reads that
- * document again, and says again what's as true of it read (a block hidden on phones and on desktops), which a design
- * is told once.
- */
-export function withFound(said: Diagnostic[], found: Diagnostic[], fields: ReadonlyMap<string, string> | undefined): Diagnostic[] {
-  // Its severity too: an error is never left out for a warning that reads the same.
-  const key = (diagnostic: Diagnostic) => `${diagnostic.severity}\n${diagnostic.code}\n${diagnostic.path}\n${diagnostic.message}`;
-  const heard = new Set(said.map(key));
-  return [...said, ...withFields(found, fields).filter((diagnostic) => !heard.has(key(diagnostic)))];
-}
+/** Whether a tree holds a slot's mark anywhere. */
+export const holdsMark = (node: JsonNode): boolean => node.type === SLOT_MARK || node.children.some((child) => typeof child !== "string" && holdsMark(child));
 
 /** A template collected from JSX: its tree (internal: never part of the API), the problems, the custom components it uses. */
 export interface CollectedTemplate extends CheckResult {
@@ -397,6 +437,8 @@ export interface CollectedTemplate extends CheckResult {
    * too, at the paths diagnostics name (reading merges text and drops what's left out, so `document`'s may differ).
    */
   collected: JsonNode | null;
+  /** Elements an error of collecting is on: left out wherever the design is checked or written past its errors. */
+  leaveOut?: ReadonlyArray<{ path: string; cause: DiagnosticCause }>;
   /** Each bound node's template field, by its path as collected. */
   fields?: ReadonlyMap<string, string>;
   /** The template the design's root was, where it was one: its id and version. */
@@ -435,7 +477,7 @@ export function collectTemplate(element: React.ReactElement | object, options: {
   // A snapshot: collected once already, and never again.
   const snapshot = snapshotData(element);
   if (snapshot) return { ...snapshot.collected, ...(snapshot.template ? { template: snapshot.template } : {}), ...(snapshot.pending?.length ? { pending: snapshot.pending } : {}), ...(snapshot.imageDomains?.length ? { imageDomains: snapshot.imageDomains } : {}) };
-  const { nodes: top, components, diagnostics, aborted, templates } = collectNodes(element as React.ReactElement);
+  const { nodes: top, components, diagnostics, aborted, templates, wrong } = collectNodes(element as React.ReactElement);
   if (templates.length) {
     // What a template's render built is a design, never another template's.
     if (options.built) return { document: null, diagnostics: [...diagnostics, notRoot("A template's render returns a root (an Email, a Page, a Document or a Canvas), not another template")], components, collected: null };
@@ -459,9 +501,10 @@ export function collectTemplate(element: React.ReactElement | object, options: {
     diagnostics.push({ code: "jsx/slot-mark", severity: "error", message: "A slot's mark (slotMark()) is filled only by a snapshot of a template's design: render the template, or check() it", path: "jsx" });
     return { document: null, diagnostics, components, collected: null };
   }
+  const leaveOut = leftOut(top[0], wrong);
   const result = checkDocument({ root: top[0] }, new Registry(components));
   const fields = boundFields(top[0], "root", new Map());
-  return { document: result.document, diagnostics: withFields([...diagnostics, ...result.diagnostics], fields), components, collected: top[0], fields };
+  return { document: result.document, diagnostics: withFields([...diagnostics, ...result.diagnostics], fields), components, collected: top[0], fields, ...(leaveOut.length ? { leaveOut } : {}) };
 }
 
 /** A template design: the template's check run, and the design it built for the format collected. */
@@ -492,3 +535,6 @@ function handOff(request: TemplateRequest, said: Diagnostic[], options: { all?: 
   const inner = collectTemplate(checked.snapshots[names[0]] as React.ReactElement, { built: true });
   return { ...inner, diagnostics: [...said, ...inner.diagnostics, ...checked.own], template };
 }
+
+// The collecting render, for an entry that loads no React (/inspect): any design written with these elements has loaded it.
+registerCollector(collectTemplate);

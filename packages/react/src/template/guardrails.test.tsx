@@ -532,6 +532,42 @@ describe("rules", () => {
       expect(linked("https://acme.com/{{tag}}", { links: { ...domains.links, tags: "deny" } })).toEqual(["template/link-tag"]);
     });
 
+    it("says where a link, an image and a bound field are as the render's JSX has them, past its blank children", () => {
+      const T = template({
+        id: "acme.Places",
+        version: "1.0.0",
+        label: "Places",
+        root: "Email",
+        fields: { href: prop.link({ label: "Link", required: true }) },
+        rules: { links: { domains: ["acme.com"] }, images: { domains: ["acme.com"] } },
+        example: { href: "https://acme.com" },
+        render: (v) => (
+          <Email>
+            {null}
+            <Button href="https://acme.com">Good</Button>
+            <Button href={v.href}>Bad</Button>
+            {false}
+            <Image src={{ src: "https://evil.com/a.png", width: 10, height: 10 }} alt="" />
+            <Canvas width={40} height={40} alt="Drawn">
+              {null}
+              <Image src={{ src: "https://evil.com/b.png", width: 10, height: 10 }} alt="" />
+            </Canvas>
+            <Text field="nope">Words</Text>
+          </Email>
+        ),
+      });
+      const places = [
+        ["template/image-domain", "root.children[4].props.src", [4]],
+        ["template/image-domain", "root.children[5].children[1].props.src", [5, 1]],
+        ["template/link-domain", "root.children[2].props.href", [2]],
+        ["template/unknown-binding", "root.children[6].field", [6]],
+      ];
+      const errorsIn = (found: readonly Diagnostic[]) => found.filter((d) => d.severity === "error").sort((a, b) => `${a.code}${a.path}`.localeCompare(`${b.code}${b.path}`));
+      expect(errorsIn(T.check({ href: "https://evil.com" }).diagnostics).map(({ code, path }) => [code, path])).toEqual(places.map(([code, path]) => [code, path]));
+      // With a location, where the template is validated as JSX.
+      expect(errorsIn(validate(<T href="https://evil.com" />).diagnostics).map(({ code, path, location }) => [code, path, location?.indexes])).toEqual(places);
+    });
+
     it("checks a tagged link's literal host, and leaves only a host that is a tag to the service", () => {
       const hosts = { links: { domains: ["acme.com", "*.acme.com"] } };
       const notes = (href: string) => {

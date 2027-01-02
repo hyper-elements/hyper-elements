@@ -38,6 +38,7 @@ export const SOURCES = {
   "@hyper-elements/core": join(coreDir, "src/index.ts"),
   "@hyper-elements/core/pdf": join(coreDir, "src/pdf/index.ts"),
   "@hyper-elements/core/image": join(coreDir, "src/image/index.ts"),
+  "@hyper-elements/core/given": join(coreDir, "src/given.ts"),
   "@hyper-elements/email-clients": join(clientsDir, "src/index.ts"),
   "@hyper-elements/lint": join(lintDir, "src/index.ts"),
   "@hyper-elements/lint/html": join(lintDir, "src/html.ts"),

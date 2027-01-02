@@ -48,13 +48,14 @@ function writtenPaths(element: React.ReactElement): string[] {
   const out: string[] = [];
   const visit = (node: ResolvedNode) => {
     if (!shownAnywhere(node)) return;
-    // A merge tag's markup is the template's, a line break holds nothing, and an empty item writes no element of its own.
+    // A line break holds nothing, and an empty item writes no element of its own.
     const empty = node.type === "ListItem" && node.children.length === 0 && !node.id && email;
-    // A page break ends a Document's page, and a page number is its text: neither is an element of its own.
-    if (!["MergeTag", "LineBreak", "PageBreak", "PageNumber"].includes(node.type) && !empty) out.push(templatePath(node.path));
-    const children = node.children.filter((child): child is ResolvedNode => typeof child !== "string");
-    // In an email, a Layer's Image is drawn as its background: part of the Layer, not an element of its own.
-    for (const child of node.type === "Layer" && email ? children.slice(1) : children) visit(child);
+    // A merge tag's markup is the template's, a page break ends a Document's page, and a page number is its text: none
+    // is an element of its own, but a merge tag or a page number with an id is in a span that has it.
+    const inSpan = (node.type === "MergeTag" || node.type === "PageNumber") && !!node.id;
+    if ((!["MergeTag", "LineBreak", "PageBreak", "PageNumber"].includes(node.type) || inSpan) && !empty) out.push(templatePath(node.path));
+    // (In an email, a Layer's Image is the background of a cell, which is its element.)
+    for (const child of node.children) if (typeof child !== "string") visit(child);
   };
   visit(resolved.root);
   return out.sort();
@@ -185,10 +186,40 @@ describe("render(email, { blockMap: true })", () => {
     expect(misplaced(mapped.html, blocks)).toEqual([]);
     const bytes = Buffer.from(mapped.html, "utf8");
     const at = (path: string) => blocks.entries.find((e) => e.path === path)!.offset;
-    expect(bytes.subarray(at("root.children[0]") - 30, at("root.children[0]")).toString()).toMatch(/<!--\[if !mso\]><!--><tr$/);
+    // A Section's block is the cell its id is on, in the row Outlook skips.
+    expect(bytes.subarray(at("root.children[0]") - 80, at("root.children[0]")).toString()).toMatch(/<!--\[if !mso\]><!--><tr[^>]*><td$/);
     expect(blocks.entries.map((e) => e.path)).toEqual(expect.arrayContaining(["root.children[1].children[0].children[0]", "root.children[1].children[1].children[0].children[0]", "root.children[2]", "root.children[2].children[1]"]));
-    // The Layer's Image is its background, not an element.
-    expect(blocks.entries.map((e) => e.path)).not.toContain("root.children[2].children[0]");
+    // The Layer's Image is its background: its block is the cell it's the background of.
+    expect(bytes.subarray(at("root.children[2].children[0]") - 40, at("root.children[2].children[0]")).toString()).toMatch(/width="100%"><tr><td$/);
+  });
+
+  it("maps a block with a display condition at its own element, inside the condition's tags, with the same bytes", async () => {
+    const tags = (n: number) => ({ before: `{{#c${n}}}`, after: `{{/c${n}}}` });
+    const { plain, mapped, blocks } = await both(
+      <Email width={600}>
+        <Text displayCondition={tags(1)}>One</Text>
+        <Section displayCondition={tags(2)}>
+          <Text>Two</Text>
+        </Section>
+        <Row displayCondition={tags(3)}>
+          <Column displayCondition={tags(4)}>
+            <Button href="https://example.test" displayCondition={tags(5)}>Five</Button>
+          </Column>
+          <Column>
+            <Text>Six</Text>
+          </Column>
+        </Row>
+      </Email>
+    );
+    expect(mapped.html).toBe(plain.html);
+    expect(misplaced(mapped.html, blocks)).toEqual([]);
+    const bytes = Buffer.from(mapped.html, "utf8");
+    const before = (path: string) => bytes.subarray(0, blocks.entries.find((e) => e.path === path)!.offset).toString();
+    // A block's offset is its first element's, after the condition's tag; a Section's, its cell, in the row its tags are around.
+    expect(before("root.children[0]")).toMatch(/<td>\{\{#c1\}\}<p$/);
+    expect(before("root.children[1]")).toMatch(/<tr><td style="padding:0">\{\{#c2\}\}<table[^>]*><tr><td$/);
+    expect(before("root.children[2]")).toMatch(/<td>\{\{#c3\}\}<table$/);
+    expect(before("root.children[2].children[0].children[0]")).toMatch(/\{\{#c5\}\}<table$/);
   });
 
   it("isn't misled by the noncharacters it marks with, in the template's text", async () => {

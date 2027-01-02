@@ -483,7 +483,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "Device | Safari on a Mac\nNear | Lisbon, Portugal\nWhen | 06:42 GMT, Friday 6 November",
+           "textOf": "7257f51d"
           }
          }
         ],

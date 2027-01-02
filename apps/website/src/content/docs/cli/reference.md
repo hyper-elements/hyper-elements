@@ -178,7 +178,25 @@ With `--json`, stdout holds one JSON line per design, then a summary line, and n
       "code": "style/unknown",
       "severity": "error",
       "message": "\"marginBottom\" isn't a style a Text takes: use the parent's gap, or padding. See Text in @hyper-elements/react/GUIDE.md",
-      "path": "root.children[0].style.marginBottom"
+      "path": "root.children[0].style.marginBottom",
+      "location": {
+        "indexes": [0],
+        "key": "style",
+        "property": ["marginBottom"]
+      }
+    },
+    {
+      "code": "email/lint-preview-text",
+      "severity": "info",
+      "message": "The Email has no previewText, so inboxes show its first words after the subject",
+      "path": "root.props.previewText",
+      "fix": "give the Email a previewText of 30 characters or more",
+      "see": "https://www.hyperelements.dev/docs/lint#preview-text",
+      "location": {
+        "indexes": [],
+        "key": "props",
+        "property": ["previewText"]
+      }
     }
   ]
 }
@@ -193,7 +211,7 @@ And the summary line:
 
 The field names are older than the docs' words: `templates` counts the designs given, and `input` is `"template"` for a design file, `"html"` for an HTML email and `"values"` for a values file.
 
-Each diagnostic is the one [`validate()`](/docs/diagnostics) gives: `code`, `severity`, `message`, `path`, and the `clients` and `fix` where there are some.
+Each diagnostic is the one [`validate()`](/docs/diagnostics) gives: `code`, `severity`, `message`, `path`, its `location` as data where it's in the design, and the `clients`, `fix`, `see` and `cause` where there are some. A design with an error is still checked past it: here lint read what's left once the `Text` with the error is left out.
 
 A design that doesn't load has no diagnostics but an `error`, which says why in one line. For a syntax error, in the design or a module it imports, that's the file, line, column and reason:
 

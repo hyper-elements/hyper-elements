@@ -1014,7 +1014,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "12k\n\naboard",
+           "textOf": "0d3226b7"
           }
          }
         ],
@@ -1046,7 +1048,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "3.4%\n\nlate",
+           "textOf": "a35f61e0"
           }
          }
         ],
@@ -1078,7 +1082,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "£98\n\na cabin",
+           "textOf": "b5e549a2"
           }
          }
         ],
@@ -1110,7 +1116,9 @@
            "draggable": true,
            "duplicatable": true,
            "deletable": true,
-           "hideable": true
+           "hideable": true,
+           "text": "41\n\nsailings",
+           "textOf": "e2b7e947"
           }
          }
         ],

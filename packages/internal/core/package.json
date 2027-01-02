@@ -23,6 +23,11 @@
       "types": "./dist/image.d.ts",
       "import": "./dist/image.js",
       "require": "./dist/image.cjs"
+    },
+    "./given": {
+      "types": "./dist/given.d.ts",
+      "import": "./dist/given.js",
+      "require": "./dist/given.cjs"
     }
   },
   "types": "./dist/index.d.ts",
