@@ -25,7 +25,7 @@ The tree `prepare()` lays out says its format (its layout version), and `renderI
 It runs in Node.js. In a browser, `@hyper-elements/react/image/browser` is the same entry, drawn with resvg's
 WebAssembly build (`@resvg/resvg-wasm`) in place of its Node addon, with the same pixels. Call `loadResvg()` with
 resvg's `.wasm` file and `loadHarfBuzz()` with Satori's (`hb.wasm`, of the `harfbuzzjs` version Satori installs) once
-before drawing. Drawing before `loadResvg()` is `image/engine`; without `loadHarfBuzz()`, the first drawing fetches
+before drawing. A PNG drawn before `loadResvg()` is `image/engine` (an SVG and `layoutImage()` don't use resvg); without `loadHarfBuzz()`, the first drawing fetches
 `hb.wasm` from beside the page or the worker's script, which finds nothing on a single-page app's nested route or in a
 Worker made from a `blob:` URL. Leave Node's `fs` out of the bundle (Vite does; esbuild: `external: ["fs"]`; webpack:
 `resolve.fallback: { fs: false }`; Next.js 16's Turbopack: `resolveAlias: { fs: { browser: "./empty.js" } }`, an empty

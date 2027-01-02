@@ -8,7 +8,7 @@
 //
 //   1. The built files are there: the page (with its FAQ as structured data), the worker, the fonts, the sample photo
 //      and each design's picture; the footer, the sitemap and llms.txt name it.
-//   2. Every design draws in the browser, at 1200 × 630.
+//   2. Every design draws in the browser, at 1200 × 630, and without a photo too where it takes one.
 //   3. A headline no size fits is refused with what to change, and the downloads are off; a shorter one draws again.
 //   4. A photo and a logo the visitor picks are drawn, and no request carries them: the page asks only for its own
 //      files, and only with GET.
@@ -26,7 +26,8 @@ import { fileURLToPath } from "node:url";
 const site = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const dist = join(site, "dist");
 const PATH = "/tools/open-graph-image-generator";
-const DESIGNS = JSON.parse(readFileSync(join(site, "src/generated/og-image.json"), "utf8")).map((d) => d.name);
+const CATALOG = JSON.parse(readFileSync(join(site, "src/generated/og-image.json"), "utf8"));
+const DESIGNS = CATALOG.map((d) => d.name);
 assert(existsSync(join(dist, PATH.slice(1), "index.html")), "Build the site first: pnpm --filter @hyper-elements/website build");
 
 // ─── 1. The built files ────────────────────────────────────────────────────────
@@ -81,6 +82,23 @@ async function settled() {
   await page.waitForFunction(() => ["drawn", "failed"].includes(document.querySelector("#og-stage")?.dataset.status ?? ""), null, { timeout: 60_000 });
   return status();
 }
+/** Does something that draws again, and returns how that drawing ended (not the one before it). */
+async function redrawn(action) {
+  await settled();
+  await page.evaluate(() => (document.querySelector("#og-stage").dataset.status = "waiting"));
+  await action();
+  return settled();
+}
+/**
+ * Picks a file, and waits for the image with it: picking one can draw twice, first without it while it's still read.
+ */
+async function picked(kind, file) {
+  await settled();
+  const before = await page.locator("#og-image").getAttribute("src");
+  await page.setInputFiles(`#og-${kind}`, file);
+  await page.waitForFunction((src) => document.querySelector("#og-stage").dataset.status === "failed" || document.querySelector("#og-image").getAttribute("src") !== src, before, { timeout: 60_000 });
+  return settled();
+}
 const size = () => page.evaluate(() => new Promise((done) => { const img = new Image(); img.onload = () => done([img.naturalWidth, img.naturalHeight]); img.src = document.querySelector("#og-image").src; }));
 const problems = () => page.locator("#og-problems li").allInnerTexts();
 
@@ -90,41 +108,37 @@ assert.equal(await settled(), "drawn", "The first design draws when the page ope
 // ─── 2. Every design draws ─────────────────────────────────────────────────────
 
 for (const name of DESIGNS) {
-  await page.evaluate(() => (document.querySelector("#og-stage").dataset.status = "waiting"));
-  await page.click(`[data-design="${name}"]`);
-  assert.equal(await settled(), "drawn", `${name} draws: ${(await problems()).join("; ")}`);
+  assert.equal(await redrawn(() => page.click(`[data-design="${name}"]`)), "drawn", `${name} draws: ${(await problems()).join("; ")}`);
   assert.match(await page.locator("#og-image").getAttribute("src"), /^data:image\/svg\+xml;base64,/, `${name} is shown from the SVG the worker drew`);
   assert.deepEqual(await size(), [1200, 630], `${name} is 1200 × 630`);
   assert.deepEqual(await problems(), [], `${name} has nothing to report`);
+  if (!CATALOG.find((d) => d.name === name).fields.some((f) => f.path === "photo")) continue;
+  const shown = () => page.locator("#og-image").getAttribute("src");
+  const withPhoto = await shown();
+  assert.equal(await redrawn(() => page.click('[data-remove="photo"]')), "drawn", `${name} draws without a photo: ${(await problems()).join("; ")}`);
+  assert.notEqual(await shown(), withPhoto, `${name} leaves the photo out once it's removed`);
+  assert.equal(await redrawn(() => page.click('[data-sample="photo"]')), "drawn", `${name} draws with the sample photo again`);
+  assert.equal(await shown(), withPhoto, `${name} is the same image with the sample photo back`);
 }
 
 // ─── 3. A headline that can't fit ──────────────────────────────────────────────
 
-await page.click('[data-design="clean"]');
-await settled();
-await page.evaluate(() => (document.querySelector("#og-stage").dataset.status = "waiting"));
-await page.fill('textarea[name="headline"]', "Pneumonoultramicroscopicsilicovolcanoconiosisandmore is a word too long for any line, at any size");
-assert.equal(await settled(), "failed", "A headline no size fits isn't drawn");
+await redrawn(() => page.click('[data-design="clean"]'));
+const tooLong = "Pneumonoultramicroscopicsilicovolcanoconiosisandmore is a word too long for any line, at any size";
+assert.equal(await redrawn(() => page.fill('textarea[name="headline"]', tooLong)), "failed", "A headline no size fits isn't drawn");
 assert.match((await problems()).join("\n"), /^Headline doesn't fit: /m, "It says the headline doesn't fit");
 assert(await page.locator('[data-download="png"]').isDisabled(), "Nothing can be downloaded");
-await page.evaluate(() => (document.querySelector("#og-stage").dataset.status = "waiting"));
-await page.fill('textarea[name="headline"]', "Ten ways to make a share image people click");
-assert.equal(await settled(), "drawn", "A headline that fits draws again (the control)");
+assert.equal(await redrawn(() => page.fill('textarea[name="headline"]', "Ten ways to make a share image people click")), "drawn", "A headline that fits draws again (the control)");
 assert(await page.locator('[data-download="png"]').isEnabled(), "And it can be downloaded");
 
 // ─── 4. The visitor's own photo and logo ───────────────────────────────────────
 
 const photo = readFileSync(join(site, "public/img/newsletter-hero.png"));
 const logo = readFileSync(join(site, "public/img/orbit-logo.png"));
-await page.click('[data-design="split"]');
-await settled();
+await redrawn(() => page.click('[data-design="split"]'));
 asked.length = 0;
-await page.evaluate(() => (document.querySelector("#og-stage").dataset.status = "waiting"));
-await page.setInputFiles("#og-photo", { name: "hero.png", mimeType: "image/png", buffer: photo });
-assert.equal(await settled(), "drawn", "A photo the visitor picks is drawn");
-await page.evaluate(() => (document.querySelector("#og-stage").dataset.status = "waiting"));
-await page.setInputFiles("#og-logo", { name: "logo.png", mimeType: "image/png", buffer: logo });
-assert.equal(await settled(), "drawn", "A logo the visitor picks is drawn");
+assert.equal(await picked("photo", { name: "hero.png", mimeType: "image/png", buffer: photo }), "drawn", "A photo the visitor picks is drawn");
+assert.equal(await picked("logo", { name: "logo.png", mimeType: "image/png", buffer: logo }), "drawn", "A logo the visitor picks is drawn");
 assert.equal(await page.locator("#og-photo-name").innerText(), "hero.png", "The photo's name is shown");
 assert(asked.every((request) => request.startsWith("GET ")), `The page only reads files: ${asked.join(", ")}`);
 
