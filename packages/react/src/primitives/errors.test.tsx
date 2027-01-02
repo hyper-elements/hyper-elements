@@ -400,11 +400,12 @@ describe("what isn't an element's own error", () => {
     const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`k${i}`, chain()]));
     for (const group of ["radii", "fonts", "colors", "styles", "elements"]) {
       const theme = { [group]: { [`x${`.${group}.`.repeat(10_000)}`]: many, ["a".repeat(80_000)]: many } } as never;
-      // About 0.3 s, and over 1 s with coverage on a slow machine; matching each path with an expression takes minutes.
       const from = process.cpuUsage();
       snapshot(<Email theme={theme}><Text>x</Text></Email>);
       const { user, system } = process.cpuUsage(from);
-      expect((user + system) / 1000, group).toBeLessThan(5000);
+      // Matching each value's path with an expression took seconds or more. A name `elements` doesn't have is compared
+      // with each it has, which on a slow machine, with coverage, takes over a second for these.
+      expect((user + system) / 1000, group).toBeLessThan(group === "elements" ? 3000 : 1000);
     }
   }, 30_000);
 
