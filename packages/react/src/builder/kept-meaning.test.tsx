@@ -534,6 +534,8 @@ describe("what isn't shown stays that way, and a list its number", () => {
     }
   });
 
+  // Each piece is held to a second below. Together, with coverage on a busy CI runner, they took 4.8s and more of
+  // vitest's default 5s, so the test has room of its own: it fails on a slow piece, not on the sum.
   it("large, badly formed text opens in a moment", () => {
     const many = (piece: string) => piece.repeat(Math.ceil(100_000 / piece.length));
     for (const html of [
@@ -565,7 +567,7 @@ describe("what isn't shown stays that way, and a list its number", () => {
       fromDesign(text(html), { displayMode: "web" });
       expect(performance.now() - started, html.slice(0, 60)).toBeLessThan(1000);
     }
-  });
+  }, 20_000);
 
   it("an unquoted attribute has its value", () => {
     expect(JSON.stringify(collectTemplate(fromDesign(text("<p><span data-step=2>Two</span></p>"), { displayMode: "web" }).element).document!.root)).toContain('"data-step":"2"');
