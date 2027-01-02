@@ -50,7 +50,7 @@ export const cssLineHeight = (value: Json) => (typeof value === "number" ? `${ro
 export const fieldLineHeight = (ratio: number) => `${Math.ceil(ratio * 100 - 1e-9)}%`;
 
 /** A stack's first family, unquoted: a quoted one ends at its closing quote (`"Foo, Bar"` is `Foo, Bar`), where fontStack splits at every comma. */
-const firstFamily = (stack: string): string => /^\s*(["'])(.*?)\1/.exec(stack)?.[2] ?? fontStack(stack)[0] ?? "";
+export const firstFamily = (stack: string): string => /^\s*(["'])(.*?)\1/.exec(stack)?.[2] ?? fontStack(stack)[0] ?? "";
 
 /** A font stack as the builder's `{ label, value }`: its first family the label, unquoted, an apostrophe in it kept. */
 export const builderFont = (stack: string) => ({ label: firstFamily(stack), value: stack });

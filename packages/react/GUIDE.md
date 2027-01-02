@@ -1,7 +1,7 @@
 # Writing designs with the new elements (`@hyper-elements/react`)
 
 <!-- Written from the element definitions by src/primitives/reference.ts: don't edit by hand. Regenerate with UPDATE_REFERENCE=1 pnpm --filter @hyper-elements/react test reference -->
-<!-- hyper-elements guide 4d92a294 -->
+<!-- hyper-elements guide d5ccb8c0 -->
 
 Everything needed to write a design, in short. Every prop's and style's details: [REFERENCE.md](./REFERENCE.md).
 
@@ -205,7 +205,7 @@ const { image, diagnostics } = await renderImage(
 
 ## Values
 
-- *fontFaces*: a list of { family, src, format, weight, style }
+- *fontFaces*: a list of { family, src, format, weight, style } or { family, stylesheet, weights }
 - *color*: a color ("#0879a1", "rgb(…)", "rgba(…)" or a CSS name)
 - *fontFamily*: a font stack, as CSS writes it ("Inter, Arial, sans-serif")
 - *fontWeight*: 100 to 900 in hundreds, "normal" or "bold"

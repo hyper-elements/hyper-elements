@@ -14,7 +14,7 @@ import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
 import { attrs, css, escapeText, inheritedText, mobileTextOf, styleAttr, type Declarations, type PhoneText } from "../shared/css";
-import { fontFaces } from "../shared/fonts";
+import { fontFaces, fontStylesheets } from "../shared/fonts";
 import { isNode, type PageOptions, type Props, type Component } from "./context";
 import type { PartOptions } from "../shared/part";
 import { alignSelf, layerPlacement, rowPlacement } from "./layout";
@@ -170,6 +170,7 @@ function write(node: ResolvedNode, place: Place, placement: Declarations, option
 export function renderPage(resolved: ResolvedDocument, options: PageOptions & PartOptions & { blockMap?: boolean } = {}): PageHtml {
   const root = resolved.root;
   const fonts = fontFaces(root, { swap: true });
+  const fontLinks = fontStylesheets(root);
   const document = root.type === "Document";
   const writer = document ? Document : root.type === "Canvas" ? Canvas : Page;
   const writeBody = (marks: BlockMarks | null) => {
@@ -191,6 +192,7 @@ export function renderPage(resolved: ResolvedDocument, options: PageOptions & Pa
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     typeof root.props.title === "string" ? `<title>${escapeText(root.props.title)}</title>` : "",
     typeof root.props.description === "string" ? `<meta${attrs({ name: "description", content: root.props.description })}>` : "",
+    ...fontLinks.map((href) => `<link${attrs({ rel: "stylesheet", href })}>`),
     stylesheet ? `<style>${stylesheet}</style>` : "",
   ].join("");
   // A Document's background is its pages', not the window's.

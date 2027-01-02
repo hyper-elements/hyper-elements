@@ -10,13 +10,13 @@
  * by URL, or data: URIs). An image needs at least one font: its text is drawn with the fonts it's given.
  * templateAssets() lists the fonts and images a template names, for a tool that loads them.
  */
-import { assetParts, drawnText, fontStack, LAYOUT_VERSION, RIGHT_TO_LEFT, satoriResvg, sha256Hex, utf8Encode, writeCanvas, type Asset, type Font } from "@hyper-elements/core/image";
+import { assetParts, drawnText, fontStack, isFontStylesheet, LAYOUT_VERSION, RIGHT_TO_LEFT, satoriResvg, sha256Hex, utf8Encode, writeCanvas, type Asset, type Font, type FontEntry } from "@hyper-elements/core/image";
+import type { FontFace } from "@hyper-elements/core";
 import { installedVersion } from "./engines";
 import { RESVG, versionsUnread } from "./versions";
 import { measure, type ImageLayout } from "./layout";
 
 export type { FitResult, GlyphResult, ImageLayout, LaidOutNode } from "./layout";
-import type { FontFace } from "@hyper-elements/core";
 import { ElementsError, prepare, type Diagnostic, type PictureDrawer, type ResolvedNode, type Snapshot } from "@hyper-elements/react";
 import type { ReactElement } from "react";
 
@@ -302,8 +302,11 @@ const weight = (value: number | undefined) => (Math.min(900, Math.max(100, Math.
 /** A WOFF2 file, by its first bytes: an image draws TTF, OTF and WOFF files, not these. */
 const woff2 = (bytes: ArrayBuffer | Uint8Array) => String.fromCharCode(...new Uint8Array(buffer(bytes)).subarray(0, 4)) === "wOF2";
 
-/** The Canvas's own font faces (its `fonts` prop): the files renderImage's fonts option gives, or data: URIs. */
-const facesOf = (root: ResolvedNode): FontFace[] => (root.props.fonts as FontFace[] | undefined) ?? [];
+/** The Canvas's own font entries (its `fonts` prop): binary faces and stylesheet URLs. */
+const fontEntriesOf = (root: ResolvedNode): FontEntry[] => (root.props.fonts as FontEntry[] | undefined) ?? [];
+
+/** The Canvas's own binary font faces (its `fonts` prop): the files renderImage's fonts option gives, or data: URIs. */
+const facesOf = (root: ResolvedNode): FontFace[] => fontEntriesOf(root).filter((entry): entry is FontFace => !isFontStylesheet(entry));
 
 function fontsOf(root: ResolvedNode, given: ImageFont[], found: Diagnostic[], strict = false, used?: Set<string>): Font[] {
   const level = strict ? ("error" as const) : ("warning" as const);
@@ -317,16 +320,30 @@ function fontsOf(root: ResolvedNode, given: ImageFont[], found: Diagnostic[], st
   };
   const out: Font[] = given.filter((font) => drawn(font.family, font.src)).map((font) => ({ family: font.family, data: buffer(font.src), weight: weight(font.weight), style: font.style ?? "normal" }));
   const named = new Set(out.map((font) => font.family.toLowerCase()));
-  for (const face of facesOf(root)) {
-    if (named.has(face.family.toLowerCase())) continue;
-    const data = /^data:[^,]*;base64,(.*)$/.exec(face.src)?.[1];
-    if (data && !drawn(face.family, Uint8Array.from(Buffer.from(data, "base64")))) continue;
-    if (data) {
-      out.push({ family: face.family, data: buffer(Uint8Array.from(Buffer.from(data, "base64"))), weight: weight(Array.isArray(face.weight) ? face.weight[0] : face.weight), style: face.style ?? "normal" });
+  const reportedStylesheets = new Set<string>();
+  for (const entry of fontEntriesOf(root)) {
+    if (named.has(entry.family.toLowerCase())) continue;
+    if (isFontStylesheet(entry)) {
+      if (used && !used.has(entry.family.toLowerCase())) continue;
+      const key = `${entry.family.toLowerCase()}\0${entry.stylesheet}`;
+      if (reportedStylesheets.has(key)) continue;
+      reportedStylesheets.add(key);
+      found.push({
+        code: "image/font",
+        severity: level,
+        message: `Image output loads no font stylesheets (${entry.stylesheet}): give ${entry.family}'s file in renderImage's fonts option. Its text is drawn in another font meanwhile`,
+        path: "root.props.fonts",
+      });
       continue;
     }
-    if (used && !used.has(face.family.toLowerCase())) continue;
-    found.push({ code: "image/font", severity: level, message: `Image output loads no fonts: give ${face.family}'s file in renderImage's fonts option. Its text is drawn in another font meanwhile`, path: "root.props.fonts" });
+    const data = /^data:[^,]*;base64,(.*)$/.exec(entry.src)?.[1];
+    if (data && !drawn(entry.family, Uint8Array.from(Buffer.from(data, "base64")))) continue;
+    if (data) {
+      out.push({ family: entry.family, data: buffer(Uint8Array.from(Buffer.from(data, "base64"))), weight: weight(Array.isArray(entry.weight) ? entry.weight[0] : entry.weight), style: entry.style ?? "normal" });
+      continue;
+    }
+    if (used && !used.has(entry.family.toLowerCase())) continue;
+    found.push({ code: "image/font", severity: level, message: `Image output loads no fonts: give ${entry.family}'s file in renderImage's fonts option. Its text is drawn in another font meanwhile`, path: "root.props.fonts" });
   }
   if (!out.length && hasText(root)) {
     found.push({ code: "image/font", severity: "error", message: "An image draws its text with the fonts it's given, and has none: give a font file in renderImage's fonts option", path: "root" });

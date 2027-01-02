@@ -873,6 +873,31 @@ describe("email HTML", () => {
     expect(diagnostics).toEqual([]);
   });
 
+  it("writes stylesheet web fonts as deduplicated links outside classic Outlook, escaping attributes", () => {
+    const shared = "https://fonts.googleapis.com/css2?family=Sample:wght@400;700&display=swap";
+    const { head } = render(
+      email([{ type: "Text", style: { fontFamily: "Sample, Arial, sans-serif" }, children: ["x"] }], {
+        props: {
+          width: 600,
+          fonts: [
+            { family: "Sample", stylesheet: shared },
+            { family: "Other", stylesheet: shared },
+          ],
+        },
+      })
+    );
+    const link = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sample:wght@400;700&amp;display=swap">`;
+    expect(head).toContain(`<!--[if !mso]><!-->${link}<!--<![endif]-->`);
+    expect(head.match(/rel="stylesheet"/g)).toHaveLength(1);
+    const hostile = render(
+      email([{ type: "Text", style: { fontFamily: "Sample, Arial, sans-serif" }, children: ["x"] }], {
+        props: { width: 600, fonts: [{ family: "Sample", stylesheet: 'https://example.com/a.css?x="><script>alert(1)</script><!--[if mso]>x<![endif]-->' }] },
+      })
+    );
+    expect(hostile.html).not.toContain("<script>");
+    expect(hostile.html).not.toContain("<!--[if mso]>x");
+  });
+
   it("warns where a font stack ends on a web font, leaving the client to choose", () => {
     const { diagnostics } = render(
       email([{ type: "Text", style: { fontFamily: "'Brand Sans'" }, children: ["x"] }, { type: "Text", style: { fontFamily: "Georgia" }, children: ["y"] }], {

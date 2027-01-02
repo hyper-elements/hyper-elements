@@ -1,7 +1,7 @@
 /** toDesign(): a template as the builder's design JSON, every block a tool where one shows it, and what it can't hold said. */
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { Button, Canvas, Column, component, defineElement, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, Text, prop, Rect, Row, Span, Section, Svg, Table, TableCell, TableRow } from "../primitives";
+import { Button, Canvas, Column, component, defineElement, Document, Email, Grid, Heading, Html, Image, Layer, LineBreak, Link, List, ListItem, Page, PageBreak, PageFooter, PageHeader, PageNumber, render, Text, prop, Rect, Row, Span, Section, Svg, Table, TableCell, TableRow } from "../primitives";
 import { airbnb, stripe } from "../primitives/testing/codemod-examples";
 import { collectTemplate } from "../primitives/collect";
 import { ZERO } from "./columns";
@@ -680,10 +680,64 @@ describe("toDesign", () => {
     const back = fromDesign(design);
     expect(back.report.join("\n")).not.toContain("web fonts");
     expect(back.code).toContain("geist.woff2");
-    // One the template doesn't have is still said to be left out.
+    // An https stylesheet font the template didn't declare is kept on the root; a non-https one is left out and reported.
     const other = JSON.parse(JSON.stringify(design));
     other.body.values.fontFamily = { label: "Lora", value: "Lora, serif", url: "https://fonts.example/lora.css" };
-    expect(fromDesign(other).report.join("\n")).toContain("Lora: web fonts the builder loads from a stylesheet");
+    const kept = fromDesign(other);
+    expect(kept.report.join("\n")).not.toContain("web fonts");
+    expect(kept.code).toContain('stylesheet: "https://fonts.example/lora.css"');
+    const insecure = JSON.parse(JSON.stringify(design));
+    insecure.body.values.fontFamily = { label: "Unsafe", value: "Unsafe, serif", url: "http://fonts.example/unsafe.css" };
+    expect(fromDesign(insecure).report.join("\n")).toContain("Unsafe: web fonts with a stylesheet URL Elements can't keep");
+  });
+
+  it("keeps an https stylesheet web font across fromDesign, render, toDesign, and reopen without duplicates", async () => {
+    const shared = "https://example.com/sample.css";
+    const fontFamily = { label: "Brand, Font", value: "'Sample Sans', Arial, sans-serif", url: shared, weights: [300, 400, 700, 900] };
+    const imported = fromDesign({
+      body: {
+        values: { fontFamily },
+        rows: [
+          {
+            cells: [1],
+            columns: [
+              {
+                contents: [
+                  { type: "text", values: { text: "<p>Words</p>", fontFamily: { ...fontFamily, weights: [200, 400, 700] }, fontWeight: 600 } },
+                ],
+                values: {},
+              },
+            ],
+            values: {},
+          },
+        ],
+      },
+    });
+    expect(imported.report).toEqual([]);
+    const { html } = await render(imported.element);
+    expect(html).toContain(`<link rel="stylesheet" href="${shared}">`);
+    expect(html.match(/rel="stylesheet"/g)).toHaveLength(1);
+    const saved = toDesign(imported.element).design;
+    expect(saved.body.values.fonts).toEqual([{ family: "Sample Sans", stylesheet: shared, weights: [200, 300, 400, 700, 900] }]);
+    expect(saved.body.values.fontFamily).toMatchObject({ label: "Sample Sans", url: shared, weights: [200, 300, 400, 600, 700, 900] });
+    expect(blocks(saved)[0].values.fontFamily).toMatchObject({ label: "Sample Sans", url: shared, weights: [200, 300, 400, 600, 700, 900] });
+    const reopened = fromDesign(JSON.parse(JSON.stringify(saved)));
+    expect(reopened.report).toEqual([]);
+    expect(collectTemplate(reopened.element).document!.root.props?.fonts).toEqual([{ family: "Sample Sans", stylesheet: shared, weights: [200, 300, 400, 600, 700, 900] }]);
+    // Invalid stylesheet entries are reported without dropping valid ones.
+    const mixed = JSON.parse(JSON.stringify(saved));
+    mixed.body.rows[0].columns[0].contents.push(
+      { type: "text", values: { text: "<p>Bad</p>", fontFamily: { label: "HttpFont", value: "HttpFont, Arial", url: "http://example.com/bad.css" } } },
+      { type: "text", values: { text: "<p>Bad2</p>", fontFamily: { label: "Bad, Name", value: "Another, Arial", url: "https://example.com/another.css" } } },
+      { type: "text", values: { text: "<p>Fallback</p>", fontFamily: { label: "Fallback", url: "https://example.com/fallback.css" } } }
+    );
+    const mixedBack = fromDesign(mixed);
+    expect(collectTemplate(mixedBack.element).document!.root.props?.fonts).toEqual([
+      { family: "Sample Sans", stylesheet: shared, weights: [200, 300, 400, 600, 700, 900] },
+      { family: "Another", stylesheet: "https://example.com/another.css" },
+      { family: "Fallback", stylesheet: "https://example.com/fallback.css" },
+    ]);
+    expect(mixedBack.report.join("\n")).toContain("HttpFont: web fonts with a stylesheet URL Elements can't keep");
   });
 
   it("matches a root's font in a stack in any case, and keeps an apostrophe in its name, as CSS does", () => {
@@ -2178,7 +2232,26 @@ describe("a Table", () => {
     expect(fromDesign(design, { displayMode: "document" }).report.join("\n")).not.toContain("web fonts");
     const other = JSON.parse(JSON.stringify(design));
     tables(other)[0].values.headerFontFamily = { label: "Lora", value: "Lora, serif", url: "https://fonts.example/lora.css" };
-    expect(fromDesign(other, { displayMode: "document" }).report.join("\n")).toContain("Lora: web fonts the builder loads from a stylesheet");
+    const kept = fromDesign(other, { displayMode: "document" });
+    expect(kept.report.join("\n")).not.toContain("web fonts");
+    expect(kept.code).toContain('stylesheet: "https://fonts.example/lora.css"');
+    const saved = toDesign(kept.element).design;
+    expect(saved.body.values.fonts).toContainEqual({ family: "Lora", stylesheet: "https://fonts.example/lora.css" });
+    const withHeader = JSON.parse(JSON.stringify(toDesign(
+      <Document fonts={[{ ...face, weight: 400 }]}>
+        <Table style={{ fontFamily: "Geist, Arial, sans-serif" }}>
+          <TableRow header style={{ fontWeight: 600 }}><TableCell>Item</TableCell></TableRow>
+          <TableRow><TableCell>Words</TableCell></TableRow>
+        </Table>
+      </Document>
+    ).design));
+    tables(withHeader)[0].values.headerFontFamily = { label: "Lora", value: "Lora, serif", url: "https://fonts.example/lora.css" };
+    const headerKept = fromDesign(withHeader, { displayMode: "document" });
+    const headerSaved = toDesign(headerKept.element).design;
+    expect(tables(headerSaved)[0].values.headerFontFamily).toMatchObject({ label: "Lora", url: "https://fonts.example/lora.css", weights: [400, 600, 700] });
+    const insecure = JSON.parse(JSON.stringify(design));
+    tables(insecure)[0].values.headerFontFamily = { label: "Lora", value: "Lora, serif", url: "http://fonts.example/lora.css" };
+    expect(fromDesign(insecure, { displayMode: "document" }).report.join("\n")).toContain("Lora: web fonts with a stylesheet URL Elements can't keep");
   });
 
   it("gives a table every part's weights and an empty stylesheet, naming no font, as the fontFamily builders before 1.547.0 read", () => {

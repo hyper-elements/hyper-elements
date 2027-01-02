@@ -672,7 +672,38 @@ export type FontFaceInput = {
 };
 export type FontFace = { family: string; src: string; format?: FontFormat; weight?: number | [number, number]; style?: "normal" | "italic" };
 
-/** Web fonts: the faces a template loads, each a family's file for a weight and style. */
+export type FontStylesheet = {
+  /** The name text uses for it in a fontFamily stack. */
+  family: string;
+  /** The stylesheet's https URL (e.g. a Google Fonts CSS URL). */
+  stylesheet: string;
+  /** The weights the builder offers for this font. */
+  weights?: number[];
+};
+type FontStylesheetInput = Omit<FontStylesheet, "weights"> & { weights?: readonly number[] };
+export type FontEntryInput = FontFaceInput | FontStylesheetInput;
+export type FontEntry = FontFace | FontStylesheet;
+
+/** Whether a root `fonts` entry is a stylesheet URL rather than a font file. */
+export function isFontStylesheet(entry: FontEntry): entry is FontStylesheet;
+export function isFontStylesheet(entry: FontEntryInput): entry is FontStylesheetInput;
+export function isFontStylesheet(entry: FontEntryInput): boolean {
+  return "stylesheet" in entry;
+}
+
+/** Whether `url` is an absolute `https://` URL with a host and no control characters. */
+export function isHttpsUrl(url: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  if (!/^https:\/\//i.test(url) || /[\u0000-\u001f\u007f]/.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Web fonts: the faces or stylesheet URLs a template loads. */
 /** A list of items, each an object of the given fields, all of them required (a menu's links, a line of icons). */
 export function items<const F extends Record<string, Kind<any, Json>>>(
   given: F,
@@ -916,11 +947,34 @@ export function date(): Kind<string, string> {
   });
 }
 
-export function fontFaces(): Kind<FontFaceInput[], FontFace[]> {
-  const accepts = "a list of { family, src, format, weight, style }";
-  const face = (input: unknown, index: number): Parsed<FontFace> => {
+/** Whether this is an integer CSS font weight. */
+export function isFontWeightNumber(weight: unknown): weight is number {
+  return typeof weight === "number" && Number.isInteger(weight) && weight >= 1 && weight <= 1000;
+}
+
+export function fontFaces(): Kind<FontEntryInput[], FontEntry[]> {
+  const accepts = "a list of { family, src, format, weight, style } or { family, stylesheet, weights }";
+  const face = (input: unknown, index: number): Parsed<FontEntry> => {
     const at = `font ${index + 1}`;
-    if (!isObject(input)) return fail(`${at}: expected { family, src, format, weight, style }, not ${show(input)}`);
+    if (!isObject(input)) return fail(`${at}: expected { family, src, format, weight, style } or { family, stylesheet, weights }, not ${show(input)}`);
+    if ("stylesheet" in input) {
+      const extra = Object.keys(input).find((key) => !["family", "stylesheet", "weights"].includes(key));
+      if (extra) return fail(`${at}: "${extra}" isn't part of a stylesheet font; expected family, stylesheet or weights`);
+      if (typeof input.family !== "string" || !input.family.trim() || FONT_UNSAFE.test(input.family) || input.family.includes(",")) {
+        return fail(`${at}: family is one font's name ("Inter"), not ${show(input.family)}`);
+      }
+      if (typeof input.stylesheet !== "string" || !isHttpsUrl(input.stylesheet.trim())) {
+        return fail(`${at}: stylesheet is an https URL, not ${show(input.stylesheet)}`);
+      }
+      const out: FontStylesheet = { family: input.family.trim(), stylesheet: input.stylesheet.trim() };
+      if (input.weights !== undefined) {
+        if (!Array.isArray(input.weights) || !Array.from(input.weights).every(isFontWeightNumber)) {
+          return fail(`${at}: weights must be a list of integers from 1 to 1000`);
+        }
+        out.weights = [...new Set(input.weights)].sort((a, b) => a - b);
+      }
+      return ok(out);
+    }
     const extra = Object.keys(input).find((key) => !["family", "src", "format", "weight", "style"].includes(key));
     if (extra) return fail(`${at}: "${extra}" isn't part of a font; expected family, src, format, weight or style`);
     if (typeof input.family !== "string" || !input.family.trim() || FONT_UNSAFE.test(input.family) || input.family.includes(",")) {
@@ -939,7 +993,7 @@ export function fontFaces(): Kind<FontFaceInput[], FontFace[]> {
       const range = typeof input.weight === "string" ? /^\s*(\d+)\s+(\d+)\s*$/.exec(input.weight) : Array.isArray(input.weight) && input.weight.length === 2 && input.weight.every(Number.isInteger) ? [null, ...input.weight] : null;
       const weight = input.weight === "normal" ? 400 : input.weight === "bold" ? 700 : input.weight;
       if (range && Number(range[1]) >= 1 && Number(range[2]) <= 1000 && Number(range[1]) <= Number(range[2])) out.weight = [Number(range[1]), Number(range[2])];
-      else if (typeof weight === "number" && Number.isInteger(weight) && weight >= 1 && weight <= 1000) out.weight = weight;
+      else if (isFontWeightNumber(weight)) out.weight = weight;
       else return fail(`${at}: weight is 1 to 1000, "normal", "bold", or a range ("100 900"), not ${show(input.weight)}`);
     }
     if (input.style !== undefined) {
@@ -948,13 +1002,13 @@ export function fontFaces(): Kind<FontFaceInput[], FontFace[]> {
     }
     return ok(out);
   };
-  return kind<FontFaceInput[], FontFace[]>({
+  return kind<FontEntryInput[], FontEntry[]>({
     name: "fontFaces",
     editor: "fontFaces",
     accepts,
     parse(input) {
       if (!Array.isArray(input)) return fail(`expected ${accepts}, not ${show(input)}`);
-      const out: FontFace[] = [];
+      const out: FontEntry[] = [];
       for (const [index, item] of input.entries()) {
         const parsed = face(item, index);
         if (!parsed.ok) return parsed;
@@ -965,16 +1019,30 @@ export function fontFaces(): Kind<FontFaceInput[], FontFace[]> {
     jsonSchema: () => ({
       type: "array",
       items: {
-        type: "object",
-        required: ["family", "src"],
-        properties: {
-          family: { type: "string", minLength: 1 },
-          src: { type: "string", minLength: 1 },
-          format: { enum: [...FONT_FORMATS] },
-          weight: { anyOf: [{ type: "number", minimum: 1, maximum: 1000 }, { type: "string" }, { type: "array", items: { type: "integer", minimum: 1, maximum: 1000 }, minItems: 2, maxItems: 2 }] },
-          style: { enum: ["normal", "italic"] },
-        },
-        additionalProperties: false,
+        anyOf: [
+          {
+            type: "object",
+            required: ["family", "src"],
+            properties: {
+              family: { type: "string", minLength: 1 },
+              src: { type: "string", minLength: 1 },
+              format: { enum: [...FONT_FORMATS] },
+              weight: { anyOf: [{ type: "number", minimum: 1, maximum: 1000 }, { type: "string" }, { type: "array", items: { type: "integer", minimum: 1, maximum: 1000 }, minItems: 2, maxItems: 2 }] },
+              style: { enum: ["normal", "italic"] },
+            },
+            additionalProperties: false,
+          },
+          {
+            type: "object",
+            required: ["family", "stylesheet"],
+            properties: {
+              family: { type: "string", minLength: 1 },
+              stylesheet: { type: "string", minLength: 1, pattern: "^https://" },
+              weights: { type: "array", items: { type: "integer", minimum: 1, maximum: 1000 } },
+            },
+            additionalProperties: false,
+          },
+        ],
       },
     }),
   });

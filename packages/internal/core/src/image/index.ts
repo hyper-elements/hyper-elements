@@ -5,7 +5,7 @@
  */
 export * from "./model";
 // What the entry's reader (src/image in @hyper-elements/react) takes from the core too, so its bundle holds one copy of it.
-export { assetParts, fontStack, LAYOUT_VERSION, lineHeightPx, type Asset, type FontFace } from "../index";
+export { assetParts, fontStack, isFontStylesheet, LAYOUT_VERSION, lineHeightPx, type Asset, type FontEntry, type FontFace } from "../index";
 export { satoriLayout, satoriMissing, satoriResvg, satoriWidest, satoriWords, type LaidOutBox } from "./satori";
 export { drawnText, writeCanvas, type WriteContext } from "./write";
 export { RIGHT_TO_LEFT } from "../writers/email/pictures";

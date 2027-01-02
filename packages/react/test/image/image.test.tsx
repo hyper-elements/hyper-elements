@@ -562,6 +562,34 @@ describe("templateAssets", () => {
     expect(diagnostics.filter((d) => d.code.startsWith("image/"))).toEqual([]);
   });
 
+  it("excludes stylesheet fonts from templateAssets() and names the stylesheet when renderImage() lacks its file", async () => {
+    const stylesheet = "https://fonts.acme.test/sample.css";
+    const canvas = (
+      <Canvas width={200} height={60} fonts={[{ family: "Sample", stylesheet }]} style={{ fontFamily: "Sample, sans-serif" }}>
+        <Text>Hello</Text>
+      </Canvas>
+    );
+    expect(templateAssets(canvas)).toEqual({ fonts: [], images: [] });
+    const mail = (
+      <Email fonts={[{ family: "Sample", stylesheet }]} style={{ fontFamily: "Sample, sans-serif" }}>
+        <Canvas width={200} height={60} alt="Card">
+          <Text>Hello</Text>
+        </Canvas>
+      </Email>
+    );
+    expect(templateAssets(mail)).toEqual({ fonts: [], images: [] });
+    const supplied = await renderImage(canvas, { fonts: [{ family: "Sample", src: load("https://fonts.acme.test/brand.ttf") }] });
+    expect(supplied.diagnostics.filter((d) => d.code === "image/font")).toEqual([]);
+    const missing = await renderImage(canvas, { fonts: [{ family: "Other", src: load("https://fonts.acme.test/brand.ttf") }] });
+    expect(missing.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "image/font",
+        severity: "warning",
+        message: expect.stringContaining(stylesheet),
+      })
+    );
+  });
+
   it("rejects a template as renderImage() does", () => {
     const page = (
       <Page>
