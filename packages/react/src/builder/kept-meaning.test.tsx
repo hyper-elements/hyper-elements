@@ -565,7 +565,8 @@ describe("what isn't shown stays that way, and a list its number", () => {
       fromDesign(text(html), { displayMode: "web" });
       expect(performance.now() - started, html.slice(0, 60)).toBeLessThan(1000);
     }
-  });
+    // Each has its own limit: together, with coverage on a slow machine, they take more than a test's usual 5 s.
+  }, 30_000);
 
   it("an unquoted attribute has its value", () => {
     expect(JSON.stringify(collectTemplate(fromDesign(text("<p><span data-step=2>Two</span></p>"), { displayMode: "web" }).element).document!.root)).toContain('"data-step":"2"');

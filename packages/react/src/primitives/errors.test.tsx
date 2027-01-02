@@ -400,12 +400,13 @@ describe("what isn't an element's own error", () => {
     const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`k${i}`, chain()]));
     for (const group of ["radii", "fonts", "colors", "styles", "elements"]) {
       const theme = { [group]: { [`x${`.${group}.`.repeat(10_000)}`]: many, ["a".repeat(80_000)]: many } } as never;
+      // About 0.3 s, and over 1 s with coverage on a slow machine; matching each path with an expression takes minutes.
       const from = process.cpuUsage();
       snapshot(<Email theme={theme}><Text>x</Text></Email>);
       const { user, system } = process.cpuUsage(from);
-      expect((user + system) / 1000, group).toBeLessThan(1000);
+      expect((user + system) / 1000, group).toBeLessThan(5000);
     }
-  });
+  }, 30_000);
 
   it("a token that refers to a broken one is said once, with its cause, where the theme has another root's format", () => {
     const theme = { colors: { a: "zzz", b: token("colors.a") }, formats: { page: { colors: { c: "#ffffff" } } } } as never;

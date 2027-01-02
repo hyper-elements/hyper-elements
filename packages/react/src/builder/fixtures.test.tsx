@@ -393,7 +393,8 @@ describe("malformed design JSON", () => {
       expect(typeof back.code).toBe("string");
       if (seed % 50 === 0) await render(back.element);
     }
-  });
+    // Many designs in one test: with coverage on a slow machine, near a test's usual 5 s.
+  }, 30_000);
 
   it("leaves out only a link Elements refuses (a file's, a script's): the rest of its block is kept, and the template renders", async () => {
     const block = (content: unknown) => ({ body: { values: {}, rows: [{ cells: [1], values: {}, columns: [{ values: {}, contents: [content] }] }] } });
