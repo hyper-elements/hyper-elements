@@ -131,7 +131,7 @@ try {
 | `target/unsupported` | An element the output can't draw, such as a `PageNumber` your own element renders in an email |
 | `email/canvas-assets` | An Email with a `Canvas` or an `Svg` rendered without `assets` (from the command line, without `--assets-url`), one for each picture: each is a picture, a PNG file the email links to (see [Email](/docs/outputs/email#a-canvas)) |
 | `render/assets` | An `assets` option `render()` can't use: a `baseUrl` that isn't an http or https URL, a `draw` that isn't `emailImages()`'s, a `baseUrl` with no `draw`, both `url` and `baseUrl`, a `url` that isn't a function, or an address from `url` that isn't an image URL Elements writes (said at its picture). Also a drawer or a picture `drawPicture()` can't take |
-| `image/engine` | Drawing with `@hyper-elements/react/image/browser` before `loadResvg()` has loaded resvg's WebAssembly module, or where HarfBuzz's `hb.wasm` doesn't load (give `loadHarfBuzz()` its address) |
+| `image/engine` | Drawing a PNG with `@hyper-elements/react/image/browser` before `loadResvg()` has loaded resvg's WebAssembly module, or where HarfBuzz's `hb.wasm` doesn't load (give `loadHarfBuzz()` its address) |
 | `email/canvas-merge-tag` | A `MergeTag` in a picture: it would be drawn as written, never filled in |
 | `email/canvas-draw` | A picture that couldn't be drawn: the message says why |
 | `document/page-number` | A `PageNumber` in a Page or a Canvas, which have no pages |

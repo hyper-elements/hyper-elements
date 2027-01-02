@@ -251,8 +251,8 @@ const OF_TEXT = new Set(["lang", "fonts"]);
 
 const without = (from: Record<string, Json> | undefined, keys: ReadonlySet<string>): Record<string, Json> => Object.fromEntries(Object.entries(from ?? {}).filter(([key]) => !keys.has(key)));
 
-/** What a node carries that no picture draws: its names, and its style under a pointer. (A Canvas takes no phone styles.) */
-const UNDRAWN = new Set(["id", "field", "hover"]);
+/** What a node carries that no picture draws: its names, its display condition, and its style under a pointer. (A Canvas takes no phone styles.) */
+const UNDRAWN = new Set(["id", "field", "hover", "displayCondition"]);
 /** A link's: where it goes is nothing drawn, but it has to go somewhere. */
 const LINK = { href: "#", title: undefined, "aria-label": undefined, attrs: undefined };
 /**
@@ -264,6 +264,7 @@ const UNDRAWN_PROPS: Record<string, Record<string, Json | undefined>> = {
   Image: { alt: undefined, title: undefined },
   Svg: { title: undefined },
   Link: LINK,
+  Span: { attrs: undefined },
   Button: LINK,
   Row: { stackOnMobile: undefined },
   Grid: { stackOnMobile: undefined },
@@ -500,7 +501,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       }
       width = Math.ceil(box.width);
       height = Math.ceil(box.height);
-      const { id: _, hidden: __, field: ___, mobile: ____, style, props: given, ...rest } = node;
+      const { id: _, hidden: __, field: ___, mobile: ____, displayCondition: _____, style, props: given, ...rest } = node;
       const { flex: _f, ...own } = (style ?? {}) as Record<string, Json>;
       // It draws shapes, no text: the text styles, language and fonts around it, and its title (its alt), change
       // nothing in its picture, so they're not in it (nor in its file's name).
@@ -510,7 +511,7 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
       // Drawn on whole pixels, as an Svg is: its file, its PNG, its Image and the builder's all say one size.
       width = Math.ceil(toPx(node.props?.width ?? 1200, null) ?? 1200);
       height = Math.ceil(toPx(node.props?.height ?? 630, null) ?? 630);
-      const { id: _, hidden: __, field: ___, mobile: ____, ...rest } = node;
+      const { id: _, hidden: __, field: ___, mobile: ____, displayCondition: _____, ...rest } = node;
       const { alt: _alt, ...props } = (node.props ?? {}) as Record<string, Json>;
       // Its place in a Row (a custom element's flex, put on what it renders) is its Image's, not its picture's.
       const { flex: _flex, ...own } = (node.style ?? {}) as Record<string, Json>;
@@ -601,6 +602,8 @@ export function cutOutPictures(document: ElementsDocument, registry: Registry, p
         ...(underneath !== undefined ? { backgroundColor: underneath } : {}),
       },
       ...(node.hidden ? { hidden: node.hidden } : {}),
+      // The service's tags go around the Image and its alt: they're no part of its picture.
+      ...(node.displayCondition ? { displayCondition: node.displayCondition } : {}),
     };
     paths.set(image, paths.get(node) ?? at);
     images.push(given ? undefined : image);

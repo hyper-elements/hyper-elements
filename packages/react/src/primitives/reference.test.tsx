@@ -88,9 +88,10 @@ describe("GUIDE.md, REFERENCE.md and the skill", () => {
     // made one up, and the email showed broken images): 26,750 and 28,750 before. Then by the line pointing to
     // templates: 27,400 and 30,000 before. Then by what a Canvas and an Svg are in an email, and an Svg's groups and
     // transforms: 27,520 and 30,120 before. A MergeTag's label and sample and a Span's line height (53 characters
-    // in each) fit under these.
-    expect(read("GUIDE.md").length).toBeLessThan(28_000);
-    expect(read(SKILL).length).toBeLessThan(30_620);
+    // in each) fit under these. Then by a List's marker and dir, a MergeTag's tag, a display condition, a Span's run
+    // styles and a TableCell's blocks (520 and 530 characters): 28,000 and 30,620 before.
+    expect(read("GUIDE.md").length).toBeLessThan(28_520);
+    expect(read(SKILL).length).toBeLessThan(31_150);
   });
 });
 

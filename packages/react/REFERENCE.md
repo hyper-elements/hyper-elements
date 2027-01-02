@@ -10,6 +10,7 @@ Every element also takes:
 - `style={{ mobile: { … } }}`: style overrides on phones, in an `Email` or a `Page`, for the styles listed under "`style.mobile`".
 - `style={{ hover: { … } }}`: styles on hover, for the ones listed under "`style.hover`".
 - `hidden={{ mobile: true }}` or `hidden={{ desktop: true }}`: shown on one only.
+- `displayCondition={{ before, after }}`: on a block, a `Row` or a `Section` of an `Email`, the sending service's tags written around it as they are (`{% if vip %}` and `{% endif %}`), with no markup. Its `label`, `description` and `type` are an editor's. Other roots leave it out.
 - `id`: an id of your own, written into the HTML.
 
 ## Values
@@ -40,8 +41,9 @@ What a property takes, where it says *kind*:
 - *origin*: an origin ("center", "top left", "50% 100%")
 - *transition*: transitions ("background-color 150ms ease", "all 0.2s"), several separated by commas, or "none"
 - *filter*: filters (blur(), drop-shadow(), hue-rotate(), brightness(), contrast(), grayscale(), invert(), opacity(), saturate(), sepia()) or "none"
-- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *attributes*: attributes by name, each a text value (no on… handlers, href or style)
+- *textShadow*: a text shadow, as CSS writes one ("1px 1px 2px #000000", several separated by commas), or "none"
+- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *asset*: an image URL (http, https or a data:image URI), or { src, width, height }
 - *video*: a YouTube or Vimeo video's https link
 
@@ -1016,6 +1018,8 @@ Holds: ListItem.
 Props:
 - `type`: one of "bullet", "number" (default `"bullet"`)
 - `start`: an integer from 0 (default `1`). The first item's number, in a numbered list.
+- `marker`: one of "disc", "circle", "square", "decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman", "lower-greek". What marks each item, as CSS's list-style-type: a disc, circle or square, or a number in decimal, letters (lower-alpha, upper-alpha), roman numerals (lower-roman, upper-roman) or Greek letters (lower-greek). Its type's where it's not set: a bullet list's disc, a numbered list's decimal.
+- `dir`: one of "ltr", "rtl", "auto". Its items' direction, where it differs from the design's: rtl puts its markers on the right.
 
 `style`:
 - `alignSelf`: one of "auto", "start", "center", "end", "stretch", "baseline" (only in Page, Layout). Where it sits across its parent's flex box or grid cell, over the parent's alignItems.
@@ -1196,12 +1200,12 @@ Holds: text; PageNumber, Span, Link, LineBreak, MergeTag.
 
 Props:
 - `as`: one of "strong", "em", "code", "kbd", "time", "mark", "abbr", "sup", "sub", "small", "cite", "q" (only in Page). The inline element it's written as, for its meaning: strong, em, code, kbd, time, mark, abbr, sup, sub, small, cite or q. On a Page only.
+- `attrs`: *attributes*. More attributes for it: a class, a `data-` attribute.
 
 `style`:
-- `whiteSpace`: one of "normal", "nowrap", "pre", "pre-wrap", "pre-line", "break-spaces" (only in Page, Typography). Whether its text wraps and keeps its spaces.
 - `color`: *color* (inherited, Typography)
 - `fontFamily`: *fontFamily* (inherited, Typography)
-- `fontSize`: a length (a number of px); on a Page, a length (a number of px), or on a Page a length (a number of px, rem, em, %, vw, vh, calc(), min(), max(), clamp()) (inherited, Typography)
+- `fontSize`: a font size: a number of px, or in em or % of the text around it ("1.5em", "150%"); on a Page, a length (a number of px), or on a Page a length (a number of px, rem, em, %, vw, vh, calc(), min(), max(), clamp()) (inherited, Typography). In px, or in em or % of the text around it ("1.5em"), which it follows. An Email writes it in px, worked out from that text's size, on phones too.
 - `fontWeight`: *fontWeight* (inherited, Typography)
 - `fontStyle`: one of "normal", "italic" (inherited, Typography)
 - `letterSpacing`: a length (a number of px); on a Page, a length (a number of px), or on a Page a length (a number of px, rem, em, vw, vh, calc(), min(), max(), clamp()) (inherited, Typography)
@@ -1209,6 +1213,8 @@ Props:
 - `textDecoration`: one of "none", "underline", "line-through" (Typography)
 - `backgroundColor`: *color* (Background)
 - `lineHeight`: *lineHeight*; on a Page, a multiple of the font size (1.5), a percentage ("150%"), px ("24px") or "normal" (the font's own), or on a Page a length ("1.5rem", "1.25em", "calc(1em + 4px)") (inherited, Typography). Raised or lowered, it has none of its own (it doesn't push its line apart) unless it sets one.
+- `textShadow`: *textShadow* (Effects)
+- `whiteSpace`: one of "normal", "pre-wrap"; on a Page, one of "normal", "nowrap", "pre", "pre-wrap", "pre-line", "break-spaces" (Typography). "pre-wrap": its spaces, tabs and line breaks shown as written. An Email writes its spaces as non-breaking ones and its line breaks as <br>, which every client shows. On a Page it also takes nowrap, pre, pre-line and break-spaces.
 - `verticalAlign`: one of "baseline", "super", "sub" (Layout). "super": superscript (®, a footnote mark); "sub": subscript; as CSS vertical-align.
 
 `style.mobile` (on phones): `fontSize`, `letterSpacing`, `lineHeight`.
@@ -1258,12 +1264,13 @@ Holds: nothing.
 
 ### MergeTag
 
-A value the sending service fills in (a name, a link), written in the service's own syntax.
+A value the sending service fills in (a name, a link), written in the service's own syntax. It takes a name or a tag.
 
 Holds: nothing.
 
 Props:
-- `name`: text (required)
+- `name`: text. The value's name, written in the render's mergeTag syntax ({{name}} where it isn't set).
+- `tag`: text, no markup. The tag in the sending service's own syntax, with its fallback or filters ({{ name | default: "friend" }}, *|FNAME|*, %%name%%): an Email writes it as it is, so it can't hold markup; other outputs write it as text.
 - `label`: text. What an editor shows in its place ("First name"). Never written: the tag is.
 - `sample`: text. An example of its value ("Ana"), for an editor or a preview to show. Never written: the tag is.
 
@@ -1391,9 +1398,9 @@ Props:
 
 ### TableCell
 
-A cell of a TableRow: text, and images. Its width sets its column's.
+A cell of a TableRow: its text, or its blocks stacked with its gap. Its width sets its column's.
 
-Holds: text; PageNumber, Span, Link, LineBreak, MergeTag, Image.
+Holds: text; PageNumber, Span, Link, LineBreak, MergeTag, Image; or Text, Heading, List blocks, stacked with its gap (never beside text or inline elements).
 
 Props:
 - `colSpan`: an integer from 1 (default `1`). How many columns it spans.
@@ -1415,6 +1422,7 @@ Props:
 - `border`: *border* (Border)
 - `width`: a length (a number of px, %) (Size). Its column's width (of a cell spanning one column).
 - `verticalAlign`: one of "top", "middle", "bottom" (Layout)
+- `gap`: a length (a number of px) (Spacing). Space between its blocks, where it holds Text, Heading and List blocks.
 
 `style.mobile` (on phones): `fontSize`, `lineHeight`, `letterSpacing`, `textAlign`, `padding`, `border`.
 

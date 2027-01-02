@@ -157,6 +157,11 @@ export function expandDocument(document: ElementsDocument, options?: ComponentsO
     // Social's) id and phone styles too. A custom element's id is only what the ids in it go after.
     if (node.style?.flex !== undefined) expanded.style = { ...expanded.style, flex: node.style.flex };
     if (node.hidden) expanded.hidden = { ...expanded.hidden, ...node.hidden };
+    // Its display condition goes around what it renders, and around that one's own: the editor's data is the outer one's.
+    if (node.displayCondition) {
+      const inner = expanded.displayCondition;
+      expanded.displayCondition = inner ? { ...node.displayCondition, before: node.displayCondition.before + inner.before, after: inner.after + node.displayCondition.after } : node.displayCondition;
+    }
     if (node.id && !expanded.id && !CUSTOM_TYPE.test(node.type)) expanded.id = node.id;
     // So does a built-in's field: a Menu bound to a template field is the Row it becomes.
     if (node.field && !expanded.field && !CUSTOM_TYPE.test(node.type)) expanded.field = node.field;

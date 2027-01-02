@@ -29,7 +29,7 @@ function words(node: ResolvedNode): string {
     .map((child) => {
       if (typeof child === "string") return child;
       if (!shown(child) || child.type === "List") return "";
-      if (child.type === "MergeTag") return `{{${child.props.name}}}`;
+      if (child.type === "MergeTag") return typeof child.props.tag === "string" ? child.props.tag : `{{${child.props.name}}}`;
       if (child.type === "LineBreak") return " / ";
       if (child.type === "Image") return `[${child.props.alt ?? ""}]`;
       if (child.type === "Link") return `${words(child)} (${linkParts(child.props.href as LinkValue).href})`;
@@ -53,7 +53,8 @@ function pageLayout(node: ResolvedNode): string | undefined {
 const fits = (node: ResolvedNode, parent: ResolvedNode | undefined) =>
   node.width === null && node.available !== null && !!parent && (parent.type === "Box" || pageLayout(parent) !== undefined || node.type === "Box");
 
-function describe(node: ResolvedNode, parent?: ResolvedNode): string {
+/** `email`: an Email's, which writes display conditions. */
+function describe(node: ResolvedNode, email: boolean, parent?: ResolvedNode): string {
   const parts: string[] = [node.type === "DocumentPage" ? "Document.Page" : node.type];
   if (node.type === "Heading") parts.push(`h${node.props.level}`);
   if (node.type === "Box" && node.props.as !== undefined && node.props.as !== "div") parts.push(String(node.props.as));
@@ -69,6 +70,7 @@ function describe(node: ResolvedNode, parent?: ResolvedNode): string {
   if (typeof node.style.backgroundColor === "string") details.push(`background ${node.style.backgroundColor}`);
   if (node.hidden?.desktop) details.push("phones only");
   if (node.hidden?.mobile) details.push("desktop only");
+  if (node.displayCondition && email) details.push(`if ${node.displayCondition.label ?? node.displayCondition.before}`);
   const head = `${parts.join(" ")}${details.length ? `: ${details.join(", ")}` : ""}`;
   switch (node.type) {
     case "Image":
@@ -86,13 +88,13 @@ function describe(node: ResolvedNode, parent?: ResolvedNode): string {
 }
 
 /** The lines of a node and what it holds, indented under it. Text and its inline parts are its line; Lists in it go under it. */
-function lines(node: ResolvedNode, indent: string, parent?: ResolvedNode): string[] {
-  const own = `${indent}${describe(node, parent)}`;
+function lines(node: ResolvedNode, indent: string, email: boolean, parent?: ResolvedNode): string[] {
+  const own = `${indent}${describe(node, email, parent)}`;
   if (node.type === "Svg") return [own];
   const under = node.definition.children.text ? blocks(node).filter((child) => child.type === "List") : blocks(node);
-  return [own, ...under.flatMap((child) => lines(child, `${indent}  `, node))];
+  return [own, ...under.flatMap((child) => lines(child, `${indent}  `, email, node))];
 }
 
 export function outlineOf(root: ResolvedNode): string {
-  return lines(root, "").join("\n");
+  return lines(root, "", root.type === "Email").join("\n");
 }

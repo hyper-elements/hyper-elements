@@ -31,7 +31,8 @@ What a property takes, where it says *kind*:
 - *origin*: an origin ("center", "top left", "50% 100%")
 - *transition*: transitions ("background-color 150ms ease", "all 0.2s"), several separated by commas, or "none"
 - *filter*: filters (blur(), drop-shadow(), hue-rotate(), brightness(), contrast(), grayscale(), invert(), opacity(), saturate(), sepia()) or "none"
-- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *attributes*: attributes by name, each a text value (no on… handlers, href or style)
+- *textShadow*: a text shadow, as CSS writes one ("1px 1px 2px #000000", several separated by commas), or "none"
+- *link*: a URL (http, https, mailto, tel, a path, or a merge tag) or { href, target }
 - *asset*: an image URL (http, https or a data:image URI), or { src, width, height }
 - *video*: a YouTube or Vimeo video's https link

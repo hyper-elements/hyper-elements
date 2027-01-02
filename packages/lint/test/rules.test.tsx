@@ -1,6 +1,6 @@
 /** Each template rule fires on one template and not on a near miss, at each width where it applies. */
 import type { ReactElement } from "react";
-import { Button, Canvas, Column, Document, Email, Heading, Image, Link, MergeTag, Page, Section, Span, Text, Video, validate } from "@hyper-elements/react";
+import { Button, Canvas, Column, Document, Email, Heading, Image, Link, MergeTag, Page, Section, Span, Table, TableCell, TableRow, Text, Video, validate } from "@hyper-elements/react";
 import { lint, rules, version } from "../src/index";
 import { layers } from "./cases";
 import { codes, linted, rendered } from "./helpers";
@@ -285,12 +285,18 @@ describe("the root", () => {
     for (const has of [
       <Link key="1" href="https://example.test/u">Unsubscribe</Link>,
       <Link key="2" href="https://example.test/unsubscribe?u=1">Stop these</Link>,
+      <Link key="8" href="https://example.test/prefs?action=unsub">Click here</Link>,
       <Text key="3"><Link href="https://example.test/p">Manage preferences</Link></Text>,
       <Text key="4"><MergeTag name="unsubscribe_link" /></Text>,
+      <Text key="6"><MergeTag tag="[unsubscribe]" /></Text>,
+      <Text key="7"><MergeTag tag="*|UNSUB|*" /></Text>,
       <Button key="5" href="https://example.test/o">Opt out</Button>,
     ]) {
       expect(only("unsubscribe", email(has), { kind: "marketing" })).toEqual([]);
     }
+    // A campaign's name in a link's URL isn't a way out.
+    expect(only("unsubscribe", email(<Text><Link href="https://example.test/shoes?utm_campaign=unsub-winback">Shoes</Link></Text>), { kind: "marketing" })).toHaveLength(1);
+    for (const tag of ["*|FNAME|*", "*|UNSUBTLE|*"]) expect(only("unsubscribe", email(<Text><MergeTag tag={tag} /></Text>), { kind: "marketing" })).toHaveLength(1);
     expect(only("unsubscribe", page(<Text>Hi</Text>), { kind: "marketing" })).toEqual([]);
   });
 });
@@ -303,6 +309,18 @@ describe("merge syntax and videos", () => {
     expect(only("merge-syntax", email(<Text>Hi <Span>{"{{first_name}}"}</Span></Text>)).map((d) => d.path)).toEqual(["root.children[0]"]);
     expect(only("merge-syntax", email(<Text>Hi <MergeTag name="first_name" /></Text>))).toEqual([]);
     expect(only("merge-syntax", email(<Text>100% off, 50% today</Text>))).toEqual([]);
+    // In a TableCell's blocks: on the block, as anywhere else.
+    const cell = (
+      <Table>
+        <TableRow>
+          <TableCell>
+            <Text>Plain</Text>
+            <Text>Hi {"{{first_name}}"}</Text>
+          </TableCell>
+        </TableRow>
+      </Table>
+    );
+    expect(only("merge-syntax", email(cell)).map((d) => d.path)).toEqual(["root.children[0].children[0].children[0].children[1]"]);
     // Props take text only: service syntax is how a placeholder goes there.
     expect(only("merge-syntax", email(<Image src={IMG} alt="{{brand}} logo" />, { previewText: "Hello {{first_name}}, your order has shipped" }))).toEqual([]);
   });

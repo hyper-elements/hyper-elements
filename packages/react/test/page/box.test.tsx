@@ -1335,3 +1335,30 @@ describe("the maintainer's review", () => {
     expect(report.some((line) => /style\.width is the 320px/.test(line))).toBe(true);
   });
 });
+
+describe("a Span's page styles beside what every root takes of it", () => {
+  it("takes every white space CSS has on a Page, and pre-wrap or normal in an Email", async () => {
+    const page = await render(
+      <Page width={600}>
+        <Text>
+          Hi <Span id="s" style={{ whiteSpace: "nowrap" }}>never wraps</Span>
+        </Text>
+      </Page>,
+    );
+    expect(styleOf(page.html, "s")).toContain("white-space:nowrap");
+    expect(errors(<Email><Text>Hi <Span style={{ whiteSpace: "nowrap" }}>x</Span></Text></Email>).map((d) => d.code)).toContain("style/invalid");
+  });
+
+  it("writes a size relative to its text's as written on a Page, and in px in an Email", async () => {
+    const design = (Root: typeof Page | typeof Email) => (
+      <Root width={600}>
+        <Text style={{ fontSize: 20 }}>
+          Hi <Span id="s" style={{ fontSize: "1.5em" }}>big</Span>
+        </Text>
+      </Root>
+    );
+    expect(styleOf((await render(design(Page))).html, "s")).toContain("font-size:1.5em");
+    expect((await render(design(Email))).html).toMatch(/font-size:30px/);
+    expect(find(prepare(design(Page)).root!, "s")!.text.fontSize).toBe(30);
+  });
+});

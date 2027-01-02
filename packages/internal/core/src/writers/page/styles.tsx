@@ -3,9 +3,9 @@ import { HOVER, MOBILE } from "../../conditions";
 import type { Insets } from "../../kinds";
 import type { Json } from "../../model";
 import { lineHeightPx, type ResolvedNode } from "../../resolve";
-import type { LineHeight } from "../../kinds";
+import { relativeSize, type LineHeight } from "../../kinds";
 import { customPropertiesClass, rule } from "../jsx";
-import { border, css, insets, length, phoneTextIn, px, textValue, type Declarations, type PhoneText } from "../shared/css";
+import { border, css, insets, length, lineHeight, mobileTextOf, px, textValue, type Declarations, type PhoneText } from "../shared/css";
 import { phoneWidthInRow } from "../shared/phone-width";
 import { FLEX_ALIGN } from "./layout";
 
@@ -34,12 +34,14 @@ function declarationsOf(values: Record<string, Json>): Declarations {
  * Raised or lowered text's line height on phones, where it sets one: in px of its size there (its own, or what phones
  * change above it, `above`), as it is elsewhere (Span.tsx). Undefined where it's the one written for desktop.
  */
-function raisedLine(node: ResolvedNode, above: PhoneText): string | undefined {
+function raisedLine(node: ResolvedNode, parent: ResolvedNode, above: PhoneText): string | undefined {
   if (node.style.verticalAlign !== "super" && node.style.verticalAlign !== "sub") return undefined;
   const height = (node.mobile?.lineHeight ?? node.style.lineHeight) as LineHeight | undefined;
   if (height === undefined || height === "normal") return undefined;
-  const line = px(lineHeightPx(height, (phoneTextIn(node, above).fontSize as number | undefined) ?? node.text.fontSize));
-  return node.mobile?.lineHeight === undefined && line === px(node.text.lineHeightPx) ? undefined : line;
+  // By a size relative to its text's, it's as written, so it follows that.
+  if (relativeSize(node.mobile?.fontSize ?? node.style.fontSize) !== undefined) return node.mobile?.lineHeight !== undefined || node.mobile?.fontSize !== undefined ? lineHeight(height) : undefined;
+  const line = px(lineHeightPx(height, (mobileTextOf(node, above, parent).fontSize as number | undefined) ?? node.text.fontSize));
+  return node.mobile?.lineHeight === undefined && relativeSize(node.style.fontSize) === undefined && line === px(node.text.lineHeightPx) ? undefined : line;
 }
 
 /** The classes of the stylesheet's rules for the node (phone styles, hiding, hover, stacking), if any. `above`: the phone text styles above it. */
@@ -48,7 +50,7 @@ export function classesFor(node: ResolvedNode, parent: ResolvedNode, above: Phon
   // A scope's tokens, as CSS custom properties (a Grid's go on the Column it's laid out as).
   const properties = customPropertiesClass(node.customProperties);
   if (properties) classes.push(properties);
-  const raised = raisedLine(node, above);
+  const raised = raisedLine(node, parent, above);
   if (node.mobile || raised !== undefined) {
     const { width, ...rest } = node.mobile ?? {};
     if (raised !== undefined) rest.lineHeight = raised;

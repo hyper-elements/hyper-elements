@@ -112,6 +112,11 @@ export interface ChildrenRule {
   categories?: readonly Category[];
   /** These types may be children, whatever their category. */
   types?: readonly string[];
+  /**
+   * Blocks it may hold in place of text and inline elements (a TableCell's Text, Heading and List), stacked with its
+   * gap; never beside text or an inline element. One of `types` (an Image) goes beside either.
+   */
+  blocks?: readonly string[];
 }
 
 export interface TargetSupport {
@@ -197,6 +202,8 @@ export interface ComponentDefinition<P extends PropSpecs = PropSpecs, S extends 
   notAllowed?: { code: string; message: (root: string) => string };
   /** Why a target it doesn't render can't, and what to do instead (in the diagnostic): a Box's, in an Email. */
   unsupported?: Partial<Record<Target, string>>;
+  /** Props of which it takes exactly one (a MergeTag's name or tag): none is `prop/required`, both `prop/invalid`. */
+  oneOf?: readonly (keyof P & string)[];
   editor?: { groups: readonly EditorGroup[] };
 }
 

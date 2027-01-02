@@ -274,8 +274,8 @@ skip it):
 
 - **Tests** (Node 20 and Bun 1.3): `pnpm build`; typechecks of react, core, migrate, email-clients, cli, lint and the
   template loader; the release script's tests
-  (`node --test scripts/release.test.mjs`); bundle budgets (`dist/primitives.js` 515,500 bytes, `dist/builder.js`
-  763,700 bytes, `dist/template.js` 108,200 bytes, email-clients' `dist/index.js` 65,500 bytes, lint's `dist/index.js` 41,500 bytes and `dist/html.js` 22,700 bytes, unminified ESM; raise one on purpose and say what grew);
+  (`node --test scripts/release.test.mjs`); bundle budgets (`dist/primitives.js` 535,400 bytes, `dist/builder.js`
+  846,100 bytes, `dist/template.js` 108,200 bytes, email-clients' `dist/index.js` 65,500 bytes, lint's `dist/index.js` 41,500 bytes and `dist/html.js` 22,700 bytes, unminified ESM; raise one on purpose and say what grew);
   no bundle imports `@unlayer/exporters`; unit tests with coverage; the CSP gates (react and email-clients);
   email-clients packed and installed beside the packed core and the models package from npm (`test:pack`); the CLI's
   tests on Node and Bun, and its consumer app (`tests/cli-integration`).
@@ -286,6 +286,9 @@ skip it):
   E2E; the layout gate; PDF and image against Chromium; the email client previews in Chromium; lint's tree as Chromium shows it; the CLI's previews
   drawn in browsers (on Node and Bun); migration fidelity; migration differential; the Next.js 15, 14 and 16 and
   Jest 30 consumer apps.
+
+`.github/workflows/website.yml` runs on every pull request, one only under `apps/` too: it builds the website and draws
+every design of its Open Graph image generator in Chromium (`check:og-image`).
 
 ## Review bar for the migration tool
 

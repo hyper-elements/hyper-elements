@@ -8,12 +8,12 @@
  * `layout.tsx` and `styles.tsx` are what they share.
  */
 import type { Diagnostic } from "../../diagnostics";
-import type { ResolvedDocument, ResolvedNode } from "../../resolve";
+import { holdsBlocks, type ResolvedDocument, type ResolvedNode } from "../../resolve";
 import { Fragment, h, Html, withStylesheet } from "../jsx";
 import { blockMapOf, markBlock, withBlockMarks, writeMarked, type BlockMap, type BlockMarks } from "../shared/block-map";
 import { utf8Bytes } from "../shared/bytes";
 import { Stylesheet } from "../shared/classes";
-import { attrs, css, escapeAttr, escapeText, inheritedText, phoneTextIn, styleAttr, type Declarations, type PhoneText } from "../shared/css";
+import { attrs, css, escapeAttr, escapeText, inheritedText, mobileTextOf, styleAttr, type Declarations, type PhoneText } from "../shared/css";
 import { pageDeclarations } from "../../css-serialize";
 import { fontFaces } from "../shared/fonts";
 import { isNode, type PageOptions, type Props, type Component } from "./context";
@@ -134,7 +134,7 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
   const rtl = node.props.dir === "rtl" || (place.rtl && node.props.dir !== "ltr");
   // A Text holds a line, and a Link in one; a TableCell, or a Link on its own, where it has more than pictures, else blocks.
   const line = !!node.definition.children.text && ((node.type !== "Link" && node.type !== "TableCell") || place.inline || !node.children.every(isPicture));
-  const above = phoneTextIn(node, place.above);
+  const above = mobileTextOf(node, place.above, parent);
   const render: Props["render"] = (child, childPlacement) => write(child, { parent: node, rtl, above, inline: line }, childPlacement, options, root);
   return {
     node,
@@ -147,7 +147,7 @@ function propsOf(node: ResolvedNode, place: Place, placement: Declarations, opti
     classes: (pad) => classesFor(node, parent, place.above, pad),
     children: () => {
       // Text and the runs in it; else the nodes it lays out, each placed by its layout.
-      if (node.definition.children.text) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
+      if (node.definition.children.text && !holdsBlocks(node)) return <>{node.children.map((child) => (typeof child === "string" ? child : render(child, [])))}</>;
       const placeOf = (child: ResolvedNode): Declarations => {
         // A flex row or a grid its page styles make it: each child keeps no width from its longest word (Decision 7), and
         // in a flex row its `flex` share is CSS's `<n> 1 0%` ("none": its own size), as in a Row.

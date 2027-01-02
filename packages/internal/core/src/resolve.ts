@@ -6,10 +6,10 @@
  */
 import type { ComponentDefinition, Target } from "./define";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
-import { assetParts, readLength, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
+import { assetParts, readLength, relativeSize, type Asset, type Border, type BorderSide, type FontFamily, type Insets, type LineHeight } from "./kinds";
 import { evalLength, MAX_LINE, MAX_REPEAT, MAX_TRACKS, readTerms, termLength, type Term } from "./css-kinds";
 import { laysOutAsRow, pageLayout } from "./css-serialize";
-import { isNode, type Child, type ElementsDocument, type Json, type Node } from "./model";
+import { isNode, type Child, type DisplayCondition, type ElementsDocument, type Json, type Node } from "./model";
 import { pageBox } from "./document";
 import { expandDocument, templatePathsOf, type TemplatePaths } from "./expand";
 import { propsWithDefaults, registryOf, type ComponentsOption, type Registry } from "./registry";
@@ -53,6 +53,8 @@ export interface ResolvedNode {
   hover?: Record<string, Json>;
   mobile?: Record<string, Json>;
   hidden?: { mobile?: boolean; desktop?: boolean };
+  /** What an Email's sending service shows it on: its tags, written around it. */
+  displayCondition?: DisplayCondition;
   /** On a Page, the theme's tokens its element carries as CSS custom properties (a root's every one, a scope's that differ). */
   customProperties?: Record<string, string>;
   text: ResolvedText;
@@ -368,8 +370,11 @@ function textOf(parent: ResolvedText, style: Record<string, Json>): ResolvedText
   // On a Page: a size in em or % is of the parent's font size, a line height's and a letter spacing's in em of its own.
   const rich = (value: Json | undefined) => typeof value === "string" && value !== "normal" && readLength(value)?.unit !== "px";
   if (rich(style.fontSize)) {
-    authored.fontSize = style.fontSize as string;
-    text.fontSize = evalLength(style.fontSize, { percentOf: parent.fontSize, fontSize: parent.fontSize, viewport }) ?? parent.fontSize;
+    // A size relative to the text around it (a Span's "1.5em", "150%") in px as any output rounds it; the rest as evaluated.
+    // Only a Page writes it as written: other outputs write a Span's relative size in px.
+    const factor = relativeSize(style.fontSize);
+    if (resolvingPage) authored.fontSize = style.fontSize as string;
+    text.fontSize = factor !== undefined ? Math.round(parent.fontSize * factor * 100) / 100 : (evalLength(style.fontSize, { percentOf: parent.fontSize, fontSize: parent.fontSize, viewport }) ?? parent.fontSize);
   }
   const fontSize = text.fontSize as number;
   if (rich(style.letterSpacing)) {
@@ -411,6 +416,7 @@ function resolveNode(node: Node, path: string, parentText: ResolvedText, availab
     ...(node.hover ? { hover: node.hover } : {}),
     ...(node.mobile ? { mobile: node.mobile } : {}),
     ...(node.hidden ? { hidden: node.hidden } : {}),
+    ...(node.displayCondition ? { displayCondition: node.displayCondition } : {}),
     ...(node.customProperties ? { customProperties: node.customProperties } : {}),
     text: directed(textOf(parentText, style), props.dir, node.style?.textAlign),
     available,
@@ -1446,11 +1452,22 @@ function resolveTable(source: Node, path: string, table: ResolvedNode, context: 
       column += span(resolved);
       resolved.available = width;
       setWidth(resolved, width);
-      resolved.children = resolveChildren(cell, at, resolved, resolved.contentWidth, "text", context);
+      // Its blocks stacked, or its text.
+      const stacked = (cell.children ?? []).some((child) => isNode(child) && !!resolved.definition.children.blocks?.includes(child.type));
+      resolved.children = resolveChildren(cell, at, resolved, resolved.contentWidth, stacked ? "stack" : "text", context);
+      if (!stacked && resolved.style.gap !== undefined) {
+        context.d.warning("style/ignored", `A ${cell.type}'s gap is the space between its blocks: this one holds text, which a gap doesn't space`, `${at}.style.gap`, cell.id);
+      }
     }
     row.children = cells.map(({ resolved }) => resolved);
   }
   return rows.map(({ row }) => row);
+}
+
+/** Whether a node holds blocks in place of text (a TableCell's Text, Heading and List blocks), stacked with its gap. */
+export function holdsBlocks(node: ResolvedNode): boolean {
+  const blocks = node.definition.children.blocks;
+  return !!blocks?.length && node.children.some((child) => typeof child !== "string" && blocks.includes(child.type));
 }
 
 /** Errors for each component the target doesn't render (custom components: for what they're made of). */

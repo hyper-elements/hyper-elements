@@ -566,7 +566,7 @@
             "autoWidth": false,
             "maxWidth": "50%"
            },
-           "textAlign": "left",
+           "textAlign": "right",
            "altText": "The tide again: half the width at the end, centred on phones",
            "action": {
             "name": "web",
@@ -708,7 +708,7 @@
   },
   "report": [
    "root.children[0]: the builder's row has no place for mobile.padding at its sides: left out",
-   "root.children[0].children[3]: the builder's image has no place for style.alignSelf, mobile.alignSelf: left out"
+   "root.children[0].children[3]: the builder's image has no place for mobile.alignSelf: left out"
   ]
  }
 }

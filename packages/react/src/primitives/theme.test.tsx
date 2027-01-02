@@ -782,7 +782,7 @@ describe("inspect()", () => {
   it("lists the theme: its tokens, the roles it defines, its named styles and each element's variants", () => {
     const inspected = inspect(<Email theme={brand}><Button href="https://example.com" variant="secondary">a</Button></Email>);
     expect(inspected.version).toBe(INSPECT_VERSION);
-    expect(INSPECT_VERSION).toBe(2);
+    expect(INSPECT_VERSION).toBe(3);
     expect(inspected.theme!.tokens).toContainEqual({ path: "colors.link", group: "colors", value: "#0f766e" });
     expect(inspected.theme!.roles).toEqual(expect.arrayContaining(["colors.background", "colors.foreground", "fonts.body", "colors.primary", "colors.primaryForeground", "fonts.heading", "colors.border"]));
     expect(inspected.theme!.styles).toEqual(["card", "outlined", "h1", "quiet"]);

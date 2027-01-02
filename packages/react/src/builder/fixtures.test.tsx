@@ -194,13 +194,14 @@ describe("text as the builder's editors write it", () => {
     const values = design.body.rows[0].columns[0].contents[4].values;
     const json = JSON.parse(values.textJson);
     const words = json.root.children[0].children;
-    // A node of the editor's own with attributes (custom_node) is its element, as the editor writes it: markup.
-    words.push({ detail: 0, format: 0, mode: "normal", style: "", text: "VIP", type: "custom_node", version: 1, attributes: { "data-segment": "vip" }, tagName: "span" });
+    // A node of the editor's own with attributes (custom_node) is its element, as the editor writes it: markup, where
+    // they're more than a Span takes (its class and data- attributes).
+    words.push({ detail: 0, format: 0, mode: "normal", style: "", text: "VIP", type: "custom_node", version: 1, attributes: { "data-segment": "vip", title: "Members" }, tagName: "span" });
     values.textJson = JSON.stringify(json);
     const custom = fromDesign(design);
     // Its paragraph only (the heading and the list beside it are read).
     expect(custom.report).toEqual([expect.stringContaining("its text's 1st block, a paragraph, has what a Text doesn't hold (<span>): that block is an Html block of its markup")]);
-    expect(JSON.stringify(tree(custom.element))).toContain('<span data-segment=\\"vip\\">VIP</span>');
+    expect(JSON.stringify(tree(custom.element))).toContain('<span data-segment=\\"vip\\" title=\\"Members\\">VIP</span>');
     // A node it doesn't know: the block's text (the builder's export of its rich text) where it has one, else its
     // markup without that node; said either way.
     words.splice(-1, 1, { type: "equation", version: 1, equation: "x^2", inline: true });
@@ -330,10 +331,13 @@ describe("what the builder draws around a design's rows", () => {
     }
   });
 
-  it("says a cell's paragraphs, which are its lines, lose their own spacing and alignment", () => {
+  it("reads a cell's paragraphs as blocks, each in its own alignment, the space between them its gap", () => {
     const { code, report } = fromDesign(oneTable({ enableHeader: false, table: { headers: [], rows: [{ cells: [{ text: '<p style="text-align:left">Left</p><p style="text-align:right;margin-top:20px">Right</p>', width: 100 }], height: 30 }], footers: [] } }), { displayMode: "document" });
-    expect(code).toContain("Left<LineBreak />Right");
-    expect(report).toEqual(["rows[0].columns[0].contents[0]: a table cell's paragraphs are lines of the cell: their own spacing, indent, alignment and line height are left out"]);
+    expect(code).toContain(`<TableCell style={{ gap: 20, verticalAlign: "middle", border: "1px solid #cccccc" }}>
+              <Text style={{ textAlign: "left" }}>Left</Text>
+              <Text style={{ textAlign: "right" }}>Right</Text>
+            </TableCell>`);
+    expect(report).toEqual([]);
   });
 
   it("says a cell's paragraph font size in other units than px, which it doesn't read, and keeps its words", () => {

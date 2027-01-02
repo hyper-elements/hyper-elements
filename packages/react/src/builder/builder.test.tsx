@@ -2810,6 +2810,16 @@ describe("a line height", () => {
 });
 
 describe("an Html block", () => {
+  it("with a <div> or </div> in a quoted value is written the same each time it's saved and opened", () => {
+    for (const title of ["</div>", "<div>", "a > b"]) {
+      const htmlOf = (design: any) => design.body.rows[0].columns[0].contents[0].values.html;
+      const first = toDesign(<Email><Html html={`<a title="${title}" href="https://x.test">Words</a>`} /></Email>).design;
+      const second = toDesign(fromDesign(first).element).design;
+      expect(htmlOf(second)).toBe(htmlOf(first));
+      expect(htmlOf(toDesign(fromDesign(second).element).design)).toBe(htmlOf(first));
+    }
+  });
+
   it("takes the text styles around it to the builder, whose HTML block has none", () => {
     const { design } = toDesign(<Email><Column style={{ textAlign: "center", color: "#123456", fontSize: 18 }}><Html html="<b>x</b>" /></Column></Email>);
     const html = blocks(design).find((block) => block.type === "html")!.values.html;
