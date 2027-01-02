@@ -5,8 +5,7 @@ import { linkedText } from "./plain-text";
 import { obj } from "./reading";
 import { note } from "./report";
 import { writtenId } from "./table";
-import { richText, shownOf, type TextToolName } from "./text";
-import { textJsonHtml } from "./text-json";
+import { richText, type TextToolName } from "./text";
 
 /** Where an item's id and its anchor are in its values: what a line about one says is its field. */
 const FIELD = { id: "_meta.htmlID", anchor: "anchor" } as const;
@@ -123,16 +122,12 @@ export function richTextIds(textJson: string): string[] {
   return ids;
 }
 
-const TEXT_TOOLS: ReadonlySet<unknown> = new Set<TextToolName>(["text", "paragraph", "heading", "button"]);
+/** The tools whose text is an Html block where it has an element with an id: a button's label and a table's cells drop it. */
+const KEEP_IDS: ReadonlySet<unknown> = new Set<TextToolName>(["text", "paragraph", "heading"]);
 
-/** The ids a text's rich text draws, where the text read is its rich text (a table cell's too, with no `tool`): not one its `text` is read in place of. */
-function richIdsIn(values: Values, tool?: unknown): string[] {
-  const { text, textJson } = values;
-  if (typeof textJson !== "string" || !richTextIds(textJson).length) return [];
-  if (tool !== undefined) return TEXT_TOOLS.has(tool) ? elementIds(richText(values, tool as TextToolName, "ltr").html) : [];
-  const { html } = textJsonHtml(textJson, "ltr");
-  return typeof text === "string" && shownOf(text) !== shownOf(html) ? [] : elementIds(html);
-}
+/** The ids a text's rich text draws, where that's the text read: not one its `text` is read in place of. */
+const richIdsIn = (values: Values, tool: unknown): string[] =>
+  KEEP_IDS.has(tool) && typeof values.textJson === "string" && richTextIds(values.textJson).length ? elementIds(richText(values, tool as TextToolName, "ltr").html) : [];
 
 /** The ids in the markup of an item's own values. */
 function idsIn(values: Values): string[] {
@@ -183,9 +178,6 @@ export function designIds(design: Values, report: string[]): DesignIds {
   const items: Array<[string, Values, { whose: string; field: string }?]> = [["body", bodyValues]];
   /** The ids each item's rich text draws. */
   const rich = new Map<Values, string[]>();
-  const withRich = (values: Values, ids: string[]) => {
-    if (ids.length) rich.set(values, [...(rich.get(values) ?? []), ...ids]);
-  };
   /** The ids an item's markup and its rich text draw. */
   const drawnIn = (values: Values) => [...idsIn(values), ...(rich.get(values) ?? [])];
   /** The parts of its tables a design doesn't draw: nothing in them is in the template. */
@@ -200,7 +192,6 @@ export function designIds(design: Values, report: string[]): DesignIds {
       }
       arr(table[part]).map(obj).forEach((row, r) => {
         items.push([where, tableItem(row), { whose: `its ${kind} ${r + 1}'s`, field: `table.${part}[${r}].id` }]);
-        arr(row.cells).forEach((cell) => withRich(values, richIdsIn(obj(cell))));
         arr(row.cells).forEach((cell, c) => items.push([where, tableItem(obj(cell)), { whose: `its ${kind} ${r + 1}'s cell ${c + 1}'s`, field: `table.${part}[${r}].cells[${c}].id` }]));
       });
     }
@@ -214,7 +205,8 @@ export function designIds(design: Values, report: string[]): DesignIds {
           const where = `${part}[${r}].columns[${c}].contents[${i}]`;
           const values = obj(obj(content).values);
           items.push([where, values]);
-          withRich(values, richIdsIn(values, obj(content).type ?? ""));
+          const ids = richIdsIn(values, obj(content).type);
+          if (ids.length) rich.set(values, ids);
           if (obj(content).type === "table") inTable(where, values);
         });
       });
@@ -279,7 +271,7 @@ export function designIds(design: Values, report: string[]): DesignIds {
   // The one a body has by default (the builder's, or toDesign()'s in its place) is only where something refers to it too.
   const bodyId = text(bodyMeta.htmlID);
   const byDefault = bodyId === BODY || bodyId === defaultBodyId(reserved);
-  const elsewhere: boolean = bodyId !== undefined && items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId);
+  const elsewhere: boolean = bodyId !== undefined && ((!VALID.test(bodyId) && inMarkup.has(bodyId)) || items.some(([, values]) => values !== bodyValues && (own(values) ?? anchor(values)) === bodyId));
   const ownBody: string | undefined = bodyId && (elsewhere || (byDefault && !referred.has(bodyId))) ? undefined : bodyId;
   const givesWay = () => {
     if (!byDefault) note(report, "body", `its id ${JSON.stringify(bodyId)} is also a row's, a column's or a block's: that one keeps it, and the design's links to it go there`, undefined, FIELD.id);

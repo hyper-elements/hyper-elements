@@ -98,20 +98,21 @@ const OF_ROOT = /^root\.(?!children\b)/;
 /** What holds values of their own (the root's props and styles, a theme's groups, its elements' styles): each is read, or left out, alone. */
 const HOLDS = new RegExp(
   [
-    "^root\\.(?:props|style|mobile|hover|attrs",
+    "^root\\.(?:props|mobile|hover|attrs|style(?:\\.(?:mobile|hover))?",
     "theme(?:\\.formats(?:\\.\\w+)?)?(?:\\.(?:styles|elements|components))?",
-    "theme\\.(?:formats\\.\\w+\\.)?(?:styles\\.[\\w-]+|(?:elements|components)\\.\\w+(?:\\.variants(?:\\.[\\w-]+)?|\\.by(?:\\.\\w+(?:\\.[^.]+)?)?)?)(?:\\.(?:style|mobile|hover))?)$",
+    "theme\\.(?:formats\\.\\w+\\.)?(?:styles\\.[\\w-]+|(?:elements|components)\\.\\w+(?:\\.variants(?:\\.[\\w-]+)?|\\.by(?:\\.\\w+(?:\\.[^.]+)?)?)?)(?:\\.style)?(?:\\.(?:mobile|hover))?)$",
   ].join("|")
 );
 /** A theme's tokens, each a value of its own in groups of any depth. */
 const TOKENS = /^root\.theme\.(?:formats\.\w+\.)?(?!formats\b|styles\b|elements\b|components\b)/;
-/** A token that's an object, by its group and a key it has: a shape's corners, a font. */
-const TOKEN_OBJECT = /\.radii\..*\.(?:top|bottom)(?:Left|Right)$|\.fonts\..*\.(?:family|src)$/;
+/** A radius token, which is a number or a shape's corners: a token that's an object is one of these. */
+const RADII = /^root\.theme\.(?:formats\.\w+\.)?radii\./;
+const CORNER = /^(?:top|bottom)(?:Left|Right)$/;
 /**
  * Whether what's wrong in a value leaves out all of it, as reading it does: one of the root's that's read as one (a
  * box, a border, a font). `{ top: NaN, left: 20 }` without its top would be another box.
  */
-const readWhole = (path: string, value: object) => OF_ROOT.test(path) && !HOLDS.test(path) && (!TOKENS.test(path) || Array.isArray(value) || Object.keys(value).some((key) => TOKEN_OBJECT.test(`${path}.${key}`)));
+const readWhole = (path: string, value: object) => OF_ROOT.test(path) && !HOLDS.test(path) && (!TOKENS.test(path) || Array.isArray(value) || (RADII.test(path) && Object.keys(value).every((key) => CORNER.test(key))));
 
 /**
  * A value copied as plain data, each key read once; what isn't plain data is `jsx/value` at its path. With `deep`, a

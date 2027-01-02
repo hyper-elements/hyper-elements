@@ -2558,6 +2558,13 @@ describe("the root's id", () => {
       { type: "text", values: { text: '<p><a href="#pricing">Go</a></p>' } }
     );
     expect(reopened(pricing).links).toEqual(["#pricing"]);
+    // Nor to another than that block, where the rich text is a cell's, which drops it.
+    pricing.body.rows[0].columns[0].contents[0] = cell(JSON.parse(JSON.stringify(shop).replaceAll("newsletter", "pricing"))) as unknown as Tool;
+    expect(reopened(pricing)).toMatchObject({ ids: [["Text", "cta"], ["Text", "pricing"]], links: expect.arrayContaining(["#pricing"]) });
+    // The body's id, where it isn't one a template takes: said once, as what it is.
+    const digit = holding({ type: "html", values: { html: '<div id="9intro">Target</div><a href="#9intro">Go</a>' } });
+    (digit.body.values as { _meta: object })._meta = { htmlID: "9intro", htmlClassNames: "u_body" };
+    expect(fromDesign(digit).issues.filter(({ path }) => path === "body").map(({ message }) => message)).toEqual([expect.stringContaining("that one keeps it")]);
     // An id like it that an author gave the root is the root's.
     expect(reopened(toDesign(<Email id="u_body_2"><Text>Hi</Text></Email>).design).ids).toEqual([["Email", "u_body_2"]]);
   });

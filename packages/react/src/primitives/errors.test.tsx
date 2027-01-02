@@ -352,6 +352,11 @@ describe("what isn't an element's own error", () => {
         </Email>,
         themed({ elements: { Text: { border: { width: wrong, style: "dashed", color: "#ff0000" } } } }),
         themed({ elements: { Text: { borderRadius: { topLeft: wrong, bottomRight: 20 }, backgroundColor: "#eeeeee" } } }),
+        <Page style={{ gap: 96, mobile: { gap: 8, fontSize: wrong } }}>
+          <Text>A</Text>
+          <Text>B</Text>
+        </Page>,
+        themed({ fonts: { brand: { family: "Georgia, serif", display: wrong } } }, { style: { fontFamily: token("fonts.brand.family") } }),
         // Variants, named styles and a prop's values are each their own, whatever they're called.
         themed({ elements: { Text: { variants: { left: { color: "#123456" }, right: { color: wrong } } } } }, { variant: "left" }),
         themed({ styles: { top: { color: wrong }, "bottom-left": { color: "#123456", padding: { top: wrong, left: 4 } } } }, { style: { apply: ["bottom-left"] } }),
@@ -361,6 +366,7 @@ describe("what isn't an element's own error", () => {
       ]) {
         expect((await render(snapshot(given), { errors: "omit" })).html).toBe((await render(given, { errors: "omit" })).html);
       }
+      expect((await render(snapshot(themed({ radii: { card: { topLeft: wrong, bottomRight: 20 } } }, { style: { borderRadius: token("radii.card") } })), { errors: "omit" })).text).toBe("HEAD");
       // A theme's tokens are each their own, whatever they're called.
       const tokens = snapshot(
         <Email theme={{ spacing: { top: wrong, left: 33 } }}>
@@ -368,6 +374,18 @@ describe("what isn't an element's own error", () => {
         </Email>
       );
       expect(codes(validate(tokens).diagnostics)).toEqual([["jsx/value", "root.theme.spacing.top"]]);
+    }
+  });
+
+  it("a theme with long names nested past the limit is read in a moment", () => {
+    let deep: object = { a: 1 };
+    for (let i = 0; i < 70; i++) deep = { g: deep };
+    for (const group of ["radii", "fonts", "colors"]) {
+      const theme = { [group]: { [`x${`.${group}.`.repeat(20_000)}`]: deep } } as never;
+      const from = process.cpuUsage();
+      snapshot(<Email theme={theme}><Text>x</Text></Email>);
+      const { user, system } = process.cpuUsage(from);
+      expect((user + system) / 1000, group).toBeLessThan(1000);
     }
   });
 
